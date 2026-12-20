@@ -27,6 +27,8 @@ One card = one branch = one worktree. Never work on `master` directly.
 ../knowledge-repo/factory/scripts/worktree.sh create <card-id>   # branch card/<id>
 cd ../ebook-app-wt/<card-id>
 # ... work, commit with the card id in every message ...
+# after the review passes: merge, release to done, and only then clean up
+# (order: ../knowledge-repo/factory/standards/definition-of-done.md#closing-order)
 ../knowledge-repo/factory/scripts/cleanup.sh --card <card-id> --apply
 ```
 
