@@ -23,9 +23,12 @@ Router for everything else: `../knowledge-repo/CLAUDE.md`.
 
 One card = one branch = one worktree. Never work on `master` directly.
 
+Here, `../knowledge-repo` is the **main** checkout. A second parallel session has its own
+(`../kr-sess-b`, say) and calls the scripts of that one, until it is inside its worktree.
+
 ```sh
 ../knowledge-repo/factory/scripts/worktree.sh create <card-id>   # branch card/<id>
-cd ../ebook-app-wt/<card-id>
+cd <the path it prints>      # there, ../knowledge-repo is your own checkout
 # ... work, commit with the card id in every message ...
 # after the review passes: merge, release to done, and only then clean up
 # (order: ../knowledge-repo/factory/standards/definition-of-done.md#closing-order)
