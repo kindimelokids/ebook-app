@@ -1,7 +1,6 @@
 # AGENTS.md — ebook-app (code only)
 
-> Every agentic tool reads this file: Codex reads `AGENTS.md` itself, Claude Code reaches it
-> through `CLAUDE.md` (which imports it), and any other tool is told to read it first.
+> Every agentic tool reads this file: Codex by itself, Claude Code through `CLAUDE.md`'s import.
 
 > **All specs, ADRs, standards, agents, and the board live in `../knowledge-repo`.**
 > This repo holds application code and nothing else. If you are about to write a
@@ -21,7 +20,8 @@
 | **Finishing** | `../knowledge-repo/factory/standards/definition-of-done.md` |
 
 Router for everything else: `../knowledge-repo/AGENTS.md`. If your tool is not Claude Code,
-read its §Working in any tool first: roles, skills, asking the owner and model tiers.
+first read `../knowledge-repo/factory/INDEX.md` §Working in any tool: roles, skills, asking
+the owner and model tiers.
 
 ## Branching
 
