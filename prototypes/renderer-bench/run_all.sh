@@ -15,6 +15,7 @@ python3 gen_html.py "$WORK"                       # book.html
 python3 gen_html.py "$WORK" --print               # print.html, print-native.html
 cp book.typ "$WORK/book.typ"
 python3 bench.py "$WORK" "$RESULTS" 3             # AC1: 3 runs per renderer, round-robin
+python3 summarize.py "$WORK" "$RESULTS"           # medians, cost per 1000 pages
 # AC2 print-size files (not timed)
 P=$(mktemp -d)
 for f in print-native print; do
