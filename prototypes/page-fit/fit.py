@@ -10,6 +10,7 @@ Choices of this prototype (not of the spec), so a reader can change them:
   TARGET      aim at N+1, the middle of N..N+2
   MAX_RENDERS 6 renders, then the book is a miss
   NOISE       a writer that misses its word target by a uniform -15%..+15% per chapter written
+              (fit_bias.py adds a bias, one way on every chapter, to the same noise)
   chapters    workbook max(3, round(N/6)); how-to and case max(3, round(N/8)); picture parts round(S/4)
 """
 import csv
@@ -22,13 +23,15 @@ import time
 
 from pf import chrome, pdf, themes
 
-WORK, RESULTS = sys.argv[1], sys.argv[2]
-ONLY = sys.argv[3:]
-os.makedirs(WORK, exist_ok=True)
-AC1 = json.load(open(os.path.join(RESULTS, "ac1_summary.json")))
+AC1 = {}
 MAX_RENDERS = 6
 NOISE = 0.15
 SIZES = (24, 60, 120)
+
+
+def load(results):
+    """Read the AC1 numbers the first plan is built from."""
+    AC1.update(json.load(open(os.path.join(results, "ac1_summary.json"))))
 
 
 def m(name, part):
@@ -95,18 +98,26 @@ def books():
     }
 
 
-def run(name, b, n, scenario, seed, log):
-    rng = random.Random(seed * 1000 + n)
+def run(name, b, n, scenario, seed, log, work, rng=None, err=None):
+    """One book through the loop. err(rng) is the writer's fractional miss on one chapter, drawn
+    for every chapter written or rewritten; None is the exact writer. The default rng and err are
+    round 1's: seed*1000+n (the same for every book) and a uniform -15%..+15%.
+    Returns (renders or None, final pages, first-render pages, rewrites, units written): a rewrite is
+    one chapter written again (words books) or one case or story page added (units books); units
+    written counts every word (case, story page) the writer produced, the first write included."""
+    rng = rng or random.Random(seed * 1000 + n)
+    if err is None and scenario == "noisy":
+        err = lambda r: r.uniform(-NOISE, NOISE)
     words_type = isinstance(b, WordsBook)
     req = b.plan(n)
-    noisy = scenario == "noisy"
-    written = [round(w * (1 + rng.uniform(-NOISE, NOISE))) if noisy else w for w in req]
+    written = [round(w * (1 + err(rng))) if err else w for w in req]
     ptr = 0
     first = None
+    rewrites, produced = 0, sum(written)
     for attempt in range(1, MAX_RENDERS + 1):
         t0 = time.perf_counter()
         html = b.html(written)
-        hp = os.path.join(WORK, f"{name}-{n}-{scenario}{seed}-r{attempt}.html")
+        hp = os.path.join(work, f"{name}-{n}-{scenario}{seed}-r{attempt}.html")
         pp = hp[:-5] + ".pdf"
         open(hp, "w", encoding="utf-8").write(html)
         t1 = time.perf_counter()
@@ -120,7 +131,7 @@ def run(name, b, n, scenario, seed, log):
                     round(t1 - t0, 3), round(secs, 3), round(t3 - t2, 3)])
         print(*log[-1], flush=True)
         if ok:
-            return attempt, pages, first
+            return attempt, pages, first, rewrites, produced
         delta = (n + 1) - pages
         c = len(written)
         if words_type:
@@ -132,40 +143,57 @@ def run(name, b, n, scenario, seed, log):
             for i in range(c):
                 if per[i]:
                     req[i] = max(50, req[i] + round(per[i] * b.wpp))
-                    written[i] = round(req[i] * (1 + rng.uniform(-NOISE, NOISE))) if noisy else req[i]
+                    written[i] = round(req[i] * (1 + err(rng))) if err else req[i]
+                    rewrites += 1
+                    produced += written[i]
         elif b.kind == "case":
             order = list(range(c - 1, -1, -1))
             for j in range(abs(delta)):
                 i = order[(ptr + j) % c]
                 written[i] = max(1, written[i] + (1 if delta > 0 else -1))
             ptr = (ptr + abs(delta)) % c
+            rewrites += max(0, delta)
+            produced += max(0, delta)
         else:
+            rewrites += max(0, delta)
+            produced += max(0, delta)
             written[0] = max(4, written[0] + delta)
-    return None, pages, first
+    return None, pages, first, rewrites, produced
 
 
-log, res = [], []
-for name, b in books().items():
-    if ONLY and name not in ONLY:
-        continue
-    runs = [("exact", 0)] + ([("noisy", s) for s in (1, 2, 3)] if isinstance(b, WordsBook) else [])
-    for n in SIZES:
-        for scenario, seed in runs:
-            got, pages, first = run(name, b, n, scenario, seed, log)
-            mine = [r for r in log if r[:4] == [name, n, scenario, seed]]
-            res.append([name, n, scenario, seed, got if got else f"miss after {MAX_RENDERS}", pages, first,
-                        round(sum(r[10] for r in mine), 2), round(max(r[10] for r in mine), 2)])
+def main():
+    work, results = sys.argv[1], sys.argv[2]
+    only = sys.argv[3:]
+    os.makedirs(work, exist_ok=True)
+    load(results)
+    log, res = [], []
+    for name, b in books().items():
+        if only and name not in only:
+            continue
+        runs = [("exact", 0)] + ([("noisy", s) for s in (1, 2, 3)] if isinstance(b, WordsBook) else [])
+        for n in SIZES:
+            for scenario, seed in runs:
+                got, pages, first, _, _ = run(name, b, n, scenario, seed, log, work)
+                mine = [r for r in log if r[:4] == [name, n, scenario, seed]]
+                res.append([name, n, scenario, seed, got if got else f"miss after {MAX_RENDERS}", pages, first,
+                            round(sum(r[10] for r in mine), 2), round(max(r[10] for r in mine), 2)])
 
-suffix = ("-" + "-".join(ONLY)) if ONLY else ""
-with open(os.path.join(RESULTS, f"ac2_renders{suffix}.csv"), "w", newline="") as f:
-    w = csv.writer(f)
-    w.writerow(["book", "ordered_N", "scenario", "seed", "render", "chapters_or_units", "body_words_or_units",
-                "pdf_pages", "in_N_to_N+2", "build_html_s", "chrome_render_s", "count_pages_s"])
-    w.writerows(log)
-with open(os.path.join(RESULTS, f"ac2_books{suffix}.csv"), "w", newline="") as f:
-    w = csv.writer(f)
-    w.writerow(["book", "ordered_N", "scenario", "seed", "renders_needed", "final_pages", "first_render_pages",
-                "chrome_s_total", "chrome_s_slowest"])
-    w.writerows(res)
-for r in res:
-    print(*r)
+    suffix = ("-" + "-".join(only)) if only else ""
+    with open(os.path.join(results, f"ac2_renders{suffix}.csv"), "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(RENDER_HEADER)
+        w.writerows(log)
+    with open(os.path.join(results, f"ac2_books{suffix}.csv"), "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["book", "ordered_N", "scenario", "seed", "renders_needed", "final_pages", "first_render_pages",
+                    "chrome_s_total", "chrome_s_slowest"])
+        w.writerows(res)
+    for r in res:
+        print(*r)
+
+
+RENDER_HEADER = ["book", "ordered_N", "scenario", "seed", "render", "chapters_or_units", "body_words_or_units",
+                 "pdf_pages", "in_N_to_N+2", "build_html_s", "chrome_render_s", "count_pages_s"]
+
+if __name__ == "__main__":
+    main()

@@ -5,24 +5,16 @@
 import csv
 import json
 import os
-import platform
-import subprocess
 import sys
 
 from pf import chrome
+from pf import machine as M
 
 WORK, RESULTS = sys.argv[1], sys.argv[2]
 os.makedirs(WORK, exist_ok=True)
 os.makedirs(RESULTS, exist_ok=True)
 
-
-def sh(*a):
-    return subprocess.run(a, capture_output=True, text=True).stdout.strip()
-
-
-machine = {"cpu": sh("sysctl", "-n", "machdep.cpu.brand_string"), "cores": sh("sysctl", "-n", "hw.ncpu"),
-           "ram_gb": int(sh("sysctl", "-n", "hw.memsize")) // 2 ** 30, "macos": sh("sw_vers", "-productVersion"),
-           "chrome": chrome.version(), "python": platform.python_version()}
+machine = M.info()
 h = os.path.join(WORK, "empty.html")
 open(h, "w").write("<!DOCTYPE html><html><body></body></html>")
 rows = [[i, round(chrome.pdf(h, os.path.join(WORK, "empty.pdf")), 3)] for i in range(1, 6)]

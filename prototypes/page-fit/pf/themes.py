@@ -331,6 +331,19 @@ class CaseBook:
                     corpus.append(t if t.endswith(".") else t + ".")
         self.corpus = sentences(corpus)
 
+    def sample_shapes(self):
+        """The sample's 11 cases: per part, the words of each item, as the designer fitted them."""
+        out = []
+        for n in list(range(6, 10)) + list(range(12, 16)) + list(range(18, 21)):
+            parts = H.children(H.inner([c for c in H.children(H.inner(self.s.page(n))) if H.has_class(c, "parts")][0]))
+            row = []
+            for p in parts:
+                body = H.children(H.inner(p))[1]
+                items = re.findall(r"<li>(.*?)</li>", body, re.S) or re.findall(r"<p>(.*?)</p>", body, re.S)
+                row.append([len(H.text_of(i).split()) for i in items])
+            out.append(row)
+        return out
+
     def chapter(self, ci, n_cases, extras=("tips", "worksheet", "mcq", "qna", "checklist"), probes=True):
         pages = [self.first_case[ci % 3]] + [self.other_case[(ci * 3 + i) % 8] for i in range(n_cases - 1)]
         ex = self.extras[ci % 3]
