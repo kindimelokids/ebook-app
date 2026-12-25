@@ -2,6 +2,7 @@
 //   pdftool info FILE.pdf               -> JSON: pages, page boxes of pages 1..3 and the last,
 //                                          fonts (BaseFont), image streams (filter, size), viewer direction
 //   pdftool png FILE.pdf OUTDIR DPI P1,P2,...  -> OUTDIR/p<N>.png for each page N
+//   pdftool imgpages FILE.pdf WIDTH     -> the pages that draw an image WIDTH pixels wide (e.g. 2067: openers)
 // Build: swiftc -O tools/pdftool.swift -o WORK/pdftool
 import Foundation
 import PDFKit
@@ -102,6 +103,16 @@ if args[1] == "info" {
                               "image_examples": Array(imageKeys.sorted().prefix(4)), "viewer_direction": direction]
     let data = try! JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys])
     print(String(data: data, encoding: .utf8)!)
+} else if args[1] == "imgpages" {
+    var hits: [Int] = []
+    for i in 1...n {
+        guard let pg = doc.page(at: i), let d = pg.dictionary else { continue }
+        images = [:]
+        var res: CGPDFDictionaryRef?
+        if CGPDFDictionaryGetDictionary(d, "Resources", &res), let r = res { scanResources(r) }
+        if images.keys.contains(where: { $0.contains(" \(args[3])x") }) { hits.append(i) }
+    }
+    print(hits.map(String.init).joined(separator: ","))
 } else if args[1] == "png" {
     let outDir = args[3], dpi = Double(args[4])!
     let want = args[5].split(separator: ",").compactMap { Int($0) }
