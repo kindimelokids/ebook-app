@@ -1,0 +1,9 @@
+{
+  "name": "renderer-bench-reactpdf",
+  "private": true,
+  "type": "module",
+  "description": "p4-04 throwaway prototype: the bench book rendered with @react-pdf/renderer",
+  "dependencies": {
+    "@react-pdf/renderer": "^4.9.2"
+  }
+}
