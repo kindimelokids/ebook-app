@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Course workbook demo</title>
+<style>
+:root{--ink:#142a2c;--accent:#0B5C63;--tint:#E2F0F0;--key:#F4B740;--bad:#9b2c17;--soft:#566b6d;--font:"Avenir Next","Helvetica Neue",Arial,sans-serif}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:var(--tint);color:var(--ink);font:16px/1.5 var(--font);padding:clamp(16px,6vh,72px) 16px}
+main{max-width:560px;margin:auto;background:#fff;border-top:8px solid var(--accent);border-radius:0 0 12px 12px;padding:clamp(20px,5vw,40px)}
+h1{font-size:30px;line-height:1.15;margin:0 0 8px;color:var(--accent);text-wrap:balance}
+h2{font-size:20px;line-height:1.25;margin:0 0 8px}
+p{margin:0 0 16px}
+label,legend{font-weight:700;display:block;margin-bottom:6px;padding:0}
+textarea{width:100%;font:inherit;padding:12px;border:1.5px solid #7a8f90;border-radius:8px;resize:vertical}
+fieldset{border:0;padding:0;margin:20px 0 24px}
+.sizes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.sizes label{font-weight:600;border:1.5px solid #7a8f90;border-radius:8px;padding:12px 8px;text-align:center;margin:0;cursor:pointer}
+.sizes input{position:absolute;opacity:0}
+.sizes label:has(:checked){background:var(--accent);border-color:var(--accent);color:#fff}
+:focus-visible,.sizes label:has(:focus-visible){outline:3px solid var(--key);outline-offset:2px}
+button,.download{display:block;width:100%;font:700 17px/1.2 var(--font);text-align:center;text-decoration:none;background:var(--accent);color:#fff;border:0;border-radius:8px;padding:15px;cursor:pointer}
+button.plain{background:none;color:var(--accent);margin-top:8px}
+progress{width:100%;height:12px;accent-color:var(--accent);margin:4px 0 12px}
+.soft{color:var(--soft);font-size:14px}
+.error{border-left:5px solid var(--bad);background:#fbeae6;padding:12px 16px;margin-bottom:20px;overflow-wrap:anywhere}
+.miss{border-left:5px solid var(--key);background:#FDF1D8;padding:12px 16px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Make a course workbook</h1>
+  <div id="error" class="error" role="alert" hidden></div>
+  <form id="order">
+    <label for="topic">Topic</label>
+    <textarea id="topic" rows="2" maxlength="200" required placeholder="Growing vegetables on a balcony"></textarea>
+    <fieldset>
+      <legend>Pages</legend>
+      <div class="sizes">
+        <label><input type="radio" name="pages" value="24" checked>24</label>
+        <label><input type="radio" name="pages" value="60">60</label>
+        <label><input type="radio" name="pages" value="120">120</label>
+      </div>
+    </fieldset>
+    <button>Make the book</button>
+  </form>
+  <section id="working" hidden>
+    <h2>Making your book</h2>
+    <progress id="bar" max="1" value="0" aria-label="Progress"></progress>
+    <p id="step" role="status"></p>
+    <p class="soft" id="clock"></p>
+  </section>
+  <section id="ready" hidden>
+    <h2 id="title"></h2>
+    <p id="check"></p>
+    <a class="download" id="download">Download the PDF</a>
+    <p class="soft" id="cost" style="margin-top:16px"></p>
+    <button class="plain" id="again" type="button">Make another book</button>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const show = (id) => { for (const s of ['order', 'working', 'ready']) $(s).hidden = s !== id; };
+const fail = (text) => { $('error').textContent = text; $('error').hidden = false; show('order'); };
+const ask = async (url, init) => {
+  let res;
+  try { res = await fetch(url, init); } catch { throw new Error('The demo server is not answering. Start it again with npm run demo.'); }
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error);
+  return body;
+};
+const clock = (s) => (s < 60 ? `${s} seconds` : `${Math.floor(s / 60)} min ${s % 60} s`);
+
+async function follow(id) {
+  const started = Date.now();
+  show('working');
+  for (;;) {
+    const job = await ask(`/books/${id}`);
+    $('bar').value = job.share;
+    $('step').textContent = job.step;
+    $('clock').textContent = `${clock(Math.round((Date.now() - started) / 1000))} so far`;
+    if (job.status === 'failed') throw new Error(`The book was not made. ${job.error}`);
+    if (job.status === 'ready') {
+      const b = job.book;
+      $('title').textContent = b.title;
+      $('check').textContent = b.check.message;
+      $('check').className = b.check.ok ? '' : 'miss';
+      $('download').href = `/books/${id}/pdf`;
+      $('cost').textContent = job.sampleText ? `Made in ${clock(b.seconds)} from sample text, with no AI and no cost.`
+        : `Made in ${clock(b.seconds)} for $${b.costUsd.toFixed(2)} (${b.tokens.input.toLocaleString()} tokens in, ${b.tokens.output.toLocaleString()} out).`;
+      return show('ready');
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+}
+
+$('order').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('error').hidden = true;
+  try {
+    const pages = Number(new FormData(e.target).get('pages'));
+    const { id } = await ask('/books', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ topic: $('topic').value, pages }) });
+    await follow(id);
+  } catch (err) { fail(err.message); }
+});
+$('again').addEventListener('click', () => { show('order'); $('topic').focus(); });
+</script>
+</body>
+</html>

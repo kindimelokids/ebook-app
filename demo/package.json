@@ -7,6 +7,7 @@
   "scripts": {
     "demo": "node src/server.js",
     "book": "node src/cli.js",
+    "calibrate": "node src/calibrate.js",
     "test": "node --test test/*.test.js"
   }
 }
