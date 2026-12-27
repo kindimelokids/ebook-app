@@ -1,0 +1,12 @@
+{
+  "name": "ebook-demo",
+  "private": true,
+  "type": "module",
+  "description": "31 Dec demo: topic in, Course workbook PDF out. Not production code.",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "demo": "node src/server.js",
+    "book": "node src/cli.js",
+    "test": "node --test test/*.test.js"
+  }
+}
