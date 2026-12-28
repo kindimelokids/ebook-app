@@ -58,11 +58,20 @@ def shape(btype, unit):
     return (f'{{"title": str, "pages": [exactly {unit["pages"]} × {{"text": 1 to 3 short sentences}}]}}')
 
 
+def keep(meta, text, note=""):
+    d = RESULTS / "raw" / meta["book"]
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{meta['unit']}-{meta['step']}-{meta['attempt']}.txt").write_text(text + ("\n--- check: " + note if note else ""))
+
+
 def ask(led, meta, system, user, thinking=False, model=MODEL):
     text, row = led.chat(model=model, thinking=thinking, system=system, user=user, meta=meta)
     try:
-        return json.loads(text), row, text
-    except json.JSONDecodeError:
+        v = json.loads(text)
+        keep(meta, text)
+        return (v if isinstance(v, dict) else None), row, text
+    except json.JSONDecodeError as e:
+        keep(meta, text, f"not JSON: {e}")
         return None, row, text
 
 
@@ -188,6 +197,8 @@ def write_unit(led, book, unit, issues=None, attempt_base=0):
         else:
             c = to_schema(book["type"], raw)
             last = code_check(book, c, unit["words"])
+            keep({**book["meta"], "unit": unit["label"], "step": "check-" + ("rewrite" if issues else "write"),
+                  "attempt": attempt_base + k + 1}, "; ".join(last) or "ok")
             if not last:
                 return c, k + 1, fails, text
         fails += 1
