@@ -31,3 +31,22 @@ Written before any Q7/Q8 code or result.
 | Q8 | pg-boss's default retry limit, and the ADR's exact queue settings | A queue created with no `retryLimit` reads back 2; each queue created with ADR 0002's settings reads back its retry limit, delay, cap, retention, dead letter and expiry as set |
 
 Stop rule as above: one run, settings fixed in `q7.mjs` before it runs, a failure recorded as a failure.
+
+## Addendum, 2026-12-29: Q9 (card `p4-06-hosting-jobs.f1-retention-sweep`)
+
+Written before any Q9 code or result. Design under test (ADR 0002 revision): every queue's `retentionSeconds` is
+315,360,000 (10 years); only the worker runs pg-boss supervision and maintenance, the web's instance is built with
+`supervise: false`; a `BEFORE DELETE` trigger on `pgboss.job`, owned by `jobs`, copies any row deleted while
+`created` or `retry` into `jobs_lost`; a `jobs` sweep runs the source queue's last step for each `jobs_lost` row
+whose job id is no longer in `pgboss.job` (a delete-and-reinsert by pg-boss is not a loss), then deletes the row.
+
+| # | Case | Pass |
+|---|---|---|
+| Q9a | A job waiting in `created`, queue retention 3 s, no worker, a supervising instance (maintenance every 1 s) | after 15 s: the job is gone from `pgboss.job`, and its last step ran exactly once; `jobs_lost` empty |
+| Q9b | A job in `retry` after its worker was killed (heartbeat 10 s, retry delay 60 s), queue retention 3 s | its last step ran exactly once before 40 s after the kill; `jobs_lost` empty |
+| Q9c | The worker down; only an instance built as the web's (`supervise: false`) runs; a `created` job, retention 3 s | after 15 s the job is still in `pgboss.job`, `created`; no last step ran |
+| Q9d | The ADR's retention: a `created` job on a queue with `retentionSeconds` 315,360,000, a supervising instance | the queue reads back 315,360,000; after 15 s the job is still `created`; no last step ran |
+| Q9e | Control, no trigger (the round-2 probe's setup): a `created` job, retention 3 s, supervising instance | expected loss: after 15 s 0 rows, 0 dead-letter copies, 0 last steps. This is the regression check |
+| Q9f | No false loss: a job that fails once (retry), then completes, then is deleted by `jobs`; and a job that fails terminally into the dead letter | 0 `jobs_lost` rows from these, 0 last steps from the lost path; the dead-letter copy's last step runs once |
+
+Stop rule as above: one run; settings fixed in `q9.mjs` before it runs; a failure recorded as a failure.
