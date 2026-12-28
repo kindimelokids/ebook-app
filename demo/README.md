@@ -5,7 +5,7 @@
 
 ## INDEX
 1. [Run it](#run-it) — the key, the page, the command line, sample text
-2. [Proof books](#proof-books) — time, pages, tokens and cost at 24, 60 and 120 pages: **not run yet**
+2. [Proof books](#proof-books) — time, pages, tokens and cost at 24, 60 and 120 pages: 2 of 3 met, with DeepSeek
 3. [How the page count is met](#how-the-page-count-is-met) — the budget, the fit loop, what was measured
 4. [Where this differs from the card](#where-this-differs-from-the-card)
 5. [Files](#files)
@@ -71,13 +71,20 @@ Each book leaves `out/<id>.pdf` and `out/<id>.json` (tokens of every call, time,
 
 ## Proof books
 
-**Not run yet: no API key on this machine.** No call to the real API has been made by this code. Fill in from `out/*.json`.
+Made 2026-12-28 on a MacBook Pro with DeepSeek `deepseek-flash` (thinking off), from `out/*.json`. Cost is at the peak,
+cache-miss price, so an upper bound. These are DeepSeek's costs, not Claude's. The PDFs are not committed.
 
 | Ordered | Topic | Pages | Fit renders | Time | Tokens in / out | Cost |
 |---|---|---|---|---|---|---|
-| 24 | | | | | | |
-| 60 | | | | | | |
-| 120 | | | | | | |
+| 24 | Personal finance basics for first-time earners | 24, met | 1 (24) | 23 s | 5,492 / 5,948 | $0.0088 |
+| 60 | Starting a small vegetable garden at home | 62, met | 2 (57, then 62; 4 chapters grown) | 66 s | 31,724 / 21,699 | $0.0356 |
+| 120 | Public speaking for shy professionals | **125, missed** (120 to 122) | 2 (113, then 125; 8 chapters grown) | 91 s | 82,827 / 39,344 | $0.0721 |
+
+**Two of three met; the 120-page book missed by 3 pages over.** DeepSeek's first drafts run short (the 24-page book
+had 1,674 body words against a budget of about 2,800, and still filled 24 pages because the extras took the room). The
+fit loop scales its "write more" request by that first-draft shortfall, but DeepSeek's "more" answers land closer to
+what is asked, so the correction overshoots: the 60-page book landed on the top edge (62) and the 120-page book past it.
+Not fixed here: damping the correction, or measuring the writer's miss on "more" requests separately, is the fix to try.
 
 ## How the page count is met
 
