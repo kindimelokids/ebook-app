@@ -2,6 +2,9 @@
 //   [1] every colour and the text fill in cmyk();  [2] pictures as CMYK JPEGs, and a photo to the bleed edge;
 //   [3] heading(bookmarked: false);  [4] a contents page whose entries carry no link.
 // Variant from sys.inputs.variant ("1" = D1). D2/D3 only if a row fails, each change named here first.
+//   D2 (after D1 failed row 9 on one run, the 17 pt level-2 heading in the accent colour):
+//   [5] text of 24 pt or less in ink only: level-2 headings in ink, not accent. A theme choice, not the engine's
+//       (p2-09-feature-08-library.m1 leaves it to the owner); D2 shows the engine can meet the row.
 //   typst compile d-print-cmyk.typ D.pdf   (photo-cmyk.jpg, diagram-cmyk.jpg, bleed-cmyk.jpg beside it)
 #let variant = sys.inputs.at("variant", default: "1")
 #let accent = cmyk(rgb("#0B5C63"))                  // [1]
@@ -29,6 +32,7 @@
 #show heading: set text(font: head-font, fill: accent, weight: "bold")
 #show heading.where(level: 1): set text(size: 30pt)
 #show heading.where(level: 2): set text(size: 17pt)
+#show heading.where(level: 2): it => if variant == "2" { text(fill: ink, it) } else { it }   // [5] D2 only
 #set table(stroke: 0.5pt + ink)
 // [4] an entry is its text, dots and page number, with no link() around it
 #show outline.entry: it => block(it.indented(it.prefix(), [#it.body() #box(width: 1fr, repeat[.]) #it.page()]))
