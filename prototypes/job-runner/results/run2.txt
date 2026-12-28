@@ -1,0 +1,151 @@
+The files belonging to this database system will be owned by user "prashantkumar".
+This user must also own the server process.
+
+
+The database cluster will be initialized with this locale configuration:
+  locale provider:   libc
+  LC_COLLATE:  C
+  LC_CTYPE:    C
+  LC_MESSAGES: en_US.UTF-8
+  LC_MONETARY: C
+  LC_NUMERIC:  C
+  LC_TIME:     C
+The default database encoding has accordingly been set to "SQL_ASCII".
+The default text search configuration will be set to "english".
+
+Data page checksums are disabled.
+
+creating directory /private/tmp/claude-501/s/911132847170/scratchpad/jr2/data ... ok
+creating subdirectories ... 
+ok
+
+selecting dynamic shared memory implementation ... posix
+selecting default "max_connections" ... 
+100
+selecting default "shared_buffers" ... 
+128MB
+selecting default time zone ... 
+Asia/Kolkata
+creating configuration files ... 
+ok
+running bootstrap script ... 
+ok
+
+performing post-bootstrap initialization ... 
+ok
+syncing data to disk ... 
+ok
+
+Success. You can now start the database server using:
+
+    '/Users/prashantkumar/projects/ebook/ebook-app-wt/knowledge-repo-p4-05/p4-06-hosting-jobs/prototypes/job-runner/node_modules/@embedded-postgres/darwin-x64/native/bin/pg_ctl' -D /private/tmp/claude-501/s/911132847170/scratchpad/jr2/data -l logfile start
+
+
+
+
+
+
+
+18:46:01 Q1
+18:46:02 Q1 {
+  committed: 20,
+  rolledBack: 20,
+  jobsAfterTrials: 20,
+  workedAreExactlyCommitted: true,
+  appRows: 20,
+  pass: true
+}
+18:46:02 Q2
+18:46:02 Q2 {
+  firstId: '1d691dd6-28b4-455d-a7a2-c3c69517a353',
+  firstCompleted: true,
+  payloadRowsAfterDelete: 0,
+  secondEnqueueSameKey: null,
+  keyRowKept: 1,
+  otherTriggerEnqueued: true,
+  pass: true
+}
+18:46:02 Q3a
+18:46:08 Q3a killed worker 28558
+18:46:31 Q3a {
+  finalState: 'completed',
+  attempts: 2,
+  attemptPids: [ 28558, 30393 ],
+  killedPid: 28558,
+  newPid: 30393,
+  stepRuns: { images: 2, render: 1, write: 1 },
+  killToResumeSeconds: 14.6,
+  killToCompleteSeconds: 22.6,
+  boundSeconds: 22,
+  pass: true
+}
+18:46:31 Q3b
+
+
+
+
+
+
+
+18:46:31 Q3b postgres stopped
+
+
+
+
+
+18:46:32 Q3b {
+  queuedBeforeStop: 10,
+  queuedAfterStart: 10,
+  workedAfterStart: 10,
+  pass: true
+}
+18:46:32 Q4
+18:46:45 Q4 {
+  sendWorkers: 2,
+  sendJobs: 8,
+  sendJobSeconds: 15,
+  sendMaxActive: 2,
+  sendBacklogWhenSigninStarted: 6,
+  signinWaitsSeconds: [ 0.93, 0.93, 0.92, 0.92, 0.91 ],
+  signinMaxWaitSeconds: 0.93,
+  pass: true
+}
+18:46:45 Q5
+18:47:47 Q5 {
+  windowSeconds: 62,
+  instances: 2,
+  jobs: 12,
+  distinctSlots: 12,
+  lateSecondsMax: 0.52,
+  firstAfterSeconds: 4.86,
+  pass: true
+}
+18:47:47 Q6
+18:48:31 Q6 {
+  attempts: 9,
+  gapsSeconds: [
+    4, 4, 6, 6,
+    6, 4, 6, 6
+  ],
+  maxGapSeconds: 6,
+  allowedMaxGapSeconds: 8,
+  longQueueReadBack: { retentionSeconds: 2592000, retryLimit: 2100, retryDelayMax: 600 },
+  retrySpanAtCapDays: 14.58,
+  pass: true
+}
+
+
+
+
+
+
+
+18:48:31 done {
+  Q1: true,
+  Q2: true,
+  Q3a: true,
+  Q3b: true,
+  Q4: true,
+  Q5: true,
+  Q6: true
+}
