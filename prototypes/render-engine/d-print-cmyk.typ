@@ -32,7 +32,7 @@
 #show heading: set text(font: head-font, fill: accent, weight: "bold")
 #show heading.where(level: 1): set text(size: 30pt)
 #show heading.where(level: 2): set text(size: 17pt)
-#show heading.where(level: 2): it => if variant == "2" { text(fill: ink, it) } else { it }   // [5] D2 only
+#show heading.where(level: 2): set text(fill: ink) if variant == "2"   // [5] D2 only (a later show-set wins)
 #set table(stroke: 0.5pt + ink)
 // [4] an entry is its text, dots and page number, with no link() around it
 #show outline.entry: it => block(it.indented(it.prefix(), [#it.body() #box(width: 1fr, repeat[.]) #it.page()]))
