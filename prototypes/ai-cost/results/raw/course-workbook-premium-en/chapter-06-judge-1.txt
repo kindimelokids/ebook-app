@@ -1,0 +1,14 @@
+{
+  "scores": {
+    "accuracy": 5,
+    "usefulness": 5,
+    "clarity": 5,
+    "language": 5,
+    "template": 4
+  },
+  "issues": [
+    "Chapter is shorter than the requested 1769 words (approx. 1300–1400 words).",
+    "The worksheet includes a 'choose' item with only three options, which is fine, but it is not explicitly tied to the chapter's learning objectives as a course-workbook might expect.",
+    "No explicit learning objectives or key terms are listed at the start of the chapter, which is common in course-workbook templates."
+  ]
+}

@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 5, "clarity": 5, "language": 5, "template": 4}, "issues": ["Text runs about 150 words against the ~144-word request; six spreads fit a picture-book unit, so length is only slightly over.", "No explicit sharing moment appears in this part; if the unit is meant to show Momo sharing, that beat is missing here."]}

@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 4, "clarity": 5, "language": 5, "template": 4}, "issues": ["At about 122 words, the chapter falls short of the requested ~144 words.", "The sharing theme is only hinted at in the final line; the unit leans on setting rather than advancing the story."]}

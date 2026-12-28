@@ -1,0 +1,14 @@
+{
+  "scores": {
+    "accuracy": 4,
+    "usefulness": 4,
+    "clarity": 5,
+    "language": 5,
+    "template": 5
+  },
+  "issues": [
+    "In 'The Money Plant and the Dry Wall,' the tip to set the pot 'on a saucer of pebbles' to slow drying is questionable: pebbles under a pot leave the base exposed to air and may speed drying unless water is present, and the issue is shallow soil volume. This slightly weakens accuracy.",
+    "In the lemon case, 'Feeding... makes salts build up and burns the few roots left' is a stronger claim than the evidence warrants; excess soluble salts can burn roots, but the statement could be softened to 'can'.",
+    "The case 'Mint in a Small Kettle' suggests dividing and replanting one third of the clump; clarity would improve by specifying that the remainder of the divided clump can be discarded or shared, to avoid confusion."
+  ]
+}

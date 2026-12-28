@@ -1,0 +1,16 @@
+{
+  "scores": {
+    "accuracy": 3,
+    "usefulness": 4,
+    "clarity": 4,
+    "language": 4,
+    "template": 4
+  },
+  "issues": [
+    "Factual error: the text says the employer's 12% is 'not split into a pension you cannot touch yet and a provident fund portion' — in fact EPS (8.33%) and the EDLI/EPF-admin charges (0.5%) are carved out of the employer's 12%, contradicting the next sentence.",
+    "Misleading implication: says a 'wheel' withdrawal (no) — more relevant: implies 'free money' is uncaveatable: employer share loses employer share if you leave before 6 months (EPF Act 2022 condition), and tax on employer contribution/interest over limits is not explained fully.",
+    "Minor accuracy gap: it says 'the amount can be a prescribed multiple of your salary' for illness without specifying limits; pension withdrawal rules (EPS) are conflated with EPF advances; 'migration out of India' is vague (usually 'permanent settlement abroad').",
+    "No mention of the 5-year service rule affecting EPF advance/withdrawal, or the three-year wait for housing advances, despite claiming each purpose has 'its own eligibility rule'.",
+    "Language: uses 'member-defined emergency' (awkward), 'Voucher date' capitalization inconsistent, and some sentences are overlong."
+  ]
+}

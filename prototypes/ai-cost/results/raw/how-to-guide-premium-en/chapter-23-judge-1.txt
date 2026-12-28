@@ -1,0 +1,10 @@
+{
+  "scores": {
+    "accuracy": 5,
+    "usefulness": 5,
+    "clarity": 5,
+    "language": 5,
+    "template": 5
+  },
+  "issues": []
+}

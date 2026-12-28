@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 4, "clarity": 5, "language": 5, "template": 4}, "issues": ["Five short pages total roughly 95 words, a bit under the requested ~120 words.", "No explicit day-shift or recall of the earlier sharing incident, so the 'plan' feels only loosely tied to the story's lesson."]}

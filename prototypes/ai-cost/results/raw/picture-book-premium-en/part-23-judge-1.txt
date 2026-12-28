@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 4, "clarity": 5, "language": 5, "template": 4}, "issues": ["Text runs about 154 words against the 144-word target, slightly over length.", "Sharing theme is only implied in this part; the emotional payoff arrives with the cliffhanger rather than a clear lesson beat."]}

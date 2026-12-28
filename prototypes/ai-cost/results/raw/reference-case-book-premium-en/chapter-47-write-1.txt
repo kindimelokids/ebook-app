@@ -1,0 +1,347 @@
+{
+  "title": "Beneficial Insects Killed Off: Cases of Pest Explosions After Broad-Spectrum Spraying",
+  "cases": [
+    {
+      "title": "The Tomato Whitefly Bloom After Neem Mist",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "Ramesh, a terrace gardener in Pune, sprayed a homemade neem-oil mix every third evening for two weeks to control a few aphids on his cherry tomatoes. Whitefly numbers exploded within ten days, and the leaves turned sticky and black."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Broad-spectrum sprays, even botanical ones used indiscriminately, kill the predators that normally keep whitefly in check—especially parasitic wasps and predatory beetles."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Look under leaves in the morning for tiny black-and-yellow wasps or mummified aphids.",
+              "Shake a leaf over white paper: if adult whiteflies rise in a cloud but you find no ladybird larvae, predators are missing.",
+              "Check for sooty mould on lower leaves, a sign of honeydew from unchecked whitefly."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Stop all sprays for three weeks. Hang yellow sticky traps to monitor, not to control. Release or encourage local predators by planting marigold and coriander nearby, and wash leaves with a mild soap solution only on the undersides where whitefly clusters sit."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Never treat a few pests as an emergency. A fortnightly neem spray at low strength is enough for aphids; weekly strong sprays destroy the food web you depend on."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review after fourteen days by counting whitefly per leaf on ten random leaves; if the count is falling and ladybird larvae reappear, you are on track."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "If whitefly persists, you may need to remove the most infested lower leaves and bag them. Do not restart broad sprays, or you will reset the cycle."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Cabbage Caterpillars After a Spider Wipe-Out",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "Sunita in Nagpur dusted her cabbage with a chemical insecticide to kill a few diamondback moth larvae. Two weeks later, caterpillars were skeletonising every leaf, and she found no spiders on the plants."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Spiders are generalist predators that eat moth eggs and young larvae. Killing them removes free pest control and lets the next generation of moths survive unchecked."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Inspect leaf undersides for spider webs and egg sacs; absence is a warning sign.",
+              "Look for small holes and frass (dark pellets) that indicate caterpillar feeding.",
+              "Check whether moths are flying at dusk; many moths indicate missed predation."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Hand-pick caterpillars daily and drop them in soapy water. Cover plants with fine insect netting to block egg-laying moths. Spray Bacillus thuringiensis only on leaves where larvae feed, and leave border plants uncut to harbour spiders."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Build spider habitat with a rough mulch and a few tall sticks. Avoid dusty conditions, which discourage web-building spiders."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check weekly for fresh webs and caterpillar damage; if damage stops expanding over seven days, predation is recovering."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Netting may trap heat; vent it on hot afternoons. If caterpillar pressure is severe, remove and destroy whole plants rather than spraying broadly."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Aphid Explosion After Ant-Spray Killed Ladybirds",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "In a Bengaluru balcony garden, Vikram sprayed an ant killer along the railing. Within a week, aphids covered his chilli plants and no ladybirds were seen."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Ants farm aphids and protect them from ladybirds. Killing ants is not the problem; the broad spray also killed ladybirds and their larvae, removing the main aphid predator."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Count ladybird adults and larvae on ten shoot tips; zero is a red flag.",
+              "Look for curled new leaves and sticky honeydew.",
+              "Check for ant trails; if ants are gone but aphids remain, predators are missing."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Remove aphid-heavy tips by hand. Spray a mild soap solution on affected shoots only. Release ladybird larvae if available, and plant dill or fennel to attract hoverflies."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Keep ant baits away from plants and never spray the whole railing. A healthy ladybird population can clear aphids in a week."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review after ten days; if new shoots are clean and ladybird larvae appear, stop all treatment."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Soap spray can burn tender leaves in strong sun; apply in the evening and rinse if needed."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Mealybug Outbreak After Dusting for Mosquitoes",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A family in Delhi dusted their courtyard with a mosquito insecticide. Their hibiscus and curry leaf plants developed mealybug clusters, and no parasitic wasps were found."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Mealybugs are controlled by tiny parasitic wasps and ladybird beetles. Broad dusting kills these wasps, allowing mealybugs to multiply on stressed plants."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Check leaf axils and stems for white cottony clusters.",
+              "Look for tiny wasps hovering near plants; their absence suggests loss of parasitoids.",
+              "Inspect for sooty mould and stunted growth."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Prune heavily infested twigs and dispose of them. Dab mealybugs with a cotton swab dipped in rubbing alcohol. Apply neem oil only to affected spots and avoid all courtyard dusting near plants."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Introduce or protect native parasitic wasps by avoiding broad chemicals and keeping a few flowering plants like marigold."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review weekly; if new growth is clean for two weeks, stop spot treatment."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Alcohol can damage tender leaves; test on one leaf first. Do not use it in direct sun."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Spider Mite Surge After Broad Spray on Brinjal",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "In a Kochi kitchen garden, Leela sprayed a wide-spectrum insecticide for a few beetles on brinjal. Soon leaves were stippled and fine webbing appeared—classic spider mite damage—with no predatory mites or spiders."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Spider mites are not insects; many broad insecticides kill their predators while leaving mites unharmed, causing a population surge."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Look for fine silk webbing and yellow stippling on leaf undersides.",
+              "Shake a leaf over white paper and watch for tiny moving dots.",
+              "Check for predatory mites or spiders; their absence confirms predator loss."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Increase humidity by misting undersides in the morning. Wash leaves with water. Use neem oil or soap spray specifically on mites, and avoid all broad insecticides. Introduce predatory mites if available."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Spider mites thrive in hot, dry dust. Keep plants well watered and mulch to raise humidity."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review after one week; if new leaves are unmarked, mites are controlled."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Misting in full sun can scorch leaves; mist early morning or evening. Heavy infestations may require removing and bagging affected leaves."
+          }
+        ]
+      ]
+    }
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Know your allies",
+        "text": "Learn to recognise ladybird larvae, hoverfly larvae, and tiny parasitic wasps. If you cannot see them, your pest control is already weakened."
+      },
+      {
+        "heading": "Spot treat, never blanket spray",
+        "text": "Apply any spray only to the infested part, in the evening, and never over the whole garden. Broad spraying is the fastest way to trigger a pest explosion."
+      },
+      {
+        "heading": "Wait before you spray",
+        "text": "Give predators a week to respond to a pest outbreak. A few aphids or whiteflies are food for beneficials, not a crisis."
+      }
+    ],
+    "mcqs": [
+      {
+        "question": "Why can broad-spectrum spraying lead to a pest explosion?",
+        "options": [
+          "It fertilises pests",
+          "It kills natural predators and parasites",
+          "It makes plants more attractive",
+          "It increases pest reproduction directly"
+        ],
+        "answer": 1,
+        "explanation": "Broad sprays remove the predators that normally keep pests in check, so survivors multiply unchecked."
+      },
+      {
+        "question": "Which beneficial insect is most associated with controlling aphids?",
+        "options": [
+          "Ladybird larvae",
+          "Earthworms",
+          "Butterflies",
+          "Snails"
+        ],
+        "answer": 0,
+        "explanation": "Ladybird larvae are voracious aphid predators and a key sign of natural control."
+      },
+      {
+        "question": "What is a sign that spider mites have surged after spraying?",
+        "options": [
+          "Large holes in leaves",
+          "Fine webbing and yellow stippling",
+          "Wilting at midday only",
+          "White cottony clusters"
+        ],
+        "answer": 1,
+        "explanation": "Spider mites produce fine silk webbing and stippled, yellowing leaves."
+      },
+      {
+        "question": "What should you do first when you notice a few pests?",
+        "options": [
+          "Spray the whole garden with insecticide",
+          "Wait and monitor for predators",
+          "Remove all plants",
+          "Dust the soil with chemicals"
+        ],
+        "answer": 1,
+        "explanation": "Monitoring gives natural enemies time to act and avoids unnecessary broad sprays."
+      },
+      {
+        "question": "Which practice helps conserve spiders in a kitchen garden?",
+        "options": [
+          "Keeping the soil bare and dusty",
+          "Spraying ants regularly",
+          "Maintaining rough mulch and border vegetation",
+          "Using broad-spectrum dusts"
+        ],
+        "answer": 2,
+        "explanation": "Spiders need shelter and undisturbed habitat, which mulch and border plants provide."
+      }
+    ],
+    "qna": [
+      {
+        "question": "My plants are covered in aphids after I sprayed for ants. What happened?",
+        "modelAnswer": "The ant spray likely killed ladybirds and other aphid predators along with the ants. Without these predators, aphids multiplied rapidly. Stop all broad sprays, remove heavy infestations by hand, and encourage ladybirds and hoverflies by planting dill or fennel."
+      },
+      {
+        "question": "How can I tell if beneficial insects are present in my garden?",
+        "modelAnswer": "Look for ladybird adults and larvae, hoverfly larvae among aphid colonies, tiny parasitic wasps, and spider webs. Also check for mummified aphids, which indicate parasitoid wasps. If you see none of these, your natural pest control is weak."
+      },
+      {
+        "question": "Is neem oil safe for beneficial insects?",
+        "modelAnswer": "Neem oil is relatively safe when used sparingly and spot-treated, but repeated broad applications can still harm soft-bodied beneficials. Use it only on infested areas, in the evening, and avoid spraying flowers where pollinators visit."
+      }
+    ]
+  }
+}

@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 5, "clarity": 5, "language": 5, "template": 4}, "issues": ["At about 102 words, the text falls a bit short of the requested 120 words."]}

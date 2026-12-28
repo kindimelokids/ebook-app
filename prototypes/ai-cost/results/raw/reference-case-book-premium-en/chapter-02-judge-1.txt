@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 4, "clarity": 5, "language": 5, "template": 3}, "issues": ["Title is a placeholder (\"zzz\") rather than a real chapter title.", "Length is well under the ~930-word request (roughly 330 words), so the chapter is incomplete.", "Only one case is present, and the case title is null, leaving the reference-case structure thin."]}

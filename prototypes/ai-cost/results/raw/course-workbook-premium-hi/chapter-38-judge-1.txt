@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 5, "clarity": 5, "language": 5, "template": 4}, "issues": ["अध्याय की लंबाई लगभग 1852 शब्दों की माँग से कम है (लगभग 1100-1200 शब्द), जिससे template स्कोर घटता है।"]}

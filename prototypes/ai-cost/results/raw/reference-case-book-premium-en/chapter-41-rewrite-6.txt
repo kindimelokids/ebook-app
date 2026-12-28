@@ -1,0 +1,373 @@
+{
+  "title": "Leaf Spots and Blights",
+  "cases": [
+    {
+      "title": "Tomato Early Blight After Rain",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A home gardener in Pune noticed brown spots on the lower tomato leaves a week after heavy rain. The spots spread upward, and some leaves turned yellow and dropped."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Early blight is a fungal disease caused by Alternaria solani. It starts on older leaves as small brown spots with concentric rings, then spreads upward."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Look for target-like rings in the spots.",
+              "Check if spots are mostly on lower leaves first.",
+              "See if yellowing surrounds the spots."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Remove infected lower leaves and destroy them. Stake plants to improve airflow. Apply a labeled fungicide such as mancozeb or chlorothalonil if disease is severe, following label directions."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Mulch around plants to prevent soil splash. Water at the base, not overhead. Rotate tomatoes with non-solanaceous crops for at least two years."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review weekly during rainy periods and after heavy rain."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Over-spraying can harm beneficial insects and leave residues. Removing too many leaves at once can reduce yield."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Pepper Bacterial Leaf Spot",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A gardener in Kerala saw dark, water-soaked spots on pepper leaves after monsoon rains. The spots had yellow halos and leaves dropped."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Bacterial leaf spot is caused by Xanthomonas species. It spreads by splashing water and contaminated seed."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Check for water-soaked spots that turn brown with yellow halos.",
+              "Look for spots on both leaves and fruit.",
+              "Confirm by sending a sample to a plant clinic if unsure."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Remove infected plants and debris. Avoid overhead watering. Use copper-based bactericides only if recommended by local extension, and follow label rates."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Use certified disease-free seed. Rotate crops and avoid working in wet fields."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review every few days during wet weather."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Copper sprays can cause leaf burn if overused. Do not compost infected debris."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Cucurbit Downy Mildew",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A gardener in West Bengal found yellow angular spots on cucumber leaves after humid weather. The underside showed gray-purple growth."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Downy mildew is caused by Pseudoperonospora cubensis. It thrives in high humidity and spreads by wind and splashing water."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Check for angular yellow spots limited by leaf veins.",
+              "Look for fuzzy growth on the underside in the morning.",
+              "Note if spots appear first on older leaves."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Improve airflow, avoid overhead irrigation, and remove severely infected leaves. Use fungicides labeled for downy mildew, such as metalaxyl or mancozeb, only as directed."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Choose resistant varieties and plant in well-drained beds. Space plants to reduce humidity."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review after rain or when humidity stays high for several days."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Fungicides may be ineffective if applied late. Overuse can lead to resistance."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Rose Black Spot",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A rose grower in Delhi noticed black spots with fringed edges on lower leaves, followed by yellowing and leaf drop after rain."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Black spot is a fungal disease caused by Diplocarpon rosae. It spreads by water splash and survives on fallen leaves."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Look for black spots with feathery margins.",
+              "Check for yellow leaves that drop early.",
+              "Inspect plants after rain or overhead watering."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Remove and destroy infected leaves and fallen debris. Prune for airflow. Apply a labeled fungicide such as chlorothalonil or neem oil if needed."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Water at the base and avoid wetting leaves. Mulch to prevent splash."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review weekly during wet weather."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Fungicides can harm beneficial insects if misused. Do not compost infected leaves."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Spinach White Leaf Spot",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A gardener in Tamil Nadu saw small circular spots with white centers and brown borders on spinach leaves after rain splash."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "White leaf spot is caused by Cercospora species. It spreads by splashing water and infected seed."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Check for spots with white or tan centers and dark margins.",
+              "Look for spots mainly on older leaves.",
+              "Inspect seed for discoloration if planting new beds."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Remove infected leaves, improve airflow, and avoid overhead watering. Use fungicides labeled for leafy greens only if disease is severe."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Rotate crops and use clean seed. Avoid working among wet plants."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review after rain and at harvest."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Do not eat leaves with heavy infection. Fungicide residues on greens require strict adherence to pre-harvest intervals."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Bean Anthracnose",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A gardener in Karnataka saw dark, sunken spots on bean pods and leaves after rainy weather. Spots had reddish-brown borders."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Anthracnose is caused by Colletotrichum lindemuthianum. It spreads by splashing water and contaminated seed."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Check pods for sunken dark spots.",
+              "Look for black veins on the underside of leaves.",
+              "Inspect seedlings for dark lesions on stems."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Remove infected plants and debris. Avoid overhead irrigation. Use certified disease-free seed and rotate crops."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Plant resistant varieties if available. Do not save seed from infected plants."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review at flowering and pod formation, especially after rain."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Infected seed can carry the disease to the next season. Fungicides are not a substitute for clean seed."
+          }
+        ]
+      ]
+    }
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Water at the base",
+        "text": "Avoid overhead watering to reduce splash dispersal of spores. Use drip or a watering can aimed at the soil."
+      },
+      {
+        "heading": "Remove lower leaves",
+        "text": "Prune infected lower leaves early and destroy them. This reduces inoculum and improves airflow."
+      },
+      {
+        "heading": "Rotate crops",
+        "text": "Avoid planting the same family in the same bed for at least two years. This breaks disease cycles."
+      }
+    ],
+    "mcqs": [
+      {
+        "question": "Which pathogen causes early blight in tomato?",
+        "options": ["Alternaria solani", "Xanthomonas campestris", "Pseudoperonospora cubensis", "Diplocarpon rosae"],
+        "answer": 0,
+        "explanation": "Early blight is caused by the fungus Alternaria solani."
+      },
+      {
+        "question": "How does bacterial leaf spot spread?",
+        "options": ["By wind alone", "By splashing water and contaminated seed", "By insects only", "By soil nematodes"],
+        "answer": 1,
+        "explanation": "Bacterial leaf spot spreads mainly through water splash and infected seed."
+      },
+      {
+        "question": "What is a key sign of downy mildew on cucurbits?",
+        "options": ["Black spots with fringed edges", "Angular yellow spots with fuzzy underside growth", "White powdery patches on upper leaves", "Sunken dark spots on pods"],
+        "answer": 1,
+        "explanation": "Downy mildew produces angular yellow spots and fuzzy growth on the leaf underside."
+      },
+      {
+        "question": "Which practice helps prevent black spot in roses?",
+        "options": ["Overhead watering", "Removing fallen leaves", "Planting closely", "Applying nitrogen heavily"],
+        "answer": 1,
+        "explanation": "Removing fallen leaves reduces fungal survival and spread."
+      },
+      {
+        "question": "What is a safe way to manage leaf spots?",
+        "options": ["Spray copper during flowering", "Remove infected leaves and improve airflow", "Use metalaxyl on all crops", "Compost infected debris"],
+        "answer": 1,
+        "explanation": "Removing infected leaves and improving airflow are safe and effective first steps."
+      }
+    ],
+    "qna": [
+      {
+        "question": "Why do leaf spots often start on lower leaves?",
+        "modelAnswer": "Lower leaves are closer to the soil, where splashing water picks up spores and bacteria. They also receive less airflow and sunlight, keeping them moist longer. This makes them the first site of infection after rain."
+      },
+      {
+        "question": "Can I use the same fungicide every time?",
+        "modelAnswer": "No. Repeated use of the same fungicide can lead to resistance. Rotate fungicide groups and follow label directions. Also combine chemical control with cultural practices like sanitation and watering at the base."
+      },
+      {
+        "question": "How do I know if it is a fungus or bacteria?",
+        "modelAnswer": "Fungal spots often have concentric rings or fuzzy growth, while bacterial spots may look water-soaked and have yellow halos. However, laboratory diagnosis is the surest way. When in doubt, consult your local extension service."
+      }
+    ]
+  }
+}

@@ -1,0 +1,429 @@
+{
+  "title": "Downy Mildew and Damp Lesions",
+  "cases": [
+    {
+      "title": "Angular Yellow Patches on Cucumber Leaves",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "Ravi, a balcony gardener in Pune, notices yellow patches on his cucumber leaves. The patches are angular, bounded by leaf veins, and appear after a week of cool, rainy weather."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "These symptoms are classic for downy mildew, caused by Pseudoperonospora cubensis. It thrives in cool, wet conditions and spreads via spores."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Check the underside of leaves for greyish-purple fuzz.",
+              "Look for angular yellow patches that are limited by veins.",
+              "Note recent weather: cool, wet, high humidity."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Remove and destroy affected leaves.",
+              "Improve air circulation by spacing plants and pruning.",
+              "Avoid overhead watering; water at soil level.",
+              "Apply a copper-based fungicide if severe."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Prevent downy mildew by choosing resistant varieties and keeping foliage dry. In humid regions, consider growing cucumbers on trellises."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review disease progress every 3-4 days, especially during cool, wet spells."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "If left unchecked, downy mildew can defoliate plants rapidly. Overuse of fungicides can lead to resistance."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Grey Growth Under Grape Leaves",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "Meera in Nashik observes greyish growth under grape leaves and yellow patches on top. The vineyard has been foggy and cool for days."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "This is downy mildew of grape, caused by Plasmopara viticola. The grey growth consists of spores."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Inspect leaf undersides for white to grey downy growth.",
+              "Check for oily yellow spots on upper surface.",
+              "Monitor humidity and leaf wetness."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Prune to open canopy and improve airflow.",
+              "Remove infected leaves and shoots.",
+              "Apply fungicides such as metalaxyl or copper oxychloride as per label.",
+              "Avoid wetting foliage."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Use resistant rootstocks and maintain good vineyard sanitation. Early intervention is key."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check weekly during humid periods; after rain, inspect within 2 days."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Fungicide resistance can develop; rotate chemicals. Overhead irrigation worsens the problem."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Damp Lesions on Spinach",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "Anita in Kolkata finds damp, greyish lesions on spinach leaves. The plants are in a shaded bed and have been wet for days."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Downy mildew on spinach (Peronospora farinosa) causes yellow patches on top and grey-purple mold underneath."
+          ]
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Look for yellowing on upper leaf surface.",
+              "Check underside for greyish fuzzy growth.",
+              "Note if leaves remain wet for long periods."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Harvest early and remove affected leaves.",
+              "Improve drainage and reduce humidity.",
+              "Space plants for better airflow.",
+              "Use drip irrigation instead of overhead."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Plant resistant varieties and avoid overcrowding. Rotate crops with non-host plants."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Monitor every 2-3 days during cool, wet weather."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Dense planting can exacerbate disease. Fungicides are rarely needed in home gardens if cultural controls are timely."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Angular Patches on Basil",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "Suresh in Bengaluru notices angular yellow patches on basil leaves, with grey growth underneath. The plants are in a balcony with poor air circulation."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Downy mildew of basil (Peronospora belbahrii) causes these symptoms and can spread quickly."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Check leaf undersides for dark grey fuzzy growth.",
+              "Observe if yellowing is vein-limited.",
+              "Test air circulation around plants."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Remove and destroy infected plants.",
+              "Increase spacing and airflow.",
+              "Avoid overhead watering.",
+              "Consider growing resistant varieties."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Basil downy mildew is seed-borne; use certified disease-free seeds. Keep foliage dry."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Inspect plants daily during humid weather; act immediately if symptoms appear."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "The disease can spread to other basil plants rapidly; early removal is crucial."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Lettuce Downy Mildew",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "Priya in Delhi finds yellow patches on lettuce leaves, with white downy growth underneath. The weather has been cool and foggy."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Downy mildew (Bremia lactucae) affects lettuce in cool, moist conditions."
+          ]
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Look for yellow angular spots on upper leaves.",
+              "Check underside for white fluffy growth.",
+              "Note if plants are in shaded, humid spots."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Remove affected leaves.",
+              "Improve air circulation and reduce humidity.",
+              "Water at base, avoid wetting leaves.",
+              "Apply fungicide if necessary."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Use resistant lettuce varieties and avoid dense planting. Crop rotation helps."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check plants every 3 days during cool, wet periods."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "High humidity and poor airflow favor disease; fungicides may be less effective if conditions persist."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Damp Lesions on Rose Leaves",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "Kiran in Shimla observes damp, greyish lesions on rose leaves, with some yellowing. The roses are in a shaded area and have been wet from rain."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Downy mildew on roses (Peronospora sparsa) causes purplish to grey lesions and leaf drop."
+          ]
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Inspect for purplish or grey spots on leaves.",
+              "Check for grey fuzz underneath in humid conditions.",
+              "Look for leaf yellowing and premature drop."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Remove infected leaves and canes.",
+              "Improve air circulation by pruning.",
+              "Avoid overhead watering.",
+              "Apply appropriate fungicide."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Plant roses in sunny spots with good airflow. Sanitation is important."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Monitor weekly, especially after rain or fog."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Disease can be confused with black spot; accurate diagnosis is essential."
+          }
+        ]
+      ]
+    }
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Water at Soil Level",
+        "text": "Avoid wetting foliage to reduce downy mildew incidence. Use drip irrigation or a watering can with a spout."
+      },
+      {
+        "heading": "Improve Airflow",
+        "text": "Space plants adequately and prune to allow air circulation. This reduces humidity around leaves."
+      },
+      {
+        "heading": "Act Early",
+        "text": "Remove infected leaves immediately to prevent spore spread. Early intervention is most effective."
+      }
+    ],
+    "mcqs": [
+      {
+        "question": "What is a key symptom of downy mildew on cucumber?",
+        "options": [
+          "Round brown spots",
+          "Angular yellow patches bounded by veins",
+          "White powdery growth on top",
+          "Black lesions on stems"
+        ],
+        "answer": 1,
+        "explanation": "Downy mildew on cucumber typically causes angular yellow patches that are limited by leaf veins."
+      },
+      {
+        "question": "Which condition favors downy mildew development?",
+        "options": [
+          "Hot, dry weather",
+          "Cool, wet weather",
+          "Windy, sunny days",
+          "High temperatures and low humidity"
+        ],
+        "answer": 1,
+        "explanation": "Downy mildew pathogens thrive in cool, wet conditions with high humidity."
+      },
+      {
+        "question": "Where would you look for the grey growth of downy mildew?",
+        "options": [
+          "On the upper leaf surface",
+          "On the underside of leaves",
+          "On stems only",
+          "In the soil"
+        ],
+        "answer": 1,
+        "explanation": "The greyish downy growth, consisting of spores, typically appears on the underside of leaves."
+      },
+      {
+        "question": "What is a recommended cultural control for downy mildew?",
+        "options": [
+          "Overhead watering",
+          "Crowding plants",
+          "Improving air circulation",
+          "Applying nitrogen fertilizer"
+        ],
+        "answer": 2,
+        "explanation": "Improving air circulation reduces humidity and leaf wetness, creating less favorable conditions for downy mildew."
+      },
+      {
+        "question": "Which of these plants is commonly affected by downy mildew?",
+        "options": [
+          "Tomato",
+          "Grape",
+          "Potato",
+          "Carrot"
+        ],
+        "answer": 1,
+        "explanation": "Grape is commonly affected by downy mildew (Plasmopara viticola), especially in cool, wet conditions."
+      }
+    ],
+    "qna": [
+      {
+        "question": "How can I distinguish downy mildew from powdery mildew?",
+        "modelAnswer": "Downy mildew appears as greyish or purplish fuzz on the underside of leaves, often with yellow patches on top, and favors cool, wet conditions. Powdery mildew appears as white powdery growth on both leaf surfaces and favors warm, dry conditions with high humidity."
+      },
+      {
+        "question": "What should I do if my cucumber plants have downy mildew?",
+        "modelAnswer": "Remove and destroy infected leaves immediately. Improve air circulation by spacing plants and pruning. Avoid overhead watering, and consider applying a copper-based fungicide if the disease is severe. Monitor plants closely and repeat treatments as needed."
+      },
+      {
+        "question": "Can downy mildew spread to other plants in my garden?",
+        "modelAnswer": "Yes, downy mildew spores can spread via wind and water splash to other susceptible plants. It is important to remove infected plant material promptly, avoid wetting foliage, and maintain good sanitation to reduce spread."
+      }
+    ]
+  }
+}
+--- check: not JSON: Expecting ',' delimiter: line 129 column 11 (char 4173)

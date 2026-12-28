@@ -1,0 +1,1 @@
+chapters/0: Additional properties are not allowed ('checklist' was unexpected); extras must be exactly ['tips', 'worksheet', 'mcqs', 'qna', 'checklist']; 3845 words, target 1769 (70% to 150%)

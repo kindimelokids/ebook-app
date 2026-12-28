@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 4, "clarity": 5, "language": 4, "template": 4}, "issues": ["Dialogue is not enclosed in quotation marks (e.g., 'Please, Momo, said Bina' and 'Here, Bina, he said'), which is a punctuation error in English and can confuse young readers.", "Word count falls short of the requested 144 words (roughly 105 words)."]}

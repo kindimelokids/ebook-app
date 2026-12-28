@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 4, "clarity": 5, "language": 5, "template": 5}, "issues": ["Dialogue has no quotation marks or speech punctuation. \"सुबह हो गई!\" is unmarked as speech (only one dash/quote convention would help a child reader)", "The chapter sets up sharing (the theme) but does not introduce or hint at it — no sharing-related hook in part-01"]}

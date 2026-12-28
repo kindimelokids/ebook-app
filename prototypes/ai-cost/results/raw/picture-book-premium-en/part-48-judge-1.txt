@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 4, "usefulness": 5, "clarity": 5, "language": 5, "template": 4}, "issues": ["Refers to a 'heavy tummy' from a prior scene without context, so a reader starting here may be confused, though this is expected in a part-48 installment", "Each page is short, so the visual layout should carry the emotional payoff rather than text alone"]}

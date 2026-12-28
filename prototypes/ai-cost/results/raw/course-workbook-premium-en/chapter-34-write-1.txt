@@ -1,0 +1,196 @@
+{
+  "title": "Chapter 34: Old Regime Deductions",
+  "intro": "Even if the new tax regime is now the default, the old regime still rewards you for investing, insuring, and paying rent, so learn the rules and keep the right documents.",
+  "sections": [
+    {
+      "heading": "Why the Old Regime Still Matters",
+      "paragraphs": [
+        "The new tax regime is now the default, offering lower slab rates but almost no deductions. The old regime, however, still exists, and for many first-time earners it can mean a lower tax bill if you claim the right exemptions and deductions. The old regime allows you to reduce your taxable income through specific sections of the Income Tax Act, such as 80C, 80D, and the HRA exemption. But these benefits come with conditions and paperwork. This chapter walks you through three of the most common and valuable old-regime claims: Section 80C, Section 80D, and the House Rent Allowance (HRA) exemption. It also tells you exactly which documents you need to keep so your claim is not questioned later.",
+        "Before you dive in, remember that choosing the old regime is a year-long decision. You need to opt for it while filing your return, and if you are a salaried employee without business income, you can switch between regimes each year. However, if you have business income, you can switch only once in a lifetime. So while the old regime can save you money, it also demands planning. The good news is that the three deductions covered here are straightforward once you understand the limits and the proof required. Let us start with the most popular one: Section 80C."
+      ],
+      "figureCaption": "A simple comparison chart showing old regime deductions versus new regime slab benefits.",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "The old regime is optional; you must actively choose it when filing your return."
+        },
+        {
+          "kind": "tip",
+          "text": "Use the online tax calculator on the income tax portal to compare both regimes before you decide."
+        }
+      ]
+    },
+    {
+      "heading": "Section 80C: The 1.5 Lakh Basket",
+      "paragraphs": [
+        "Section 80C is the most well-known deduction, allowing you to reduce your taxable income by up to Rs 1.5 lakh per financial year. You can claim this deduction for a variety of investments and expenses, including contributions to the Public Provident Fund (PPF), Employees' Provident Fund (EPF), Equity Linked Savings Scheme (ELSS) mutual funds, life insurance premiums, principal repayment on a home loan, tuition fees for children, and five-year fixed deposits with banks or post offices. The list is long, but the cap is fixed at Rs 1.5 lakh, so you cannot claim more than that even if you invest more. Also, the deduction is available only if you opt for the old regime.",
+        "For a first-time earner, the easiest way to claim 80C is through your EPF contributions, which are automatically deducted from your salary. You can also open a PPF account or start a SIP in an ELSS fund. But here is the catch: you must have proof. For EPF, your Form 16 or salary slip shows the contribution. For PPF, you need the passbook or statement. For ELSS, you need the statement from the mutual fund. For life insurance, you need the premium receipt. For tuition fees, you need the school receipt. Keep these documents safe because if the tax department asks for proof, you must be able to produce them. Without proof, the deduction can be disallowed, and you may have to pay tax plus interest.",
+        "One more thing: some investments under 80C have a lock-in period. ELSS funds have a three-year lock-in, PPF has a fifteen-year lock-in, and five-year tax-saving FDs cannot be withdrawn early. So do not invest just for the tax break; make sure the product suits your financial goals. Also, remember that the deduction is from your gross total income, so it reduces your taxable income, not your tax directly. The actual tax saving depends on your slab rate. If you are in the 20% slab, Rs 1.5 lakh deduction saves you Rs 30,000 in tax (plus cess). If you are in the 30% slab, it saves you Rs 45,000 (plus cess). So the higher your income, the more valuable the deduction."
+      ],
+      "figureCaption": "Infographic of 80C investment options with their lock-in periods.",
+      "callouts": [
+        {
+          "kind": "tip",
+          "text": "Consolidate your 80C investments in one place and track them in a simple spreadsheet."
+        },
+        {
+          "kind": "key-point",
+          "text": "You can claim 80C only in the old regime; the new regime does not allow it."
+        }
+      ]
+    },
+    {
+      "heading": "Section 80D: Health Insurance Premiums",
+      "paragraphs": [
+        "Section 80D gives you a deduction for health insurance premiums paid for yourself, your spouse, your children, and your parents. The limit depends on your age and whether you insure your parents. For individuals below 60, the maximum deduction is Rs 25,000 for self, spouse, and children, plus an additional Rs 25,000 for parents (or Rs 50,000 if parents are senior citizens). If you are a senior citizen, the limit for your own policy is Rs 50,000. You can also claim a deduction of up to Rs 5,000 for preventive health check-ups, but this is within the overall limit. The deduction is available only if you pay the premium in the financial year, and you must have the receipt. Cash payments are not allowed except for preventive check-ups, so always pay by cheque, credit card, or digital mode.",
+        "For a first-time earner, buying health insurance is a smart move anyway, and the tax deduction is a bonus. But you need to keep the premium receipt and the policy document. If you are paying for your parents' policy, keep a separate receipt in your name. Also, note that the deduction is available for premiums paid for your parents only if they are dependent on you? Actually, the law does not require them to be dependent; you can claim even if they are not, as long as you pay the premium. However, you cannot claim the same premium if your parents are already claiming it. So coordinate with your family to avoid duplicate claims. The proof required is the premium receipt and the policy schedule showing the sum insured and the members covered."
+      ],
+      "figureCaption": "A sample health insurance premium receipt with key fields highlighted.",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "80D deduction is available for premiums paid for self, spouse, children, and parents."
+        },
+        {
+          "kind": "tip",
+          "text": "Pay premiums digitally to keep a clear trail and avoid cash payment issues."
+        }
+      ]
+    },
+    {
+      "heading": "HRA Exemption: Rent Paid",
+      "paragraphs": [
+        "If you are a salaried employee and receive House Rent Allowance (HRA) as part of your salary, you can claim an exemption for the rent you pay. The exemption is the least of three amounts: actual HRA received, rent paid minus 10% of basic salary, and 50% of basic salary if you live in a metro city (Delhi, Mumbai, Kolkata, Chennai) or 40% if you live elsewhere. This exemption is available only in the old regime. To claim it, you need to submit rent receipts to your employer, and if your annual rent exceeds Rs 1 lakh, you must also provide the landlord's PAN. If the landlord does not have a PAN, you can give a declaration, but it is better to have the PAN.",
+        "The documents you need are rent receipts, a rent agreement, and the landlord's PAN (if applicable). Rent receipts should be on revenue stamp if the rent is above Rs 5,000 per month, and they should include the landlord's name, your name, the amount, the period, and the landlord's signature. Keep these documents safe because you may need them if the tax department asks for proof. Also, remember that HRA exemption is only for the rent you pay for your residential accommodation. You cannot claim it for a home loan EMI or for rent paid to a relative unless you have a genuine rental agreement and can prove the payment. If you live with your parents and pay them rent, you can claim HRA exemption, but your parents must declare that rental income in their tax return. So be transparent."
+      ],
+      "figureCaption": "A sample rent receipt with all required details filled in.",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "HRA exemption requires rent receipts and, if rent exceeds Rs 1 lakh a year, the landlord's PAN."
+        },
+        {
+          "kind": "tip",
+          "text": "Always pay rent through bank transfer to create a clear payment record."
+        }
+      ]
+    },
+    {
+      "heading": "Documents Checklist and Common Mistakes",
+      "paragraphs": [
+        "To claim these deductions smoothly, you need to organize your documents. For 80C, keep your EPF statement, PPF passbook, ELSS statement, life insurance premium receipt, home loan interest certificate, and tuition fee receipts. For 80D, keep health insurance premium receipts and policy documents. For HRA, keep rent receipts, rent agreement, and landlord's PAN. Make a folder—physical or digital—and store these documents as you go, not at the last minute. A common mistake is to claim deductions without proof. Another is to forget that these deductions are only available in the old regime. Also, some people claim HRA and home loan interest together, which is allowed if you own a house and live in a different city, but you must follow the rules. Finally, do not overclaim: if you invest Rs 2 lakh in 80C, you can only claim Rs 1.5 lakh. The excess is ignored, so plan your investments to stay within the limit."
+      ],
+      "figureCaption": "A checklist table of documents for 80C, 80D, and HRA.",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "Keep all deduction proofs for at least six years after the end of the financial year."
+        },
+        {
+          "kind": "tip",
+          "text": "Review your documents before submitting investment declarations to your employer."
+        }
+      ]
+    }
+  ],
+  "summary": [
+    "The old tax regime offers valuable deductions under Section 80C, 80D, and the HRA exemption, but they come with conditions and paperwork. Section 80C allows up to Rs 1.5 lakh deduction for specified investments like PPF, EPF, ELSS, and life insurance. Section 80D gives deductions for health insurance premiums for self and parents. The HRA exemption lets salaried employees claim rent paid, subject to a formula. Each claim requires specific documents: investment proofs, premium receipts, rent receipts, and PAN details. Without proof, the deduction can be denied.",
+    "Before choosing the old regime, compare your tax liability under both regimes using an online calculator. If you have significant investments and rent payments, the old regime may save you more. But if you prefer simplicity and lower rates, the new regime might be better. Whichever you choose, maintain a habit of keeping financial records organized throughout the year. This will make filing your return stress-free and ensure you claim everything you are entitled to."
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Start early",
+        "text": "Begin tax-saving investments at the start of the financial year to avoid last-minute rush and ensure you have proofs."
+      },
+      {
+        "heading": "Digital copies",
+        "text": "Scan and store all receipts and statements in a cloud folder for easy access during filing."
+      },
+      {
+        "heading": "Verify landlord PAN",
+        "text": "If your annual rent exceeds Rs 1 lakh, ask your landlord for PAN and include it in your rent receipts."
+      }
+    ],
+    "worksheet": {
+      "title": "Old Regime Deductions Worksheet",
+      "instructions": "Fill in your details and calculate your potential deductions under the old regime. Use your financial documents to complete the items.",
+      "items": [
+        {
+          "kind": "write",
+          "label": "List your 80C investments (e.g., EPF, PPF, ELSS) and the amounts contributed this year."
+        },
+        {
+          "kind": "write",
+          "label": "Enter the health insurance premium paid for self and parents under 80D."
+        },
+        {
+          "kind": "choose",
+          "label": "Do you receive HRA as part of your salary?",
+          "options": ["Yes", "No"]
+        },
+        {
+          "kind": "write",
+          "label": "If yes, calculate your HRA exemption using the formula: least of (actual HRA, rent paid minus 10% of basic, 50%/40% of basic)."
+        },
+        {
+          "kind": "choose",
+          "label": "Have you kept rent receipts and landlord PAN (if applicable)?",
+          "options": ["Yes, all documents ready", "No, need to collect"]
+        }
+      ]
+    },
+    "mcqs": [
+      {
+        "question": "What is the maximum deduction available under Section 80C?",
+        "options": ["Rs 1,00,000", "Rs 1,50,000", "Rs 2,00,000", "Rs 2,50,000"],
+        "answer": 1,
+        "explanation": "Section 80C allows a maximum deduction of Rs 1.5 lakh per financial year."
+      },
+      {
+        "question": "Which of the following is NOT eligible for deduction under Section 80C?",
+        "options": ["PPF contribution", "Life insurance premium", "Health insurance premium", "Tuition fees for children"],
+        "answer": 2,
+        "explanation": "Health insurance premiums are claimed under Section 80D, not 80C."
+      },
+      {
+        "question": "For HRA exemption, if you live in a metro city, the exemption is limited to what percentage of basic salary?",
+        "options": ["30%", "40%", "50%", "60%"],
+        "answer": 2,
+        "explanation": "For metro cities (Delhi, Mumbai, Kolkata, Chennai), HRA exemption is limited to 50% of basic salary."
+      },
+      {
+        "question": "Under Section 80D, what is the maximum deduction for health insurance premium for a senior citizen parent?",
+        "options": ["Rs 25,000", "Rs 30,000", "Rs 50,000", "Rs 75,000"],
+        "answer": 2,
+        "explanation": "For senior citizen parents, the maximum deduction under 80D is Rs 50,000."
+      },
+      {
+        "question": "If your annual rent exceeds Rs 1 lakh, what document must you provide to claim HRA exemption?",
+        "options": ["Landlord's Aadhaar", "Landlord's PAN", "Rent agreement only", "Utility bills"],
+        "answer": 1,
+        "explanation": "When annual rent exceeds Rs 1 lakh, the landlord's PAN is mandatory for HRA exemption."
+      }
+    ],
+    "qna": [
+      {
+        "question": "Can I claim both HRA exemption and home loan interest deduction?",
+        "modelAnswer": "Yes, you can claim both if you meet the conditions. You can claim HRA exemption for the rent you pay for your residence and also claim home loan interest deduction under Section 24(b) for a house you own. However, you cannot claim HRA for the house you own and live in. If you own a house in one city and live in another for work, you can claim both. Ensure you have proper documents for both claims."
+      },
+      {
+        "question": "What happens if I fail to provide proof for my 80C investments?",
+        "modelAnswer": "If you cannot provide proof, the deduction can be disallowed by the tax department. You may have to pay additional tax, interest, and possibly a penalty. Therefore, always keep receipts and statements for all investments. Your employer may ask for proof during investment declaration, and the tax department can ask during assessment. It is safer to maintain records for at least six years."
+      },
+      {
+        "question": "Is it mandatory to opt for the old regime to claim these deductions?",
+        "modelAnswer": "Yes, deductions under 80C, 80D, and HRA exemption are available only if you opt for the old tax regime. The new regime does not allow these deductions. You must choose the old regime when filing your income tax return. If you are a salaried employee, you can switch between regimes each year, but if you have business income, you can switch only once."
+      }
+    ],
+    "checklist": [
+      "I can list at least three investments eligible under Section 80C.",
+      "I can explain the limits and conditions for Section 80D health insurance deduction.",
+      "I can calculate my HRA exemption using the three-step formula.",
+      "I can identify the documents needed for 80C, 80D, and HRA claims."
+    ]
+  }
+}

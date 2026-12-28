@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 5, "clarity": 5, "language": 4, "template": 4}, "issues": ["Word count is about 125 words, somewhat short of the requested 144.", "Dialogue lacks the conventional quote marks (e.g. \"गज्जू भाई, धन्यवाद।\"), which can reduce readability for a child reader."]}

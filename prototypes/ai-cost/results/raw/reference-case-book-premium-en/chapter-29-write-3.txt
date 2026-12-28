@@ -1,0 +1,431 @@
+{
+  "title": "Whitefly and Yellow Sticky Leaves: Cases of Persistent Whitefly Populations, Sooty Mould, and Virus Spread in Crowded Plantings",
+  "cases": [
+    {
+      "title": "The Balcony Tomato Forest",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "Rekha grew twelve tomato plants in six pots on a west-facing balcony in Pune. By week six the plants touched each other, and clouds of tiny white insects rose whenever she watered. Leaves were sticky and yellowing from the bottom up."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "This is a classic whitefly outbreak fuelled by overcrowding. Whitefly adults feed on sap and excrete honeydew, which coats leaves and invites sooty mould. Dense foliage gives them shelter and easy movement between plants."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Turn a leaf over: look for oval, pale-green nymphs and white winged adults.",
+              "Shake a branch: if a white cloud rises, infestation is active.",
+              "Feel leaf surfaces: stickiness indicates honeydew; black film indicates sooty mould.",
+              "Check new growth for curling or yellow mottling, signs of virus."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Thin the canopy: remove lower leaves and any leaf touching a neighbour.",
+              "Space pots so air moves between plants; at least 30 cm between foliage.",
+              "Hang yellow sticky traps at canopy height, one per pot.",
+              "Spray neem oil 3 ml per litre with soap at dusk, every 5 days for three rounds.",
+              "Remove and bag the worst-infested leaves; never compost them."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Whitefly loves still air and soft new growth. Keep the canopy open, avoid excess nitrogen, and treat the undersides of leaves, not the tops. Consistency matters more than strength."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review every 5 days for three weeks. If traps stay clean for two consecutive checks, move to weekly monitoring."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Neem oil can burn leaves in direct sun; spray only at dusk. Over-thinning can shock plants, so remove no more than one-third of foliage at a time."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Sooty Mould on Curry Leaf",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A curry leaf plant in a crowded row of pots near a Chennai window turned black and sticky. The owner thought it was a fungal disease and sprayed fungicide, which did nothing."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Sooty mould is not a primary disease. It grows on honeydew secreted by sap-sucking insects, here whitefly and scale. Treat the insects and the mould disappears; treat the mould alone and it returns."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Wipe a leaf with a white tissue: black comes off, revealing green below.",
+              "Look for whitefly adults under leaves and ants moving on stems.",
+              "Check for sticky sheen on pots and floor."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Wash leaves with a mild soap solution (5 ml per litre) and rinse after 10 minutes.",
+              "Spray neem oil on undersides every 5 days for three rounds.",
+              "Remove heavily coated inner leaves to open the canopy.",
+              "Control ants with a sticky band around the pot base."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Do not panic and use strong fungicides. Sooty mould is a symptom; the real target is the insect. Once honeydew stops, the black film dries and flakes off with new growth."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check weekly for three weeks. New leaves should emerge clean; old black leaves may stay marked but will not spread."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Soap spray can scorch tender leaves if left too long or applied in sun. Rinse thoroughly and test on one leaf first."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Virus in Crowded Chilli Beds",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "In a raised bed in Nagpur, chilli plants were planted 15 cm apart. By flowering, some plants showed curling, mosaic yellowing, and stunted growth. Whitefly numbers were high on the undersides."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Whitefly transmits viruses such as leaf curl and mosaic. Crowding increases movement between plants and makes early roguing difficult. Once a plant is infected, no spray cures the virus."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Compare healthy and sick plants: virus causes patchy mottling and curling, not uniform yellowing.",
+              "Check new leaves for distortion and reduced size.",
+              "Shake plants to estimate whitefly numbers; more than a few per plant is high."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Remove and destroy virus-infected plants immediately, bagged, away from the bed.",
+              "Thin the bed to at least 45 cm between plants; remove overlapping leaves.",
+              "Install yellow sticky traps and spray neem oil every 5 days for three rounds.",
+              "Do not save seed from infected plants.",
+              "For the next season, choose resistant varieties and use a physical barrier net."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Virus control is mostly prevention. Keep whitefly numbers low from seedling stage, and remove sick plants early. A single infected plant left in a crowded bed can seed the whole row."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review the bed every 3 days for new curling. If new cases appear after roguing, increase spacing further and re-check traps."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Removing too many plants at once can expose remaining plants to wind and sun. Remove sick plants gradually and water lightly after thinning."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Hibiscus Hedge Whitefly",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A hibiscus hedge along a boundary wall in Kochi was dense and never pruned. Leaves were sticky, with black mould on the inner foliage, and whiteflies were present year-round."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Hibiscus is a preferred host. A dense, unpruned hedge creates a permanent reservoir. Whitefly populations build up inside the hedge and move to nearby vegetables."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Part the hedge and inspect inner leaves: whitefly and mould are usually worst inside.",
+              "Check for ants and sticky residue on the wall.",
+              "Look for yellow, cupped new leaves at shoot tips."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Prune the hedge to open the centre; remove one-third of inner branches.",
+              "Spray neem oil on undersides, focusing on the inner canopy, every 5 days for three rounds.",
+              "Wash moulded leaves with soap solution and rinse.",
+              "Keep a 50 cm gap between the hedge and any vegetable pots."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "A hedge is a source, not just a garden feature. If you grow vegetables nearby, manage the hedge first. Pruning alone reduces whitefly shelter significantly."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review 10 days after pruning. If whitefly persists, repeat pruning lightly and continue sprays for two more rounds."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Heavy pruning can reduce flowering for a season. Do it in stages and avoid pruning just before a flush you want to keep."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Grow Bag Greens Under Net",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A terrace gardener in Delhi grew spinach and coriander in grow bags under a fine net. Whitefly still appeared, and leaves were yellow and sticky. The net was old and had tears."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Physical barriers work only if intact and properly sealed. Whitefly can enter through tears or gaps at the base. Crowded grow bags inside a net create a warm, still microclimate."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Inspect net for holes, especially at corners and where it meets the floor.",
+              "Shake plants: any whitefly means the barrier has failed.",
+              "Check undersides of leaves for nymphs."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Repair or replace the net; seal gaps with clips or tape.",
+              "Space grow bags at least 25 cm apart and thin seedlings.",
+              "Hang yellow sticky traps inside the net.",
+              "Spray neem oil every 5 days for three rounds, then reassess."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "A net is not a guarantee. Check it weekly, and do not rely on it alone. Combine with traps and canopy management."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review weekly for four weeks. If whitefly is gone and net is intact, continue weekly checks."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Netting can raise humidity and encourage mould. Ventilate during the day and avoid overhead watering."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Mixed Pots on a Window Sill",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A Kolkata window sill held mint, basil, and a small tomato in touching pots. Whitefly appeared on tomato, then mint, and leaves became sticky. The gardener sprayed the tomato only."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Whitefly moves easily between touching pots. Treating one plant leaves a reservoir on neighbours. Mint and basil can host whitefly even if they show less damage."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Inspect all pots, including herbs, for adults and nymphs.",
+              "Check for sticky leaves on plants you thought were healthy.",
+              "Look for ants moving between pots."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Separate pots by at least 20 cm; stop leaves from touching.",
+              "Treat all pots together with neem oil every 5 days for three rounds.",
+              "Remove the most infested leaves from each plant.",
+              "Use yellow sticky traps on the sill."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "In mixed plantings, treat the whole group, not just the visibly damaged plant. Whitefly is a community problem."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review every 5 days for three weeks. If traps remain clean, return to weekly checks."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Neem oil can affect delicate herbs; test on one leaf and avoid spraying close to harvest. Wash herbs before use."
+          }
+        ]
+      ]
+    }
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Yellow traps, not just yellow leaves",
+        "text": "Hang yellow sticky traps at canopy height and replace them when coated. They monitor whitefly and reduce adults before they lay eggs."
+      },
+      {
+        "heading": "Treat undersides",
+        "text": "Whitefly lives and feeds under leaves. Spray and inspect undersides, and open the canopy so sprays reach them."
+      },
+      {
+        "heading": "Space is medicine",
+        "text": "Crowding is the common thread in persistent whitefly. Thin foliage and separate pots so air moves and pests cannot hop from leaf to leaf."
+      }
+    ],
+    "mcqs": [
+      {
+        "question": "What is sooty mould usually a sign of?",
+        "options": [
+          "A primary fungal infection of leaves",
+          "Honeydew from sap-sucking insects",
+          "Nutrient deficiency",
+          "Too much sunlight"
+        ],
+        "answer": 1,
+        "explanation": "Sooty mould grows on honeydew secreted by whitefly and other sap-sucking insects."
+      },
+      {
+        "question": "Which action best reduces whitefly in a crowded planting?",
+        "options": [
+          "Spray fungicide",
+          "Water more often",
+          "Open the canopy and space pots",
+          "Add more nitrogen fertiliser"
+        ],
+        "answer": 2,
+        "explanation": "Whitefly thrives in still, dense foliage; opening the canopy and spacing plants reduces shelter."
+      },
+      {
+        "question": "What should you do with a plant showing virus symptoms?",
+        "options": [
+          "Spray neem oil and keep it",
+          "Remove and destroy it",
+          "Water it more",
+          "Move it to shade"
+        ],
+        "answer": 1,
+        "explanation": "No spray cures plant viruses, so infected plants must be removed to prevent spread."
+      },
+      {
+        "question": "Why are yellow sticky traps useful?",
+        "options": [
+          "They cure virus diseases",
+          "They feed beneficial insects",
+          "They monitor and reduce adult whitefly",
+          "They replace watering"
+        ],
+        "answer": 2,
+        "explanation": "Yellow traps attract and catch adult whitefly, helping monitor and reduce populations."
+      },
+      {
+        "question": "When is the best time to spray neem oil?",
+        "options": [
+          "Midday in full sun",
+          "Dusk",
+          "Just before rain",
+          "Only on flowers"
+        ],
+        "answer": 1,
+        "explanation": "Spraying at dusk reduces leaf burn risk and avoids harming pollinators."
+      }
+    ],
+    "qna": [
+      {
+        "question": "My leaves are sticky and black, but I see no insects. What should I check?",
+        "modelAnswer": "Check undersides of leaves and stems for whitefly nymphs or scale, and look for ants. Sticky black film is honeydew and sooty mould, which appear after sap-sucking insects feed. Treat the insects, not just the mould."
+      },
+      {
+        "question": "Can I stop whitefly without chemicals?",
+        "modelAnswer": "Yes, for mild cases. Open the canopy, space plants, remove heavily infested leaves, use yellow sticky traps, and spray neem oil or soap solution on undersides. Consistency every 5 days for three rounds is key."
+      },
+      {
+        "question": "How do I know if yellowing is virus or nutrient deficiency?",
+        "modelAnswer": "Virus usually causes patchy mottling, curling, and stunting on new growth, often in patches. Nutrient deficiency tends to be more uniform, often on older or newer leaves depending on the nutrient. If in doubt, remove a suspect plant and monitor."
+      }
+    ]
+  }
+}

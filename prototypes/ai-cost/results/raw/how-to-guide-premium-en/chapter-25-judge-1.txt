@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 5, "clarity": 5, "language": 5, "template": 4}, "issues": ["Length runs well past the requested ~1008 words (approximately 1,400+ words), costing a template point.", "Several 'steps' are brief and could be slightly more detailed to justify the extra length."]}

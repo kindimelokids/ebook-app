@@ -1,0 +1,1 @@
+chapters/0/cases/0: Additional properties are not allowed ('partsCount' was unexpected); chapters/0/cases/0/parts/0/0: 'The Situation' is not valid under any of the given schemas; chapters/0/cases/0/parts/0/1: 'Ramesh grows six tomato plants in pots on a Mumbai terrace. The lower leaves look healthy and dark, but the new growth ; 2194 words, target 930 (70% to 150%)

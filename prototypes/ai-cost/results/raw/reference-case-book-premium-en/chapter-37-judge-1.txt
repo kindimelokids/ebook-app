@@ -1,0 +1,14 @@
+{
+  "scores": {
+    "accuracy": 5,
+    "usefulness": 4,
+    "clarity": 5,
+    "language": 5,
+    "template": 4
+  },
+  "issues": [
+    "Chapter length is below pattern for requested unit.",
+    "Use of 'quasi-' can be replaced with plain text.",
+    "Compost and manure advice is generalized; region-specific caveats may improve usefulness."
+  ]
+}

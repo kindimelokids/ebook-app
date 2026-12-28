@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 4, "clarity": 5, "language": 5, "template": 4}, "issues": ["Word count is about 65 words, well short of the requested 120 for this unit", "Ending states the sharing lesson instead of showing it through action, which is weak for a picture-book payoff"]}

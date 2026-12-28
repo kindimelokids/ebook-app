@@ -1,0 +1,373 @@
+{
+  "title": "Nitrogen Deficiency Patterns",
+  "cases": [
+    {
+      "title": "The Pale Balcony Spinach",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A retired teacher in Pune grows spinach in six balcony pots. Over three weeks, all plants turn uniformly pale green to yellow, starting with older leaves. Growth is slow and leaves are small."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Uniform yellowing of older leaves first, with stunted growth across all pots, points to nitrogen deficiency. Nitrogen is mobile in plants, so older leaves give up nitrogen to new growth."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check soil colour and texture; sniff for sourness. Pull one plant: roots should be white and firm. If roots are brown and mushy, it is waterlogging, not simple nitrogen shortage."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Apply a light dose of urea or ammonium sulphate: one teaspoon per pot, dissolved in two litres of water.",
+              "Repeat after ten days if new leaves are still pale.",
+              "Add well-rotted compost as a slow-release source."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Do not overdo nitrogen; excess causes soft, dark leaves and attracts pests. Keep pots well-drained and water regularly but not excessively."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review after seven days; new leaves should be a healthier green. If not, check for root problems or consider a soil test."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Over-application can burn roots and cause nitrate accumulation. If yellowing persists despite feeding, suspect overwatering or cold weather."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Compete with Weeds",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A home gardener in Kerala grows coriander and fenugreek in a raised bed. Weeds have taken over half the bed, and the crop plants are pale and spindly."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "The weeds are outcompeting the crop for nitrogen and light. The crop shows classic nitrogen hunger: pale older leaves and slow growth."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Inspect the bed: are weeds taller and denser than the crop? Pull a few crop plants; roots are likely small and shallow."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Remove weeds carefully, including roots, without disturbing crop roots too much.",
+              "Apply a nitrogen-rich organic fertiliser such as diluted fish emulsion or vermicompost tea.",
+              "Mulch around plants to suppress future weeds."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Weed early and often; do not let weeds go to seed. Keep the bed well-mulched and water deeply but less frequently to encourage deeper crop roots."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check after one week for new growth and re-weed as needed. Review the bed's fertility after harvest."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Aggressive weeding can damage crop roots. If you use herbicides, follow label instructions strictly and avoid drift onto crops."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Sawdust Mulch Lock-Up",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A gardener in Himachal mulches tomato beds with fresh sawdust to conserve moisture. Plants become uniformly pale and stunted despite regular watering."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Fresh sawdust has a high carbon-to-nitrogen ratio. Microbes decomposing it consume available nitrogen, leaving little for the plants—a temporary lock-up."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check that the sawdust is fresh, not composted. Look for yellowing starting on older leaves. A soil test would show low available nitrogen."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Remove the fresh sawdust or mix it into the soil with extra nitrogen.",
+              "Apply a quick nitrogen source like urea or ammonium sulphate at recommended rates.",
+              "In future, compost sawdust before use or add nitrogen alongside it."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Use aged, composted sawdust or combine it with a nitrogen source. Monitor plants closely after mulching with high-carbon materials."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review after two weeks; new growth should green up. If not, consider a soil test to confirm nitrogen levels."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Adding too much nitrogen at once can cause salt burn. Apply in split doses and water well."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Waterlogged Roots in Monsoon",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "During heavy monsoon rains in Mumbai, a terrace gardener's chilli plants turn pale yellow and stop growing. The pots have no drainage holes."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Waterlogged soil lacks oxygen, so roots cannot take up nitrogen even if present. This mimics nitrogen deficiency but is actually a root-function problem."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check soil moisture: if it's soggy and smells sour, and roots are brown, it's waterlogging. Healthy roots are white and firm."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Improve drainage immediately: drill holes in pots or repot into well-draining mix.",
+              "Hold off watering until the topsoil dries.",
+              "Apply a light nitrogen feed only after the soil is aerated and roots recover."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Ensure all containers have drainage holes. Use a loose, well-draining potting mix and avoid letting pots sit in water."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check drainage after the next rain. Review pot setup before the next monsoon season."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Repotting stressed plants can cause shock. Do it gently and keep the plant in shade for a few days."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Old Potting Mix Exhaustion",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A gardener in Delhi reuses the same potting soil for three years. This year, the plants are uniformly pale and grow poorly, even with regular watering."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Over time, potting mix loses nutrients, especially nitrogen, and becomes compacted. The plants are starving."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check the soil: is it hard and compacted? Does water run straight through? If so, it's exhausted. A soil test would show low nitrogen."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Refresh the soil: replace at least half with new potting mix and compost.",
+              "Add a balanced organic fertiliser.",
+              "Consider repotting into slightly larger containers with fresh mix."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Replenish potting mix every one to two years. Add compost annually and rotate crops to avoid nutrient depletion."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review plant growth after two weeks. If still pale, apply a water-soluble nitrogen fertiliser."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Repotting can shock plants; do it during a cool period and water well. Avoid over-fertilising to compensate."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Cold Soil in Winter",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "In a cold January in North India, a gardener's lettuce seedlings are pale and barely growing despite adequate moisture and sunlight."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Cold soil slows microbial activity and root uptake of nitrogen. The plants show nitrogen deficiency even if nitrogen is present."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check soil temperature: if it's cold to touch and air temperatures are low, uptake is likely slowed. Plants may green up when it warms."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Use black plastic mulch or cloches to warm the soil.",
+              "Apply a light, water-soluble nitrogen feed; it may be taken up slowly.",
+              "Wait for warmer weather before expecting rapid growth."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Choose cold-tolerant varieties and protect seedlings with row covers. Avoid overwatering in cold conditions."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review when temperatures rise; if plants remain pale, consider other causes."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Excess nitrogen in cold soil can leach away. Apply small amounts and avoid adding more until growth resumes."
+          }
+        ]
+      ]
+    }
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Check Older Leaves First",
+        "text": "Nitrogen deficiency typically shows as uniform yellowing of older leaves first. If new leaves are yellow, suspect iron or sulphur deficiency instead."
+      },
+      {
+        "heading": "Split Applications",
+        "text": "Apply nitrogen in small, frequent doses rather than one large dose. This reduces leaching and salt burn."
+      },
+      {
+        "heading": "Organic Matter Matters",
+        "text": "Regularly add compost to build soil organic matter, which slowly releases nitrogen and improves soil structure."
+      }
+    ],
+    "mcqs": [
+      {
+        "question": "Which leaves usually show nitrogen deficiency symptoms first?",
+        "options": ["Young leaves", "Older leaves", "All leaves equally", "Only new growth"],
+        "answer": 1,
+        "explanation": "Nitrogen is mobile in plants and is moved from older to newer leaves, so older leaves yellow first."
+      },
+      {
+        "question": "What is a common cause of nitrogen lock-up in home gardens?",
+        "options": ["Excess water", "Fresh sawdust mulch", "Too much sunlight", "High potassium"],
+        "answer": 1,
+        "explanation": "Fresh sawdust has a high carbon-to-nitrogen ratio, and microbes use available nitrogen to break it down."
+      },
+      {
+        "question": "Which of the following is a quick-acting nitrogen fertiliser?",
+        "options": ["Bone meal", "Urea", "Wood ash", "Rock phosphate"],
+        "answer": 1,
+        "explanation": "Urea is a concentrated, water-soluble nitrogen source that acts quickly."
+      },
+      {
+        "question": "Yellowing that starts on new leaves is more likely due to deficiency of:",
+        "options": ["Nitrogen", "Iron", "Potassium", "Magnesium"],
+        "answer": 1,
+        "explanation": "Iron is immobile in plants, so deficiency appears on new leaves first."
+      },
+      {
+        "question": "What should you do before applying nitrogen fertiliser if plants are yellow and stunted?",
+        "options": ["Water heavily", "Check roots for waterlogging", "Add more mulch", "Increase sunlight"],
+        "answer": 1,
+        "explanation": "Waterlogged roots cannot take up nitrogen, so fixing drainage is essential first."
+      }
+    ],
+    "qna": [
+      {
+        "question": "How can I tell if my plants have nitrogen deficiency rather than iron deficiency?",
+        "modelAnswer": "Nitrogen deficiency causes uniform yellowing that starts on older leaves, while iron deficiency causes yellowing between veins on new leaves. Check the pattern and which leaves are affected first."
+      },
+      {
+        "question": "I added sawdust mulch and now my plants are pale. What should I do?",
+        "modelAnswer": "Remove the fresh sawdust or mix it into the soil with extra nitrogen. Apply a quick nitrogen fertiliser like urea at recommended rates and water well. In future, compost sawdust before using it."
+      },
+      {
+        "question": "Can overwatering cause nitrogen deficiency symptoms?",
+        "modelAnswer": "Yes, waterlogged soil lacks oxygen, so roots cannot absorb nitrogen even if it is present. Improve drainage and let the soil dry slightly before feeding."
+      }
+    ]
+  }
+}

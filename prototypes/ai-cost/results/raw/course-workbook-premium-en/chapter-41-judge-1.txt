@@ -1,0 +1,12 @@
+{
+  "scores": {
+    "accuracy": 5,
+    "usefulness": 5,
+    "clarity": 5,
+    "language": 5,
+    "template": 4
+  },
+  "issues": [
+    "Word count is somewhat under the requested 1769 words."
+  ]
+}

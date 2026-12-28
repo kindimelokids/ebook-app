@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 5, "clarity": 5, "language": 5, "template": 3}, "issues": ["Length is about 60 words, well short of the requested 144 words.", "With only six very short pages, the sharing sequence feels thin for a 144-word picture book unit; more pages or richer sentences are needed."]}

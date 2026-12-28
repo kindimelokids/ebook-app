@@ -1,0 +1,349 @@
+{
+  "title": "Aphids on Tender Growth",
+  "cases": [
+    {
+      "title": "Curled New Leaves on Balcony Chilli",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "The gardener, a retiree in Pune, noticed the newest leaves on his potted chilli plants curling downward and looking puckered. The plants are on a third-floor balcony."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "This is typical aphid damage on tender growth. Aphids feed on sap from young leaves, causing curling and distortion. They often hide under the curled leaves."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Uncurl a few affected leaves and inspect the undersides with a magnifying glass. Look for small, pear-shaped insects, often green or black. Check for sticky honeydew on leaves below."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Prune off the most heavily curled shoots. Wash remaining aphids off with a strong jet of water. Apply neem oil spray in the evening, covering undersides. Repeated every 5-7 days for two weeks."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Early detection is key. Inspect new growth twice a week during warm weather. Encourage ladybirds by planting flowering herbs nearby."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Recheck after 3 days and again after a week. If curling continues on new leaves, repeat treatment."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Neem oil can burn leaves if applied in strong sun or at high concentration. Always test on a small area first."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Sticky Residue on Terrace Lemon",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A lemon tree grown in a large container on a terrace in Chennai has leaves that feel sticky, and the floor beneath is spotted with a shiny film."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "The sticky substance is honeydew, excreted by aphids feeding on the tender shoots above. Sooty mould often follows."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Look at the newest leaves and shoots for clusters of aphids. Check the undersides of leaves and the stems. Honeydew drips onto lower leaves, making them sticky and sometimes black with mould."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Spray the tree with a mixture of water and mild soap (5 ml per litre) to wash off honeydew and suffocate aphids. Rinse after a few hours. Repeat weekly until no aphids are seen. Remove badly infested shoots."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Ants often farm aphids for honeydew; controlling ants is part of the solution. Keep the area around the pot free of debris."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review after one week. If sticky residue persists, check for other sap-sucking insects like scale or whitefly."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Soap spray can harm beneficial insects if sprayed directly on them. Apply in the evening when pollinators are less active."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Ant Activity on Kitchen Garden Spinach",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "In a small kitchen garden in Delhi, ants are seen crawling up spinach plants, and the youngest leaves are slightly cupped."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Ants are attracted to honeydew produced by aphids on the spinach. The aphids are the root cause; ants protect them from predators."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Inspect the undersides of the youngest leaves early in the morning. Look for small green or black aphids. Also check for ant nests near the base of plants."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Remove aphids by hand or with a water spray. Apply a barrier like sticky tape around the base of the plants to prevent ants from climbing. Use ant bait stations away from the plants if needed."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Healthy spinach grows quickly; harvest outer leaves regularly to reduce aphid habitat. Avoid over-fertilizing with nitrogen, which promotes tender growth favoured by aphids."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check every 2-3 days for a week. If ants are still present, locate and treat the nest."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Sticky barriers can trap beneficial insects too. Use them only around the base, not on foliage."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Aphids on Rose Buds in Container",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A gardener in Bengaluru grows roses in containers on a balcony. The new buds and shoots are covered with tiny green insects, and the buds fail to open properly."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Aphids cluster on rose buds and tender shoots, sucking sap and causing distorted flowers. They also secrete honeydew."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Examine buds and the tips of shoots closely. Aphids are usually visible to the naked eye. Check for ants and sticky leaves."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Spray with neem oil or insecticidal soap, targeting buds and shoot tips. Repeat every 5 days until buds open cleanly. Remove heavily infested buds to reduce population."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Encourage natural predators like ladybirds and lacewings by avoiding broad-spectrum insecticides. Keep plants well-spaced for airflow."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Inspect new growth twice weekly during bud formation. Review treatment success after two applications."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Neem oil can discolour rose petals if applied when buds are opening. Spray only on leaves and closed buds."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Curled Leaves on Indoor Herb Pot",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A small pot of mint on a kitchen windowsill has new leaves that are curled and sticky. The plant is indoors most of the time."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Aphids can thrive indoors without natural predators. The curling and stickiness are classic signs."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Turn over the leaves and check with a magnifying glass. Look for aphids and shed skins (white specks). Check for ants, though they are less common indoors."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Take the pot outside and wash the plant with a gentle water spray. Remove heavily infested leaves. Apply neem oil indoors only if well-ventilated, or use soap spray. Isolate the plant until clean."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Indoor plants benefit from occasional air circulation. Avoid overwatering and overfeeding, which can weaken plants."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check every 3 days for two weeks. If aphids persist, consider discarding the plant if it is not valuable."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Soap spray can leave residue on indoor leaves; wipe with clean water after a few hours."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Severe Infestation on Tender Cowpea Shoots",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "In a home garden in Kerala, cowpea plants grown on a trellis have shoots that are heavily curled and covered with black aphids. Ants are numerous."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "This is a severe aphid infestation. The black aphids (Aphis craccivora) are common on legumes. Ants tend them."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Inspect the growing tips and undersides of young leaves. You will see dense clusters of black aphids. Check for honeydew and sooty mould."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Cut off and dispose of the most infested shoots. Spray with neem oil or a stronger insecticidal soap, covering all surfaces. Repeat every 4-5 days for three weeks. Control ants with barriers or bait."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "After harvest, remove crop debris. Rotate with non-legume crops next season. Consider growing aphid-resistant varieties if available."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Monitor daily for a week, then weekly. If new growth remains clean for two weeks, you can relax."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Overuse of neem can harm beneficial insects. Use only as needed and follow label instructions."
+          }
+        ]
+      ]
+    }
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Early Detection",
+        "text": "Check the undersides of new leaves twice a week; aphids multiply fast in warm weather."
+      },
+      {
+        "heading": "Water Jet",
+        "text": "A strong jet of water can dislodge aphids without chemicals; repeat every few days."
+      },
+      {
+        "heading": "Ant Control",
+        "text": "Ants protect aphids, so controlling ants is often necessary to manage aphids."
+      }
+    ],
+    "mcqs": [
+      {
+        "question": "What sticky substance is often found on leaves below an aphid infestation?",
+        "options": ["Nectar", "Honeydew", "Sap", "Resin"],
+        "answer": 1,
+        "explanation": "Aphids excrete honeydew, a sugary sticky liquid."
+      },
+      {
+        "question": "Which of these is a sign of aphid damage on tender growth?",
+        "options": ["Curled leaves", "Yellowing of old leaves", "Wilting of whole plant", "Root rot"],
+        "answer": 0,
+        "explanation": "Aphids feed on young leaves, causing curling and distortion."
+      },
+      {
+        "question": "Why are ants often seen with aphids?",
+        "options": ["They eat aphids", "They farm aphids for honeydew", "They pollinate aphids", "They compete for food"],
+        "answer": 1,
+        "explanation": "Ants protect aphids and collect their honeydew."
+      },
+      {
+        "question": "What is a safe home remedy for mild aphid infestation?",
+        "options": ["Salt water spray", "Soapy water spray", "Vinegar spray", "Oil spray"],
+        "answer": 1,
+        "explanation": "A mild soap solution can suffocate aphids and wash off honeydew."
+      },
+      {
+        "question": "When is the best time to apply neem oil spray?",
+        "options": ["Midday", "Evening", "Morning", "Afternoon"],
+        "answer": 1,
+        "explanation": "Evening application reduces risk of leaf burn and harm to pollinators."
+      }
+    ],
+    "qna": [
+      {
+        "question": "How do I know if curling leaves are caused by aphids and not something else?",
+        "modelAnswer": "Look for aphids themselves on the undersides of curled leaves; they are small, pear-shaped insects. Also check for sticky honeydew and ant activity. If you see these, aphids are likely."
+      },
+      {
+        "question": "Can I use chemical insecticides for aphids in my kitchen garden?",
+        "modelAnswer": "Chemical insecticides are generally not recommended for home kitchen gardens due to risks to beneficial insects and human health. Try non-chemical methods first. If necessary, use insecticidal soap or neem oil, which are safer."
+      },
+      {
+        "question": "What should I do if ants are farming aphids on my plants?",
+        "modelAnswer": "Control ants by using barriers like sticky tape around plant bases or ant baits away from plants. Removing aphids will also reduce ant attraction. Keep the area clean to discourage ant nesting."
+      }
+    ]
+  }
+}

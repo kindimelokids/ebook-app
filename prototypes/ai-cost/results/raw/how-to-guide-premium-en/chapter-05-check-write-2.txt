@@ -1,0 +1,1 @@
+chapters/0/steps/0: Additional properties are not allowed ('text_note' was unexpected); chapters/0/steps/1: Additional properties are not allowed ('text_note' was unexpected); chapters/0/steps/2: Additional properties are not allowed ('text_note' was unexpected); 2038 words, target 1008 (70% to 150%)

@@ -1,0 +1,12 @@
+{
+  "scores": {
+    "accuracy": 5,
+    "usefulness": 5,
+    "clarity": 5,
+    "language": 5,
+    "template": 4
+  },
+  "issues": [
+    "The chapter exceeds the requested length of about 930 words (actual length is approximately 1400 words)."
+  ]
+}

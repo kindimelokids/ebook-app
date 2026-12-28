@@ -1,0 +1,16 @@
+{
+  "scores": {
+    "accuracy": 3,
+    "usefulness": 4,
+    "clarity": 4,
+    "language": 4,
+    "template": 4
+  },
+  "issues": [
+    "NSC interest accrual is described as qualifying for fresh 80C benefit each year, but the statement is garbled ('transfer to a deemed-year situation') and the accrual benefit is not clearly explained; the final sentence also sends mixed signals about when NSC beats an FD.",
+    "The claim that postponing a PPF deposit by days costs a full month of interest is directionally correct but the exact cut-off timing is not fully explained.",
+    "The opener says 'learn how PPF, Sukanya Samriddhi and NSC actually differ before you lock your money away', but the chapter never mentions the 5-year post office time deposit, monthly income scheme, or Kisan Vikas Patra, leaving 'other small savings' under-covered for a chapter with that title.",
+    "Some sections are long-form prose rather than the workbook's typical short-paragraph, exercise-linked style, weakening the course-workbook template fit.",
+    "A few sentences are awkward or unclear, e.g. 'NSC has no upper cap... though 80C relief is capped' and the unclear reference to 'a deemed-year situation'."
+  ]
+}

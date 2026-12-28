@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 5, "clarity": 5, "language": 5, "template": 4}, "issues": ["Chapter runs well over the 930-word target due to the five full cases plus extras section; consider trimming case diagnostic lists or extras to match the requested length."]}

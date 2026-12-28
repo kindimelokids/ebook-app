@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 4, "usefulness": 4, "clarity": 5, "language": 5, "template": 4}, "issues": ["Total word count is about 118, below the requested 144 words", "The dialogue mentions mangoes kept earlier without a brief recap, so the causal link to the previous unit relies on the reader's memory"]}

@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 5, "clarity": 5, "language": 5, "template": 4}, "issues": ["Slightly under the 120-word target (~105 words); could add a little more to reach the requested length."]}

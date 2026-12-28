@@ -1,0 +1,173 @@
+{
+  "title": "TDS, Refunds and Notices",
+  "intro": "Understand why tax is deducted at source, how to claim your refund, and how to respond calmly if a tax notice arrives.",
+  "sections": [
+    {
+      "heading": "Why TDS Is Deducted from Your Salary",
+      "paragraphs": [
+        "When you start your first job, you will notice that the salary credited to your bank account is lower than your CTC or gross salary. One of the main reasons is Tax Deducted at Source, or TDS. Your employer is required by law to deduct a portion of your income as tax and deposit it with the government on your behalf. This is not a tax on your employer; it is an advance payment of your own income tax.",
+        "TDS is calculated based on the declarations you submit to your employer. If you declare investments like PPF, life insurance premiums, or home loan interest under Section 80C, your employer will reduce your monthly TDS accordingly. If you do not declare anything, the employer deducts tax assuming you have no exemptions, which may lead to higher TDS and a refund later.",
+        "For most new earners, the employer uses the old tax regime by default unless you opt for the new regime. The new regime offers lower slab rates but removes most exemptions. You must inform your employer which regime you choose so that TDS is calculated correctly. If you forget, you can still adjust it when you file your income tax return.",
+        "TDS is also deducted on other income such as bank interest (if it exceeds the threshold), freelance payments, or rent. This is why you should check your Form 26AS annually to see all TDS credits against your PAN. Your employer will issue Form 16, which summarises your salary and TDS deducted. Keep these documents safe."
+      ],
+      "figureCaption": "A sample salary slip showing gross salary, deductions, and TDS.",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "TDS is not a separate tax; it is your income tax paid in advance. You can claim it back as a refund if your actual tax liability is lower."
+        }
+      ]
+    },
+    {
+      "heading": "How to Claim Your Income Tax Refund",
+      "paragraphs": [
+        "If the total TDS deducted during the year is more than your actual tax liability, you are eligible for a refund. This commonly happens when you change jobs, have multiple employers, or fail to declare investments on time. To claim the refund, you must file your income tax return (ITR) by the due date, usually 31 July for individuals not subject to audit.",
+        "The refund process is entirely online. After you file your ITR and it is processed, the Income Tax Department will verify your bank account details. The refund is credited directly to your bank account via electronic clearing service. You must ensure that your PAN is linked to your bank account and that your bank account is active. If there is a mismatch, the refund may fail and you will need to update your details on the income tax portal.",
+        "You can track the status of your refund on the income tax e-filing portal under 'View e-Filed Returns' or by checking your Form 26AS. The refund usually arrives within a few weeks to a few months after the return is processed. If you have not received it within a reasonable time, you can raise a grievance on the portal. Interest is payable by the government if the refund is delayed beyond the specified period.",
+        "Remember that filing your return is mandatory if your gross total income exceeds the basic exemption limit or if you have TDS deducted and want a refund. Even if your income is below the limit, filing a return is a good practice as it helps you claim refunds and serves as proof of income for loans and visas."
+      ],
+      "figureCaption": "A flowchart showing the refund process from filing ITR to credit in bank account.",
+      "callouts": [
+        {
+          "kind": "tip",
+          "text": "Always pre-validate your bank account on the income tax portal before filing your return to avoid refund delays."
+        }
+      ]
+    },
+    {
+      "heading": "What to Do If You Receive a Tax Notice",
+      "paragraphs": [
+        "Receiving a notice from the Income Tax Department can be stressful, but it is important to stay calm and respond promptly. Notices are sent for various reasons: mismatch in TDS credits, failure to file return, defective return, or scrutiny of your income. The notice will mention the section under which it is issued and the response deadline. Ignoring a notice can lead to penalties or prosecution.",
+        "First, verify the authenticity of the notice. Log in to your income tax e-filing account and check the 'Pending Actions' or 'e-Proceedings' section. Genuine notices are also available there. Do not respond to any notice received via email or SMS without verifying it on the portal. Once confirmed, read the notice carefully to understand what is being asked. It could be a simple intimation under Section 143(1) asking you to confirm your return, or a more serious notice for scrutiny.",
+        "If the notice is about a mismatch in TDS, check your Form 26AS and compare it with your ITR. If you find an error, you may need to file a revised return or respond with the correct details. For a defective return notice under Section 139(9), you must rectify the defect within the given time, usually 15 days. For scrutiny notices, you may need to provide supporting documents and explanations. It is advisable to consult a tax professional if you are unsure.",
+        "Always respond within the deadline. If you need more time, you can request an adjournment. Keep copies of all correspondence and acknowledgements. If you have nothing to hide and have filed correctly, you can respond with the necessary proofs. The tax department may close the case after verification. Remember, most notices are automated and can be resolved with simple clarifications."
+      ],
+      "figureCaption": "A screenshot of the e-filing portal showing a notice in 'Pending Actions'.",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "Never ignore a tax notice. Even if it is a mistake, respond within the deadline to avoid penalties."
+        },
+        {
+          "kind": "tip",
+          "text": "Keep your Form 16, Form 26AS, and bank statements handy when responding to a notice."
+        }
+      ]
+    },
+    {
+      "heading": "Common Mistakes to Avoid with TDS and Notices",
+      "paragraphs": [
+        "One common mistake is not linking PAN with Aadhaar. Without this linkage, your return will not be processed, and TDS may be deducted at a higher rate. Ensure your PAN and Aadhaar are linked before the due date. Another mistake is failing to report all income sources, such as freelance earnings or bank interest. The tax department receives information from banks and other institutions, so mismatches can trigger notices.",
+        "Also, do not ignore small TDS deductions. Even a few hundred rupees deducted as TDS can be claimed as refund, but only if you file your return. Many new earners skip filing because their income is below the taxable limit, but then they lose the TDS credit. If you have TDS deducted, always file a return to claim it back.",
+        "When responding to a notice, do not panic and pay any demand without verifying. Sometimes the demand is incorrect due to a processing error. You can rectify it by filing a revised return or responding online. Always use the 'Respond to Notice' option on the portal rather than sending physical letters, as it creates a digital trail. Keep your contact details updated on the portal so you receive notifications."
+      ],
+      "figureCaption": "A checklist of common TDS and notice mistakes.",
+      "callouts": [
+        {
+          "kind": "tip",
+          "text": "Update your email and mobile number on the income tax portal to receive timely notifications."
+        }
+      ]
+    }
+  ],
+  "summary": [
+    "TDS is your income tax paid in advance by your employer or other payers. It is adjustable against your total tax liability, and if excess TDS is deducted, you can claim a refund by filing your income tax return. The refund is credited to your bank account after processing.",
+    "If you receive a tax notice, verify it on the e-filing portal, understand the issue, and respond within the deadline with the required documents. Most notices are routine and can be resolved with proper documentation. Stay calm, keep records, and never ignore official communication."
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Check Form 26AS Annually",
+        "text": "Review your Form 26AS to ensure all TDS credits are reflected correctly. Report discrepancies to your employer or deductor promptly."
+      },
+      {
+        "heading": "File Return Even If Income Is Below Taxable Limit",
+        "text": "If TDS was deducted, filing a return is the only way to claim a refund. It also serves as income proof for loans and visas."
+      },
+      {
+        "heading": "Respond to Notices Online",
+        "text": "Always respond to notices through the e-filing portal to maintain a digital record. Avoid sending physical replies unless instructed."
+      }
+    ],
+    "worksheet": {
+      "title": "TDS and Notice Response Planner",
+      "instructions": "Fill in the details for your own situation to prepare for TDS and potential notices.",
+      "items": [
+        {
+          "kind": "write",
+          "label": "Total TDS deducted from your salary in the last financial year (from Form 16):"
+        },
+        {
+          "kind": "write",
+          "label": "Total TDS deducted from other income (bank interest, freelance, etc.) as per Form 26AS:"
+        },
+        {
+          "kind": "choose",
+          "label": "Have you linked your PAN with Aadhaar?",
+          "options": ["Yes", "No", "Not sure"]
+        },
+        {
+          "kind": "write",
+          "label": "List the documents you will keep ready if you receive a tax notice (e.g., Form 16, bank statements, investment proofs):"
+        },
+        {
+          "kind": "choose",
+          "label": "If you receive a notice, what is your first step?",
+          "options": ["Ignore it", "Panic and pay", "Verify on e-filing portal", "Call a friend"]
+        }
+      ]
+    },
+    "mcqs": [
+      {
+        "question": "What is TDS?",
+        "options": ["A tax on your employer", "Tax deducted at source from your income", "A penalty for late filing", "A type of investment"],
+        "answer": 1,
+        "explanation": "TDS is tax deducted at source, which is an advance payment of your income tax."
+      },
+      {
+        "question": "How can you claim a refund of excess TDS?",
+        "options": ["By writing a letter to the employer", "By filing your income tax return", "By calling the tax department", "By visiting a bank"],
+        "answer": 1,
+        "explanation": "Refunds are claimed by filing your income tax return, which reconciles TDS with your actual tax liability."
+      },
+      {
+        "question": "What should you do first if you receive a tax notice?",
+        "options": ["Ignore it", "Pay the demand immediately", "Verify it on the e-filing portal", "Send a reply by post"],
+        "answer": 2,
+        "explanation": "Always verify the notice on the official e-filing portal to confirm its authenticity before taking any action."
+      },
+      {
+        "question": "Which form summarises your salary and TDS deducted by your employer?",
+        "options": ["Form 16", "Form 26AS", "ITR-1", "Form 15G"],
+        "answer": 0,
+        "explanation": "Form 16 is issued by the employer and provides details of salary and TDS deducted."
+      },
+      {
+        "question": "What is a common reason for receiving a tax notice?",
+        "options": ["Mismatch in TDS credits", "Filing return early", "Linking PAN with Aadhaar", "Having a bank account"],
+        "answer": 0,
+        "explanation": "Mismatches between TDS claimed in your return and Form 26AS often trigger automated notices."
+      }
+    ],
+    "qna": [
+      {
+        "question": "Why is TDS deducted from my salary even though my income is below the taxable limit?",
+        "modelAnswer": "Employers deduct TDS based on the declarations you provide. If you do not declare investments or choose the correct tax regime, the employer may deduct TDS assuming a higher income. You can claim a refund by filing your income tax return."
+      },
+      {
+        "question": "How long does it take to receive an income tax refund?",
+        "modelAnswer": "After your return is processed, the refund is usually credited within a few weeks to a few months. You can track the status on the e-filing portal. If delayed, you may be entitled to interest."
+      },
+      {
+        "question": "What should I do if I receive a notice under Section 143(1)?",
+        "modelAnswer": "A Section 143(1) intimation is an automated summary of your return. Check if there are any discrepancies. If correct, no action is needed. If incorrect, you can respond online or file a revised return within the allowed time."
+      }
+    ],
+    "checklist": [
+      "I can explain why TDS is deducted from my salary and how it is calculated.",
+      "I know how to claim a refund of excess TDS by filing my income tax return.",
+      "I can verify the authenticity of a tax notice on the e-filing portal.",
+      "I can respond to a tax notice within the deadline using the online portal."
+    ]
+  }
+}

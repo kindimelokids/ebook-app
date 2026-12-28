@@ -3,7 +3,7 @@
   python run.py compare            # side comparison: one course chapter, 4 model settings, en + hi
   python run.py basic              # stage A: the 8 Basic books
   python run.py premium-en         # stage B (forecast first)
-  python run.py premium-hi         # stage C (forecast first)
+  python run.py premium-hi [types] # stage C (forecast first); types run only those books
 Throwaway prototype; see QUESTION.md. Needs jsonschema (pip install jsonschema).
 """
 import csv, json, math, re, sys, threading
@@ -374,15 +374,14 @@ def compare(led):
 
 
 def forecast(led, books):
-    """Billed USD for a stage, from output tokens per requested word measured in the Basic stage, same language."""
-    rows = [r for r in led.rows if r["stage"] == "basic" and not r["error"]]
-    lang = books[0]["lang"]
-    mine = [r for r in rows if r["book"].endswith(f"-{lang}")]
-    req_words = sum((b0["pages"] - 4) * WORDS_PER_PAGE[b0["type"]] for b0 in
-                    [make_book(t, "basic", lang) for t in TOPICS])
-    peak = sum(float(r["peak_usd"]) for r in mine)
-    stage_words = sum((b["pages"] - 4) * WORDS_PER_PAGE[b["type"]] for b in books)
-    return peak * stage_words / req_words / 2  # billed off-peak = half of peak
+    """Billed USD for a stage: each book's Basic twin (same type and language), measured at peak, scaled by the words
+    requested, halved for off-peak."""
+    total = 0.0
+    for b in books:
+        twin = make_book(b["type"], "basic", b["lang"])
+        peak = sum(float(r["peak_usd"]) for r in led.rows if r["book"] == twin["id"])
+        total += peak * (b["pages"] - 4) / (twin["pages"] - 4) / 2
+    return total
 
 
 def main():
@@ -397,7 +396,9 @@ def main():
             compare(led)
         else:
             tier, lang = ("basic", None) if stage == "basic" else ("premium", stage.split("-")[1])
-            books = [make_book(t, tier, l) for t in TOPICS for l in ([lang] if lang else ["en", "hi"])]
+            only = sys.argv[2:]  # optional: book types, to run part of a stage
+            books = [make_book(t, tier, l) for t in TOPICS for l in ([lang] if lang else ["en", "hi"])
+                     if not only or t in only]
             if tier == "premium":
                 f = forecast(led, books)
                 print(f"forecast billed for {stage}: ${f:.3f}; billed so far ${led.billed():.3f}; cap ${CAP_BILLED}")

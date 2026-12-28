@@ -1,0 +1,199 @@
+{
+  "title": "Your Credit Score",
+  "intro": "Learn what credit bureaus track, how to build a strong credit history from your first paycheck, and how to check your score for free.",
+  "sections": [
+    {
+      "heading": "What Credit Bureaus Track",
+      "paragraphs": [
+        "A credit bureau is a company that collects information about how you borrow and repay money. In India, the major bureaus are CIBIL (TransUnion CIBIL), Experian, Equifax, and CRIF High Mark. Each bureau maintains a credit report on you, and from that report it calculates a credit score, usually a three-digit number between 300 and 900. Lenders like banks and NBFCs use this score to decide whether to give you a loan or credit card, and at what interest rate.",
+        "Your credit report includes details of your credit accounts: credit cards, personal loans, home loans, car loans, and even buy-now-pay-later (BNPL) facilities. It records the lender's name, the type of loan, the amount sanctioned, your current balance, the monthly repayment amount (EMI), and your repayment history. It also shows how many times you have missed a payment, how many enquiries lenders have made about you, and whether you have any settled or written-off accounts. Public information like bankruptcies and court judgments may also appear.",
+        "Importantly, your credit report does not include your income, savings, investments, or bank account balance. It is purely a record of your borrowing behaviour. So even if you earn well, a poor repayment history will lower your score. Conversely, a modest income with consistent on-time payments can earn you a high score. Bureaus do not decide whether you get a loan; they only supply information. Lenders set their own minimum score requirements."
+      ],
+      "figureCaption": "A sample credit report showing accounts, repayment history, and enquiries",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "Your credit score is calculated only from your credit report; it does not include your salary, savings, or investments."
+        }
+      ]
+    },
+    {
+      "heading": "How New Earners Build Credit History",
+      "paragraphs": [
+        "If you have never borrowed money, you have no credit history, which means no credit score. This is called being 'credit invisible'. Lenders find it hard to approve you because they have no data on how you handle debt. The good news is that you can start building a history quickly, even with a modest salary. The first step is to get a credit product and use it responsibly.",
+        "A credit card is the most common starting point. If you cannot get a regular card, apply for a secured credit card (also called a fixed deposit-backed card). You deposit a fixed amount with the bank, and they give you a card with a limit close to that deposit. Use the card for small purchases you would make anyway, like groceries or mobile recharge, and pay the full bill before the due date every month. Within three to six months, the bureau will have enough data to generate a score.",
+        "Another option is a consumer durable loan or a BNPL plan for a phone or appliance, provided the lender reports to the bureaus. Some NBFCs offer small personal loans to first-time borrowers, but be careful of high interest rates. If you already have a postpaid mobile connection or a utility bill in your name, those may not appear on your credit report, but timely payments keep your overall financial record clean. Avoid borrowing just to build credit; borrow only when you need something and can repay comfortably."
+      ],
+      "figureCaption": "A simple diagram showing how a secured credit card helps build credit history",
+      "callouts": [
+        {
+          "kind": "tip",
+          "text": "Use your credit card for small, regular expenses and set up auto-pay for the full amount to avoid missing a due date."
+        }
+      ]
+    },
+    {
+      "heading": "How to Check Your Credit Score for Free",
+      "paragraphs": [
+        "You can check your credit score for free, and doing so does not hurt your score. In fact, the Reserve Bank of India mandates that every individual is entitled to one free full credit report from each bureau every calendar year. You can request this through the bureau's website. Additionally, many financial websites and apps offer free score checks in exchange for signing up; these are legitimate as long as they are backed by a bureau.",
+        "To check your score, you typically need to provide your PAN, date of birth, mobile number, and email. You will receive an OTP for verification. Once verified, you can view your score and download your credit report. The report will show all your accounts, enquiries, and repayment history. Check it carefully for errors, such as accounts you never opened or payments wrongly marked as late. If you find a mistake, you can raise a dispute with the bureau, and they must investigate and correct it.",
+        "Checking your score regularly is a good habit. Aim to check it at least once every few months, especially before applying for a loan or credit card. A sudden drop might indicate identity theft or a reporting error. Remember that checking your own score is a 'soft enquiry' and does not affect your score. Only when a lender checks your report because you applied for credit is it a 'hard enquiry', which can slightly lower your score for a short time."
+      ],
+      "figureCaption": "Screenshot of a credit score dashboard showing the score and key factors",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "You are entitled to one free full credit report from each bureau every year; checking your own score never lowers it."
+        }
+      ]
+    },
+    {
+      "heading": "What Goes Into Your Score and What to Watch",
+      "paragraphs": [
+        "While bureaus do not publish the exact formula, the main factors are well known. Your repayment history is the biggest factor, typically accounting for about 35% of the score. Missing an EMI or paying late can damage your score for months. The second is credit utilisation, or how much of your available credit limit you use. Keeping your usage below 30% of your limit is considered healthy. For example, if your card limit is Rs 50,000, try to keep the monthly balance below Rs 15,000.",
+        "The length of your credit history also matters; a longer history of responsible use helps. So avoid closing your oldest credit card. The mix of credit types (secured and unsecured) can help slightly, but do not take loans just to diversify. Recent enquiries for new credit can signal that you are desperate for money, so space out your applications. Finally, negative marks like settled accounts or write-offs stay on your report for years and should be avoided at all costs.",
+        "A common mistake new earners make is paying only the minimum due on a credit card. That keeps you in debt and may increase your utilisation, hurting your score. Another mistake is applying for multiple credit cards at once; each application triggers a hard enquiry. If you are denied, wait a few months before applying again. Your score is a marathon, not a sprint: consistent, boring habits like paying on time and keeping usage low will build it steadily."
+      ],
+      "figureCaption": "Pie chart showing approximate weight of factors in a credit score",
+      "callouts": [
+        {
+          "kind": "tip",
+          "text": "Aim to keep your credit card utilisation below 30% of your total limit to maintain a healthy score."
+        }
+      ]
+    }
+  ],
+  "summary": [
+    "Your credit score is a three-digit number that lenders use to judge how reliably you repay debt. It is built from your credit report, which tracks your loans, credit cards, repayment history, and enquiries. As a new earner, you may have no score yet, but you can start building one by using a credit card responsibly, paying on time, and keeping your credit utilisation low. Checking your score is free and does not harm it; you should review your report regularly for errors.",
+    "Remember that building a good score takes time and consistency. Avoid common traps like paying only the minimum due, applying for too many cards at once, or ignoring your report. A strong credit score will save you money on interest and give you access to better financial products when you need them."
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Set up auto-pay",
+        "text": "Automate your credit card bill payment for the full amount to avoid missing due dates."
+      },
+      {
+        "heading": "Keep utilisation low",
+        "text": "Try to use less than 30% of your credit limit each month; even if you spend more, pay it off before the bill date."
+      },
+      {
+        "heading": "Check your report annually",
+        "text": "Review your credit report at least once a year for errors or fraudulent accounts and dispute them immediately."
+      }
+    ],
+    "worksheet": {
+      "title": "Your Credit Score Action Plan",
+      "instructions": "Fill in the details and choose the option that best describes your current situation. This will help you identify the next steps to build your credit score.",
+      "items": [
+        {
+          "kind": "write",
+          "label": "List any credit products you currently have (credit card, loan, BNPL). If none, write 'None'."
+        },
+        {
+          "kind": "choose",
+          "label": "How often do you pay your credit card bill on time?",
+          "options": [
+            "Always",
+            "Mostly",
+            "Sometimes",
+            "Never"
+          ]
+        },
+        {
+          "kind": "write",
+          "label": "What is your current credit limit across all cards? (Write 'Not applicable' if none.)"
+        },
+        {
+          "kind": "choose",
+          "label": "Have you checked your credit score in the last 6 months?",
+          "options": [
+            "Yes",
+            "No"
+          ]
+        },
+        {
+          "kind": "write",
+          "label": "One action you will take this month to improve or build your credit score:"
+        }
+      ]
+    },
+    "mcqs": [
+      {
+        "question": "Which of the following is NOT typically included in your credit report?",
+        "options": [
+          "Credit card repayment history",
+          "Your monthly salary",
+          "Loan enquiries by lenders",
+          "Settled accounts"
+        ],
+        "answer": 1,
+        "explanation": "Credit reports focus on borrowing behaviour and do not include income or salary details."
+      },
+      {
+        "question": "What is a secured credit card?",
+        "options": [
+          "A card with a high credit limit",
+          "A card that requires a fixed deposit as collateral",
+          "A card issued only to high-income earners",
+          "A card with no annual fee"
+        ],
+        "answer": 1,
+        "explanation": "A secured credit card is backed by a fixed deposit, making it easier for new borrowers to get approved."
+      },
+      {
+        "question": "How often can you get a free full credit report from each bureau?",
+        "options": [
+          "Once a month",
+          "Once a quarter",
+          "Once a year",
+          "Once in two years"
+        ],
+        "answer": 2,
+        "explanation": "RBI mandates one free full credit report per bureau per calendar year for each individual."
+      },
+      {
+        "question": "What is a healthy credit utilisation ratio?",
+        "options": [
+          "Below 30% of your credit limit",
+          "Below 50% of your credit limit",
+          "Below 70% of your credit limit",
+          "Any amount as long as you pay on time"
+        ],
+        "answer": 0,
+        "explanation": "Keeping utilisation below 30% is generally considered good for your credit score."
+      },
+      {
+        "question": "Which action can lower your credit score?",
+        "options": [
+          "Checking your own credit score",
+          "Paying your credit card bill in full each month",
+          "Applying for multiple credit cards in a short period",
+          "Keeping your oldest credit card open"
+        ],
+        "answer": 2,
+        "explanation": "Multiple applications create hard enquiries, which can temporarily lower your score."
+      }
+    ],
+    "qna": [
+      {
+        "question": "I have never taken a loan or credit card. How do I start building a credit score?",
+        "modelAnswer": "Start with a secured credit card or a credit card against a fixed deposit. Use it for small purchases and pay the full bill before the due date every month. Within three to six months, the bureau will have enough data to generate a score. Alternatively, a small consumer durable loan from a lender that reports to bureaus can also help."
+      },
+      {
+        "question": "Does checking my credit score reduce it?",
+        "modelAnswer": "No, checking your own credit score is a soft enquiry and does not affect your score. Only hard enquiries, which occur when a lender checks your report because you applied for credit, can slightly lower your score for a short period."
+      },
+      {
+        "question": "What should I do if I find an error in my credit report?",
+        "modelAnswer": "Raise a dispute with the credit bureau through their website. Provide details of the error and any supporting documents. The bureau will investigate and correct the mistake, usually within 30 days. You can also contact the lender directly to resolve the issue."
+      }
+    ],
+    "checklist": [
+      "I can explain what a credit score is and who calculates it.",
+      "I can list at least two ways to build credit history as a new earner.",
+      "I know how to check my credit score for free and how often to do it.",
+      "I can identify the main factors that affect my credit score and avoid common mistakes."
+    ]
+  }
+}

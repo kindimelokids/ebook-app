@@ -1,0 +1,16 @@
+{
+  "scores": {
+    "accuracy": 4,
+    "usefulness": 5,
+    "clarity": 5,
+    "language": 4,
+    "template": 3
+  },
+  "issues": [
+    "Chapter length is roughly 1,500+ words, well over the 930-word request; the six cases are compressed into very short, sometimes abrupt paragraphs.",
+    "Some case sections are too terse and fragmentary (e.g., 'Root ball separation from sticky clay soil' in the tulsi case; 'photo' placeholders throughout).",
+    "Several non-essential Indian terms are used without gloss (tulsi, brinjal, coco peat, grow bags), slightly reducing clarity for a general adult English reader.",
+    "Language has minor informalities and abrupt jumps between paragraphs, though mostly natural and correct.",
+    "Template fit is weakened by the excessive length and the very short diagnostic/action paragraphs that read like notes rather than full case prose."
+  ]
+}

@@ -1,0 +1,163 @@
+{
+  "title": "Chapter 8: Costing Every Plate Correctly",
+  "achieve": [
+    "You will learn to calculate the true cost of every tiffin you sell by breaking it down into four parts: ingredients, gas, labour and packaging. By the end of this chapter, you will have a simple costing sheet that tells you exactly what one plate costs you, so you never guess your prices again.",
+    "You will also understand why many home tiffin services fail despite good food: they underprice because they ignore hidden costs. This chapter gives you the method to price with confidence, protect your margins and still stay affordable for your customers."
+  ],
+  "needs": [
+    "A notebook or spreadsheet to record daily purchases",
+    "A weighing scale for accurate portion sizes",
+    "Bills or receipts for gas cylinders, packaging material and groceries",
+    "A simple calculator",
+    "Your menu list with portion sizes for each item"
+  ],
+  "steps": [
+    {
+      "title": "Step 1: Calculate the ingredient cost per plate",
+      "text": [
+        "Start with your most popular thali. List every ingredient in the quantity you use for one plate. For example, if you cook dal for 20 plates using 500 grams of dal, then one plate uses 25 grams. Multiply that by the price per gram to get the cost.",
+        "Do this for every item: rice, roti, sabzi, dal, salad, pickle and sweet if included. Add them up to get the total ingredient cost per plate. Use a weighing scale for the first few days to train your eye, then you can estimate more quickly. Always use current market prices, not last year's prices."
+      ],
+      "figureCaption": "Sample ingredient costing: dal 25g at 120/kg = Rs 3; rice 75g at 60/kg = Rs 4.50; one roti = Rs 2.50; sabzi = Rs 6; oil and spices = Rs 3; total ingredient cost = Rs 19."
+    },
+    {
+      "title": "Step 2: Add gas and fuel cost",
+      "text": [
+        "Gas is a real cost that many home cooks ignore. A domestic cylinder lasting 25 days for your tiffin cooking is a business expense. Divide the cylinder cost by the number of plates you cooked with it.",
+        "For example, if a Rs 1,100 cylinder lasts 30 days and you make 40 plates a day, that is 1,200 plates per cylinder, so gas costs about Re 0.92 per plate. Add electricity if you use a mixer or oven heavily. Write this figure down; it is small but it adds up over hundreds of plates."
+      ],
+      "figureCaption": "Gas cost per plate = cylinder price divided by total plates cooked per cylinder."
+    },
+    {
+      "title": "Step 3: Count your labour honestly",
+      "text": [
+        "Your time has value. If you cook, pack and clean for 4 hours a day, decide an hourly rate for yourself, even if it is modest. Add the cost of any helper you pay.",
+        "Divide the total daily labour cost by the number of plates you sell that day. If you make 40 plates and your labour cost is Rs 400, that is Rs 10 per plate. New businesses often skip this and later wonder why they feel tired and poor. Labour must be in your price."
+      ],
+      "figureCaption": "Labour per plate = (your hours × your rate + helper wages) divided by plates sold."
+    },
+    {
+      "title": "Step 4: Add packaging and delivery",
+      "text": [
+        "Packaging includes the tiffin box, lid, carry bag, tissue and any cutlery. If you use a Rs 8 container with a Rs 1 bag, that is Rs 9 per plate. If you use returnable tiffins, account for washing and replacement costs.",
+        "If you deliver yourself, include fuel or auto charges per delivery. If you deliver to a building with five orders, split the delivery cost across those five plates. Packaging and delivery are part of the plate's cost, not a separate favour you do for customers."
+      ],
+      "figureCaption": "Packaging cost per plate = container + lid + bag + tissue + cutlery + delivery share."
+    },
+    {
+      "title": "Step 5: Build your total unit cost and set your price",
+      "text": [
+        "Now add all four: ingredients, gas, labour and packaging. Suppose the totals are Rs 19, Rs 1, Rs 10 and Rs 9. Your true cost is Rs 39 per plate.",
+        "If you sell at Rs 45, your profit is Rs 6 per plate, about 13 percent. If you charge Rs 50, profit is Rs 11, about 22 percent. Decide the margin you need to grow, save and handle wastage. Never price below your true cost."
+      ],
+      "figureCaption": "True unit cost = ingredient + gas + labour + packaging. Price = true cost + target profit margin."
+    },
+    {
+      "title": "Step 6: Review and adjust every month",
+      "text": [
+        "Prices of vegetables, oil and gas change. Review your costing sheet at the start of every month. Update ingredient prices from your latest bills.",
+        "If costs rise above your margin, adjust portions, change the menu or increase price with clear notice to customers. A monthly review keeps your business healthy and prevents silent losses."
+      ],
+      "figureCaption": "Monthly review: update prices, recalculate unit cost and check actual profit against your target."
+    }
+  ],
+  "mistakes": [
+    "Forgetting to include your own labour, which makes the business look profitable when it is not",
+    "Using old grocery prices instead of current market rates",
+    "Ignoring gas, packaging and delivery costs because they feel small",
+    "Pricing by copying competitors without knowing their costs",
+    "Not reviewing costs when vegetable or gas prices rise",
+    "Mixing personal kitchen expenses with tiffin business expenses"
+  ],
+  "check": [
+    "After one week, compare your calculated cost per plate with your actual total spending. If the difference is more than 10 percent, find the missing cost.",
+    "Ask yourself: if I sold 100 plates at my current price, would I cover all costs and pay myself? If the answer is no, redo the costing sheet before taking more orders."
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Keep a daily expense diary",
+        "text": "Write every purchase the same day. Small entries like coriander or gas refill are easily forgotten but they affect your true cost."
+      },
+      {
+        "heading": "Use a standard portion scoop",
+        "text": "Consistent portions keep ingredient cost predictable and prevent over-serving, which silently eats your profit."
+      },
+      {
+        "heading": "Review with a simple formula",
+        "text": "True cost = ingredients + gas + labour + packaging. Review this formula monthly and adjust your price or menu accordingly."
+      }
+    ],
+    "mcqs": [
+      {
+        "question": "What is the true unit cost of a tiffin plate?",
+        "options": [
+          "Only the cost of vegetables and rice",
+          "Ingredient cost plus gas, labour and packaging",
+          "The price your competitor charges",
+          "The cost of the tiffin box only"
+        ],
+        "answer": 1,
+        "explanation": "True unit cost includes all four components: ingredients, gas, labour and packaging."
+      },
+      {
+        "question": "If a gas cylinder costing Rs 1,100 cooks 1,200 plates, what is the gas cost per plate?",
+        "options": [
+          "Re 1.00",
+          "Re 0.92",
+          "Rs 1.10",
+          "Rs 0.50"
+        ],
+        "answer": 1,
+        "explanation": "Rs 1,100 divided by 1,200 plates equals approximately Re 0.92 per plate."
+      },
+      {
+        "question": "Why should you include your own labour in the cost?",
+        "options": [
+          "Because customers ask for it",
+          "Because your time has value and the business must pay for it",
+          "Because it is required by law",
+          "Because it makes the food taste better"
+        ],
+        "answer": 1,
+        "explanation": "Your time is a real business cost; ignoring it leads to underpricing and burnout."
+      },
+      {
+        "question": "How often should you review your costing sheet?",
+        "options": [
+          "Once a year",
+          "Only when customers complain",
+          "Every month",
+          "Never, once it is set"
+        ],
+        "answer": 2,
+        "explanation": "Monthly review keeps pace with changing ingredient and gas prices."
+      },
+      {
+        "question": "What should you do if your true cost is Rs 39 and you sell at Rs 45?",
+        "options": [
+          "You are making a loss",
+          "You are making Rs 6 profit per plate",
+          "You should reduce the price",
+          "You should stop selling"
+        ],
+        "answer": 1,
+        "explanation": "Profit per plate is the selling price minus true cost, so Rs 45 minus Rs 39 equals Rs 6."
+      }
+    ],
+    "qna": [
+      {
+        "question": "I am a small home tiffin service making only 15 plates a day. Is costing still necessary?",
+        "modelAnswer": "Yes, even more so. With small volumes, every rupee matters. Costing shows you whether your price covers your time and expenses. It also helps you decide if you need to increase volume or adjust the menu to stay profitable."
+      },
+      {
+        "question": "How do I calculate labour cost if I cook myself and do not pay anyone?",
+        "modelAnswer": "Assign yourself an hourly rate, even a modest one like Rs 100 per hour. Multiply by the hours you spend on tiffin work and divide by the plates sold. This is your labour cost. It ensures the business can eventually pay you a salary."
+      },
+      {
+        "question": "What if my calculated cost is higher than what customers are willing to pay?",
+        "modelAnswer": "First check if any cost can be reduced, such as packaging or portion sizes, without hurting quality. If not, consider a simpler menu, a slightly higher price with clear value, or targeting customers who value home food. Never sell below true cost for long."
+      }
+    ]
+  }
+}

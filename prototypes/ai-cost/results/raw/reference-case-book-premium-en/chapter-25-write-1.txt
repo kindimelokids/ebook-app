@@ -1,0 +1,404 @@
+{
+  "title": "Monsoon Humidity and Fungal Load",
+  "cases": [
+    {
+      "title": "Tomato Early Blight After Three Humid Days",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "Ramesh in Pune noticed dark brown spots with concentric rings on lower tomato leaves three days after steady monsoon drizzle. The plants had been fine the previous week."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Early blight, caused by Alternaria solani, spreads rapidly in warm, humid weather (relative humidity above 80%) and splashing rain. Lower leaves are infected first."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Look for target-like rings on older leaves, yellow halos, and spots that enlarge and merge. Check undersides for dark sporulation with a hand lens."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Remove and destroy affected lower leaves immediately.",
+              "Improve air flow by staking and pruning lower branches.",
+              "Apply neem oil or copper-based fungicide if spots are spreading.",
+              "Avoid overhead watering; water at soil level in the morning."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Mulch to prevent soil splash and rotate crops next season. Keep a spacing of at least 60 cm between plants."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check every 2–3 days during humid spells. Review after one week of treatment to see if new spots appear on upper leaves."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Fungicide resistance can develop if the same product is used repeatedly. Over-pruning can reduce yield; remove only affected leaves."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Powdery Mildew on Cucurbits in Coastal Humidity",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "Sunita in Kochi found white powdery patches on cucumber leaves within four days of humid, cloudy weather. The vines were growing under a partial shade net."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Powdery mildew (Podosphaera xanthii) thrives in high humidity but does not need free water. Shade and poor air circulation worsen it."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "White talcum-like spots on upper leaf surfaces, yellowing leaves, and premature leaf drop. Check new growth first."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Remove severely infected leaves and dispose away from the garden.",
+              "Spray potassium bicarbonate (5 g/L) or milk solution (1:9) weekly.",
+              "Increase spacing and prune to improve airflow.",
+              "Avoid excessive nitrogen fertilizer."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Choose mildew-resistant varieties when available. Water early in the day so leaves dry before evening."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review every 5–7 days. If new leaves show spots, escalate to a systemic fungicide."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Do not apply oil sprays in hot sun or above 30°C, as leaves may burn. Overuse of bicarbonate can raise soil pH."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Bacterial Leaf Spot in Chilli During Monsoon",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A family in Nagpur saw water-soaked spots on chilli leaves after two days of heavy rain and high humidity. Spots turned brown with yellow halos."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Bacterial leaf spot (Xanthomonas spp.) spreads by splashing rain and contaminated tools. It is favored by warm, wet conditions."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Angular, water-soaked spots that turn dark brown; leaves may drop. Check stems for dark streaks."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Remove infected leaves and avoid working among wet plants.",
+              "Spray copper oxychloride (3 g/L) as a protectant.",
+              "Disinfect pruning tools with alcohol between plants.",
+              "Improve drainage to prevent waterlogging."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Use certified disease-free seed and rotate with non-solanaceous crops for two years."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check daily during wet spells. Review after 10 days; if spots continue, consider bactericide rotation."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Copper can accumulate in soil; do not exceed label rates. Bacterial diseases are hard to cure, so prevention is key."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Damping-Off in Seedlings After Humid Week",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "Priya in Mumbai started trays of coriander and fenugreek. After a week of humid weather, many seedlings collapsed at soil level."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Damping-off is caused by soil-borne fungi (Pythium, Rhizoctonia) that thrive in wet, poorly drained media and high humidity."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Seedlings topple over with a water-soaked, constricted stem at the base. Check soil moisture and drainage."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Remove affected seedlings and reduce watering frequency.",
+              "Improve ventilation around trays.",
+              "Apply Trichoderma viride to soil as a biocontrol.",
+              "Use a well-draining seed-starting mix."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Sterilize trays and avoid overwatering. Water from below if possible."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Monitor daily until seedlings have two true leaves. Review after one week for new collapses."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Fungicides may harm young seedlings; use only labeled products. Overcrowding increases risk."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Fruit Rot in Bottle Gourd During Continuous Rain",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A gardener in Guwahati noticed soft, water-soaked patches on bottle gourd fruits after four days of continuous rain and high humidity."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Fruit rot, often caused by Phytophthora or Pythium, develops when fruits sit on wet soil or are splashed by rain."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Look for soft, discolored spots that enlarge and may produce white mold. Check fruits touching the ground."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Harvest mature fruits promptly and remove affected ones.",
+              "Elevate fruits on straw or a trellis to keep them off wet soil.",
+              "Apply copper fungicide around the base if disease is spreading.",
+              "Improve drainage around the plot."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Mulch to reduce splash and avoid overhead irrigation during humid periods."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check fruits every other day during rainy spells. Review after 5 days for new infections."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Do not consume rotten fruits. Fungicides may leave residues; follow pre-harvest intervals."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Downy Mildew on Basil in High Humidity",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "Anjali in Chennai grew basil in pots on a balcony. After a week of humid, cloudy weather, leaves developed yellow patches with gray fuzz underneath."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Downy mildew (Peronospora belbahrii) spreads rapidly in high humidity and cool nights. It can destroy basil crops quickly."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Yellowing on upper leaf surfaces, gray-purple fuzzy growth on undersides. Check undersides with a magnifying glass."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Remove and destroy infected leaves and stems.",
+              "Increase air circulation by spacing pots and pruning.",
+              "Avoid wetting leaves; water soil only in the morning.",
+              "Apply a labeled fungicide if available and necessary."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Grow basil in a sunny, airy spot. Do not compost infected plant material."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Inspect plants every 2 days during humid weather. Review after one week; if new growth is affected, consider replacing plants."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Downy mildew can spread to other basil plants; isolate affected pots. Fungicides for home herbs are limited; prevention is best."
+          }
+        ]
+      ]
+    }
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Airflow First",
+        "text": "Prune lower leaves and space plants to let leaves dry quickly after rain. Good airflow reduces fungal spore germination."
+      },
+      {
+        "heading": "Water at Soil Level",
+        "text": "Use drip or a watering can to wet soil, not leaves, and water early in the day. This shortens leaf wetness periods."
+      },
+      {
+        "heading": "Inspect After Rain",
+        "text": "Check undersides of leaves and fruits for early signs of spots or fuzz within 24–48 hours of humid weather. Early removal limits spread."
+      }
+    ],
+    "mcqs": [
+      {
+        "question": "Which condition most favors early blight in tomatoes?",
+        "options": [
+          "Dry, cool weather",
+          "Warm, humid weather with splashing rain",
+          "High wind and low humidity",
+          "Frosty nights"
+        ],
+        "answer": 1,
+        "explanation": "Early blight spreads rapidly in warm, humid conditions with rain splash."
+      },
+      {
+        "question": "Powdery mildew on cucurbits is best managed by:",
+        "options": [
+          "Overhead watering",
+          "Increasing shade",
+          "Improving airflow and removing infected leaves",
+          "Applying high nitrogen fertilizer"
+        ],
+        "answer": 2,
+        "explanation": "Powdery mildew thrives in shade and poor airflow; spacing and pruning help."
+      },
+      {
+        "question": "Damping-off in seedlings is caused by:",
+        "options": [
+          "Viral infection",
+          "Soil-borne fungi in wet conditions",
+          "Nutrient deficiency",
+          "Insect damage"
+        ],
+        "answer": 1,
+        "explanation": "Damping-off is typically caused by fungi like Pythium in wet, poorly drained media."
+      },
+      {
+        "question": "Which practice helps prevent fruit rot in gourds during rain?",
+        "options": [
+          "Letting fruits sit on wet soil",
+          "Elevating fruits off the ground",
+          "Watering leaves in the evening",
+          "Overcrowding vines"
+        ],
+        "answer": 1,
+        "explanation": "Elevating fruits reduces contact with wet soil and splash-borne pathogens."
+      },
+      {
+        "question": "Downy mildew on basil is characterized by:",
+        "options": [
+          "White powdery spots on upper leaves",
+          "Yellow patches on upper leaves and gray fuzz underneath",
+          "Black sooty mold on stems",
+          "Wilting without leaf spots"
+        ],
+        "answer": 1,
+        "explanation": "Downy mildew causes yellowing on top and fuzzy growth on leaf undersides."
+      }
+    ],
+    "qna": [
+      {
+        "question": "How can I tell the difference between early blight and bacterial leaf spot on tomatoes?",
+        "modelAnswer": "Early blight produces brown spots with concentric rings and yellow halos, usually starting on lower leaves. Bacterial leaf spot causes smaller, water-soaked spots that turn dark and may have yellow halos but no rings. Bacterial spots often appear after rain splash and can be more angular."
+      },
+      {
+        "question": "Is it safe to use copper fungicide on vegetables during monsoon?",
+        "modelAnswer": "Copper fungicides are generally safe if used at label rates, but they can accumulate in soil and may burn young leaves in hot weather. Apply early in the day and avoid spraying before rain. Follow pre-harvest intervals and rotate with other products to prevent resistance."
+      },
+      {
+        "question": "What should I do if my basil has downy mildew?",
+        "modelAnswer": "Remove and destroy all infected leaves and stems immediately to reduce spore spread. Increase air circulation and avoid wetting foliage. If the disease is severe, it may be best to remove the plant and start fresh in a sunnier, airier spot."
+      }
+    ]
+  }
+}

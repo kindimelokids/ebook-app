@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 5, "clarity": 4, "language": 5, "template": 5}, "issues": ["Clarity: 'claimed capacity' in the break-even step is undefined, which may confuse readers running the sixty per cent test."]}

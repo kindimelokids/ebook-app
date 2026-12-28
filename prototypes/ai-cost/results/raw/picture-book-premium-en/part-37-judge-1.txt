@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 5, "clarity": 5, "language": 5, "template": 4}, "issues": ["Word count is about 100 rather than the requested 144, so a little more text is needed to hit the target length."]}

@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 4, "clarity": 5, "language": 5, "template": 4}, "issues": ["Sharing lesson is shown only implicitly (taking turns appears suddenly in page 5); no moment where Momo chooses to share or learns from not sharing, which weakens the 'learns to share' arc.", "Word count is about 105, noticeably under the requested 144 words."]}

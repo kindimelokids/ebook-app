@@ -1,0 +1,374 @@
+{
+  "title": "Salts and Hard Water Build-Up: Cases of White Crust, Leaf-Edge Burn, and Poor Growth Linked to Irrigation Water Quality and Fertiliser Residue",
+  "cases": [
+    {
+      "title": "The White Crust on Terrace Pots in Pune",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A retiree in Pune grows tomatoes, chillies and curry leaf in twelve pots on a west-facing terrace. After four months of watering twice daily from the overhead tank, a chalky white crust rings the rim of every pot, and the tomato leaves are small and dull."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "This is salt accumulation. Hard borewell or municipal water carries calcium and magnesium bicarbonates. With frequent shallow watering in shallow pots, water evaporates from the surface and salts are left behind, building up layer by layer."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Scrape the crust: if it fizzes with a drop of vinegar, it is likely carbonate salts.",
+              "Check drainage holes for white deposits and salt-encrusted saucers.",
+              "Observe that crust is thickest on pots that dry out fastest."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Water deeply and less often so excess water flushes salts through the drainage hole. Every two to three weeks, leach each pot by running water until it flows freely from the base for a few minutes, then empty the saucer. Scrape the surface crust and top-dress with fresh compost."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Collect rainwater in drums for sensitive crops like curry leaf and use it alternately with tap water. Never let saucers stand full; salts wick straight back into the root zone."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review the crust and plant vigour monthly, and more often in peak summer when evaporation is fastest."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "If you leach too often in heavy clay mixes, roots may waterlog. Leach only pots with free drainage and let the mix dry slightly between flushes."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Edge Burn on a Terrace Lemon in Bengaluru",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A Bengaluru family grows a potted lemon on a terrace. The tips and edges of the oldest leaves turn brown and crisp while the centre stays green, and new growth is sparse. They use a borewell supply and also feed a weekly dose of chemical fertiliser."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "This is classic leaf-edge burn from salt stress, often a combination of hard water and fertiliser residue. Salts draw water away from root tips, so the margins of older leaves scorch first."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Check the pattern: edge burn on older leaves that moves upward is a salinity symptom.",
+              "Dip a pH strip or meter: borewell water above roughly 8.0 is a red flag for lemon.",
+              "Look for a white ring at the soil line and crusted drip trays."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Stop fertiliser for four to six weeks and leach the pot thoroughly with water. Switch to rainwater or filtered water where possible. Resume feeding at half strength only after two new healthy flushes appear, and always water the pot before applying fertiliser."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Lemon dislikes saline conditions. A monthly deep flush is a simple insurance policy, and balanced organic compost is gentler than concentrated soluble feeds."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review two weeks after leaching; if new leaves emerge clean, the diagnosis was right. Otherwise recheck water quality."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Over-leaching can strip nutrients and promote root rot in a poorly drained pot. Ensure the mix has grit or coco peat and that the pot never sits in water."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "The Raised Bed That Would Not Grow in Delhi",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A grower in Delhi builds a raised bed of garden soil, coco peat and cow manure, and plants spinach and coriander. Germination is fine, but seedlings stall at two leaves and the soil surface develops a pale, almost powdery sheen."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "The sheen suggests accumulated salts, possibly from uneven watering and repeated manure top-ups, combined with hard irrigation water. Saturated conditions then concentrate salts in the shallow root zone."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Check the sheen after the bed dries for a day; salt crust reappears at the surface.",
+              "Test drainage by pouring water and timing how long it takes to disappear.",
+              "Note whether fertiliser or manure was added more than once a month."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Stop all additions for a month. Water the bed deeply to flush salts and improve drainage by mixing in coarse sand or coco peat. If the crust persists, remove the top two centimetres of soil and replace it with fresh, unfertilised mix."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "For leafy greens, low and slow is safest. Use compost once per season and rely on rain where you can; if not, water deeply twice a week rather than lightly every day."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review after three weeks, checking whether new leaves are larger and the surface crust has gone."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Flushing a heavy bed in winter can leave it waterlogged. Check drainage first, and do not flush during a cold spell."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Crispy Basil Under a Balcony Drip Tray in Chennai",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A Chennai balcony gardener waters basil every evening. The tray under each pot always holds a little water, and the basil leaves develop brown, papery edges and a limp look despite moist soil."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Standing water plus hard tap water means salts re-enter the pot as the tray dries. The roots sit in a salty, airless zone, producing edge burn and poor uptake."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Check the tray: any standing water after an hour is a problem.",
+              "Look for white crust inside the pot base and on the tray.",
+              "Smell the soil: a sour smell signals poor drainage and salt stress together."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Empty trays immediately after watering. Raise pots on small blocks so they drain freely. Leach each pot monthly and repot into a mix with extra coco peat or grit if the base is crusted."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Basil is forgiving once drainage is fixed. A saucer is not a kindness; it is a salt trap in hard-water areas."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review weekly during the monsoon, when trays fill faster and evaporation is slower."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Removing trays in windy balconies risks water stains below. Use a deep tray and empty it after each watering instead."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Mint That Tastes Salty in Kolkata",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A Kolkata family keeps mint in a shallow trough on the windowsill. The mint grows slowly, tastes slightly bitter and salty, and the soil surface shows a fine white bloom between plants."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Shallow containers dry fast, concentrating salts from tap water and from a liquid fertiliser applied fortnightly. Mint is moderately sensitive, so growth slows before visible burn appears."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Check the trough depth: under fifteen centimetres, salt build-up is rapid.",
+              "Taste a leaf: a salty or bitter edge is a useful early clue.",
+              "Look for white bloom on the soil between plants."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Move to a deeper trough if possible. Leach the soil thoroughly and pause fertiliser for a month. Water with rainwater collected from a window ledge or use filtered water for a few weeks. Harvest and discard the oldest, most affected stems."
+          ]
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Mint spreads by runners, so a deeper container also gives it room. Feed lightly and often rather than strongly and rarely."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review after two weeks; fresh growth should taste clean and mild."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Do not leach in a trough without drainage holes: water will pool and rot the runners. Add holes or repot first."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Fertiliser Residue on a Kitchen Balcony in Mumbai",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A Mumbai cook grows coriander, fenugreek and spring onion in recycled containers. Every ten days she adds a pinch of urea and a spoon of soluble fertiliser. Leaves are dark but curled at the edges, and seedlings collapse soon after germination."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "This is fertiliser residue burn. Concentrated soluble salts in small containers raise the soil solution strength, drawing water out of young roots. The dark, curled leaves are a classic overdose sign."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Check the feeding schedule: more than once a fortnight in small pots is excessive.",
+              "Look for white or yellowish crystals on the soil surface.",
+              "Note whether seedlings collapse just after a feed."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Stop feeding at once and water heavily to flush the containers, repeating twice over a week. Remove the top layer of soil if crystals are visible. Resume only with diluted organic feed, once every three weeks, and never on dry soil."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Small containers need less fertiliser, not more frequent doses. Measure with a spoon and halve the label rate for pot growing."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review within ten days; if new leaves are flat and green, the salt load has dropped."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Recycled containers may lack drainage holes, making flushing impossible. Drill holes before you rely on leaching."
+          }
+        ]
+      ]
+    }
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Leach, don't trickle",
+        "text": "Once a month, run water through the pot until it flows out freely, then empty the saucer. This pushes salts below the root zone."
+      },
+      {
+        "heading": "Read your water",
+        "text": "If a white film forms on a clean glass left to dry, your water is hard. Plan for monthly leaching and prefer rainwater for sensitive crops."
+      },
+      {
+        "heading": "Fertiliser half-strength",
+        "text": "In containers, use half the recommended dose at the recommended interval. Residue builds faster in small volumes of soil."
+      }
+    ],
+    "mcqs": [
+      {
+        "question": "A white crust on pot rims that fizzes with vinegar is most likely:",
+        "options": ["Fungal growth", "Carbonate salts from hard water", "Perlite dust", "Excess nitrogen"],
+        "answer": 1,
+        "explanation": "Carbonate salts react with acid to fizz, which is a simple field test for hardness residue."
+      },
+      {
+        "question": "Leaf-edge burn on older leaves while the centre stays green usually indicates:",
+        "options": ["Nitrogen deficiency", "Salt stress", "Virus infection", "Sun scorch on new leaves"],
+        "answer": 1,
+        "explanation": "Salts accumulate at leaf margins, so older leaves scorch first while new growth may look normal."
+      },
+      {
+        "question": "The best first response to suspected fertiliser residue is to:",
+        "options": ["Add more fertiliser to balance it", "Repot immediately", "Leach the pot with water and stop feeding", "Cover the soil with mulch"],
+        "answer": 2,
+        "explanation": "Flushing removes soluble salts before any other intervention is needed."
+      },
+      {
+        "question": "Why does a saucer left full of water worsen salt build-up?",
+        "options": ["It cools the roots", "Salts wick back into the pot as it dries", "It blocks sunlight", "It attracts pests"],
+        "answer": 1,
+        "explanation": "As the tray water evaporates, dissolved salts move back up into the root zone."
+      },
+      {
+        "question": "Which practice most reduces salt accumulation in terrace pots?",
+        "options": ["Watering lightly twice daily", "Deep watering followed by periodic leaching", "Adding urea weekly", "Sealing drainage holes"],
+        "answer": 1,
+        "explanation": "Deep watering and leaching flush salts through the drainage hole instead of leaving them at the surface."
+      }
+    ],
+    "qna": [
+      {
+        "question": "How do I know if my water is too hard for my pots?",
+        "modelAnswer": "Let a clean glass of water evaporate on a windowsill; a visible white film suggests hardness. You can also use pH and hardness strips, or watch for crust on pot rims within a few weeks. If crust appears, plan monthly leaching and use rainwater for sensitive crops."
+      },
+      {
+        "question": "Can I fix salt build-up without repotting?",
+        "modelAnswer": "Yes, in most cases. Scrape off surface crust, water deeply until it drains freely, and empty saucers. Repeat over a week and pause fertiliser for four to six weeks. Repot only if drainage is poor or the crust keeps returning."
+      },
+      {
+        "question": "Is leaf-edge burn always caused by salts?",
+        "modelAnswer": "No. Wind, drought, low humidity and potassium deficiency can also scorch margins. Salt burn typically appears on older leaves first and is accompanied by white crust or a history of hard water and heavy feeding. Check the water and feeding record before concluding."
+      }
+    ]
+  }
+}
+--- check: not JSON: Expecting ',' delimiter: line 237 column 11 (char 10034)

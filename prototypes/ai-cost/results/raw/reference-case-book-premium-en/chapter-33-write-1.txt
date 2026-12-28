@@ -1,0 +1,379 @@
+{
+  "title": "Leaf Miners and Pale Trails: Cases of Winding Pale Tunnels in Vegetable Leaves and How Heavy Mining Weakens Young Plants",
+  "cases": [
+    {
+      "title": "Spinach seedlings with serpentine mines on cotyledons",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A home gardener in Pune sowed spinach in October. By day ten, the small cotyledons showed thin, winding whitish trails. The seedlings looked otherwise healthy, but the gardener worried about poor growth."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "These are leaf miner mines, typically from agromyzid flies such as Liriomyza spp. The adult female punctures leaves to feed and lay eggs; larvae tunnel between upper and lower epidermis, leaving pale serpentine trails."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Hold a leaf against light: mines appear as translucent tunnels with a dark line of frass. Look for tiny white or yellow maggots at the end of fresh mines. Check whether trails start at leaf edges or near veins."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Remove and destroy heavily mined cotyledons and older leaves; do not compost them.",
+              "Place yellow sticky traps near seedlings to catch adult flies.",
+              "Use floating row cover (fine mesh) over young plants until they are established.",
+              "Avoid excessive nitrogen, which produces soft leaves attractive to miners."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Seedlings can tolerate light mining; the key is to prevent heavy early infestation. Check twice weekly when plants are small, and act before mines cover more than a quarter of a leaf."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review three days after removing mined leaves and again at the two-leaf stage. If new mines appear on fresh leaves, increase trapping and consider row cover."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Removing too many cotyledons can stunt seedlings. Do not use broad-spectrum insecticides, which kill natural parasitoids and may worsen outbreaks."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Tomato transplants with blotch mines and stunted growth",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A gardener in Nagpur transplanted tomato seedlings in a balcony container. After two weeks, lower leaves showed irregular pale blotches, and the plants were shorter than expected."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Blotch mines often indicate late-instar larvae that have expanded their tunnels. Heavy mining reduces photosynthesis, and young transplants with few leaves are especially vulnerable."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Inspect the underside of leaves for small white maggots and brown frass. Check whether mines are concentrated on lower, older leaves or spread to new growth. Shake the plant gently to see adult flies."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Prune and destroy the most heavily mined lower leaves.",
+              "Hang yellow sticky traps at canopy height.",
+              "Apply neem oil or insecticidal soap to leaf undersides in the evening, repeating weekly if needed.",
+              "Support plants with balanced fertilizer and consistent watering to help recovery."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Do not panic at the first mines. Tomatoes usually outgrow moderate damage if new growth is clean. Focus on protecting the top three leaf layers."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check new leaves after seven days. If fresh mines appear on upper leaves, intensify trapping and consider row cover for new transplants."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Oil sprays can burn leaves in hot sun; apply only in cool hours. Over-pruning can reduce the plant's ability to recover."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Pea tendrils with zigzag mines and reduced flowering",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A gardener in Bengaluru grew peas on a trellis. Leaves showed narrow zigzag mines, and flowering was delayed. The gardener suspected a disease."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Pea leaf miners (Phytomyza horticola) produce winding mines. Heavy infestation in young peas can reduce vigor and delay flowering because photosynthate is diverted."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Look for mines that follow veins and end in a small pupal chamber. Hold leaves to light to see larvae. Check whether tendrils and young leaves are also affected."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Pick off mined leaves and destroy them.",
+              "Use row cover from emergence until flowering to exclude adults.",
+              "Encourage natural enemies by planting flowering herbs nearby, such as coriander.",
+              "Avoid overhead watering that keeps foliage wet and soft."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Peas often recover once they start flowering, but early protection is critical. If more than half the young leaves are mined, consider resowing a small patch."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review at flowering onset. If mines persist on new growth, extend row cover and hand-remove affected shoots."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Row cover must be removed when flowers appear to allow pollination. Leaving it on too long can reduce yield."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Coriander leaves with pale trails in a windowsill tray",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A windowsill gardener in Delhi noticed pale trails on coriander leaves. The plants were small and grown in a tray with limited airflow."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Indoor leaf miners can build up quickly in still air. The mines are often narrow and numerous, and heavy mining can weaken small herbs."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check leaves with a magnifier for larvae and frass. Look for adults resting on the underside. Trails on the newest leaves indicate active infestation."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Remove and destroy mined leaves immediately.",
+              "Place yellow sticky traps close to the tray.",
+              "Increase air circulation with a small fan on low setting.",
+              "Harvest healthy leaves regularly to reduce canopy density."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Coriander is fast-growing; if you catch miners early, plants often recover. Do not use harsh sprays indoors."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check every two days for a week. If new mines continue, consider discarding the tray and restarting with clean potting mix."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Sticky traps can catch beneficial insects indoors; use them sparingly and only while adults are present."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Beetroot seedlings with mines on young leaves",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A gardener in Kolkata sowed beetroot in a raised bed. The first true leaves developed pale mines, and seedlings looked weak."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Beet leaf miners (Pegomya spp.) make blotch mines. Young beetroot seedlings have limited leaf area, so heavy mining can stunt root development."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Open a mine and look for a small maggot. Check whether mines are blotchy and brownish. Inspect the soil surface for pupae."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Remove mined leaves and destroy them.",
+              "Thin seedlings to reduce competition and improve airflow.",
+              "Apply a light mulch to prevent adults from reaching soil to pupate.",
+              "Use row cover over the bed for the first three weeks."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Beetroot can tolerate some mining, but early protection helps root size. Keep the bed weed-free, as weeds can harbor miners."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review after ten days. If new mines appear, renew row cover and remove affected leaves."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Over-thinning can expose seedlings to wind and pests; thin gradually."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Heavy mining on young lettuce causing wilting",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A gardener in Chandigarh planted lettuce seedlings. Within a week, leaves were covered with pale tunnels, and some seedlings wilted in the afternoon."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Severe mining destroys photosynthetic tissue and can cause wilting, especially in young lettuce with few leaves. This is a case where intervention is urgent."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Count mines per leaf. If more than half the leaf area is mined, damage is heavy. Check for larvae and pupae. Look for wilting even in moist soil."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Remove and destroy all heavily mined leaves.",
+              "Shade seedlings during peak afternoon heat.",
+              "Water consistently but avoid waterlogging.",
+              "Apply neem oil to remaining leaves in the evening and repeat after five days if needed."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "If most seedlings are badly mined, resowing may be faster than waiting for recovery. Prevent future infestations with row cover."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check daily for three days. If wilting continues, examine roots for other problems such as damping off."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Neem oil can burn stressed seedlings; dilute properly and test on one leaf first."
+          }
+        ]
+      ]
+    }
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Light test",
+        "text": "Hold leaves up to light to spot mines quickly. Fresh mines look translucent and often contain a dark frass line."
+      },
+      {
+        "heading": "Act early",
+        "text": "Young plants with few leaves suffer most. Remove mined leaves and use row cover before mines spread."
+      },
+      {
+        "heading": "Protect parasitoids",
+        "text": "Avoid broad-spectrum sprays; tiny parasitic wasps naturally control leaf miners if you let them."
+      }
+    ],
+    "mcqs": [
+      {
+        "question": "What causes winding pale tunnels in leaves?",
+        "options": ["Aphids", "Leaf miner larvae", "Whiteflies", "Thrips"],
+        "answer": 1,
+        "explanation": "Leaf miner larvae tunnel between leaf surfaces, creating pale mines."
+      },
+      {
+        "question": "Which stage of leaf miner damages leaves?",
+        "options": ["Adult fly", "Egg", "Larva", "Pupa"],
+        "answer": 2,
+        "explanation": "The larva feeds inside the leaf, producing the visible mine."
+      },
+      {
+        "question": "What is a good physical barrier for young seedlings?",
+        "options": ["Black plastic mulch", "Row cover", "Bird netting", "Shade net"],
+        "answer": 1,
+        "explanation": "Fine row cover excludes adult flies from laying eggs on seedlings."
+      },
+      {
+        "question": "Why avoid broad-spectrum insecticides for leaf miners?",
+        "options": ["They increase soil pests", "They kill natural enemies", "They are too expensive", "They damage roots"],
+        "answer": 1,
+        "explanation": "Broad-spectrum sprays kill parasitoids that help control leaf miners."
+      },
+      {
+        "question": "When is mining most damaging to a plant?",
+        "options": ["On mature leaves", "On young seedlings", "On flowers", "On roots"],
+        "answer": 1,
+        "explanation": "Young seedlings have few leaves, so heavy mining reduces photosynthesis and weakens them."
+      }
+    ],
+    "qna": [
+      {
+        "question": "How can I tell leaf miner damage from disease?",
+        "modelAnswer": "Leaf miner damage appears as distinct winding or blotchy pale tunnels, often with a dark frass line inside. Hold the leaf to light and you may see a small maggot at the end of a fresh mine. Diseases usually cause spots, blights, or yellowing without tunnels."
+      },
+      {
+        "question": "What should I do if only a few leaves are mined?",
+        "modelAnswer": "Remove and destroy the mined leaves, place yellow sticky traps nearby, and check new growth every few days. Light mining on older leaves is usually not a threat. If new mines appear on young leaves, use row cover to protect the plants."
+      },
+      {
+        "question": "Can I use neem oil on leafy vegetables?",
+        "modelAnswer": "Yes, but apply it in the evening and follow label dilution. Test on a small area first, as neem can burn tender leaves in hot weather. Repeat only if new mines appear, and avoid spraying before harvest."
+      }
+    ]
+  }
+}

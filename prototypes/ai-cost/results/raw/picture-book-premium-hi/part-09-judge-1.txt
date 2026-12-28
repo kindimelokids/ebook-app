@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 4, "clarity": 5, "language": 5, "template": 4}, "issues": ["Word count is only about 60 words, well short of the requested ~144 words", "Unit ends without a small resolution or turn toward sharing, leaving the 'share' theme hanging for a child reader", "One unresolved thread: no follow-up on Meena's sadness within this unit"]}

@@ -1,0 +1,238 @@
+{
+  "title": "Choosing a Fund Without a Sales Pitch",
+  "intro": "Learn to pick mutual funds on evidence, not on commission-driven advice.",
+  "sections": [
+    {
+      "heading": "Why You Need a Sales-Pitch Filter",
+      "paragraphs": [
+        "When you start earning, you will be approached by many people: bank relationship managers, insurance agents, online influencers, and friends who have just discovered a fund that 'cannot lose'. Most of them are not acting maliciously, but many are paid to sell. They earn a commission when you buy certain products, especially regular plans, insurance-linked products, and funds with high expense ratios. Their income depends on your decision, not on whether the fund is right for you.",
+        "There is a second kind of sales pitch that is harder to spot: the confident story. Someone says a fund has 'never gone down', or that a fund manager is a genius, or that a particular theme, like infrastructure or technology, is 'the next big thing'. These stories may have elements of truth, but they are not evidence. A fund's past performance is not a guarantee, and a theme can fall out of favour for years. Your job is to separate a claim from a verifiable fact.",
+        "Your defence is not cynicism but a checklist. Before you buy any mutual fund, you should be able to state, in your own words: what category this fund belongs to, what it costs you every year, how long the fund and its manager have been around, and how it has behaved in bad markets. If the person selling to you cannot explain these things without jargon, or if they become evasive, that is useful information. You are allowed to say 'let me think about it' and walk away.",
+        "The good news is that India's mutual fund industry is quite transparent. You can check expense ratios, portfolios, and performance data for free on the Association of Mutual Funds in India (AMFI) website, on fund house websites, and on independent platforms. You do not need costly advice to avoid the worst mistakes. You only need to know what to look at and what to ignore."
+      ],
+      "figureCaption": "A simple filter: separate claims from verifiable facts before investing.",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "Commission-driven advice often sounds confident and personal. Trust the checklist, not the confidence."
+        }
+      ]
+    },
+    {
+      "heading": "Start with the Fund Category, Not the Fund Name",
+      "paragraphs": [
+        "A fund's name can be misleading. A 'balanced advantage' fund may hold mostly equity, and a 'credit risk' fund may take risks you did not intend. The reliable classification is the category. In India, the Securities and Exchange Board of India (SEBI) defines categories such as large cap, mid cap, small cap, flexi cap, index, debt, hybrid, and solution-oriented funds. Each category has rules about where the fund can invest and how much it can hold in a single stock or sector.",
+        "Your category choice should come from your financial plan, not from the pitch. If you are saving for a goal five or more years away and can tolerate some ups and downs, an equity category such as a large cap or flexi cap fund is reasonable. If the goal is two or three years away, or you need the money for emergencies, you should be in a short-duration debt fund, a liquid fund, or a bank deposit, not in an equity fund that can fall sharply in the short term. The category is the first decision; the specific fund is the second.",
+        "Within a category, compare like with like. A large cap fund should be compared with other large cap funds, not with a small cap fund that had a spectacular year. When someone recommends a fund, ask: 'Which category is this, and why is this category right for me?' If the answer is vague, the advice is not yet ready for your money.",
+        "Also check the fund's actual portfolio. SEBI requires funds to publish a monthly portfolio. Look at the top ten holdings and sector weights. If a 'large cap' fund has heavy exposure to small companies or to one sector, that is a risk you should know about. You do not need to analyse every stock. You need to confirm that the fund is doing what its category says."
+      ],
+      "figureCaption": "Compare funds only within the same SEBI category.",
+      "callouts": [
+        {
+          "kind": "tip",
+          "text": "Before comparing returns, confirm the category. An apples-to-apples comparison is the only fair one."
+        }
+      ]
+    },
+    {
+      "heading": "The Expense Ratio: The Cost You Pay Every Year",
+      "paragraphs": [
+        "The expense ratio is the annual fee a fund charges, expressed as a percentage of your investment. It covers fund management, administration, and marketing. It is deducted from the fund's assets every day, so you do not receive a separate bill, but it reduces your returns. If a fund earns 10% and has an expense ratio of 2%, you receive roughly 8% before taxes and other charges. Over twenty years, that difference is substantial.",
+        "In India, you should also check the total expense ratio, which includes additional expenses such as commission to distributors. Regular plans carry a distributor commission; direct plans do not. Direct plans are usually cheaper for the same fund and same portfolio. If you buy through a distributor who gives you real advice, the commission may be justified. If you are buying on your own, or if the distributor only sends you a link, the direct plan is generally better for you.",
+        "Index funds and exchange-traded funds (ETFs) typically have lower expense ratios than active funds. But lower cost does not automatically mean better returns. A cheap active fund that consistently beats its benchmark may be better than an expensive index fund, and an expensive active fund that lags the benchmark is a poor choice. Use the expense ratio as one important factor, not the only one.",
+        "Be alert to 'mis-selling' language around costs. Statements like 'it's only one percent' sound small because they are not compared with your gains. A one percent fee is not one percent of your profit; it is one percent of your entire investment, every year. That is especially significant when you are just starting to build wealth. Ask for the expense ratio in writing or find it on the fund's fact sheet and the AMFI website."
+      ],
+      "figureCaption": "A 1% expense ratio can consume a meaningful share of long-term gains.",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "Always compare the expense ratio of the direct plan with the regular plan of the same fund."
+        },
+        {
+          "kind": "tip",
+          "text": "Ask: 'What is the total expense ratio, including all charges?' If the seller avoids the question, be cautious."
+        }
+      ]
+    },
+    {
+      "heading": "Track Record: Look at Risk, Not Only Return",
+      "paragraphs": [
+        "A fund's past performance is not a guarantee, but it is useful evidence when you look at the right things. Do not simply rank funds by their one-year return. A fund that returned 30% last year may have taken much more risk than another fund that returned 15%. Check at least three- and five-year performance, and compare it with the average of its category and with a relevant benchmark index. The fund's website and AMFI provide these comparisons.",
+        "More important than return is how the fund behaved when the market fell. Look at the fund's performance in a bad year for its category, such as a sharp equity correction. Did it fall less than the category average, or more? Did it recover reasonably quickly? A fund that has done well for years but has never been tested in a bad market, perhaps because it is new, should be treated with caution.",
+        "Also check the track record of the fund manager. A fund's long history may belong to a previous manager. If the manager changed recently, the old performance tells you little about the current team. Most fund houses publish the manager's name and tenure. A short tenure is not an automatic disqualifier, but it means you should not rely heavily on past returns.",
+        "Finally, consider concentration and process. Funds that hold a small number of very large positions can be riskier than diversified funds. A clear investment process, explained in the fund's scheme document, is a sign that the manager is not simply following the latest theme. You are not looking for perfection. You are looking for a fund that is transparent about its risks and consistent with its category."
+      ],
+      "figureCaption": "Compare returns and drawdowns over at least three and five years.",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "A fund's one-year return is the least useful number on the page."
+        }
+      ]
+    },
+    {
+      "heading": "Commission-Driven Advice and Common Selling Tricks",
+      "paragraphs": [
+        "Commission-driven advice is not always a lie; it is often a half-truth shaped to sell. Common tricks include: 'This fund is the best', 'You can start with just five hundred rupees' (without mentioning the expense ratio), 'You should buy this insurance-cum-investment plan' (which combines a low return with a long lock-in), 'Wait for a dip' (which discourages you from starting), and 'The market has gone up too much' or 'the market has fallen, buy now' (which are predictions, not plans).",
+        "Another pattern is the 'stickiness' pitch: a product with a long lock-in looks attractive because the agent gets a larger commission. Income funds, ULIPs, and certain closed-ended products may carry high first-year commissions. If someone strongly recommends a product with a long lock-in and a complicated structure, ask how they are compensated. They may not answer clearly, which is itself a signal.",
+        "You will also meet advice that comes with a promise of 'assured returns'. In India, only certain products, such as bank deposits, small savings schemes, and government bonds, offer fixed returns, and they have their own limits and tax treatment. Mutual funds are market-linked and do not guarantee returns. Any mutual fund pitch that says 'assured' is either misleading or selling you something else. Read the fine print before you sign.",
+        "A practical protection is to ask three questions: 'What is the total cost to me?', 'What is the commission and who pays it?', and 'What are the main risks?' If the answers are not clear, or you are pushed to decide immediately, postpone. You are allowed to take time. The right product will still be there tomorrow."
+      ],
+      "figureCaption": "Three questions that expose most commission-driven pitches.",
+      "callouts": [
+        {
+          "kind": "tip",
+          "text": "Never invest under time pressure. 'Act now' is a sales tactic, not investment advice."
+        },
+        {
+          "kind": "key-point",
+          "text": "Mutual funds do not offer assured returns. If the word 'assured' appears, be extra careful."
+        }
+      ]
+    },
+    {
+      "heading": "A Practical Process for Your First Fund",
+      "paragraphs": [
+        "Here is a simple process you can repeat each time you add a fund. First, write your goal and time horizon. Second, choose the category that fits that goal. Third, shortlist three funds in that category, using the category average, expense ratio, and track record. Fourth, compare the direct and regular plans of each fund. Fifth, read the scheme information document, especially the sections on risk and expenses. If you are buying from an adviser, ask how they are paid and whether they have a conflict of interest.",
+        "Use the following criteria to compare the shortlisted funds: lower expense ratio is usually better; consistent performance against the category over three and five years is better than one stellar year; lower drawdown in bad markets is better; a manager with a longer tenure is easier to assess; and a simple, diversified portfolio is usually better for a beginner. No fund will score 100 on every measure. You are looking for a well-rounded choice, not a perfect one.",
+        "Once you choose, keep it simple. Start with a systematic investment plan (SIP) if you want to invest monthly, and review once a year, not every day. If the fund's fundamentals change, such as a manager exit or a drift in category, revisit your decision. Otherwise, avoid switching based on recent returns. The whole point of choosing carefully now is to avoid tinkering later.",
+        "Finally, remember that the best fund is the one you understand and stick with. A simple, low-cost index fund or a well-run large cap fund held for many years can beat a complicated collection of products bought on somebody else's advice. You do not need to be a financial expert to avoid the worst traps. You need a checklist, patience, and the confidence to say no."
+      ],
+      "figureCaption": "A shortlist of three funds is enough to make a good first decision.",
+      "callouts": [
+        {
+          "kind": "tip",
+          "text": "Review annually, not monthly. Frequent switching is a cost, not a strategy."
+        }
+      ]
+    }
+  ],
+  "summary": [
+    "Choosing a mutual fund without a sales pitch means starting with the SEBI category that fits your goal, then comparing funds within that category. The expense ratio, the direct versus regular plan, and the track record over at least three to five years—including behaviour in poor markets—are the core evidence. A fund manager's tenure and a transparent, diversified portfolio help you judge whether the history belongs to the current team.",
+    "Commission-driven advice often packages half-truths in confident language. Ask about total costs, commissions, and risks; refuse time pressure; and remember that mutual funds do not offer assured returns. Use a repeatable checklist to shortlist a few funds, choose one that is simple and low-cost, and review annually rather than reacting to every market move."
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Compare Direct and Regular",
+        "text": "The direct plan of the same fund usually has a lower expense ratio. Check both before buying."
+      },
+      {
+        "heading": "Ask About Commission",
+        "text": "It is reasonable to ask how your adviser or distributor is paid. A clear answer is a good sign."
+      },
+      {
+        "heading": "Use Five-Year Data",
+        "text": "Look at three- and five-year returns and drawdowns, not just the last year's number."
+      }
+    ],
+    "worksheet": {
+      "title": "My Fund Shortlist",
+      "instructions": "Fill this in before buying your first or next mutual fund. Write one fund per line where needed, and compare within the same category.",
+      "items": [
+        {
+          "kind": "write",
+          "label": "My goal and time horizon"
+        },
+        {
+          "kind": "write",
+          "label": "Fund category chosen (e.g., large cap, flexi cap, debt)"
+        },
+        {
+          "kind": "write",
+          "label": "Fund 1: name, expense ratio, 3-year and 5-year performance vs category"
+        },
+        {
+          "kind": "write",
+          "label": "Fund 2: name, expense ratio, 3-year and 5-year performance vs category"
+        },
+        {
+          "kind": "choose",
+          "label": "How will I buy it?",
+          "options": [
+            "Direct plan",
+            "Regular plan through an adviser",
+            "Not sure yet"
+          ]
+        }
+      ]
+    },
+    "mcqs": [
+      {
+        "question": "What does the expense ratio of a mutual fund represent?",
+        "options": [
+          "The tax you pay on gains",
+          "The annual fee charged by the fund as a percentage of your investment",
+          "The minimum amount you must invest",
+          "The commission paid to your bank"
+        ],
+        "answer": 1,
+        "explanation": "The expense ratio is the annual cost of running the fund, expressed as a percentage of assets."
+      },
+      {
+        "question": "Why should you compare funds only within the same category?",
+        "options": [
+          "Because categories have the same returns",
+          "Because SEBI requires it",
+          "Because different categories have different risk and return profiles",
+          "Because direct plans are only available in some categories"
+        ],
+        "answer": 2,
+        "explanation": "Categories differ in risk and return, so a fair comparison must be like for like."
+      },
+      {
+        "question": "Which statement about direct and regular plans is generally true?",
+        "options": [
+          "Regular plans always have lower expense ratios",
+          "Direct plans usually have lower expense ratios because they exclude distributor commission",
+          "Direct plans guarantee higher returns",
+          "There is no difference in cost"
+        ],
+        "answer": 1,
+        "explanation": "Direct plans typically cost less because no distributor commission is included."
+      },
+      {
+        "question": "A fund manager recently changed. What should you do?",
+        "options": [
+          "Ignore it, because past performance is guaranteed to continue",
+          "Rely less on the old track record and check the new manager's tenure and process",
+          "Sell immediately in all cases",
+          "Buy more because change is good"
+        ],
+        "answer": 1,
+        "explanation": "Past performance belongs to the previous manager, so the new team's experience matters more."
+      },
+      {
+        "question": "Which of these is a warning sign of commission-driven advice?",
+        "options": [
+          "The adviser explains the risks clearly",
+          "The adviser gives you time to decide",
+          "The adviser pressures you to act immediately and avoids discussing costs",
+          "The adviser shows you the expense ratio"
+        ],
+        "answer": 2,
+        "explanation": "Time pressure and vague cost answers are common warning signs of a sales-driven pitch."
+      }
+    ],
+    "qna": [
+      {
+        "question": "What are the most important criteria for choosing a mutual fund?",
+        "modelAnswer": "Start with the category that fits your goal and time horizon, then compare funds within that category. Look at the expense ratio, the direct versus regular plan, and the track record over at least three to five years, including how the fund behaved in bad markets. Also check the fund manager's tenure and whether the portfolio is transparent and consistent with its category."
+      },
+      {
+        "question": "How can I tell if advice is commission-driven?",
+        "modelAnswer": "Ask how the adviser or distributor is paid, what the total cost is, and what the main risks are. If the answers are vague, or if you are pushed to decide immediately, be cautious. Commission-driven advice often favours products with long lock-ins or high first-year commissions and uses confident stories instead of evidence."
+      },
+      {
+        "question": "Is a lower expense ratio always better?",
+        "modelAnswer": "Not always, but it is an important factor because costs reduce your returns every year. A low-cost fund that consistently lags its benchmark may still be a poor choice, and an active fund that beats its benchmark after costs can be worth its higher fee. Compare costs alongside performance, risk, and category consistency."
+      }
+    ],
+    "checklist": [
+      "I can identify the SEBI category of a fund and explain why it fits my goal.",
+      "I can find and compare the expense ratios of direct and regular plans.",
+      "I can check a fund's three- and five-year performance and its behaviour in bad markets.",
+      "I can ask about commissions and total costs before investing, and I can say no to time pressure."
+    ]
+  }
+}

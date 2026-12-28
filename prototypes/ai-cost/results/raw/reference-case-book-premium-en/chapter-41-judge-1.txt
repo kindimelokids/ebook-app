@@ -1,0 +1,20 @@
+{
+  "scores": {
+    "accuracy": 1,
+    "usefulness": 2,
+    "clarity": 2,
+    "language": 2,
+    "template": 2
+  },
+  "issues": [
+    "Case 1 ('The Missing Second Header') has nothing to do with leaf spots or blights; it is about tomato transplanting, a reserve onion seedbed, and pentachloronitrobenzene dosing, and it does not use the case structure.",
+    "Several sections are swapped or garbled: Case 1's parts are missing the Situation/What it is/How to check/What to do/Advice/When to review/What can go wrong structure and appear in an unlabeled order.",
+    "Multiple statements are nonsensical or false: 'pepper mosaic virus spread by grasshoppers' (it spreads by aphids and mechanical transmission, not grasshoppers); 'red mosaic plants... long internodes' is garbled; 'treat seed in 10 percent sodium phosphate' is not a recognized recommendation.",
+    "Misleading/unsafe spraying advice: 'Spraying copper or mancozeb while plants are flowering causes large numbers of flower and young fruit drop' and 'Spray metalaxyl or mancozeb... zinc, or other copper-based fungicides' are inaccurate formulations.",
+    "Language errors throughout: 'in the exact spot the roots can use', 'Be present to notice when the plants are warm', 'Make high, equilateral beds with a 15-degree slope', 'Use offungicide before the rainy spell helps'.",
+    "Case titles and content drift off-topic: 'A Vegetable Garden Round of Cycles' is about crop rotation (not leaf spots as a case), and Case 1 is completely off-topic.",
+    "The requested length (~930 words) is not met; the chapter reads as much longer and padded with off-topic and repetitive content.",
+    "Key sections in Case 1 use 'Situation', 'What it is', etc. as empty arrays while the body text is placed as unnamed parts, breaking the required template.",
+    "The MCQ about leftover fungicide dose is confusing and its explanation does not clearly justify the answer."
+  ]
+}

@@ -1,0 +1,405 @@
+{
+  "title": "Ants Farming Pests",
+  "cases": [
+    {
+      "title": "The Balcony Lemon and the Ant Highway",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A retiree in Pune keeps two potted lemon saplings on a south-facing balcony. For three weeks the new flush of leaves is covered in ants, and the youngest leaves are curling and sticky. He has sprayed neem twice, but the ants return within days."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "The ants are tending aphid colonies on the tender growth. They protect the aphids from predators and from contact sprays, and they move them to fresh shoots when a leaf becomes crowded. The sticky film is honeydew, and sooty mould will follow."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Turn a few leaves over in the morning and look for small green or black aphids at the growing tip. Watch an ant for a minute: if it stops and touches its mouthparts to a leaf or to an aphid, the colony is being farmed. A sticky sheen on the leaf surface confirms honeydew."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Prune off the most heavily infested tips and put them in a sealed bag.",
+              "Wash the remaining shoots with a firm jet of water, then apply a soap or neem spray to the undersides.",
+              "Break the ant route: clean the pot rim and balcony floor, and apply a barrier of sticky tape or a thin petroleum jelly band around the trunk or pot legs.",
+              "Set sugar-baited ant traps away from the plant, and repeat the wash after two or three days."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Treat the ants and the aphids together. Spraying aphids alone fails because the ants simply carry survivors to the next shoot. Keep the balcony free of fallen leaves and spilled sugar, and check new growth weekly."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review after seven days, and again when the next flush of leaves appears, since ants return to tender growth first."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Petroleum jelly can melt and run in strong sun, and sticky barriers collect dust and lose effect. Do not apply barrier products directly to young bark. Over-strong soap sprays can burn tender lemon leaves."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Curry Leaf and the White Cottony Mealybugs",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A family in Chennai grows curry leaf in a wide cement pot near the gate. White cottony patches appear at the leaf bases and in the forks of the stems, and small brown ants move along the branches all day. The household sprays the plant with a kitchen soap solution, but the white patches persist."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "The white patches are mealybugs, and the ants are harvesting their honeydew. Mealybug bodies are waxy and repel water-based sprays, while the ants chase away ladybird beetles and lacewing larvae that would otherwise eat them."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Look inside leaf axils and under the pot rim with a torch. Touch a white patch with a cotton bud dipped in rubbing alcohol: if it smears and reveals a soft pinkish insect, it is mealybug. Check for ant trails on the cement pot and along the ground."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Wipe visible colonies with a cotton bud or small brush dipped in rubbing alcohol, working from the top down.",
+              "Remove badly infested shoots and dispose of them away from the garden.",
+              "Apply a horticultural oil or soap spray in the evening, covering leaf undersides and stem forks, and repeat after five days.",
+              "Band the pot with sticky tape and clear weeds and leaf litter around the base to interrupt the ant trail."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Mealybugs hide in tight spaces, so direct contact matters more than the product. Do not harvest curry leaves for eating until the spray residue has been washed off and at least a week has passed. Check neighbouring pots, because ants move colonies between plants."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check again after ten days and at every harvest. Inspect the pot rim and the soil surface for returning ants."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Oil sprays can scorch leaves in hot afternoon sun; spray only in the evening. Alcohol can damage young leaves if used heavily. If ants are not controlled, mealybugs will reappear from hidden crevices."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Chilli Seedling Trays and the Ant Nursery",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A grower near Nagpur raises chilli seedlings in trays under shade net for sale. At the four-leaf stage, several trays show stunted seedlings with curled leaves, and ants are seen carrying small pale insects between trays. A broad-spectrum spray was applied last week but the problem has spread."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Ants are moving aphids or mealybugs from tray to tray, effectively starting new colonies. In a nursery, this transport is the main route of spread, and it happens faster than the pests can crawl on their own."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Inspect the underside of the oldest leaves on several seedlings in each tray. Look for aphid clusters at the growing point and for ants walking along tray edges and the bench. Check whether the ants are carrying pale insects."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Isolate affected trays on a separate bench and raise them on legs set in water or coated with sticky barrier.",
+              "Remove and discard infested seedlings; do not compost them near the nursery.",
+              "Spray remaining seedlings with soap or neem in the evening, targeting leaf undersides, and repeat after four days.",
+              "Clear weeds and debris under the benches and place ant baits around the nursery perimeter."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "For sale seedlings, prevention is cheaper than rescue. Keep trays on raised benches, inspect new stock on arrival, and avoid broad-spectrum sprays that kill natural enemies and leave ants and pests unchecked."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review every three days until no ants or pests are seen for two consecutive inspections."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Spraying seedlings with strong soap solutions can cause leaf burn and reduce saleability. Ant baits must be kept out of reach of children and away from trays. Reinfestation is likely if the bench and surrounding floor are not cleaned."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "The Terrace Tomato and the Ant-Protected Aphids",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A terrace gardener in Bengaluru grows tomatoes in grow bags. The plants are healthy but the new shoots are crowded with ants and small dark aphids. Ladybird beetles are present but seem to avoid the infested shoots. A neem spray was applied but had little effect."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Ants guard aphids aggressively, attacking or disturbing predators such as ladybird larvae. This protection means biological control alone fails while the ants remain."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Watch an infested shoot for two minutes: if ants run at or chase away any insect that approaches, the colony is defended. Look for honeydew droplets and sooty mould on lower leaves."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Remove the most infested shoots and wash the rest with water.",
+              "Apply a sticky barrier around the grow bag or pot rim and clean the terrace floor of fallen leaves.",
+              "Spray soap or neem in the evening, and repeat after three days.",
+              "Use ant bait stations near, but not on, the grow bags."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Encourage predators by reducing ant numbers rather than killing them indiscriminately. Keep plants well spaced so sprays reach leaf undersides. Check new growth weekly, as aphids colonise tender shoots first."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review after one week and whenever a new flush appears."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Sticky barriers can trap beneficial insects and lizards. Bait stations must be kept dry and away from children and pets. Do not spray in direct sun or on water-stressed plants."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "The Guava Pot and the Ant Cleanup Crew",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A home gardener in Surat has a guava plant in a large pot. Ants swarm around the base and along the trunk, and a few leaves have white waxy spots. The gardener assumes the ants are eating the plant and applies an insecticide dust to the soil."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "The ants may be farming mealybugs on the trunk and leaf joints, but they also clean up fallen debris and honeydew. Soil dusting is ineffective against ants that nest elsewhere and can harm soil life."
+          ]
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Inspect the trunk, leaf joints and pot rim for white waxy insects. Follow the ant trail: if it leads to a colony on the plant, the ants are farming; if it leads only to fallen fruit or debris, they are scavenging."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "If pests are present, wipe them off with an alcohol-dipped bud and prune heavily affected tips.",
+              "Apply a sticky band on the trunk or pot rim and remove debris from the pot surface.",
+              "Use sugar-baited ant traps away from the plant.",
+              "Do not dust the soil; instead, keep the pot area clean and dry."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Distinguish farming ants from scavenging ants before acting. Scavenging ants are harmless and may reduce fallen-fruit mess. Control is needed only where pests are being tended."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review after ten days, and recheck whenever the plant is watered or moved."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Trunk bands can girdle thin bark if tied too tightly. Insecticide dusts can contaminate edible fruit and harm earthworms. Removing all ants unnecessarily can increase other pest populations."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "The Kitchen Garden Ant Bait Disaster",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A gardener in Jaipur grows spinach and coriander in raised beds. Ants are farming aphids on the spinach, so he scatters ant bait granules across the bed. Two days later, the aphids are still present and the seedlings look scorched."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "The bait was placed on the soil where it could not reach the ant trail on the plants, and the granules drew moisture and caused local scorch. The aphids remained protected because the ants had not been intercepted."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check whether ants are travelling along the soil or along the plants. Look for aphid clusters on leaf undersides. Read the bait label: most baits are for perimeter use, not broadcasting in beds."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Remove any visible bait granules from the bed and water lightly to dilute residue.",
+              "Wash the spinach with water and spray soap solution on leaf undersides in the evening.",
+              "Place bait stations on the bed edges or near ant entry points, not on the soil.",
+              "Band the bed frame with sticky tape to block the trail."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Bait must be placed where ants will find it and where it cannot contaminate edible leaves. Keep baits covered and dry. Follow label rates strictly, and do not harvest leaves until residues are washed and the waiting period has passed."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review after five days and again before harvest."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Bait granules can be eaten by children, pets or birds if left exposed. Scorched seedlings may not recover. Broadcasting bait can contaminate soil and groundwater."
+          }
+        ]
+      ]
+    }
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Watch the ant, not just the leaf",
+        "text": "An ant that pauses and touches its mouth to a leaf or insect is likely harvesting honeydew. That single behaviour tells you the colony is being farmed."
+      },
+      {
+        "heading": "Break the trail first",
+        "text": "Sticky bands, clean pot rims and bait stations stop ants from reaching new growth. Pest sprays work better once the guards are cut off."
+      },
+      {
+        "heading": "Treat both partners",
+        "text": "Spray the aphids or mealybugs and manage the ants together. If ants remain, survivors are moved to fresh shoots and the problem returns."
+      }
+    ],
+    "mcqs": [
+      {
+        "question": "What does continuous ant activity on tender shoots usually indicate?",
+        "options": [
+          "Ants are eating the leaves",
+          "Ants are tending aphids or mealybugs for honeydew",
+          "Ants are pollinating flowers",
+          "Ants are nesting in the leaves"
+        ],
+        "answer": 1,
+        "explanation": "Ants farm honeydew-producing pests and protect them from predators."
+      },
+      {
+        "question": "Why does spraying aphids alone often fail when ants are present?",
+        "options": [
+          "Aphids become resistant immediately",
+          "Ants carry surviving aphids to new shoots and chase away predators",
+          "Sprays only work on ants",
+          "Aphids hide in the soil"
+        ],
+        "answer": 1,
+        "explanation": "Ants protect and move the colony, so both partners must be managed."
+      },
+      {
+        "question": "Which is the safest way to deal with mealybugs on edible curry leaf?",
+        "options": [
+          "Dust the soil with insecticide",
+          "Broadcast ant bait across the pot",
+          "Wipe colonies with alcohol and spray soap or oil in the evening, then wash before harvest",
+          "Spray in the afternoon sun"
+        ],
+        "answer": 2,
+        "explanation": "Direct removal plus evening sprays reduces pests without contaminating leaves."
+      },
+      {
+        "question": "Where should ant bait be placed in a kitchen garden?",
+        "options": [
+          "Broadcast over the beds",
+          "On the edible leaves",
+          "In covered stations at bed edges or near entry points",
+          "Mixed into seed trays"
+        ],
+        "answer": 2,
+        "explanation": "Bait must be accessible to ants but away from edible leaves and children."
+      },
+      {
+        "question": "A sticky band around a pot is intended to:",
+        "options": [
+          "Feed the plant",
+          "Stop ants from reaching the plant",
+          "Kill aphids on contact",
+          "Improve drainage"
+        ],
+        "answer": 1,
+        "explanation": "Barriers interrupt the ant trail that protects and moves the pests."
+      }
+    ],
+    "qna": [
+      {
+        "question": "How can I tell if ants are farming pests or just scavenging?",
+        "modelAnswer": "Follow the ant trail and look at where it ends. If ants are tending soft insects on leaves, leaf joints or stems, they are farming. If they lead only to fallen fruit, debris or the pot surface, they are scavenging and usually harmless."
+      },
+      {
+        "question": "I sprayed neem but the ants and aphids are back. What should I change?",
+        "modelAnswer": "Neem alone does not stop ants from moving aphids. Add a sticky barrier or bait station to break the trail, prune heavily infested shoots before spraying, and spray leaf undersides in the evening. Repeat after a few days so survivors do not rebuild the colony."
+      },
+      {
+        "question": "Are ant baits safe in a vegetable bed?",
+        "modelAnswer": "Only if used as directed and kept in covered stations away from edible leaves, children and pets. Do not broadcast granules over beds, and always wash produce and observe the label waiting period before harvest."
+      }
+    ]
+  }
+}
+--- check: not JSON: Expecting ',' delimiter: line 225 column 11 (char 10726)

@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 5, "clarity": 5, "language": 5, "template": 4}, "issues": ["Text is roughly 100-105 words, notably short of the requested 144 words; consider expanding the pages with a little more repetition or dialogue."]}

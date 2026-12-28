@@ -1,0 +1,1 @@
+chapters/0/steps/0: Additional properties are not allowed ('figureCaption2' was unexpected); chapters/0/steps/1: Additional properties are not allowed ('figureCaption2' was unexpected); chapters/0/steps/2: Additional properties are not allowed ('figureCaption2' was unexpected); 1895 words, target 1008 (70% to 150%)

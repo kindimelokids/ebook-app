@@ -1,0 +1,15 @@
+{
+  "scores": {
+    "accuracy": 4,
+    "usefulness": 5,
+    "clarity": 5,
+    "language": 4,
+    "template": 3
+  },
+  "issues": [
+    "English terms like EMI, BNPL, processing fee, NBFC are used but not explained in Hindi, which may reduce clarity for the target reader.",
+    "The chapter length is significantly shorter than the requested ~1852 words; the content is concise and lacks depth in some sections.",
+    "The checklist is in English, which is inconsistent with the Hindi language requirement.",
+    "The figure captions and callouts are repetitive and some callouts repeat the main text without adding new value."
+  ]
+}

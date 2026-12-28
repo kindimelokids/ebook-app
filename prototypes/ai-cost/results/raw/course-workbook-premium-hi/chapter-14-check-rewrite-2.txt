@@ -1,0 +1,1 @@
+chapters/0/extras/mcqs/0: Additional properties are not allowed ('type' was unexpected); chapters/0/extras/mcqs/1: Additional properties are not allowed ('type' was unexpected); chapters/0/extras/mcqs/2: Additional properties are not allowed ('type' was unexpected)

@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 4, "usefulness": 5, "clarity": 5, "language": 5, "template": 4}, "issues": ["No explicit word count or stated length appears, so the ~1769-word target can't be verified against a declared figure.", "Some examples use specific rupee figures without noting regional/cost-of-living variation, which could read as prescriptive."]}

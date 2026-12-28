@@ -1,0 +1,135 @@
+{
+  "title": "Chapter 2: Understanding the Tiffin Market in Your City",
+  "achieve": [
+    "By the end of this chapter, you will have a clear picture of who needs tiffin service in your locality, what they are willing to pay, and what your competitors are offering. You will learn to map demand from students, office workers, hostels, and families, and use that map to decide your menu, pricing, and delivery model. This groundwork will prevent you from guessing and help you launch with confidence, targeting the right customers from day one."
+  ],
+  "needs": [
+    "A notebook or spreadsheet to record your observations",
+    "A smartphone with map and notes apps",
+    "List of key localities: colleges, offices, hostels, residential colonies",
+    "Time to visit these areas at different hours (breakfast, lunch, dinner)",
+    "Access to local directories or online groups for competitor research"
+  ],
+  "steps": [
+    {
+      "title": "Identify Your Target Customer Segments",
+      "text": [
+        "Start by listing the main customer groups in your area: students living in hostels or PG accommodations, office workers who commute daily, families where both partners work, and hostel messes or small offices that might order in bulk. Each segment has different needs: students want affordable, filling meals; office workers value timely delivery and variety; families may want home-style food for dinner; hostels might need a reliable daily supplier.",
+        "Walk through your neighbourhood and note where these groups live and work. For example, a college campus nearby means a high concentration of students; a business park indicates office workers; residential colonies with working couples suggest family demand. Record the locations on a simple map or in your notes."
+      ],
+      "figureCaption": "Figure: Sample map marking student hostels, office buildings, and residential clusters in a locality."
+    },
+    {
+      "title": "Estimate Demand Through Observation",
+      "text": [
+        "Visit the areas you identified at peak meal times. Observe how many people are eating out, ordering delivery, or carrying tiffins. Look for queues at local eateries, delivery riders picking up orders, and people carrying lunch boxes. This gives you a sense of existing demand and whether it is being met.",
+        "Also note the times when demand peaks: breakfast for students, lunch for office workers, dinner for families. This will help you plan your cooking and delivery schedule. Count the number of potential customers you see, but be realistic—not everyone will order tiffin."
+      ],
+      "figureCaption": "Figure: A simple tally sheet for counting potential customers at different times."
+    },
+    {
+      "title": "Analyze Competitors and Their Offerings",
+      "text": [
+        "Identify existing tiffin services, small restaurants, and home cooks in your area. Note their menu, pricing, delivery timings, and packaging. You can find them through local searches, food delivery apps, or by asking around. If possible, order from a few to understand their quality and service.",
+        "Look for gaps: Are they missing a particular cuisine? Is delivery always late? Do they offer only monthly subscriptions? Understanding competitors helps you differentiate your service—maybe you offer flexible plans, healthier options, or faster delivery."
+      ],
+      "figureCaption": "Figure: Comparison table of competitors: name, menu, price, delivery time, and customer feedback."
+    },
+    {
+      "title": "Talk to Potential Customers",
+      "text": [
+        "Nothing beats direct feedback. Talk to students in hostels, office workers during lunch breaks, and families in your building. Ask about their current meal arrangements, what they dislike, and what they would pay for a home-style tiffin. Keep conversations casual and listen more than you talk.",
+        "Use these conversations to validate your assumptions. For instance, if many office workers say they want lunch delivered by 1 pm sharp, you know punctuality is key. If students complain about limited variety, you can plan a rotating menu."
+      ],
+      "figureCaption": null
+    },
+    {
+      "title": "Create a Demand Map",
+      "text": [
+        "Consolidate your findings into a demand map. Divide your locality into zones and mark the concentration of each customer segment. Note the peak meal times and any special requirements (e.g., Jain food, low-oil meals). This map will guide your menu planning, pricing, and delivery routes.",
+        "For example, Zone A (near college) has 200 students, mostly wanting affordable lunch; Zone B (office area) has 150 office workers needing timely delivery; Zone C (residential) has 50 families interested in dinner. Prioritize zones with high demand and low competition."
+      ],
+      "figureCaption": "Figure: A hand-drawn demand map with zones labelled by customer type and demand level."
+    },
+    {
+      "title": "Validate Your Pricing and Menu Ideas",
+      "text": [
+        "Based on your research, draft a preliminary menu and pricing. Test it with a small group of potential customers. Ask if the price seems fair for the quantity and quality. Adjust based on feedback. For instance, students might prefer a smaller, cheaper meal, while office workers may pay more for premium packaging.",
+        "Also check if your proposed delivery times match demand. If most office workers want lunch by 12:30 pm, ensure you can cook and deliver by then. This step prevents costly mistakes later."
+      ],
+      "figureCaption": null
+    }
+  ],
+  "mistakes": [
+    "Assuming all customers are the same and offering a one-size-fits-all menu",
+    "Ignoring competitors and underpricing without understanding costs",
+    "Not checking demand at different times of day",
+    "Relying only on online research and not talking to real people",
+    "Overestimating demand based on a few enthusiastic responses"
+  ],
+  "check": [
+    "You have successfully completed this chapter if you can clearly list the main customer segments in your area, their approximate numbers, and their meal preferences. You should have a demand map and a rough pricing strategy validated by at least five potential customers. If you can answer who your customers are, what they want, and how much they will pay, you are ready to move on to planning your menu and operations."
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Use free tools",
+        "text": "Google Maps and local Facebook groups are great for identifying clusters of hostels, offices, and competitors. Save locations and check reviews for insights."
+      },
+      {
+        "heading": "Timing matters",
+        "text": "Observe demand at breakfast, lunch, and dinner separately. A location may be dead at lunch but busy at dinner, so plan accordingly."
+      },
+      {
+        "heading": "Talk to gatekeepers",
+        "text": "Hostel wardens, office receptionists, and society security guards can give you valuable information about who lives or works there and their meal habits."
+      }
+    ],
+    "mcqs": [
+      {
+        "question": "Which customer segment is most likely to prioritize affordability and filling portions?",
+        "options": ["Office workers", "Students", "Families", "Hostel messes"],
+        "answer": 1,
+        "explanation": "Students typically have limited budgets and look for value-for-money meals."
+      },
+      {
+        "question": "What is the best way to estimate demand in a locality?",
+        "options": ["Guess based on population", "Observe foot traffic at meal times", "Ask competitors", "Read online reviews only"],
+        "answer": 1,
+        "explanation": "Direct observation at peak times gives realistic numbers of potential customers."
+      },
+      {
+        "question": "When analyzing competitors, which of the following is NOT important to note?",
+        "options": ["Menu variety", "Delivery timings", "Owner's personal hobbies", "Pricing"],
+        "answer": 2,
+        "explanation": "Owner's hobbies are irrelevant; focus on service aspects that affect customers."
+      },
+      {
+        "question": "Why is talking to potential customers important?",
+        "options": ["It helps you copy competitors", "It validates your assumptions", "It guarantees sales", "It reduces cooking time"],
+        "answer": 1,
+        "explanation": "Direct feedback ensures your menu and pricing align with actual needs."
+      },
+      {
+        "question": "What does a demand map help you do?",
+        "options": ["Decide which zones to target first", "Choose your business name", "Calculate taxes", "Design your logo"],
+        "answer": 0,
+        "explanation": "A demand map visually identifies high-potential areas for your service."
+      }
+    ],
+    "qna": [
+      {
+        "question": "How do I know if my locality has enough demand for a tiffin service?",
+        "modelAnswer": "Look for concentrations of students, office workers, and working families. Observe meal-time foot traffic and existing delivery activity. If you see many people eating out or ordering in regularly, there is likely demand. Talking to a few potential customers will confirm if they are unsatisfied with current options."
+      },
+      {
+        "question": "What if there are already many tiffin services in my area?",
+        "modelAnswer": "Competition indicates demand. Differentiate yourself by identifying gaps: maybe offer healthier options, flexible subscription plans, or faster delivery. Talk to customers to find out what they dislike about existing services and address those pain points."
+      },
+      {
+        "question": "Should I focus on one customer segment or multiple?",
+        "modelAnswer": "Start with one or two segments where demand is highest and competition is manageable. For example, target office workers for lunch if there is a business park nearby. As you grow, you can expand to other segments. Focusing initially helps you streamline operations and menu."
+      }
+    ]
+  }
+}

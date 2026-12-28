@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 5, "clarity": 4, "language": 5, "template": 5}, "issues": ["Page 2: \"Momo remembered his mango was shared with friends\" is awkward and unclear in tense — reads as if the mango had been shared before rather than recalling a lesson about sharing; a simple line like \"Momo remembered that sharing is nice\" would read better for a child."]}

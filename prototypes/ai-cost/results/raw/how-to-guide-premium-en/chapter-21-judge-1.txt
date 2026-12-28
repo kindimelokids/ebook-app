@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 5, "clarity": 5, "language": 5, "template": 3}, "issues": ["Chapter is roughly 1,900 words (including all sections), well over the requested ~1,008 words."] }

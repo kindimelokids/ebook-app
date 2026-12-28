@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 5, "clarity": 5, "language": 5, "template": 4}, "issues": ["Mild repetition: 'उसने सोचा' appears three times, slightly repetitive for a picture book.", "Word count is a bit below the requested ~144 words, so the unit is slightly short."]}

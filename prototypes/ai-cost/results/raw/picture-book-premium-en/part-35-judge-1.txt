@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 4, "clarity": 5, "language": 5, "template": 4}, "issues": ["Dialogue has no quotation marks, which can be confusing when read aloud", "At about 115 words it falls short of the 144-word target", "Picture prompts are generic placeholders with no scene description"]}

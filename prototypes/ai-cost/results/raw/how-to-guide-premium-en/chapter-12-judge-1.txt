@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 5, "clarity": 5, "language": 5, "template": 4}, "issues": ["Length appears to fall short of the requested ~1008 words (estimated roughly 900-950), so the chapter may need a small expansion.", "Figure placeholders are present in three steps; the book should ensure these images are actually supplied or removed before production."]}

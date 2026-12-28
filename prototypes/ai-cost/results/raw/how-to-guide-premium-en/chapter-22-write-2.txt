@@ -1,0 +1,184 @@
+{
+  "title": "Chapter 22: Planning Delivery Routes and Timing",
+  "achieve": [
+    "You will learn how to design compact delivery routes that get lunch to your customers on time, every day, without leaving you exhausted. You will understand how to group customers by location, set realistic delivery windows, and build a repeatable system that works even when you are busy. By the end of this chapter, you will have a route plan that saves fuel, saves time, and keeps your customers happy.",
+    "A good route is not just about distance; it is about timing. You will learn to sequence deliveries so that hot food reaches each customer at the right moment. You will also learn how to handle last-minute changes and how to train a helper to follow your route. The goal is to make delivery a smooth, predictable part of your day, not a frantic scramble."
+  ],
+  "needs": [
+    "A list of all your customers with full addresses and preferred delivery times",
+    "A map of your delivery area (paper or digital) to plot locations",
+    "A notebook or spreadsheet to record route details and timings",
+    "A watch or phone to track time during deliveries",
+    "A vehicle (bicycle, scooter, or car) in good working condition",
+    "Insulated bags or boxes to keep food hot",
+    "A phone with calling or messaging app to inform customers",
+    "A helper (optional but recommended for larger routes)"
+  ],
+  "steps": [
+    {
+      "title": "Map Your Customers and Cluster by Location",
+      "text": [
+        "Start by plotting every customer on a map. Use a physical map or a free online tool like Google Maps. Mark each address with a pin. Then look for clusters: groups of customers who live or work close to each other. For example, you might have three customers in the same apartment complex or five along one street. These clusters are the building blocks of your route.",
+        "Once you have clusters, name them (e.g., 'Sector 12', 'Market Road', 'Green Park'). Count how many meals go to each cluster. This tells you how much time and space each cluster needs. A cluster with many customers might need a separate trip or a helper. A cluster with one customer might be combined with a nearby cluster."
+      ],
+      "figureCaption": "Figure 22.1: A sample map with customer clusters marked in different colours."
+    },
+    {
+      "title": "Set Delivery Windows and Sequence Deliveries",
+      "text": [
+        "Most lunch customers want food between 12:00 and 1:30 PM. Ask each customer for their preferred window. Some offices want lunch by 12:30, while homes may be flexible until 1:00. Write these windows down. Now sequence your deliveries so that customers with the earliest deadlines come first. If two customers have the same deadline, deliver to the one farther away first, so you can work your way back toward your kitchen.",
+        "Estimate travel time between clusters. A scooter in city traffic might take 10 minutes per kilometre, while a bicycle might take 15. Add 2-3 minutes per delivery for parking, walking, and handing over the tiffin. Add up the times to see if your route fits within the delivery window. If not, adjust the sequence or ask a customer to accept a slightly later time."
+      ],
+      "figureCaption": null
+    },
+    {
+      "title": "Design a Compact Loop Route",
+      "text": [
+        "A compact route is a loop that starts and ends at your kitchen without crossing itself. Imagine drawing a circle around your customers. Start at the kitchen, go to the farthest cluster first, then work your way back along a different path. This avoids retracing the same roads and saves fuel and time. For example, if your kitchen is in the centre, go north to the farthest point, then east, then south, then west, and back home.",
+        "Keep the loop tight. Avoid zig-zagging across the city. If a customer is far off the loop, consider whether they are worth the extra time or if you should charge a delivery fee or ask them to pick up. Sometimes dropping a distant customer is better for your overall efficiency."
+      ],
+      "figureCaption": "Figure 22.2: A loop route diagram showing the kitchen at the centre and arrows indicating the direction of travel."
+    },
+    {
+      "title": "Create a Route Sheet and Timing Plan",
+      "text": [
+        "Write down your route on a single sheet of paper. List each customer in order, with their address, phone number, delivery window, and any special instructions (e.g., 'call on arrival', 'leave at door'). Add estimated arrival times. This route sheet is your daily guide. Keep a copy in your delivery bag and one at the kitchen.",
+        "Use a simple format: time, customer name, address, meal type, and notes. For example: 12:10 PM, Sharma Ji, 12 Market Road, 2 veg thalis, call on arrival. This sheet helps you stay organised and lets a helper take over if needed. Update it whenever a customer changes or a new one joins."
+      ],
+      "figureCaption": "Figure 22.3: A sample route sheet with columns for time, customer, address, and notes."
+    },
+    {
+      "title": "Pack in Reverse Delivery Order",
+      "text": [
+        "Load your delivery bag so that the last customer's meal is at the bottom and the first customer's meal is on top. This way, you do not have to dig through the bag at each stop. Use separate bags for different clusters if you have many meals. Label each tiffin with the customer's name and address to avoid mix-ups.",
+        "Keep hot items together and cold items separate. If you have a helper, assign one person to handle the bag while the other drives or walks. This speeds up handovers and reduces the risk of spilling."
+      ],
+      "figureCaption": null
+    },
+    {
+      "title": "Test and Refine Your Route",
+      "text": [
+        "Do a trial run before you start regular deliveries. Time each leg and note any delays, such as traffic signals, parking issues, or difficult building entrances. Adjust your sequence or timing based on what you learn. For example, if a school zone slows you down at 12:15, schedule that cluster earlier or later.",
+        "After a week, review your route. Ask yourself: Did any customer get food late? Did you feel rushed? Were there long gaps between deliveries? Use this feedback to tweak the route. Small changes, like swapping two stops, can make a big difference."
+      ],
+      "figureCaption": null
+    },
+    {
+      "title": "Handle Last-Minute Changes and Emergencies",
+      "text": [
+        "Sometimes a customer cancels, a new order comes in, or traffic is terrible. Have a plan B. Keep a few buffer minutes in your schedule for unexpected delays. If a customer cancels, skip that stop and use the extra time to reach the next one earlier. If a new order comes in, see if it fits along your route without disrupting the sequence.",
+        "If you are running late, call the affected customers and give a new estimated time. Most people understand if you communicate. Keep a power bank for your phone and a small toolkit for vehicle repairs. A breakdown can ruin your route, so regular maintenance is essential."
+      ],
+      "figureCaption": null
+    },
+    {
+      "title": "Train a Helper to Follow the Route",
+      "text": [
+        "If you have a helper, walk them through the route sheet and the loop. Show them how to pack the bag and how to handle handovers. Let them drive or ride with you for a few days before they do it alone. Give them a copy of the route sheet and a phone number to reach you.",
+        "A well-trained helper can take over when you are sick or busy. They can also handle one cluster while you handle another, cutting delivery time in half. Make sure they know the special instructions for each customer and how to handle payments if you accept cash."
+      ],
+      "figureCaption": null
+    }
+  ],
+  "mistakes": [
+    "Not grouping customers by location, leading to long, inefficient routes",
+    "Ignoring delivery windows and delivering to the wrong customer first",
+    "Overloading the delivery bag, causing spills and slow handovers",
+    "Not accounting for traffic, parking, and walking time",
+    "Failing to communicate delays to customers, leading to complaints",
+    "Not having a backup plan for vehicle breakdowns or last-minute changes"
+  ],
+  "check": [
+    "After one week of using your route plan, check if all deliveries were made within the promised windows. If more than 10% were late, review your sequence and timing.",
+    "Ask yourself if you felt less exhausted at the end of the day. A good route should reduce stress, not add to it.",
+    "Count the number of kilometres you travelled. Compare it to your previous unplanned routes. A compact loop should reduce distance by at least 20%.",
+    "Get feedback from customers. Ask if they received their food on time and at the right temperature. Their answers will tell you if your route is working."
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Use a Delivery App",
+        "text": "Apps like Google My Maps or Route4Me can optimise your route automatically. Enter your stops and let the app suggest the best sequence."
+      },
+      {
+        "heading": "Keep a Buffer",
+        "text": "Always add 10-15 minutes of buffer time to your route. This absorbs unexpected delays without making customers wait."
+      },
+      {
+        "heading": "Label Everything",
+        "text": "Label each tiffin with the customer's name and address. This prevents mix-ups and speeds up handovers."
+      }
+    ],
+    "mcqs": [
+      {
+        "question": "What is the first step in planning a delivery route?",
+        "options": [
+          "Set delivery windows",
+          "Map customers and cluster by location",
+          "Pack the delivery bag",
+          "Train a helper"
+        ],
+        "answer": 1,
+        "explanation": "Mapping and clustering help you see which customers are close together, forming the basis of an efficient route."
+      },
+      {
+        "question": "Why should you pack in reverse delivery order?",
+        "options": [
+          "To keep food hot",
+          "To save space",
+          "To easily access the first customer's meal without digging",
+          "To avoid spills"
+        ],
+        "answer": 2,
+        "explanation": "Packing in reverse order means the first delivery is on top, so you don't have to search through the bag at each stop."
+      },
+      {
+        "question": "What should you do if you are running late on your route?",
+        "options": [
+          "Skip the remaining deliveries",
+          "Call affected customers and give a new estimated time",
+          "Drive faster to make up time",
+          "Ask customers to pick up their food"
+        ],
+        "answer": 1,
+        "explanation": "Communicating delays keeps customers informed and reduces complaints, even if you are late."
+      },
+      {
+        "question": "What is a compact loop route?",
+        "options": [
+          "A route that goes back and forth along the same road",
+          "A route that starts and ends at the kitchen without crossing itself",
+          "A route that only delivers to nearby customers",
+          "A route that uses a delivery app"
+        ],
+        "answer": 1,
+        "explanation": "A loop route minimises retracing and distance, saving fuel and time."
+      },
+      {
+        "question": "Why is it important to have a buffer in your route?",
+        "options": [
+          "To allow for unexpected delays like traffic or breakdowns",
+          "To give you time to rest",
+          "To deliver to more customers",
+          "To keep food warm"
+        ],
+        "answer": 0,
+        "explanation": "A buffer absorbs delays so you can still meet delivery windows even when things go wrong."
+      }
+    ],
+    "qna": [
+      {
+        "question": "How do I decide the order of deliveries?",
+        "modelAnswer": "Deliver to customers with the earliest deadlines first. If two customers have the same deadline, deliver to the one farther away first so you can work your way back toward your kitchen. This ensures everyone gets food within their window."
+      },
+      {
+        "question": "What if a customer is far away from my route?",
+        "modelAnswer": "Consider whether the extra time and fuel are worth it. You could charge a delivery fee, ask them to pick up, or drop them if they are not profitable. Sometimes it's better to focus on a compact area."
+      },
+      {
+        "question": "Can I use a delivery app to plan my route?",
+        "modelAnswer": "Yes, apps like Google My Maps or Route4Me can optimise your route automatically. They save time and reduce distance, but always test the route yourself to account for local conditions."
+      }
+    ]
+  }
+}

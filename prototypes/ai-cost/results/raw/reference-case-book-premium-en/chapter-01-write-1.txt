@@ -1,0 +1,374 @@
+{
+  "title": "Seeds That Never Germinate",
+  "cases": [
+    {
+      "title": "The Dormant Okra Seeds",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A home gardener in Nagpur sowed okra seeds saved from last year's crop in a raised bed. Three weeks passed and the bed remained bare. The seeds were plump and had been stored in a paper envelope on a shelf."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Okra seeds have a hard seed coat that can impose physical dormancy, especially when freshly harvested or stored in dry conditions. Without scarification or soaking, water may not penetrate the coat, and germination is delayed or fails."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Dig up a few seeds. If they are swollen but not sprouted, dormancy is likely. If they are hard and dry, the coat is still intact. A simple test: soak a sample in water for 24 hours; seeds that remain hard and unswollen are dormant."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Nick the seed coat with a nail clipper or sandpaper, avoiding the embryo end.",
+              "Soak seeds in warm water (40–50°C) for 12–24 hours before sowing.",
+              "Sow in moist, well-drained soil at 1–2 cm depth and keep the bed consistently warm."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "For okra, a short soak and a nick often turn a bare bed into a row of seedlings within a week. Always test a small batch before sowing the whole packet."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review germination 10–14 days after sowing. If less than half have emerged, check for dormancy and re-sow with treated seed."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Over-scarification can damage the embryo and kill the seed. Soaking too long in stagnant water can cause fermentation and seed rot."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Too Deep, Too Dark",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A gardener in Pune sowed tomato seeds 3 cm deep in a seedling tray, thinking deeper is safer. After two weeks, only a few weak seedlings emerged, and many seeds were found rotting underground."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Small seeds like tomato have limited stored energy. Sown too deep, they exhaust reserves before reaching light, or they suffocate and rot in wet soil. The general rule is to sow at a depth of two to three times the seed's diameter."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Gently dig at the sowing line. If seeds are found below 1 cm for small seeds, depth is the problem. Check for swollen but ungerminated seeds or mushy, rotting seeds."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Sow tomato, chilli, and brinjal seeds 0.5–1 cm deep.",
+              "Cover with fine, light soil or cocopeat, not heavy garden soil.",
+              "Water gently and keep the surface moist but not soggy."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Depth matters more than most gardeners think. When in doubt, sow shallower rather than deeper, and cover with a thin layer of fine mix."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check emergence 7–10 days after sowing. If seeds are found deep and ungerminated, re-sow at correct depth."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Very shallow sowing can lead to drying out or seeds being washed away. Balance depth with gentle watering."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "The Old Packet",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A gardener in Delhi found a packet of spinach seeds bought four years ago. Sowing them in a pot yielded nothing after three weeks. The packet had no expiry date."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Seed viability declines with age, especially in humid conditions. Spinach seeds are short-lived, often losing viability within one to two years. Old stock may have low germination rates or none at all."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Do a germination test: count 10 seeds, place them on moist paper towel in a covered container, and keep at room temperature. Count sprouts after 7–14 days. Less than 50% germination means poor viability."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Buy fresh seeds from reliable sources and check packing dates.",
+              "Store seeds in airtight containers in a cool, dry place, away from sunlight.",
+              "If using old stock, sow thicker to compensate for lower germination."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Old seeds are not always dead, but they are unpredictable. A quick germination test saves time and disappointment."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "If germination is below 50%, discard the packet or use it only for microgreens where high density is acceptable."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Even fresh seeds can fail if stored poorly. Moisture and heat are the enemies of seed viability."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Moisture Whiplash",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A gardener in Kolkata watered a coriander bed heavily one day, then forgot it for three days under a hot sun. The soil surface cracked, and no seedlings appeared. Some seeds were found dry and shriveled; others had rotted."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Seeds need constant, gentle moisture to germinate. Alternating between flooding and drought causes seeds to either dry out after imbibition or rot from excess water. Coriander seeds are particularly sensitive to moisture swings."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check soil moisture at seed depth. If it's dry and crusty, seeds may have dried out. If it's waterlogged and smelly, rot is likely. Look for swollen seeds that never sprouted."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Water lightly but regularly, keeping the top 2–3 cm moist.",
+              "Use a fine rose can or spray bottle to avoid dislodging seeds.",
+              "Mulch with a thin layer of straw or cocopeat to retain moisture.",
+              "Cover the bed with a damp cloth or newspaper until germination to reduce evaporation."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Consistency is key. A seedbed should feel like a wrung-out sponge, not a puddle or a desert."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Monitor daily during germination. If the surface dries, mist immediately. If water pools, improve drainage."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Overwatering can also cause damping-off after emergence. Keep moisture steady but avoid waterlogging."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "The Cold Snap",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "In a hill station, a gardener sowed cucumber seeds in early spring. The bed was prepared well, but a sudden cold spell dropped night temperatures to 8°C. No seedlings emerged for a month."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Cucumber and other warm-season seeds require soil temperatures above 18–20°C to germinate. Cold, wet soil slows metabolism and can cause seeds to rot before sprouting."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Use a soil thermometer to check temperature at sowing depth. If below 15°C, germination will be poor. Seeds may be found intact but dormant or rotting."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Wait until soil warms consistently before sowing warm-season crops.",
+              "Use cloches, polythene tunnels, or black plastic mulch to warm the soil.",
+              "Start seeds indoors or in a sunny windowsill and transplant later."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Cold soil is a common hidden cause of failure. Patience and a little soil warming can make all the difference."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Re-sow once soil temperature is reliably above 18°C. If seeds were in cold soil for weeks, they may have rotted."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Sudden cold after germination can kill seedlings. Protect young plants with row covers."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "The Crusted Surface",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A gardener in Chennai sowed onion seeds in a fine seedbed and watered well. After a heavy rain, the surface formed a hard crust. The seeds germinated but could not push through, and the bed remained bare."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "A hard soil crust physically blocks emergence. Seeds may germinate underground but exhaust themselves trying to break through. Fine seeds like onion are especially vulnerable."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Gently scratch the surface. If it's hard and cracked, crusting is the issue. You may find tiny seedlings trapped just below the crust."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Cover the seedbed with a thin layer of fine sand or cocopeat to prevent crusting.",
+              "Water with a fine spray to avoid surface compaction.",
+              "After heavy rain, gently break the crust with a fork once the soil is workable."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "A light, crumbly surface is essential for small seeds. Adding organic matter helps prevent crusting."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check for emergence daily. If crusting occurs, gently loosen it immediately."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Breaking the crust too roughly can damage emerging seedlings. Use a light touch."
+          }
+        ]
+      ]
+    }
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Test before you sow",
+        "text": "Do a quick germination test on paper towel for any seed stock older than one year. It saves a whole sowing cycle."
+      },
+      {
+        "heading": "Depth rule of thumb",
+        "text": "Sow at two to three times the seed's diameter. When unsure, go shallower and cover with fine mix."
+      },
+      {
+        "heading": "Steady moisture",
+        "text": "Keep the seedbed evenly moist, like a wrung-out sponge. Avoid flooding and drying cycles."
+      }
+    ],
+    "mcqs": [
+      {
+        "question": "What is the recommended sowing depth for tomato seeds?",
+        "options": ["0.5–1 cm", "2–3 cm", "4–5 cm", "6–7 cm"],
+        "answer": 0,
+        "explanation": "Tomato seeds are small and should be sown shallowly, about 0.5–1 cm deep."
+      },
+      {
+        "question": "Which factor is most likely to cause okra seeds to remain dormant?",
+        "options": ["Excess light", "Hard seed coat", "Too much water", "High temperature"],
+        "answer": 1,
+        "explanation": "Okra seeds often have a hard seed coat that impedes water uptake, causing physical dormancy."
+      },
+      {
+        "question": "A germination test shows 30% germination. What does this indicate?",
+        "options": ["Excellent viability", "Good viability", "Poor viability", "Seeds are fresh"],
+        "answer": 2,
+        "explanation": "Germination below 50% indicates poor viability, and the seed lot is not worth sowing."
+      },
+      {
+        "question": "What is a common cause of seeds failing to emerge through the soil surface?",
+        "options": ["Soil crusting", "Excess organic matter", "Too much light", "Thick mulch"],
+        "answer": 0,
+        "explanation": "A hard crust on the soil surface can physically block seedlings from emerging."
+      },
+      {
+        "question": "Which practice helps prevent moisture swings in a seedbed?",
+        "options": ["Watering heavily once a week", "Mulching with straw", "Leaving the bed bare", "Sowing deeper"],
+        "answer": 1,
+        "explanation": "Mulching helps retain moisture and reduces evaporation, keeping moisture levels steady."
+      }
+    ],
+    "qna": [
+      {
+        "question": "Why do some seeds fail to germinate even when the soil is moist?",
+        "modelAnswer": "Seeds may fail due to dormancy, such as a hard seed coat that prevents water uptake. They could also be too old and lost viability, or sown too deep and exhausted their reserves. Temperature extremes and soil crusting can also block germination."
+      },
+      {
+        "question": "How can I tell if my old seeds are still good?",
+        "modelAnswer": "Perform a germination test by placing a counted sample on a moist paper towel in a covered container. Keep it at room temperature and count sprouts after 7–14 days. A germination rate above 70% is good; below 50% is poor."
+      },
+      {
+        "question": "What is the best way to maintain consistent moisture in a seedbed?",
+        "modelAnswer": "Water lightly and regularly with a fine spray to keep the top few centimeters moist. Cover the bed with a damp cloth or mulch to reduce evaporation. Avoid flooding, which can cause rot, and never let the surface dry out completely."
+      }
+    ]
+  }
+}

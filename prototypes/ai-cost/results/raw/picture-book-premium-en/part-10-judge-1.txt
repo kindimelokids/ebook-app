@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 4, "clarity": 5, "language": 5, "template": 4}, "issues": ["Theme of sharing is not touched in this unit; friendship is established but the sharing lesson isn't reinforced, weakening usefulness to the topic.", "Word count is ~120, slightly under the requested 144 words."]}

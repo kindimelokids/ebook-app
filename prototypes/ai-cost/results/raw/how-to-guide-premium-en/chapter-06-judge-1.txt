@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 5, "clarity": 5, "language": 5, "template": 4}, "issues": ["The body content runs roughly 1,100 words versus the 1,008 requested, not counting the MCQ/Q&A extras, so it slightly overshoots the requested length.", "Several figures are placeholder assets only, which weakens the visual support implied by the how-to template."]}

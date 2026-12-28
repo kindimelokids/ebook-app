@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 4, "clarity": 5, "language": 5, "template": 4}, "issues": ["Word count is about 100, short of the requested 144 words.", "Momo's sadness/recognition beat at the end feels rushed; one more page of feelings or a first step toward making things right would strengthen the share-lesson arc."]}

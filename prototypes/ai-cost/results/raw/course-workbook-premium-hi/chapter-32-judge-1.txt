@@ -1,0 +1,20 @@
+{
+  "scores": {
+    "accuracy": 3,
+    "usefulness": 4,
+    "clarity": 4,
+    "language": 4,
+    "template": 4
+  },
+  "issues": [
+    "The sentence about 'one crore house at 8 lakh total repayment' is garbled/illogical and misleading.",
+    "The 'APR or one installment size' phrasing in same sentence is inaccurate/confusing; APR is annual rate, EMI is not a measure of cost.",
+    "CIBIL is mentioned but other bureaus like Experian/Equifax/CRIF are not named; minor but could improve accuracy.",
+    "CIBIL score range statement okay, but 'score empty or low if never borrowed' could confuse as 'NA/NH' is not low score; minor.",
+    "Checklist is in English, violating Hindi language requirement for book in Hindi.",
+    "Some English terms (CIBIL, APR, RBI, CIBIL score) are common, but APR and CIBIL could be explained in Hindi; not fatal.",
+    "The text length 1852 words appears roughly met; content coverage okay but the 'true cost' section's figures need correction.",
+    "Callout in section 2 about auto-debit date is helpful; no issue.",
+    "Worksheet item 5 '40 percent example' is vague without income amount; minor clarity issue."
+  ]
+}

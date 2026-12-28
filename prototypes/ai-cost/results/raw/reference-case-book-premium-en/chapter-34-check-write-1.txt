@@ -1,0 +1,1 @@
+chapters/0/cases/0/parts/0/0: 'Situation' is not valid under any of the given schemas; chapters/0/cases/0/parts/0/1: 'A ground bed of marigolds and coriander shows white cottony patches at stem bases and ant trails running between plants; chapters/0/cases/0/parts/0/2: 'Marigold foliage is sticky on the underside.' is not valid under any of the given schemas

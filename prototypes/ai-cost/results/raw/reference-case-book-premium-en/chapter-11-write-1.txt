@@ -1,0 +1,96 @@
+{
+  "title": "Salts and Hard Water Build-Up",
+  "cases": [
+    {
+      "title": "The White Crust on Terracotta Pots",
+      "parts": [
+        [{"kind": "paragraph", "text": "Ramesh, a retiree in Chennai, grows tomatoes and chillies on his balcony in terracotta pots. After six months, a chalky white crust appears on the pot rims and soil surface. Leaves look dull and growth has slowed."}],
+        [{"kind": "paragraph", "text": "This is salt accumulation from hard borewell water. As water evaporates, dissolved calcium and magnesium salts precipitate on the surface and pot walls, raising soil salinity and interfering with nutrient uptake."}],
+        [{"kind": "paragraph", "text": "Scrape the crust and taste a pinch of soil: a salty taste confirms salinity. Check water source: if borewell water leaves white rings on a glass after evaporation, it is hard. A cheap TDS meter reading above 500 ppm suggests moderate salinity risk."}],
+        [{"kind": "list", "items": ["Leach pots with rainwater or filtered water until runoff runs clear.", "Repot in fresh potting mix if crust is thick.", "Switch to rainwater harvesting or mix with low-salt water.", "Apply gypsum at 1 teaspoon per pot to displace sodium."]}],
+        [{"kind": "paragraph", "text": "Terracotta is porous and wicks salts to the surface; plastic pots hide the problem until it is severe. Always leave 2 cm headspace for leaching."}],
+        [{"kind": "paragraph", "text": "Review after every 10 watering cycles or when new crust appears."}],
+        [{"kind": "paragraph", "text": "Over-leaching can waterlog roots and cause root rot if drainage is poor. Gypsum can raise calcium excessively if overused."}]
+      ]
+    },
+    {
+      "title": "Leaf-Edge Burn on Potted Ferns",
+      "parts": [
+        [{"kind": "paragraph", "text": "Priya in Pune waters her Boston ferns with tap water. Over three months, leaf tips and edges turn brown and crispy, while new growth is stunted."}],
+        [{"kind": "paragraph", "text": "Leaf-edge burn (marginal necrosis) often results from salt stress: high dissolved salts in irrigation water or accumulated fertiliser salts draw water out of root cells, and the plant deposits excess salts at leaf margins."}],
+        [{"kind": "paragraph", "text": "Check by flushing the pot with distilled water and measuring runoff EC or TDS. If runoff TDS is more than 1.5 times the input water, salts are accumulating. Also inspect fertiliser schedule: frequent feeding without leaching is a common cause."}],
+        [{"kind": "list", "items": ["Flush the pot thoroughly with low-salt water until runoff is clear.", "Reduce fertiliser frequency to once in 3 weeks.", "Use rainwater or filtered water for ferns.", "Increase drainage by adding perlite."]}],
+        [{"kind": "paragraph", "text": "Ferns are sensitive to chloride and fluoride; avoid water high in these ions. Brown edges will not green again; prune them to improve appearance."}],
+        [{"kind": "paragraph", "text": "Reassess every month, especially after switching water sources."}],
+        [{"kind": "paragraph", "text": "Excessive flushing can remove nutrients and cause deficiency. Balance leaching with light feeding."}]
+      ]
+    },
+    {
+      "title": "Poor Growth in Raised Beds from Hard Water",
+      "parts": [
+        [{"kind": "paragraph", "text": "Anil in Delhi fills his raised beds with municipal water that is moderately hard. Vegetables grow slowly, leaves are small and pale, and the soil surface shows a whitish film."}],
+        [{"kind": "paragraph", "text": "Hard water contains high calcium and magnesium bicarbonates, which raise soil pH and lock up phosphorus, iron, and zinc. The white film is calcium carbonate precipitation. The resulting nutrient lockout causes poor growth."}],
+        [{"kind": "paragraph", "text": "Test soil pH: if above 7.5, hard water is likely contributing. Check water hardness via soap test (hard water forms scum) or a lab report. Observe if young leaves show interveinal chlorosis (iron deficiency)."}],
+        [{"kind": "list", "items": ["Add elemental sulphur or compost to lower pH gradually.", "Use chelated iron foliar spray for quick greening.", "Collect rainwater for at least half of irrigation needs.", "Apply organic mulch to reduce evaporation and salt rise."]}],
+        [{"kind": "paragraph", "text": "Do not over-acidify; aim for pH 6.2–6.8 for most vegetables. Hard water is not always bad, but it needs management."}],
+        [{"kind": "paragraph", "text": "Review soil pH every 6 months and adjust amendments."}],
+        [{"kind": "paragraph", "text": "Sulphur takes months to act; over-application can harm soil life. Chelated sprays can burn leaves if concentration is too high."}]
+      ]
+    },
+    {
+      "title": "Fertiliser Residue Crust on Seedling Trays",
+      "parts": [
+        [{"kind": "paragraph", "text": "Sunita in Bengaluru starts seedlings in trays using a liquid fertiliser. After two weeks, a white, crystalline crust forms on the coco-peat surface, and seedlings wilt despite moist medium."}],
+        [{"kind": "paragraph", "text": "This is fertiliser salt residue. Frequent application of soluble fertilisers without leaching concentrates salts in the shallow medium, raising osmotic pressure and burning young roots."}],
+        [{"kind": "paragraph", "text": "Check by smelling the medium (ammonia odour suggests urea residue) and observing crust. Measure runoff TDS after watering; values above 1000 ppm are risky for seedlings."}],
+        [{"kind": "list", "items": ["Flush trays with plain water until runoff is low in TDS.", "Reduce fertiliser to half-strength and apply only after true leaves appear.", "Use rainwater for seedlings.", "Switch to a well-balanced, low-salt starter fertiliser."]}],
+        [{"kind": "paragraph", "text": "Seedlings need very little fertiliser; overfeeding is the most common cause of crust and damping-off."}],
+        [{"kind": "paragraph", "text": "Review after each fertiliser application and adjust based on runoff readings."}],
+        [{"kind": "paragraph", "text": "Over-flushing can waterlog and cause damping-off. Ensure trays drain freely."}]
+      ]
+    },
+    {
+      "title": "Drip System Clogging and Salt Patches",
+      "parts": [
+        [{"kind": "paragraph", "text": "Kiran in Ahmedabad uses drip irrigation with hard groundwater. Emitters clog within weeks, and plants near clogged emitters show salt patches and stunted growth."}],
+        [{"kind": "paragraph", "text": "Hard water precipitates calcium carbonate inside drip lines, blocking emitters. The uneven watering leads to localised salt accumulation and drought stress."}],
+        [{"kind": "paragraph", "text": "Check emitter flow by measuring output of each emitter. White deposits at emitter openings indicate scale. Test water hardness and pH."}],
+        [{"kind": "list", "items": ["Flush drip lines monthly by opening end caps.", "Use acid injection (vinegar at 1:100) to dissolve carbonate scale.", "Install a sediment filter and consider a water softener.", "Monitor emitter flow and replace clogged emitters."]}],
+        [{"kind": "paragraph", "text": "Acid treatment must be done carefully; follow with plain water flush to avoid acid injury to roots."}],
+        [{"kind": "paragraph", "text": "Review emitter performance every month during growing season."}],
+        [{"kind": "paragraph", "text": "Strong acids can damage lines and plants; use food-grade vinegar and flush thoroughly."}]
+      ]
+    },
+    {
+      "title": "Salt-Tolerant vs Sensitive Crops in Hard Water Garden",
+      "parts": [
+        [{"kind": "paragraph", "text": "Meera in Jaipur irrigates her entire kitchen garden with hard well water. Her beans and carrots fail repeatedly, while spinach and beetroot thrive. She wonders why."}],
+        [{"kind": "paragraph", "text": "Crops differ in salt tolerance. Beans and carrots are sensitive and suffer from osmotic stress and ion toxicity; spinach and beetroot are moderately tolerant. The same water creates different outcomes."}],
+        [{"kind": "paragraph", "text": "Compare growth of sensitive vs tolerant crops. Test soil salinity with a 1:2 soil-water EC meter; if EC above 2 dS/m, sensitive crops will struggle. Observe leaf burn and stunting on sensitive species."}],
+        [{"kind": "list", "items": ["Group sensitive crops together and irrigate with rainwater or low-salt water.", "Grow tolerant crops in areas irrigated with hard water.", "Leach sensitive beds more frequently.", "Use mulch to reduce salt rise."]}],
+        [{"kind": "paragraph", "text": "Rotate sensitive crops to beds that have been leached. Consider raised beds with fresh soil for sensitive types."}],
+        [{"kind": "paragraph", "text": "Review crop plan each season based on water quality and soil tests."}],
+        [{"kind": "paragraph", "text": "Over-reliance on tolerant crops can reduce diversity; try to improve water quality for sensitive ones."}]
+      ]
+    }
+  ],
+  "extras": {
+    "tips": [
+      {"heading": "Leach Regularly", "text": "Flush pots and beds with low-salt water every few weeks to prevent salt build-up. Runoff should be clear and low in TDS."},
+      {"heading": "Use Rainwater", "text": "Rainwater is naturally low in salts and ideal for sensitive plants. Harvest and store it for seedlings and ferns."},
+      {"heading": "Monitor Runoff", "text": "A cheap TDS meter on runoff water tells you if salts are accumulating. Compare runoff to input water; a big difference means it is time to leach."}
+    ],
+    "mcqs": [
+      {"question": "What does a white crust on terracotta pots usually indicate?", "options": ["Fungal growth", "Salt accumulation", "Calcium deficiency", "Excess nitrogen"], "answer": 1, "explanation": "Evaporating hard water leaves behind calcium and magnesium salts as a white crust."},
+      {"question": "Which water source is best for salt-sensitive ferns?", "options": ["Borewell water", "Municipal tap water", "Rainwater", "Hard well water"], "answer": 2, "explanation": "Rainwater has very low dissolved salts and is ideal for sensitive plants."},
+      {"question": "What is a sign of fertiliser salt residue in seedling trays?", "options": ["Green algae", "White crystalline crust", "Mushy stems", "Yellow flowers"], "answer": 1, "explanation": "Excess soluble fertiliser crystallises on the surface as water evaporates."},
+      {"question": "How can you reduce emitter clogging in drip systems using hard water?", "options": ["Increase water pressure", "Flush lines monthly with acid solution", "Use smaller emitters", "Water less frequently"], "answer": 1, "explanation": "Acid flushing dissolves calcium carbonate scale that blocks emitters."},
+      {"question": "Why do beans struggle while spinach thrives with the same hard water?", "options": ["Beans need more water", "Spinach is more salt-tolerant", "Beans prefer alkaline soil", "Spinach has deeper roots"], "answer": 1, "explanation": "Crops vary in salt tolerance; spinach is moderately tolerant while beans are sensitive."}
+    ],
+    "qna": [
+      {"question": "How can I tell if my irrigation water is causing salt problems?", "modelAnswer": "Look for white crust on soil or pots, leaf-edge burn, and stunted growth. Test water hardness or use a TDS meter; values above 500 ppm suggest moderate risk. Also check runoff TDS after watering to see if salts are accumulating."},
+      {"question": "What is the best way to leach salts from a potted plant?", "modelAnswer": "Water the pot thoroughly with low-salt water until water runs freely from the drainage holes. Repeat until runoff is clear and low in TDS. Ensure the pot drains well and avoid letting the plant sit in the flushed water."},
+      {"question": "Can I use hard water for all vegetables if I manage it well?", "modelAnswer": "Yes, but sensitive crops like beans and carrots may still struggle. Group sensitive crops and irrigate them with rainwater or leached water. Tolerant crops like spinach and beetroot can use hard water with regular leaching and mulching."}
+    ]
+  }
+}

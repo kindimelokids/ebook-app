@@ -1,0 +1,1 @@
+chapters/0/cases/0: Additional properties are not allowed ('title_ignore' was unexpected); chapters/0/cases/0/parts: [['Apartment terrace in Pune read more', 'After a three-day break in the rains, the grower watered the tray of coriander; chapters/0/cases/0/parts/0/0: 'Apartment terrace in Pune read more' is not valid under any of the given schemas

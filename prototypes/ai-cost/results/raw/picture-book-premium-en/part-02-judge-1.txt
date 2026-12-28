@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 4, "clarity": 5, "language": 5, "template": 5}, "issues": ["Last page introduces foreshadowing ('Hold on, Momo, something new is coming') that reads more like narrator commentary than picture-book story; slightly weakens the gentle, show-don't-tell tone."]}

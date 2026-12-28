@@ -1,0 +1,1 @@
+chapters/0: 'mistakes' is a required property; chapters/0: 'check' is a required property; chapters/0: 'extras' is a required property

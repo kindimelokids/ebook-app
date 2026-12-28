@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 5, "clarity": 5, "language": 4, "template": 5}, "issues": ["Language is occasionally Indian-English specific ('thalis', 'sabzi', 'rupee', 'speed breaker'), which may be unfamiliar to a general adult English readership.", "A few very long sentences in the 'achieve' section reduce readability slightly."]}

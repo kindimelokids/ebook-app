@@ -1,0 +1,221 @@
+{
+  "title": "Gold, Real Estate and Other Assets",
+  "intro": "Compare gold funds, SGBs, property and chit funds on liquidity, cost and realistic returns before you commit your first savings.",
+  "sections": [
+    {
+      "heading": "Why Beginners Should Care About Non-Financial Assets",
+      "paragraphs": [
+        "As a first-time earner you will hear a lot about gold and real estate. Relatives will tell you to buy gold for security, and colleagues will talk about property as the ultimate investment. These assets can have a place in your portfolio, but they behave very differently from your bank fixed deposit, mutual fund SIP or Public Provident Fund. They come with higher costs, lower liquidity and returns that are not guaranteed in the short run.",
+        "Your first job is to separate emotion from arithmetic. Gold and property are often bought for cultural reasons or because of social pressure. That is fine for certain goals, but you should not confuse a wedding purchase with an investment. Before you put money into any asset, ask three questions. How quickly can I convert it to cash? What will it cost me to buy, hold and sell? What return can I realistically expect after all costs and taxes?",
+        "This chapter gives you a practical map of four popular options: physical gold and gold funds, Sovereign Gold Bonds, real estate, and chit funds. None of these is automatically good or bad. The right choice depends on your goal, your time horizon and how much of your monthly income you can spare without touching your emergency fund."
+      ],
+      "figureCaption": "A simple chart comparing the liquidity and cost of gold, SGBs, property and chit funds.",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "Never invest your emergency fund or rent money in illiquid assets like property or chit funds."
+        },
+        {
+          "kind": "tip",
+          "text": "Write your goal and time horizon before choosing any asset. A wedding in three years is different from retirement in thirty."
+        }
+      ]
+    },
+    {
+      "heading": "Gold: Jewellery, Coins, Gold Funds and ETFs",
+      "paragraphs": [
+        "Physical gold in the form of jewellery is the most familiar option, but it is the least efficient for investment. When you buy jewellery, you pay making charges that can range from eight to twenty-five percent, plus GST. When you sell, the jeweller will deduct wastage and purity adjustments. In effect, you lose a large part of your money the moment you buy. If you must buy gold for a wedding, treat it as a consumption expense, not an investment.",
+        "Gold coins and bars reduce making charges but still involve storage risk, purity checks and a wide buy-sell spread. A safer and cheaper way to own gold is through gold exchange-traded funds, or ETFs, and gold mutual funds. These are paper gold: you buy units that track the price of gold. You can start with a small amount, often as low as a few hundred rupees, and you can sell online within a day or two. There is no locker cost and no risk of theft at home.",
+        "Gold funds charge an expense ratio, usually between zero point one and one percent for ETFs and slightly higher for fund-of-funds. You also pay brokerage and demat charges if you use an ETF. Your returns come only from the price movement of gold. Gold pays no interest or dividend. Over long periods gold has roughly kept pace with inflation, sometimes more, sometimes less. It is a hedge, not a growth engine. Keep gold to a small share of your portfolio, perhaps five to ten percent, and do not expect it to fund your retirement alone.",
+        "Taxation matters too. Gains from gold funds and ETFs held for more than three years are treated as long-term capital gains and taxed at twenty percent with indexation benefit, while short-term gains are added to your income and taxed at your slab rate. Physical gold is taxed differently and can attract capital gains tax plus GST on purchase. Keep records of every purchase and sale. If you buy gold funds through a systematic investment plan, remember that each instalment has its own holding period."
+      ],
+      "figureCaption": "A before-and-after example showing how making charges reduce the value of jewellery when you sell.",
+      "callouts": [
+        {
+          "kind": "tip",
+          "text": "If you want gold for a future wedding, consider a gold fund SIP and sell units when you need the jewellery."
+        },
+        {
+          "kind": "key-point",
+          "text": "Gold funds and ETFs are liquid within a day or two, but their price can fall. Do not use them for money you need next month."
+        }
+      ]
+    },
+    {
+      "heading": "Sovereign Gold Bonds: The Government's Gold Alternative",
+      "paragraphs": [
+        "Sovereign Gold Bonds, or SGBs, are issued by the Reserve Bank of India on behalf of the government. When you buy an SGB, you pay the issue price in rupees and the bond is denominated in grams of gold. The government pays you interest at two point five percent per year on the issue price, paid half-yearly. At maturity, after eight years, you receive the then-current market value of gold plus the interest you have earned. You can also exit early after five years on interest payment dates, and SGBs are listed on stock exchanges, though trading volumes can be thin.",
+        "SGBs are attractive because they give you gold exposure plus a small regular income. There is no making charge, no storage cost and no purity risk. Capital gains on redemption at maturity are exempt from tax, and interest is taxable as per your slab. If you sell before maturity on the exchange, capital gains tax applies depending on your holding period. The minimum investment is one gram, which makes SGBs accessible to small savers. The catch is that new issues appear only when the government opens a tranche, so you may have to wait or buy from the secondary market at a premium or discount.",
+        "For a first-time earner, SGBs are best used for a goal at least five to eight years away, such as a down payment or a child's education. Do not buy SGBs with money you may need in two years, because early exit on the exchange may not get you a fair price. Also compare the issue price with the prevailing gold price; if the issue price is high and you expect gold to correct, you may prefer to wait or use a gold fund SIP instead."
+      ],
+      "figureCaption": "A table comparing SGBs with gold ETFs on cost, interest, tax and liquidity.",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "SGBs pay two point five percent interest and capital gains at maturity are tax-free, but the money is locked for eight years unless you exit on the exchange."
+        },
+        {
+          "kind": "tip",
+          "text": "Check the RBI website for upcoming SGB tranches and apply through your bank or post office."
+        }
+      ]
+    },
+    {
+      "heading": "Real Estate: The Big Ticket",
+      "paragraphs": [
+        "Property is the asset most Indian families trust, but for a new earner it is often the wrong first step. Buying a house requires a large down payment, typically twenty percent or more, plus stamp duty, registration charges, brokerage and home loan processing fees. These transaction costs can add up to eight to twelve percent of the property value. You also pay property tax, maintenance charges and, if you take a loan, interest that can double the total cost over twenty years. On top of that, selling property can take months and can cost another four to six percent in brokerage and taxes.",
+        "Rental yields in most Indian cities are low, often two to three percent of the property value per year. Capital appreciation is not guaranteed and depends on location, infrastructure and market cycles. Property is illiquid and indivisible, so you cannot sell a room when you need cash. For a small saver, a real estate investment trust, or REIT, is a more liquid way to invest in commercial property. REITs are listed on stock exchanges, pay regular distributions and can be bought in small amounts, but they are not the same as owning a home and their prices can fluctuate.",
+        "Before you buy property, ask whether you plan to live in it for at least seven to ten years. If you might change jobs or cities, renting and investing the difference in mutual funds may be smarter. If you do buy, keep an emergency fund of at least six months of expenses, buy insurance for the home loan, and do not stretch your EMI beyond forty percent of your take-home pay. Remember that property is a concentrated bet on one location; do not let it become your entire net worth."
+      ],
+      "figureCaption": "A timeline showing the hidden costs of buying and selling a home.",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "Property is illiquid and expensive to transact. Buy only if you can hold it for at least seven to ten years."
+        },
+        {
+          "kind": "tip",
+          "text": "If you want real estate exposure without buying a house, consider a small allocation to a listed REIT after learning how it works."
+        }
+      ]
+    },
+    {
+      "heading": "Chit Funds: Social Finance with Risks",
+      "paragraphs": [
+        "Chit funds are a traditional way for groups of people to save and borrow together. A registered chit fund is regulated by state laws and the Chit Funds Act. Each month, members contribute a fixed amount, and one member receives the pot through a bidding process. The winner pays a discount, which is shared among the other members as a dividend. Over the chit period, every member gets one chance to withdraw the pot early or wait for the final payout.",
+        "For a disciplined saver, a chit fund can be a forced savings mechanism and a source of short-term credit. However, the effective cost of borrowing is often high because of the discount and the commission charged by the foreman. If you are the last to take the pot, your returns may be modest, closer to a recurring deposit, while you bear the risk of default by other members. Unregistered chits and informal schemes are dangerous and often illegal. Always check that the chit is registered, the foreman has a good reputation and the agreement is in writing.",
+        "Chit funds are not suitable for long-term wealth creation. Use them only for a specific short-term goal if you fully understand the bidding process and can afford the monthly contribution. Keep your total chit contribution below ten percent of your monthly income and never join a chit to fund an emergency; that is what your emergency fund is for."
+      ],
+      "figureCaption": "A simple diagram of how a chit fund works, with monthly contributions and one winner each month.",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "Only join a registered chit fund with a written agreement and a known foreman."
+        },
+        {
+          "kind": "tip",
+          "text": "Compare the effective return or cost of a chit fund with a recurring deposit or a short-term debt fund before joining."
+        }
+      ]
+    },
+    {
+      "heading": "Building Your Asset Mix Wisely",
+      "paragraphs": [
+        "As a first-time earner, your priority is to build a safety net and start investing regularly in diversified equity and debt funds through SIPs. Gold and property should come later, and only after you have a six-month emergency fund, health insurance and term life insurance if you have dependents. A simple starting allocation for a new earner could be sixty to seventy percent in equity funds for long-term goals, twenty to thirty percent in debt funds or PPF for medium-term goals, and up to ten percent in gold through an ETF or SGB for diversification. Property should wait until your income and savings are stable.",
+        "Review your asset mix once a year, not every month. If gold rises sharply and becomes more than ten percent of your portfolio, rebalance by selling some and adding to your core funds. If you are saving for a goal within three years, keep that money in fixed deposits, debt funds or a recurring deposit, not in gold or property. The goal of diversification is not to own every asset; it is to own the right assets for your time horizon and risk tolerance.",
+        "Finally, keep records of all your investments, nominations and tax documents in one place. Tell a trusted family member where they are. Wealth is built by consistent saving, low costs and patience, not by chasing the hottest asset."
+      ],
+      "figureCaption": "A sample asset allocation pie chart for a new earner with emergency fund and insurance in place.",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "Build an emergency fund and insurance before investing in gold, property or chit funds."
+        },
+        {
+          "kind": "tip",
+          "text": "Rebalance your portfolio once a year to keep your asset mix aligned with your goals."
+        }
+      ]
+    }
+  ],
+  "summary": [
+    "Gold, real estate and chit funds are not automatically good or bad investments. Gold funds and SGBs offer low-cost, liquid ways to own gold, with SGBs adding interest and tax-free maturity gains but locking your money for eight years. Physical jewellery is best treated as a consumption expense because of making charges and resale losses.",
+    "Property is illiquid and expensive to buy and sell, so buy only if you can hold for seven to ten years and keep your EMI within forty percent of your take-home pay. Chit funds suit short-term forced savings only if registered and well understood. For a new earner, the priority is an emergency fund, insurance and regular SIPs in diversified funds before adding these assets in small, deliberate amounts."
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Check the real cost",
+        "text": "Always add making charges, GST, brokerage, storage and exit loads before comparing returns. The cheapest asset is often the one with the fewest hidden costs."
+      },
+      {
+        "heading": "Match asset to horizon",
+        "text": "Use gold funds or SGBs for goals five to eight years away, property for ten years or more, and keep short-term money in deposits or debt funds."
+      },
+      {
+        "heading": "Stay registered",
+        "text": "For chit funds, verify registration and foreman reputation. For property, check title deeds and encumbrance certificates before paying any token amount."
+      }
+    ],
+    "worksheet": {
+      "title": "Asset Comparison Worksheet",
+      "instructions": "Use this sheet to compare gold funds, SGBs, property and chit funds for your own situation. Write short answers and tick the option that fits your goal.",
+      "items": [
+        {
+          "kind": "choose",
+          "label": "For a goal three years away, which asset is most suitable?",
+          "options": ["Gold jewellery", "SGB", "Property", "Recurring deposit or debt fund"]
+        },
+        {
+          "kind": "write",
+          "label": "List the total costs you would pay to buy and sell one gram of gold jewellery versus one gram of gold ETF."
+        },
+        {
+          "kind": "write",
+          "label": "Write your current monthly savings and the maximum EMI you can comfortably pay if you buy a home."
+        },
+        {
+          "kind": "choose",
+          "label": "Which statement about SGBs is true?",
+          "options": ["They pay no interest", "They are liquid every day without cost", "They pay 2.5% interest and have tax-free maturity gains", "They are issued by private companies"]
+        },
+        {
+          "kind": "write",
+          "label": "Name one registered chit fund you know and the documents you would check before joining."
+        }
+      ]
+    },
+    "mcqs": [
+      {
+        "question": "Which of these is the most liquid way to own gold?",
+        "options": ["Gold jewellery", "Gold ETF", "SGB held to maturity", "Physical gold coins"],
+        "answer": 1,
+        "explanation": "Gold ETFs can be sold on the exchange within a day or two, while jewellery, coins and SGBs are less liquid or carry higher costs."
+      },
+      {
+        "question": "What is the interest rate paid on Sovereign Gold Bonds?",
+        "options": ["0%", "2.5% per year", "7% per year", "10% per year"],
+        "answer": 1,
+        "explanation": "SGBs pay simple interest at 2.5 percent per year on the issue price, paid half-yearly."
+      },
+      {
+        "question": "Which cost is highest when buying gold jewellery?",
+        "options": ["Brokerage", "Making charges and GST", "Storage charges", "Fund expense ratio"],
+        "answer": 1,
+        "explanation": "Making charges and GST can add 8 to 25 percent or more to the gold price, and are largely lost on resale."
+      },
+      {
+        "question": "What is a typical rental yield for residential property in most Indian cities?",
+        "options": ["8 to 10 percent", "5 to 7 percent", "2 to 3 percent", "12 to 15 percent"],
+        "answer": 2,
+        "explanation": "Rental yields in most Indian cities are low, often 2 to 3 percent of the property value per year."
+      },
+      {
+        "question": "Which statement about chit funds is correct?",
+        "options": ["All chit funds are regulated by SEBI", "They are best for long-term wealth creation", "Only registered chit funds with written agreements should be joined", "They guarantee fixed returns"],
+        "answer": 2,
+        "explanation": "Chit funds are regulated by state laws under the Chit Funds Act, and unregistered chits are risky and often illegal."
+      }
+    ],
+    "qna": [
+      {
+        "question": "Should I buy gold jewellery as an investment?",
+        "modelAnswer": "Gold jewellery is best treated as a consumption expense because making charges and GST reduce its resale value. If you want gold as an investment, use gold ETFs, gold funds or SGBs, which have lower costs and better liquidity. Buy jewellery only when you need it for a wedding or personal use."
+      },
+      {
+        "question": "Why are SGBs considered suitable for small savers?",
+        "modelAnswer": "SGBs can be bought in one-gram units, pay 2.5 percent interest, and have tax-free capital gains at maturity. They remove storage and purity risks and are backed by the government. The main drawback is the eight-year lock-in, though early exit is possible on the exchange after five years."
+      },
+      {
+        "question": "How much of my monthly income should go into property EMI?",
+        "modelAnswer": "Keep your home loan EMI within forty percent of your take-home pay, and ensure you still have an emergency fund of six months of expenses. Do not stretch yourself so much that you cannot save for other goals or handle a job change."
+      }
+    ],
+    "checklist": [
+      "I can compare gold jewellery, gold funds, ETFs and SGBs on cost and liquidity.",
+      "I can explain why SGBs pay interest and have tax-free maturity gains.",
+      "I can calculate the hidden costs of buying and selling property.",
+      "I can decide whether a chit fund is suitable for my short-term goal after checking registration and foreman reputation."
+    ]
+  }
+}

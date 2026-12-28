@@ -1,0 +1,132 @@
+{
+  "title": "Chapter 20: WhatsApp and Social Media Marketing",
+  "achieve": [
+    "By the end of this chapter, you will have a clear, repeatable daily content routine for WhatsApp and social media that builds trust with your customers and keeps orders coming in steadily. You will learn how to plan posts, use WhatsApp Broadcast and Status effectively, and create a simple content calendar that you can follow even on your busiest cooking days.",
+    "You will also understand how to measure what works, avoid common mistakes that annoy customers, and turn your online presence into a reliable source of repeat orders and referrals."
+  ],
+  "needs": [
+    "A smartphone with WhatsApp Business installed",
+    "A Facebook or Instagram account (optional but recommended)",
+    "A simple content calendar (paper or digital)",
+    "A few good photos of your food and kitchen",
+    "Customer contact list segmented into groups",
+    "Basic understanding of privacy settings"
+  ],
+  "steps": [
+    {
+      "title": "Set up WhatsApp Business properly",
+      "text": [
+        "Download WhatsApp Business and complete your profile with your tiffin service name, a clear description, and your address. Add your menu, timings, and delivery areas in the business profile. Set up quick replies for common questions like 'What's today's menu?' and 'Do you deliver to [area]?' Use labels to tag customers as 'new', 'regular', or 'inactive' so you can send targeted messages."
+      ],
+      "figureCaption": "Screenshot of a well-filled WhatsApp Business profile"
+    },
+    {
+      "title": "Create a weekly content calendar",
+      "text": [
+        "Plan your posts for the week every Sunday. Mix different types of content: menu announcements, behind-the-scenes kitchen photos, customer testimonials, cooking tips, and special offers. For example, Monday: menu for the week; Tuesday: a short video of you preparing a dish; Wednesday: a customer review; Thursday: a poll asking which dish they want next; Friday: weekend special offer; Saturday: a thank-you post. Keep it simple and consistent."
+      ],
+      "figureCaption": "A sample weekly content calendar layout"
+    },
+    {
+      "title": "Post daily on WhatsApp Status",
+      "text": [
+        "WhatsApp Status is a powerful free tool. Post one or two updates daily: a photo of the fresh ingredients, a short clip of the tiffin being packed, or a text status with today's menu. Add a call-to-action like 'Reply to order'. Status updates keep you top of mind without being intrusive."
+      ],
+      "figureCaption": "Example of a WhatsApp Status update showing a tiffin"
+    },
+    {
+      "title": "Use Broadcast Lists wisely",
+      "text": [
+        "Create broadcast lists for different customer groups: daily customers, weekly customers, and potential customers. Send at most one broadcast per day to each list. Share the menu, special offers, or a reminder to place orders. Avoid sending too many messages or promotional content that feels like spam. Personalize where possible, like 'Good morning, [Name]! Today's special is...'"
+      ],
+      "figureCaption": "How to create a broadcast list in WhatsApp Business"
+    },
+    {
+      "title": "Engage on social media with trust-building content",
+      "text": [
+        "On Instagram or Facebook, post high-quality photos of your food, share customer feedback, and show your kitchen's cleanliness. Use stories to run polls and Q&A sessions. Respond to comments and messages promptly. Consistency matters more than frequency: three to four posts a week is enough if they are genuine and helpful."
+      ],
+      "figureCaption": "An Instagram post featuring a customer testimonial"
+    },
+    {
+      "title": "Track and adjust",
+      "text": [
+        "Keep a simple record of which posts generate orders or inquiries. Note the time of day when engagement is highest. After two weeks, review what worked and do more of it. If a particular type of post (like a video of cooking) gets more responses, include more of those. Adjust your calendar accordingly."
+      ],
+      "figureCaption": "A simple tracking sheet for posts and orders"
+    }
+  ],
+  "mistakes": [
+    "Posting too many promotional messages and not enough value or behind-the-scenes content",
+    "Sending broadcasts at odd hours or too frequently, which annoys customers",
+    "Ignoring customer messages for long periods",
+    "Using poor-quality photos or blurry videos",
+    "Not having a clear call-to-action in posts",
+    "Copying others' content instead of showing your unique story"
+  ],
+  "check": [
+    "After one month, check if your daily orders have increased or become more consistent. Look at your WhatsApp broadcast open rates (if using WhatsApp Business) and social media engagement (likes, comments, shares). Ask a few regular customers if they find your updates helpful. If you see more inquiries and repeat orders, your routine is working."
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Use customer testimonials",
+        "text": "Share screenshots of happy customer messages (with permission) on your Status and social media. Real feedback builds trust faster than any advertisement."
+      },
+      {
+        "heading": "Post at consistent times",
+        "text": "Choose times when your customers are likely to check their phones, like 8 AM for breakfast menu or 6 PM for dinner orders. Consistency trains your audience to expect your updates."
+      },
+      {
+        "heading": "Keep it personal",
+        "text": "Address customers by name in broadcasts and replies. A personal touch makes your service feel homely and reliable."
+      }
+    ],
+    "mcqs": [
+      {
+        "question": "What is the recommended frequency for WhatsApp Status updates?",
+        "options": ["Once a week", "One or two times daily", "Every hour", "Only on weekends"],
+        "answer": 1,
+        "explanation": "Posting one or two status updates daily keeps you visible without overwhelming customers."
+      },
+      {
+        "question": "Which tool in WhatsApp Business helps you send messages to multiple customers without creating a group?",
+        "options": ["Labels", "Quick replies", "Broadcast lists", "Catalog"],
+        "answer": 2,
+        "explanation": "Broadcast lists allow you to send a message to many contacts individually."
+      },
+      {
+        "question": "What should you avoid when using broadcast lists?",
+        "options": ["Sending daily menus", "Personalizing messages", "Sending too many promotional messages", "Segmenting customers"],
+        "answer": 2,
+        "explanation": "Too many promotional messages can be seen as spam and annoy customers."
+      },
+      {
+        "question": "Which type of content is best for building trust?",
+        "options": ["Only discount offers", "Behind-the-scenes kitchen photos", "Political posts", "Memes"],
+        "answer": 1,
+        "explanation": "Showing your kitchen and cooking process builds transparency and trust."
+      },
+      {
+        "question": "How often should you review your social media performance?",
+        "options": ["Daily", "Weekly", "Monthly", "Yearly"],
+        "answer": 2,
+        "explanation": "A monthly review gives enough data to see trends and adjust your strategy."
+      }
+    ],
+    "qna": [
+      {
+        "question": "How do I get more customers to join my WhatsApp broadcast list?",
+        "modelAnswer": "Invite customers to join by adding a link in your social media bio and on your printed menu. You can also ask satisfied customers to share your number with friends. Offer a small incentive like a free dessert for the first order after joining."
+      },
+      {
+        "question": "What should I do if customers complain about too many messages?",
+        "modelAnswer": "Apologize and ask them what frequency they prefer. You can create separate lists for daily and weekly updates. Always respect their preference and never send more than one broadcast per day per list."
+      },
+      {
+        "question": "Can I use personal WhatsApp instead of WhatsApp Business?",
+        "modelAnswer": "Yes, but WhatsApp Business offers useful features like quick replies, labels, and broadcast lists that make marketing easier. It also gives a more professional appearance. We recommend switching to WhatsApp Business for better management."
+      }
+    ]
+  }
+}

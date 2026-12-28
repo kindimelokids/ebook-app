@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 5, "clarity": 5, "language": 5, "template": 4}, "issues": ["Chapter body runs roughly 700–750 words against a requested ~1008, so it falls short of the requested length; the weight is carried by figures, MCQs and Q&A rather than chapter prose."] }

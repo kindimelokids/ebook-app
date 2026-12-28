@@ -1,0 +1,1 @@
+chapters/0: Additional properties are not allowed ('mcqs', 'qna' were unexpected); extras must be exactly ['tips', 'mcqs', 'qna']; 1719 words, target 1008 (70% to 150%)

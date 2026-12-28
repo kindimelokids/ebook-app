@@ -1,0 +1,422 @@
+{
+  "title": "Potting Mix That Behaves Badly",
+  "cases": [
+    {
+      "title": "The Overwatered Tulsi and Chilli in Kochi",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A balcony grower in Kochi waters her tulsi and chilli pots every morning out of habit. The plants look dull, lower leaves yellow, and the surface stays dark and wet all day."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "This is a mix that stays soggy because it holds too much water and too little air. Fine compost, coco peat dust, and a shallow pot combine to keep pores filled."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Dig a finger 5 cm in: if it feels wet and sticky, skip watering.",
+              "Look for green algae or a sour smell on the surface.",
+              "Check drainage holes for blocked saucers."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Water only when the top 2 to 3 cm is dry.",
+              "Repot into a mix with coarse compost, rice husk, and perlite or sand.",
+              "Raise the pot so air reaches the base."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Roots need air as much as water. A soggy mix suffocates them, and yellowing starts at the bottom."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review after two weeks of changed watering and again at repotting."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "If you stop watering abruptly on a shallow pot in summer, the plant may wilt before roots recover."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "The Delhi Terrace Coriander That Dries by Noon",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A Delhi terrace gardener finds his coriander wilted every afternoon even though he waters daily. The mix looks pale and pulls away from pot edges."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "This mix dries too fast because it is coarse, sandy, or in a small black pot under full sun. Water runs through before it soaks in."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Lift the pot: it feels light even after watering.",
+              "Water runs out of the drain within seconds.",
+              "Leaf edges crisp and recover only at night."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Use a larger pot and a mix with compost and coco peat.",
+              "Water deeply until the pot is heavy, then mulch the surface.",
+              "Shift to morning sun and afternoon shade."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Shallow daily sprinkling wets only the top layer. Water the pot, not the leaves."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review after one week and again when the season turns hotter."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Overcorrecting with heavy wet mix in a small pot can swing into soggy root trouble."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "The Pune Rose Mix That Cakes Hard",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A gardener in Pune reports that after a month his rose pot mix has become hard and cracked. Water pools on top and runs off the sides."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "This is caking: clay, silt, or fine garden soil has settled and compacted. Roots cannot spread and water cannot enter."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Press the surface: it resists like dried clay.",
+              "Water sits on top instead of soaking in.",
+              "New growth is small and pale."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Scrape off 2 cm and loosen the top with a fork.",
+              "Repot with a lighter mix of compost, coco peat, and coarse sand.",
+              "Add organic matter each season."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Garden soil is fine for beds, not for pots. Pots need structure that stays open."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review monthly by pressing the surface and checking water intake."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Forks can cut shallow roots; loosen gently and only the top layer."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "The Soggy Window Box in Bengaluru",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A Bengaluru grower's window box of mint and ajwain stays wet for days and develops white fuzz on the surface."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "The box has no drainage holes and is filled with fine coco peat that holds water like a sponge. Root rot and fungus follow."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Check for holes and water pooling at the base.",
+              "Smell the mix: sour or earthy means trouble.",
+              "Leaves drop at a light touch."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Drill holes and add a gravel layer only if drainage is poor.",
+              "Replace fine coco peat with coarse compost and perlite.",
+              "Remove affected plants and let the box dry between waterings."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "A gravel layer does not fix a sealed box. Drainage holes come first."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review after repotting and every week during monsoon."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Drying a box too fast in direct sun can shock remaining plants."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "The Fast-Drying Hanging Basket in Chennai",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A Chennai gardener's hanging basket of portulaca dries within hours and the mix shrinks from the sides."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Small volume, wind, and a light sandy mix cause rapid drying. The basket cannot store enough water."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Weigh the basket before and after watering.",
+              "Check if water runs straight through.",
+              "Look for cracked, shrunken mix."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Line the basket with coco fibre and use a coarser compost mix.",
+              "Water twice on hot days and mulch with rice husk.",
+              "Move it out of the wind."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Hanging baskets need more frequent water, not more water at once."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review daily in summer and weekly otherwise."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Frequent watering can wash out nutrients; feed lightly every two weeks."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "The Caked Seedling Tray in Kolkata",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A Kolkata grower's seedling tray has a hard crust and tiny seedlings fall over. The tray was watered from above with a strong stream."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Fine soil has crusted and compacted. Seedlings have shallow roots and cannot anchor or breathe."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Press the surface: it feels like a biscuit.",
+              "Water runs off rather than soaking.",
+              "Seedlings lean and leaves yellow."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Mist or bottom-water instead of pouring.",
+              "Use a fine seed mix with coco peat and vermicompost.",
+              "Prick out seedlings early into a lighter mix."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Seedlings need a fine, open surface. A crust blocks air and water."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review at every watering and after transplanting."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Bottom watering can keep the mix too wet if trays sit in water too long."
+          }
+        ]
+      ]
+    }
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Squeeze Test",
+        "text": "Squeeze a handful of mix: it should crumble, not drip or stay in a hard ball."
+      },
+      {
+        "heading": "Pot Weight",
+        "text": "Learn the weight of a dry pot and a watered pot. Weight tells you more than the surface colour."
+      },
+      {
+        "heading": "Mix for Pots",
+        "text": "Pots need air. Combine compost, coco peat, and a coarse material such as perlite, rice husk, or sand."
+      }
+    ],
+    "mcqs": [
+      {
+        "question": "A pot mix stays wet for days and leaves yellow from the bottom. What is the most likely cause?",
+        "options": [
+          "Too little water",
+          "A mix holding too much water with poor drainage",
+          "Too much sunlight",
+          "A lack of fertilizer"
+        ],
+        "answer": 1,
+        "explanation": "Soggy mix fills pore space with water and suffocates roots, causing lower leaves to yellow."
+      },
+      {
+        "question": "Water runs straight through a pot and the plant wilts by afternoon. What should you do first?",
+        "options": [
+          "Water more often in small amounts",
+          "Repot into a mix that holds water and water deeply",
+          "Add gravel to the base",
+          "Move the pot into full sun"
+        ],
+        "answer": 1,
+        "explanation": "A mix that dries too fast needs more water-holding material and deep watering, not frequent sprinkling."
+      },
+      {
+        "question": "Which sign suggests a caked potting mix?",
+        "options": [
+          "Water soaks in quickly",
+          "The surface crumbles when pressed",
+          "Water pools on top and the surface feels hard",
+          "The pot feels heavy after watering"
+        ],
+        "answer": 2,
+        "explanation": "Caking compacts the mix so water cannot enter and runs off the surface."
+      },
+      {
+        "question": "Why is garden soil usually a poor choice for pots?",
+        "options": [
+          "It has no nutrients",
+          "It compacts and holds too little air in a container",
+          "It is too expensive",
+          "It kills earthworms"
+        ],
+        "answer": 1,
+        "explanation": "In a pot, garden soil settles and compacts, leaving little air for roots."
+      },
+      {
+        "question": "A hanging basket dries out within hours. What is the best response?",
+        "options": [
+          "Use a smaller basket",
+          "Water once a week deeply",
+          "Use a larger volume, a water-holding mix, and mulch",
+          "Replace the mix with sand"
+        ],
+        "answer": 2,
+        "explanation": "Small volume and wind cause fast drying; more mix volume and mulch slow water loss."
+      }
+    ],
+    "qna": [
+      {
+        "question": "How can I tell if my potting mix is staying too wet?",
+        "modelAnswer": "Dig 5 cm into the mix and feel it: if it is wet and sticky days after watering, it is staying too wet. Look for algae, a sour smell, or yellow lower leaves. Check that drainage holes are open and the saucer is not holding water."
+      },
+      {
+        "question": "What is the difference between a mix that dries fast and one that cakes?",
+        "modelAnswer": "A fast-drying mix is open and coarse, so water runs through and the pot feels light. A caked mix is compacted, so water pools on top and the surface feels hard. Both stress roots, but the remedies differ: add water-holding material for the first, loosen and lighten the mix for the second."
+      },
+      {
+        "question": "Can I fix a bad potting mix without repotting?",
+        "modelAnswer": "Sometimes. For a caked surface, scrape and loosen the top 2 cm and water slowly. For a soggy mix, improve drainage and water less often. If roots are already rotting or the mix has broken down, repot into a fresh, open mix."
+      }
+    ]
+  }
+}

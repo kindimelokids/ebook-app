@@ -1,0 +1,162 @@
+{
+  "title": "Filing Your First ITR",
+  "intro": "Learn how to file your first income tax return confidently by choosing the right ITR form, matching Form 16 with Form 26AS, and avoiding common mistakes.",
+  "sections": [
+    {
+      "heading": "Why Filing Your First ITR Matters",
+      "paragraphs": [
+        "Filing your income tax return (ITR) is not just a legal obligation; it is a financial discipline that builds your credibility as a responsible earner. For first-time earners, the process may seem daunting, but understanding the basics makes it manageable. Your ITR is a summary of your income, deductions, and taxes paid for a financial year. It serves as proof of income for loans, visas, and even rental agreements. Moreover, timely filing helps you claim refunds and carry forward losses. Even if your income is below the taxable limit, filing voluntarily can be beneficial, especially if you have TDS deducted and want a refund. Remember, the income tax department increasingly uses data from various sources to track compliance, so accuracy is paramount.",
+        "As a new earner, you might have multiple sources of income: salary, freelance work, interest from savings accounts, or small investments. The ITR consolidates all this information. The deadline for filing is usually July 31 of the assessment year (unless extended). Late filing attracts a fee under Section 234F and interest on unpaid tax. Therefore, start early and gather your documents. This chapter will guide you through the key steps: selecting the correct ITR form, reconciling Form 16 and Form 26AS, and avoiding common errors.",
+        "Before diving into forms and documents, ensure you have your PAN, Aadhaar, bank account details, and investment proofs ready. Your employer will provide Form 16, and you can download Form 26AS from the income tax portal. These documents are the foundation of your return. If you have any foreign income or assets, you must report them. Also, if you changed jobs during the year, you will have multiple Form 16s; combining them correctly is crucial. The goal is to present a complete and accurate picture of your finances."
+      ],
+      "figureCaption": "A first-time earner organizing documents like Form 16, Form 26AS, and bank statements before filing.",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "Filing your ITR is mandatory if your gross total income exceeds the basic exemption limit (₹2.5 lakh for individuals below 60 years). Even below the limit, filing can help claim refunds."
+        }
+      ]
+    },
+    {
+      "heading": "Choosing the Right ITR Form",
+      "paragraphs": [
+        "The Income Tax Department has different ITR forms for different taxpayers. For salaried individuals, ITR-1 (Sahaj) is the most common. It applies if your total income is up to ₹50 lakh, income is from salary, one house property, and other sources (like interest), and you are a resident individual. If you have income from business or profession, you cannot use ITR-1. ITR-2 is for individuals with capital gains, multiple house properties, or foreign income/assets. ITR-3 is for those with business or professional income. ITR-4 (Sugam) is for presumptive taxation under Sections 44AD, 44ADA, or 44AE.",
+        "As a first-time earner, you might fall into ITR-1 or ITR-2 depending on your additional income sources. For example, if you sold shares and have capital gains, you need ITR-2. If you have a side hustle as a freelancer, it might be business income, requiring ITR-3 or ITR-4. Choosing the wrong form can lead to defective return notices. Use the income tax portal's 'Help Me Choose' feature or consult a tax professional if unsure. Also, if you are a director in a company or hold unlisted shares, you must file ITR-2 or ITR-3, not ITR-1. Ensure you select the correct assessment year (AY) and form.",
+        "It's important to remember that the form you choose must match your income profile. If you have exempt income exceeding ₹5,000 (e.g., agricultural income), you need to report it, and ITR-1 may not be sufficient. Also, if you have brought forward losses from previous years, you may need ITR-2 or ITR-3. Once you select the form, the portal will guide you through the schedules. Make sure to fill all relevant schedules, even if the income is exempt. For instance, if you have interest from savings accounts, report it under 'Income from Other Sources'. Keeping it simple is good, but accuracy is non-negotiable."
+      ],
+      "figureCaption": "A flowchart comparing ITR-1, ITR-2, ITR-3, and ITR-4 based on income sources.",
+      "callouts": [
+        {
+          "kind": "tip",
+          "text": "If you have salary income up to ₹50 lakh and only one house property, ITR-1 is usually sufficient. If you have capital gains or multiple properties, use ITR-2."
+        }
+      ]
+    },
+    {
+      "heading": "Matching Form 16 and Form 26AS",
+      "paragraphs": [
+        "Form 16 is your employer's certificate of TDS deducted on salary. It has two parts: Part A shows salary details and TDS, and Part B shows allowances and deductions. Form 26AS is your consolidated tax statement showing TDS from all sources, advance tax, and self-assessment tax. Before filing, cross-check the details in Form 16 with Form 26AS. The total income and TDS in both should match. Mismatches can cause processing issues or notices. If you changed jobs, you will have multiple Form 16s; ensure you report all of them. Also, verify that your employer has deposited the TDS with the government and that it reflects in your Form 26AS.",
+        "Access Form 26AS through the income tax portal using your PAN and password. It is a good practice to download it after the end of the financial year. Sometimes, TDS credits may not appear immediately due to processing delays. If you find a mismatch, contact your employer or the deductor to rectify it. Additionally, check that your personal details (PAN, name, address) are correct in Form 26AS. If you have interest income, your bank might have deducted TDS; that should also appear in Form 26AS. Any discrepancy should be resolved before filing to avoid a defective return.",
+        "When you file your return, the income tax department automatically matches the TDS you claim with Form 26AS. If you claim more TDS than what is reflected, the return may be processed with a lower refund or a demand. Therefore, never claim TDS that is not in Form 26AS. Also, if you have paid advance tax or self-assessment tax, ensure it is correctly reported. The schedule 'Part B - TTI' in the ITR form summarizes your tax liability and payments. Double-check all numbers. A careful reconciliation now saves you from headaches later."
+      ],
+      "figureCaption": "Side-by-side comparison of Form 16 and Form 26AS highlighting key fields to match.",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "Form 26AS is the authoritative record of TDS. Always claim TDS based on Form 26AS, not just Form 16."
+        }
+      ]
+    },
+    {
+      "heading": "Avoiding Common Filing Errors",
+      "paragraphs": [
+        "First-time filers often make mistakes that can lead to notices or delays. One common error is incorrect personal information: wrong PAN, address, or bank account details. Ensure your bank account is pre-validated to receive refunds. Another error is mismatched TDS claims. As mentioned, claim only what is in Form 26AS. Also, failing to report all income sources, such as interest from fixed deposits or dividends, can lead to underreporting. Even exempt income like agricultural income above ₹5,000 must be reported. Additionally, many filers forget to claim deductions under Chapter VI-A (e.g., 80C, 80D) because they don't submit proofs to their employer; you can still claim them while filing if you have the proofs.",
+        "Another pitfall is not verifying the return after filing. You must e-verify within 120 days; otherwise, the return is considered invalid. Use Aadhaar OTP, net banking, or bank account EVC. Also, choose the correct assessment year: if you are filing for income earned from April 2023 to March 2024, it is AY 2024-25. Many confuse the financial year with the assessment year. Lastly, don't forget to report foreign assets if you have any, even if you are a resident with foreign income. Non-disclosure can attract penalties under the Black Money Act.",
+        "To avoid errors, prepare a checklist: PAN, Aadhaar, Form 16, Form 26AS, bank statements, investment proofs, and rent receipts if claiming HRA. Use the 'Validate' button on the portal before submission. Review each schedule. If you are unsure, seek help from a tax professional. Remember, filing an amended return is possible but adds complexity. It's better to get it right the first time. Also, keep a copy of the filed return and acknowledgment for your records."
+      ],
+      "figureCaption": "A checklist of items to verify before submitting the ITR.",
+      "callouts": [
+        {
+          "kind": "tip",
+          "text": "Always e-verify your return within 120 days of filing. Without verification, your return is not valid."
+        }
+      ]
+    }
+  ],
+  "summary": [
+    "Filing your first ITR is a step towards financial adulthood. By choosing the correct ITR form based on your income sources, matching Form 16 with Form 26AS, and avoiding common errors like mismatched TDS or missing income, you can file accurately. Remember to e-verify and keep records. This process not only fulfills your legal duty but also helps you track your finances and claim refunds.",
+    "Start early, gather your documents, and use the resources available on the income tax portal. If in doubt, consult a tax professional. With practice, filing becomes a routine annual task that strengthens your financial profile."
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Pre-validate your bank account",
+        "text": "Ensure your bank account is pre-validated on the income tax portal to receive refunds smoothly without delays."
+      },
+      {
+        "heading": "Keep proofs for deductions",
+        "text": "Even if you missed claiming deductions at work, you can claim them while filing if you have valid proofs like rent receipts or investment statements."
+      },
+      {
+        "heading": "Use the 'Validate' feature",
+        "text": "Before submitting, use the validate button on the portal to catch errors in schedules and ensure all mandatory fields are filled."
+      }
+    ],
+    "worksheet": {
+      "title": "ITR Preparation Worksheet",
+      "instructions": "Use this worksheet to organize your documents and verify key details before filing your ITR.",
+      "items": [
+        {
+          "kind": "write",
+          "label": "List all sources of income you have for the financial year (e.g., salary, interest, freelance)."
+        },
+        {
+          "kind": "choose",
+          "label": "Which ITR form are you eligible to use?",
+          "options": ["ITR-1", "ITR-2", "ITR-3", "ITR-4"]
+        },
+        {
+          "kind": "write",
+          "label": "Note the total TDS amount from Form 16 and from Form 26AS. Do they match?"
+        },
+        {
+          "kind": "choose",
+          "label": "Have you e-verified your return?",
+          "options": ["Yes, within 120 days", "No, but will do soon", "Not yet filed"]
+        }
+      ]
+    },
+    "mcqs": [
+      {
+        "question": "Which ITR form is typically used by a salaried individual with income up to ₹50 lakh and one house property?",
+        "options": ["ITR-1", "ITR-2", "ITR-3", "ITR-4"],
+        "answer": 0,
+        "explanation": "ITR-1 (Sahaj) is for resident individuals with salary income, one house property, and other sources up to ₹50 lakh."
+      },
+      {
+        "question": "What should you do if your Form 16 shows a higher TDS than Form 26AS?",
+        "options": ["Claim the higher amount", "Claim the amount from Form 26AS", "Ignore the difference", "File without TDS"],
+        "answer": 1,
+        "explanation": "Form 26AS is the authoritative record; claim TDS only as per Form 26AS to avoid mismatch notices."
+      },
+      {
+        "question": "What is the deadline to e-verify your ITR after filing?",
+        "options": ["30 days", "60 days", "120 days", "180 days"],
+        "answer": 2,
+        "explanation": "You must e-verify within 120 days of filing; otherwise, the return is considered invalid."
+      },
+      {
+        "question": "Which of the following income sources would require you to file ITR-2 instead of ITR-1?",
+        "options": ["Salary", "Interest from savings account", "Capital gains from shares", "One house property"],
+        "answer": 2,
+        "explanation": "Capital gains are not allowed in ITR-1; you must use ITR-2 or ITR-3."
+      },
+      {
+        "question": "What is the consequence of not reporting exempt income exceeding ₹5,000?",
+        "options": ["No consequence", "It may lead to a defective return notice", "You get a refund", "It reduces tax liability"],
+        "answer": 1,
+        "explanation": "Exempt income like agricultural income above ₹5,000 must be reported; failure can make the return defective."
+      }
+    ],
+    "qna": [
+      {
+        "question": "What documents do I need to file my first ITR?",
+        "modelAnswer": "You need your PAN, Aadhaar, bank account details, Form 16 from your employer, Form 26AS from the income tax portal, and proofs for any deductions or exemptions you claim. Additionally, keep records of interest income, capital gains statements, and rent receipts if applicable."
+      },
+      {
+        "question": "How do I choose between ITR-1 and ITR-2?",
+        "modelAnswer": "Use ITR-1 if you are a resident individual with total income up to ₹50 lakh from salary, one house property, and other sources like interest. Choose ITR-2 if you have capital gains, multiple house properties, foreign income/assets, or are a director in a company. When in doubt, consult the portal's help guide or a tax professional."
+      },
+      {
+        "question": "What should I do if there is a mismatch between Form 16 and Form 26AS?",
+        "modelAnswer": "First, identify the discrepancy. If your employer deducted TDS but it is not reflected in Form 26AS, contact your employer to rectify the issue. You can also check if the deductor has filed a correction statement. File your return only after the mismatch is resolved to avoid processing delays or notices."
+      }
+    ],
+    "checklist": [
+      "I can identify the correct ITR form based on my income sources.",
+      "I can download and reconcile Form 16 with Form 26AS.",
+      "I can list common filing errors and how to avoid them.",
+      "I know the importance of e-verifying my return within 120 days."
+    ]
+  }
+}

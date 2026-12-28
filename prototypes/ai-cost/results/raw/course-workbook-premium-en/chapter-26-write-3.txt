@@ -1,0 +1,174 @@
+{
+  "title": "Fixed Deposits and Recurring Deposits",
+  "intro": "Learn how FDs and RDs work, what premature withdrawal costs you, and how deposit insurance keeps your money safe.",
+  "sections": [
+    {
+      "heading": "How Fixed Deposits Work",
+      "paragraphs": [
+        "A fixed deposit (FD) is a sum you lock away with a bank or NBFC for a fixed term, typically 7 days to 10 years. The bank pays a fixed interest rate, usually higher than a savings account, because you agree not to touch the money until maturity.",
+        "Interest is calculated on the principal for the chosen tenure, and most banks compound it quarterly. The maturity amount = principal × (1 + r/n)^(n×t), where r is the annual rate, n is the number of compounding periods per year, and t is years. Many banks also offer cumulative (interest added to principal) and non-cumulative (periodic payout) options.",
+        "At maturity, the amount is credited to your linked account. You can also opt for auto-renewal, but watch the new rate and tenure. TDS applies if yearly interest exceeds Rs 40,000 (Rs 50,000 for senior citizens), and the interest is taxed at your slab rate. Bank FDs up to Rs 5 lakh per bank are insured by DICGC."
+      ],
+      "figureCaption": "FD maturity formula and a sample calculation for Rs 1,00,000 at 7% for 3 years, compounded quarterly.",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "FD interest is fully taxable at your income slab rate; TDS may be deducted at source."
+        },
+        {
+          "kind": "tip",
+          "text": "Use the cumulative option only if you don't need periodic income; otherwise choose non-cumulative for regular payouts."
+        }
+      ]
+    },
+    {
+      "heading": "How Recurring Deposits Work",
+      "paragraphs": [
+        "A recurring deposit (RD) is a disciplined savings plan: you deposit a fixed amount every month for a chosen tenure (usually 6 to 120 months). Each installment earns interest at the rate applicable to the tenure, compounded quarterly.",
+        "The maturity value depends on the installment amount, tenure, and interest rate. Banks use a formula that sums the future value of each installment. For example, depositing Rs 5,000 monthly for 12 months at 6.5% yields roughly Rs 61,800.",
+        "RDs are ideal for building a habit. Missing an installment may attract a small penalty, and premature closure is allowed but often with a reduced interest rate. Interest is taxable like FD interest, and TDS applies if total interest exceeds the threshold."
+      ],
+      "figureCaption": "A table showing monthly RD installments growing into a maturity corpus over 12 months.",
+      "callouts": [
+        {
+          "kind": "tip",
+          "text": "Set up an auto-debit for your RD installment to avoid missed payments and penalties."
+        }
+      ]
+    },
+    {
+      "heading": "Premature Withdrawal Penalties and Rules",
+      "paragraphs": [
+        "If you break an FD before maturity, most banks charge a penalty of 0.5% to 1% on the applicable interest rate. The rate is usually the one applicable for the period the deposit actually stayed with the bank, minus the penalty.",
+        "For example, you book a 3-year FD at 7%, but withdraw after 1 year. The 1-year rate might be 6%, and after a 1% penalty, you earn 5% for that year. Some banks also levy a flat fee. Rules vary, so check your bank's schedule.",
+        "RDs also allow premature closure, typically after 3 months, with a penalty similar to FDs. If you close very early, some banks pay only savings account interest. Always read the fine print before locking money you might need."
+      ],
+      "figureCaption": "Chart comparing interest earned on an FD broken after 1 year versus holding for full term.",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "Premature withdrawal usually reduces your interest rate to the shorter tenure rate minus a penalty."
+        }
+      ]
+    },
+    {
+      "heading": "Deposit Insurance: Your Safety Net",
+      "paragraphs": [
+        "The Deposit Insurance and Credit Guarantee Corporation (DICGC), a subsidiary of RBI, insures bank deposits up to Rs 5 lakh per depositor per bank. This covers savings, current, FD, and RD balances, including interest accrued.",
+        "If a bank fails, DICGC pays up to Rs 5 lakh per depositor per bank, usually within 45 days. The limit is per bank, so if you have deposits in multiple banks, each bank's coverage is separate.",
+        "Deposits in cooperative banks and some small finance banks are also covered, but not all financial institutions. NBFC deposits are not insured. Always confirm your bank is DICGC-insured, and spread large sums across banks to maximise coverage."
+      ],
+      "figureCaption": "DICGC insurance limit of Rs 5 lakh per depositor per bank, illustrated with multiple banks.",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "DICGC insures up to Rs 5 lakh per depositor per bank, covering principal and interest."
+        },
+        {
+          "kind": "tip",
+          "text": "If your deposit exceeds Rs 5 lakh in one bank, consider splitting it across banks to stay fully insured."
+        }
+      ]
+    }
+  ],
+  "summary": [
+    "Fixed deposits lock your money for a set term at a fixed rate, while recurring deposits help you save a fixed amount monthly. Both earn interest that is taxable, and premature withdrawal usually reduces your return through a lower rate and penalty.",
+    "Deposit insurance from DICGC protects up to Rs 5 lakh per depositor per bank, so your savings are safe even if a bank fails. Use FDs for lump sums you won't need soon, and RDs to build a monthly saving habit."
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Ladder your FDs",
+        "text": "Split a large sum into FDs of different tenures so you don't break one all at once for emergencies."
+      },
+      {
+        "heading": "Check TDS threshold",
+        "text": "Submit Form 15G or 15H if your income is below the taxable limit to avoid unnecessary TDS on interest."
+      },
+      {
+        "heading": "Use RD for goals",
+        "text": "Match an RD tenure to a short-term goal like a vacation or gadget purchase to stay motivated."
+      }
+    ],
+    "worksheet": {
+      "title": "FD and RD practice worksheet",
+      "instructions": "Answer the questions below to test your understanding of FD/RD mechanics, premature withdrawal, and deposit insurance.",
+      "items": [
+        {
+          "kind": "write",
+          "label": "Calculate the maturity amount of an FD of Rs 50,000 at 6.5% for 2 years, compounded quarterly."
+        },
+        {
+          "kind": "write",
+          "label": "If you break a 3-year FD at 7% after 1 year when the 1-year rate is 6% and penalty is 1%, what effective rate do you earn?"
+        },
+        {
+          "kind": "choose",
+          "label": "Which of these is insured by DICGC?",
+          "options": ["FD in a commercial bank", "FD in an NBFC", "Mutual fund SIP", "Post office RD"]
+        },
+        {
+          "kind": "write",
+          "label": "List two situations where an RD is better than an FD for a new earner."
+        },
+        {
+          "kind": "choose",
+          "label": "What happens if you miss an RD installment?",
+          "options": ["No penalty, just pay later", "A small penalty may apply", "The RD is immediately closed", "Interest rate doubles"]
+        }
+      ]
+    },
+    "mcqs": [
+      {
+        "question": "What is the maximum deposit insurance coverage per depositor per bank?",
+        "options": ["Rs 1 lakh", "Rs 2 lakh", "Rs 5 lakh", "Rs 10 lakh"],
+        "answer": 2,
+        "explanation": "DICGC insures up to Rs 5 lakh per depositor per bank, covering principal and interest."
+      },
+      {
+        "question": "Which of the following is true about FD interest taxation?",
+        "options": ["It is tax-free", "It is taxed at 10% flat", "It is taxed at your income slab rate", "It is exempt up to Rs 1 lakh"],
+        "answer": 2,
+        "explanation": "FD interest is added to your income and taxed at your applicable slab rate."
+      },
+      {
+        "question": "What usually happens when you withdraw an FD prematurely?",
+        "options": ["You get the same interest", "You get a higher interest", "You get a lower interest rate minus penalty", "You lose the principal"],
+        "answer": 2,
+        "explanation": "Banks apply the rate for the shorter tenure and deduct a penalty, reducing your effective interest."
+      },
+      {
+        "question": "Which is a key difference between FD and RD?",
+        "options": ["FD requires monthly deposits", "RD requires a lump sum", "FD is a lump sum, RD is monthly", "RD has no interest"],
+        "answer": 2,
+        "explanation": "FD is a one-time deposit, while RD involves fixed monthly contributions."
+      },
+      {
+        "question": "When is TDS deducted on FD interest for a regular depositor?",
+        "options": ["Always", "If interest exceeds Rs 40,000 in a year", "If interest exceeds Rs 10,000", "Never"],
+        "answer": 1,
+        "explanation": "Banks deduct TDS if yearly interest exceeds Rs 40,000 (Rs 50,000 for senior citizens)."
+      }
+    ],
+    "qna": [
+      {
+        "question": "How is FD interest calculated?",
+        "modelAnswer": "FD interest is calculated using the compound interest formula: maturity amount = principal × (1 + r/n)^(n×t), where r is the annual rate, n is the number of compounding periods per year (usually 4 for quarterly), and t is the tenure in years. Most banks compound quarterly, so the effective yield is higher than the nominal rate. The interest earned is the maturity amount minus the principal."
+      },
+      {
+        "question": "What are the consequences of breaking an FD early?",
+        "modelAnswer": "Breaking an FD early typically means you receive the interest rate applicable for the period the deposit was held, minus a penalty of 0.5% to 1%. Some banks may also charge a flat fee. You may also lose the higher rate you had locked in. It's important to check your bank's premature withdrawal rules before booking an FD."
+      },
+      {
+        "question": "How does DICGC protect my deposits?",
+        "modelAnswer": "DICGC insures deposits up to Rs 5 lakh per depositor per bank, covering savings, current, FD, and RD balances including accrued interest. If a bank fails, DICGC pays the insured amount, usually within 45 days. The limit is per bank, so deposits in different banks are separately insured up to Rs 5 lakh each."
+      }
+    ],
+    "checklist": [
+      "I can explain how FD and RD interest is calculated and taxed",
+      "I can calculate the penalty and shorter-tenure rate if I withdraw an FD early",
+      "I can describe how DICGC deposit insurance protects my money up to Rs 5 lakh per bank",
+      "I can decide whether an FD or RD suits a particular financial goal"
+    ]
+  }
+}

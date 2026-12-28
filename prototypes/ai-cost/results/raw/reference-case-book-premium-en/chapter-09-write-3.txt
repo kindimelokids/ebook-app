@@ -1,0 +1,379 @@
+{
+  "title": "Overwatering in Pots and Beds",
+  "cases": [
+    {
+      "title": "The Daily Waterer's Balcony Tomatoes",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A retired teacher in Pune watered his eight balcony tomato pots every morning at 7 a.m., rain or shine, one mug each. By week six the lower leaves were yellow and dropping, and the soil surface had a green film."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "This is chronic overwatering: water delivered on a schedule rather than on need. The roots sit in a saturated zone, oxygen runs out, and fine root hairs die. Yellowing starts low on the plant because those leaves are furthest from the struggling root tips."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Push a finger two knuckles deep: if it comes out wet and cold, wait. Lift the pot; a saturated pot is heavy. Check the saucer for standing water an hour after watering. Look for green algae or a sour smell at the surface."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Stop watering until the top 3 cm is dry to the touch.",
+              "Empty every saucer within 30 minutes.",
+              "Scrape off the green surface film and add a 1 cm layer of coarse sand or coco chips.",
+              "Remove yellowed leaves and cut watering to every second or third day, adjusting for heat and pot size."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Water the pot, not the calendar. A 30 cm pot in summer may need daily water; the same pot in monsoon may need none for four days. Always water until it drains, then stop, and never let the pot sit in its own runoff."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review after seven days by checking new growth colour and repeating the finger test. If yellowing continues upward, suspect root rot and inspect the root ball."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "If you cut water abruptly after months of daily soaking, plants may wilt from shock. Reduce gradually over a week. Also, a pot with no drainage hole will rot regardless of schedule; repot or drill holes."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "The Jammed Saucer Under the Tulsi",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A homemaker in Delhi kept her tulsi pot on a decorative saucer that fitted tightly. Water pooled and stayed for days. The plant yellowed from the base and smelled faintly of decay."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "The saucer acted as a plugged drain. Water could not exit, so the lower half of the pot became a standing reservoir. Tulsi is reasonably drought-tolerant; it tolerates dryness better than a permanently wet root zone."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Lift the pot and look at the saucer: any standing water after an hour means the drain is blocked. Check the drainage hole for compacted soil or root fibers. Smell the base of the pot."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Replace the saucer with one wider than the pot, or use three small stones as feet.",
+              "Clear the drainage hole with a pencil.",
+              "Allow the pot to dry until the top 2 cm is dry before the next watering.",
+              "If the base is mushy, remove the plant, trim brown roots, and repot in fresh mix with added perlite."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "A saucer is for catching runoff, not storing it. Empty it after every watering, and in monsoon remove it entirely."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check again in three days and at the next watering. If the smell persists, repot immediately."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Do not add a thick layer of gravel at the bottom of the pot as a substitute for drainage; it raises the saturated zone and worsens rot. Fix the drain, not the reservoir."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Rain Plus Hose in a Raised Bed",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A family in Kochi watered their raised bed of chillies and okra every evening by hose, even after afternoon showers. The bed developed a sour smell and the chilli plants yellowed and dropped flowers."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "The bed received double water: rain and hose. Raised beds without a slight slope can hold water in pockets. The result is the same as pot overwatering, but spread over a larger root volume."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Dig a small hole 15 cm deep: if it fills with water or the soil is sloppy, the bed is saturated. Press the soil: water should not squeeze out. Check after rain whether the surface remains shiny for hours."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Skip hose watering for 24 hours after any rain that wets the top 5 cm.",
+              "Open a shallow drainage channel along the bed edge.",
+              "Add organic matter and coarse sand to improve structure.",
+              "Remove yellow leaves and any rotting fruit."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "In monsoon, water only when the soil 10 cm down feels dry. Mulch helps but do not mulch so thickly that it keeps the soil wet."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review after the next heavy rain and again in one week. Flower drop should stop within ten days if drainage is fixed."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "If the bed has no outlet, digging channels may be needed. Do not walk on wet beds; compaction makes drainage worse."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "The Self-Watering Pot That Never Dried",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A young professional in Bengaluru bought a self-watering pot for mint. The reservoir stayed full. Within a month the mint yellowed and the soil smelled like a pond."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Self-watering pots rely on a wick and an air gap. If the reservoir is kept full constantly, the wick keeps the root zone saturated and the air gap disappears. Mint tolerates wet soil better than most herbs, but not permanently."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Lift the inner pot: water should not drip freely from the base. Check the reservoir level and the wick. Smell the soil."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Empty the reservoir and let the pot dry for three days.",
+              "Refill only when the soil surface is dry and the reservoir is empty.",
+              "Ensure the air gap between water and inner pot base is maintained.",
+              "If roots are brown, repot in fresh mix."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Self-watering is a convenience, not a license to keep the reservoir topped up. Let the system dry between refills."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check weekly for the first month, then rely on the finger test."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Do not use self-watering pots for succulents or plants prone to rot. If the wick is blocked, the system fails silently."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Clay Pot, Small Drain, Big Problem",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A gardener in Jaipur used a large clay pot with a single small drainage hole for a lemon sapling. He watered daily because clay dries fast. The sapling yellowed and the soil stayed wet at the bottom."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Clay pots do dry faster from the sides, but a single small hole can clog. The bottom layer remains saturated while the surface looks dry, so daily watering adds more water to an already wet zone."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Insert a thin stick or bamboo skewer to the bottom; if it comes out wet and dark, the base is saturated. Check the hole for blockage. Tap the pot: a dull thud suggests wet soil."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Enlarge the drainage hole or add two more.",
+              "Raise the pot on bricks so water exits freely.",
+              "Water only when the skewer comes out dry at 10 cm depth.",
+              "Repot if the root ball is brown and slimy."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Use a moisture meter or skewer, not the colour of the clay, to decide. Clay dries from the outside in, so surface dryness is misleading."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review after two weeks and at the next repotting."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Do not seal the inside of the clay pot with paint or plastic; it reduces breathability and worsens wet feet."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "The Office Ficus and the Friday Flood",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "An office admin in Mumbai watered the reception ficus every Friday with two litres, believing weekends were dry. The plant dropped yellow leaves and the soil grew a white mould."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Weekly flooding in a low-light office means the soil stays wet for days. Ficus dislikes both drought and soggy roots; the mould is a sign of persistently wet surface and poor airflow."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check the soil at 5 cm depth before Friday watering. Look for mould, fungus gnats, and a sour smell. Lift the pot to judge weight."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Water only when the top 5 cm is dry, not on a fixed day.",
+              "Reduce the volume to one litre and water slowly until it drains.",
+              "Improve airflow with a small fan or move the plant to a brighter spot.",
+              "Scrape off mould and allow the surface to dry."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "In low light, plants use less water. A Friday schedule is convenient for staff, not for the plant. Assign someone to check midweek."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review after ten days. If mould returns, reduce watering further and consider repotting in a freer-draining mix."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Do not mist the leaves to compensate; it adds humidity but not root oxygen. If the plant continues to decline, check for root rot and repot."
+          }
+        ]
+      ]
+    }
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Finger Test",
+        "text": "Push a finger two knuckles into the soil. Water only if it feels dry. This single habit prevents most overwatering."
+      },
+      {
+        "heading": "Drain and Dump",
+        "text": "Water until it runs out the bottom, then empty the saucer within 30 minutes. Standing water is the enemy."
+      },
+      {
+        "heading": "Pot Weight",
+        "text": "Lift the pot before and after watering. A light pot needs water; a heavy one does not. This works even when the surface looks dry."
+      }
+    ],
+    "mcqs": [
+      {
+        "question": "Yellowing lower leaves and a green film on the soil surface most likely indicate:",
+        "options": ["Underwatering", "Overwatering", "Nitrogen deficiency", "Sunburn"],
+        "answer": 1,
+        "explanation": "Chronic wet soil kills fine roots and promotes algae, causing lower-leaf yellowing."
+      },
+      {
+        "question": "What is the best immediate action when a saucer holds standing water an hour after watering?",
+        "options": ["Add more soil", "Empty the saucer", "Water again", "Move to shade"],
+        "answer": 1,
+        "explanation": "Emptying the saucer restores drainage and prevents the root zone from staying saturated."
+      },
+      {
+        "question": "A self-watering pot should be refilled:",
+        "options": ["Daily", "Only when the reservoir is empty and the soil surface is dry", "Every morning", "Never"],
+        "answer": 1,
+        "explanation": "Letting the reservoir empty maintains the air gap and prevents permanent saturation."
+      },
+      {
+        "question": "Which test best checks whether a clay pot is wet at depth?",
+        "options": ["Looking at the surface", "Tapping the pot", "Inserting a skewer", "Smelling the leaves"],
+        "answer": 2,
+        "explanation": "A skewer pulled from depth shows moisture directly, unlike surface appearance."
+      },
+      {
+        "question": "After heavy rain, you should:",
+        "options": ["Water as usual", "Skip watering and check drainage", "Add mulch", "Fertilise"],
+        "answer": 1,
+        "explanation": "Rain may already saturate the soil; skip watering and ensure excess drains."
+      }
+    ],
+    "qna": [
+      {
+        "question": "How can I tell if my potted plant is overwatered rather than underwatered?",
+        "modelAnswer": "Overwatered plants usually show yellowing from the lower leaves upward, a wet or sour-smelling soil surface, and sometimes mould or algae. Underwatered plants wilt, dry at the edges, and the pot feels light. The finger test and pot weight are the quickest checks."
+      },
+      {
+        "question": "My raised bed stays wet after rain. What should I do?",
+        "modelAnswer": "Open a shallow drainage channel along the edge and avoid watering until the soil 10 cm down is dry. Add organic matter and coarse sand to improve structure. In monsoon, remove any mulch that traps moisture and check for low spots."
+      },
+      {
+        "question": "Is it safe to repot a plant with root rot immediately?",
+        "modelAnswer": "Yes, if the roots are brown and slimy, repot promptly in fresh, free-draining mix. Trim mushy roots with clean scissors and let the plant dry for a day before watering. Keep it in bright indirect light and water sparingly until new growth appears."
+      }
+    ]
+  }
+}

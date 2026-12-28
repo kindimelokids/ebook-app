@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 3, "clarity": 5, "language": 5, "template": 4}, "issues": ["Chapter introduces the home and family but has no sharing-related beat, so it only loosely serves the book's theme of learning to share.", "Word count (~110) falls somewhat short of the requested ~144 words."]}

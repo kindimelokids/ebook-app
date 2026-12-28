@@ -1,0 +1,14 @@
+{
+  "scores": {
+    "accuracy": 4,
+    "usefulness": 5,
+    "clarity": 5,
+    "language": 5,
+    "template": 5
+  },
+  "issues": [
+    "Tax deductibility of education loan interest is understated: the entire interest is deductible under Section 80E for up to 8 years, not merely 'often' deductible; the callout says loan interest can reduce taxable income but should clarify it is interest only (principal is not deductible).",
+    "Home loan interest deduction is mentioned without noting the cap (Rs 2 lakh per year under the old tax regime) or that the benefit is unavailable under the new tax regime; the callout says 'confirm current limits' but the text presents it as stronger than it is.",
+    "Minor arithmetic nuance: 'roughly 40 to 48 per cent a year' for credit cards is correct as an annualised rate, but the earlier line calling it 'compounding' could mislead — the 3–4% monthly rate is typically applied to the outstanding balance monthly, so annualisation is appropriate; wording is acceptable but could be sharper."
+  ]
+}

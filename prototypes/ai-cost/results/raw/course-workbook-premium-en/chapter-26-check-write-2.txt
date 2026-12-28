@@ -1,0 +1,1 @@
+chapters/0/extras/checklist: ['I can explain how FD and RD interest is calculated and taxed', 'I can calculate the penalty and shorter-tenure rate if

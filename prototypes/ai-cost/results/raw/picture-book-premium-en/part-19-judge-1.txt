@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 4, "clarity": 5, "language": 5, "template": 4}, "issues": ["At about 116 words the text is a little short of the 144-word target.", "The 'Bina Flies Away' event is only implied; she hops to a nearby low branch rather than clearly flying away, which may under-deliver on the unit title."]}

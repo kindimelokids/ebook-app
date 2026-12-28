@@ -1,0 +1,144 @@
+{
+  "title": "Chapter 11: Perfecting Rotis, Rice and Dal at Scale",
+  "achieve": [
+    "You will learn how to make rotis that stay soft for hours, rice that never turns sticky or dry, and dal that tastes consistently rich—even when you are cooking for fifty customers instead of five. These three staples are the backbone of every tiffin, and getting them right at scale is what separates a home kitchen from a reliable service.",
+    "By the end of this chapter, you will have a repeatable system for dough hydration, rice-to-water ratios, and dal tempering that works batch after batch. You will also know how to plan your cooking timeline so that rotis, rice, and dal are all ready at the same time without last-minute chaos."
+  ],
+  "needs": [
+    "A large mixing bowl or paraat for dough (at least 8–10 litres capacity for 50 rotis)",
+    "A heavy-bottomed kadhai or large pot for dal (12–15 litres)",
+    "A wide, thick-bottomed rice pot or a commercial rice cooker (at least 10 litres)",
+    "A tawa or flat griddle (cast iron or non-stick, at least 10 inches)",
+    "Measuring cups and a kitchen scale (for consistent flour and water measurements)",
+    "A clean cotton cloth or muslin for covering dough and rotis",
+    "A slotted spoon and a large perforated spoon for dal",
+    "An insulated hot case or casserole for holding rotis",
+    "A timer or clock to track soaking and cooking times"
+  ],
+  "steps": [
+    {
+      "title": "Standardise your dough for soft rotis",
+      "text": [
+        "For every 1 kg of whole wheat flour (atta), use 600–650 ml of water. This ratio gives a soft, pliable dough that rolls easily and stays soft after cooking. Add 1 teaspoon of salt per kg and 1 tablespoon of oil to help tenderness. Mix the flour and salt first, then add water gradually while kneading. Knead for at least 8–10 minutes until the dough is smooth and elastic. Cover with a damp cloth and rest for 20–30 minutes before rolling.",
+        "At scale, divide the dough into equal portions by weight—about 60–65 grams per roti for a medium size. Use a kitchen scale for the first few batches to train your eye, then you can portion by hand. Keep the dough covered at all times; exposed dough dries out and cracks."
+      ],
+      "figureCaption": "Dough resting under a damp cloth to prevent drying."
+    },
+    {
+      "title": "Roll and cook rotis in batches",
+      "text": [
+        "Set up a rolling station with a small bowl of dry flour for dusting. Roll each ball into a circle of about 6–7 inches diameter, keeping the thickness even. Heat the tawa on medium-high heat. Place the roti on the hot tawa and cook for about 30 seconds until small bubbles appear. Flip and cook the other side for another 30 seconds, pressing gently with a cloth. Then flip again and press with a flat spatula until the roti puffs up. Remove and place in an insulated container lined with a cloth.",
+        "For large batches, cook rotis in a sequence: roll two or three, then cook them while the next ones are being rolled. This keeps the tawa hot and avoids waiting. Do not stack hot rotis directly on top of each other without a cloth between layers; the steam makes them soggy. Instead, place them upright or layered with cloth in a hot case."
+      ],
+      "figureCaption": "Rotis puffing on a hot tawa—press gently to encourage puffing."
+    },
+    {
+      "title": "Master rice cooking ratios and methods",
+      "text": [
+        "For plain rice, use a 1:2 ratio of rice to water by volume (1 cup rice to 2 cups water). For 1 kg of rice, use about 2.2 litres of water. Rinse the rice 2–3 times until the water runs clear to remove excess starch. Soak for 15–20 minutes if you have time; this helps the grains cook evenly. Bring the water to a boil, add salt (about 1 teaspoon per kg of rice), then add the drained rice. Stir once, cover with a tight lid, and cook on low heat for 12–15 minutes. Do not stir again. Turn off the heat and let it rest, covered, for 5–10 minutes. Fluff with a fork.",
+        "If you use a rice cooker, follow the manufacturer's instructions but still rinse and soak the rice. For large quantities, cook in batches rather than filling the cooker to the brim; overcrowding leads to uneven cooking. Spread cooked rice on a wide tray to cool quickly if you need to pack it; this prevents it from becoming mushy."
+      ],
+      "figureCaption": "Rinsing rice until the water runs clear removes excess starch."
+    },
+    {
+      "title": "Cook dal with consistent texture and flavour",
+      "text": [
+        "For 1 kg of toor dal, use about 4 litres of water. Wash the dal thoroughly. Soak for 30 minutes if possible. In a large pot, add dal, water, 1 teaspoon turmeric, and 1 tablespoon oil. Bring to a boil, then simmer on low heat for 30–40 minutes until the dal is soft and creamy. Stir occasionally to prevent sticking. For a smoother dal, whisk with a hand blender or use a dal masher. Adjust water to reach your desired consistency—tiffin dal should be slightly thick but pourable.",
+        "Prepare the tempering (tadka) separately: heat 2–3 tablespoons of oil or ghee, add mustard seeds, cumin seeds, curry leaves, and chopped onions if using. Cook until onions are golden. Add this tempering to the cooked dal along with salt and a pinch of asafoetida. Simmer for 5 minutes to blend flavours. For scale, make tempering in a separate pan in batches and add to the dal pot; this avoids burning the spices."
+      ],
+      "figureCaption": "Tempering with mustard seeds, cumin, and curry leaves for dal."
+    },
+    {
+      "title": "Plan your timeline for simultaneous cooking",
+      "text": [
+        "Start with dal because it takes the longest. While dal is simmering, prepare the dough and let it rest. Then cook rice—it can rest covered while you roll rotis. Finally, cook rotis just before packing. Use a checklist and set timers to keep everything on track. For example: 0–10 min: start dal; 10–30 min: knead dough and rest; 30–50 min: cook rice; 50–70 min: roll and cook rotis; 70–80 min: pack. Adjust based on your quantities.",
+        "Keep cooked items in insulated containers to maintain temperature. Rotis stay soft in a hot case, rice stays warm in a covered pot, and dal can be kept on low heat or in a thermos. Do not let any item sit out at room temperature for more than two hours."
+      ],
+      "figureCaption": "A simple timeline chart for coordinating dal, rice, and rotis."
+    },
+    {
+      "title": "Pack for freshness and texture",
+      "text": [
+        "Pack rotis separately from rice and dal to prevent sogginess. Use a paper napkin or cloth between rotis if stacking. Rice can be packed in a container with a lid; add a small piece of butter or ghee if you like to keep grains separate. Dal should be packed in a leak-proof container. If you are delivering, use insulated bags.",
+        "Label containers with customer names and any special instructions. For large orders, assemble tiffins in an assembly line: one person portions rice, another dal, another rotis. This speeds up packing and reduces errors."
+      ],
+      "figureCaption": "Packing rotis separately with a cloth to keep them soft."
+    }
+  ],
+  "mistakes": [
+    "Adding too much water to dough makes it sticky and difficult to roll; too little makes rotis hard.",
+    "Not resting the dough leads to stiff rotis that tear while rolling.",
+    "Cooking rice on high heat causes burning at the bottom and uneven cooking.",
+    "Stirring rice while cooking releases starch and makes it gluey.",
+    "Undercooking dal results in a gritty texture; overcooking makes it mushy.",
+    "Adding tempering to dal too early causes the spices to lose their aroma.",
+    "Stacking hot rotis without a cloth trap steam and make them soggy.",
+    "Not measuring water for rice leads to inconsistent results batch after batch."
+  ],
+  "check": [
+    "After cooking, break a roti in half—it should be soft and pliable, not brittle. If it cracks, your dough was too dry or you overcooked it. Rice grains should be separate and tender, not sticky or hard. Dal should be creamy with a glossy sheen from the tempering, and the flavours should be balanced—not too salty or bland.",
+    "Do a taste test before packing: take a small portion of each item and check for salt, texture, and temperature. Also, after packing, check one tiffin after an hour to see if rotis remain soft and rice hasn't clumped. Adjust your methods accordingly for the next batch."
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Use a kitchen scale",
+        "text": "Weighing flour and water ensures consistent dough every time, especially when you scale up."
+      },
+      {
+        "heading": "Invest in a hot case",
+        "text": "An insulated container keeps rotis soft and warm for hours, which is crucial for delivery."
+      },
+      {
+        "heading": "Soak dal with a pinch of turmeric",
+        "text": "Soaking dal with turmeric helps it cook faster and gives a lovely colour."
+      }
+    ],
+    "mcqs": [
+      {
+        "question": "What is the recommended water-to-flour ratio for soft rotis?",
+        "options": ["500 ml water per kg flour", "600–650 ml water per kg flour", "750 ml water per kg flour", "400 ml water per kg flour"],
+        "answer": 1,
+        "explanation": "600–650 ml water per kg flour gives a soft, pliable dough that rolls easily and stays soft."
+      },
+      {
+        "question": "How should you test if rice is cooked without stirring?",
+        "options": ["Press a grain between fingers", "Taste a grain", "Look for holes on the surface", "All of the above"],
+        "answer": 3,
+        "explanation": "Pressing, tasting, and observing steam holes are all ways to check rice doneness without stirring."
+      },
+      {
+        "question": "Why should you rinse rice before cooking?",
+        "options": ["To remove excess starch", "To add flavour", "To make it cook faster", "To reduce water needed"],
+        "answer": 0,
+        "explanation": "Rinsing removes surface starch, preventing the rice from becoming sticky or gluey."
+      },
+      {
+        "question": "What is the purpose of resting dough before rolling rotis?",
+        "options": ["To make it easier to roll", "To improve flavour", "To reduce cooking time", "To make rotis crispier"],
+        "answer": 0,
+        "explanation": "Resting allows gluten to relax, making the dough more pliable and easier to roll."
+      },
+      {
+        "question": "When should you add tempering to dal?",
+        "options": ["Before cooking dal", "During cooking dal", "After dal is fully cooked", "At the same time as water"],
+        "answer": 2,
+        "explanation": "Adding tempering after dal is cooked preserves the aroma and flavour of the spices."
+      }
+    ],
+    "qna": [
+      {
+        "question": "How do I keep rotis soft for hours when delivering?",
+        "modelAnswer": "Store rotis in an insulated hot case lined with a clean cloth. Place a cloth between layers if stacking. Avoid stacking hot rotis directly on each other. The cloth absorbs excess steam and keeps them soft."
+      },
+      {
+        "question": "My rice always turns out sticky. What am I doing wrong?",
+        "modelAnswer": "You may be using too much water or stirring during cooking. Use a 1:2 rice-to-water ratio, rinse the rice well, and do not stir after adding rice to boiling water. Also, let it rest covered after cooking."
+      },
+      {
+        "question": "How can I make dal tastier without adding too much oil?",
+        "modelAnswer": "Use a flavourful tempering with mustard seeds, cumin, curry leaves, and a pinch of asafoetida. Add ginger and garlic paste while cooking. A squeeze of lemon juice at the end brightens the flavour without oil."
+      }
+    ]
+  }
+}

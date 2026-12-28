@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 5, "clarity": 5, "language": 5, "template": 4}, "issues": ["Length is well under the requested ~1008 words (roughly 700 in the chapter body), so the template/length criterion is only partly met."] }

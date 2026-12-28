@@ -1,0 +1,188 @@
+{
+  "title": "UPI, Cards and Digital Safety",
+  "intro": "Master digital payments and learn the habits that keep your money safe from scammers.",
+  "sections": [
+    {
+      "heading": "The Digital Payment Revolution",
+      "paragraphs": [
+        "Digital payments have transformed how India spends money. UPI (Unified Payments Interface) has made it possible to transfer money instantly from one bank account to another using just a smartphone. Cards, both debit and credit, are accepted almost everywhere. These tools are convenient, but they also require a new set of habits to use safely.",
+        "As a first-time earner, you are likely to use digital payments daily. You might pay for groceries, recharge your phone, split a bill with friends, or shop online. Each transaction leaves a digital trail. Understanding how these systems work and where the risks lie is your first line of defence."
+      ],
+      "figureCaption": "A person scanning a QR code with a smartphone to make a payment.",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "Digital payments are convenient but require vigilance. Always verify before you pay."
+        }
+      ]
+    },
+    {
+      "heading": "UPI: Your Everyday Payment Tool",
+      "paragraphs": [
+        "UPI lets you link multiple bank accounts to one app, such as Google Pay, PhonePe, or Paytm. You can send money using a UPI ID or by scanning a QR code. Transactions are instant, and many are free. However, UPI also has risks: you might send money to the wrong person, fall for a fake payment request, or get tricked into approving a collect request.",
+        "Always remember: you never need to enter your UPI PIN to receive money. If someone asks you to enter your PIN or scan a QR code to receive a payment, it is a scam. UPI PIN is only for sending money, not for receiving. Also, never share your UPI PIN or OTP with anyone."
+      ],
+      "figureCaption": "A UPI app screen showing a payment request and a PIN prompt.",
+      "callouts": [
+        {
+          "kind": "tip",
+          "text": "Set a daily UPI transaction limit in your app to cap potential losses if your phone is compromised."
+        },
+        {
+          "kind": "key-point",
+          "text": "You never need to enter your UPI PIN to receive money. PIN is only for sending."
+        }
+      ]
+    },
+    {
+      "heading": "Cards: Debit and Credit",
+      "paragraphs": [
+        "Debit cards let you spend money from your bank account. Credit cards let you borrow money up to a limit and repay later. Both have limits: debit cards have daily transaction limits, and credit cards have a credit limit. Knowing these limits helps you avoid declined transactions and overspending.",
+        "For debit cards, set a daily limit that matches your spending needs. For credit cards, treat the credit limit as a borrowing cap, not free money. Pay your credit card bill in full every month to avoid interest charges. Never share your card details, CVV, or OTP with anyone. When shopping online, prefer cards that offer extra security, such as virtual cards for one-time use."
+      ],
+      "figureCaption": "A card showing the CVV number on the back and a limit displayed on a banking app.",
+      "callouts": [
+        {
+          "kind": "tip",
+          "text": "Use virtual debit cards for online purchases to reduce the risk of card fraud."
+        },
+        {
+          "kind": "key-point",
+          "text": "Credit limit is not your money. Pay the full bill each month to avoid high interest."
+        }
+      ]
+    },
+    {
+      "heading": "Transaction Alerts: Your Early Warning System",
+      "paragraphs": [
+        "Enable transaction alerts for all your bank accounts, cards, and UPI apps. These alerts notify you instantly via SMS, email, or app notifications whenever a transaction occurs. They are your first line of defence against fraud. If you see a transaction you did not make, you can report it immediately and block your card or account.",
+        "Review your alerts regularly. Don't ignore them. If you receive an alert for a small amount you don't recognise, investigate. Scammers often test with small amounts before making larger fraudulent transactions. Also, check your bank statements monthly to catch any unauthorised activity."
+      ],
+      "figureCaption": "A smartphone screen displaying a transaction alert notification.",
+      "callouts": [
+        {
+          "kind": "tip",
+          "text": "Set up alerts for all transactions, even small ones, to catch fraud early."
+        }
+      ]
+    },
+    {
+      "heading": "Stopping Scams Online",
+      "paragraphs": [
+        "Scammers use various tricks: fake payment requests, phishing links, fake customer care numbers, and prize scams. They may call you pretending to be from your bank, asking for OTP or PIN. They may send links that install malware or steal your credentials. They may create fake UPI IDs or QR codes.",
+        "To protect yourself, follow these rules: never share OTP, PIN, or card details; never click on suspicious links; never scan QR codes from unknown sources; never approve a collect request you didn't initiate; and always verify the recipient before sending money. If something feels off, stop and verify. Use official apps and websites only."
+      ],
+      "figureCaption": "A warning sign over a phishing email and a fake UPI request.",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "Banks never ask for OTP or PIN over phone or email. Anyone who does is a scammer."
+        },
+        {
+          "kind": "tip",
+          "text": "When in doubt, call your bank's official customer care number from the back of your card or the bank's website."
+        }
+      ]
+    }
+  ],
+  "summary": [
+    "Digital payments are convenient but require caution. UPI and cards are tools that can be used safely if you follow basic rules: never share PIN or OTP, enable transaction alerts, set limits, and verify before you pay. Scammers are inventive, but your awareness is your best defence.",
+    "Make digital safety a habit. Review your transactions regularly, use virtual cards for online shopping, and stay informed about common scams. By adopting these practices, you can enjoy the benefits of digital payments without falling prey to fraud."
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Use a separate UPI ID",
+        "text": "Create a separate UPI ID for receiving payments from strangers to avoid exposing your primary ID."
+      },
+      {
+        "heading": "Enable two-factor authentication",
+        "text": "Turn on two-factor authentication for your email and banking apps to add an extra layer of security."
+      },
+      {
+        "heading": "Keep your phone secure",
+        "text": "Use a screen lock, keep your apps updated, and avoid installing apps from unknown sources."
+      }
+    ],
+    "worksheet": {
+      "title": "Digital Safety Audit",
+      "instructions": "Complete this worksheet to assess your digital payment habits and identify areas for improvement.",
+      "items": [
+        {
+          "kind": "write",
+          "label": "List all the digital payment methods you use (e.g., UPI apps, debit cards, credit cards, wallets)."
+        },
+        {
+          "kind": "choose",
+          "label": "Do you have transaction alerts enabled for all your accounts?",
+          "options": ["Yes, for all", "For some", "No"]
+        },
+        {
+          "kind": "write",
+          "label": "What is your daily UPI transaction limit? Is it appropriate for your spending?"
+        },
+        {
+          "kind": "choose",
+          "label": "Have you ever shared your OTP or PIN with anyone?",
+          "options": ["Never", "Once or twice", "Yes, regularly"]
+        },
+        {
+          "kind": "write",
+          "label": "List three steps you will take to improve your digital safety this month."
+        }
+      ]
+    },
+    "mcqs": [
+      {
+        "question": "What should you do if you receive a payment request from an unknown person?",
+        "options": ["Approve it immediately", "Ignore it", "Verify the person before approving", "Share your PIN to check"],
+        "answer": 2,
+        "explanation": "Always verify the recipient before approving any payment request."
+      },
+      {
+        "question": "Which of the following is a sign of a phishing scam?",
+        "options": ["A message from your bank asking for OTP", "A transaction alert from your bank", "A payment confirmation", "A bank statement"],
+        "answer": 0,
+        "explanation": "Banks never ask for OTP over phone, email, or SMS."
+      },
+      {
+        "question": "What is the purpose of a credit card limit?",
+        "options": ["It is the maximum you can spend", "It is free money", "It is your bank balance", "It is a monthly fee"],
+        "answer": 0,
+        "explanation": "Credit limit is the maximum amount you can borrow on your credit card."
+      },
+      {
+        "question": "Why should you enable transaction alerts?",
+        "options": ["To get discounts", "To catch fraudulent transactions early", "To increase your limit", "To avoid fees"],
+        "answer": 1,
+        "explanation": "Alerts notify you of transactions so you can report fraud immediately."
+      },
+      {
+        "question": "What should you do if you see an unrecognised transaction in your account?",
+        "options": ["Ignore it", "Report it to your bank immediately", "Wait for the bank to call", "Share your details with the caller"],
+        "answer": 1,
+        "explanation": "Report unauthorised transactions immediately to your bank to block your card or account."
+      }
+    ],
+    "qna": [
+      {
+        "question": "How can I safely use UPI to pay someone I don't know?",
+        "modelAnswer": "Always verify the recipient's UPI ID or phone number before sending money. Use the 'pay to contact' feature if available, and never scan QR codes from unknown sources. If the amount is large, consider sending a small test amount first."
+      },
+      {
+        "question": "What should I do if I fall for a scam?",
+        "modelAnswer": "Immediately report the incident to your bank and the cybercrime portal. Block your card or UPI app, change your passwords, and monitor your accounts for further suspicious activity. Act quickly to minimise losses."
+      },
+      {
+        "question": "Are credit cards safe for online shopping?",
+        "modelAnswer": "Credit cards offer fraud protection, but you must use them cautiously. Shop only on trusted websites, never share your card details, and consider using virtual cards for online purchases. Enable transaction alerts and review your statements regularly."
+      }
+    ],
+    "checklist": [
+      "I can explain how UPI works and the risks involved.",
+      "I can set transaction limits and enable alerts on my accounts.",
+      "I can identify common online scams and how to avoid them.",
+      "I can take immediate action if I suspect fraud."
+    ]
+  }
+}

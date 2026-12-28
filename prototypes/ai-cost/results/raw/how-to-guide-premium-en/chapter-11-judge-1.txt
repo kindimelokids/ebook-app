@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 4, "usefulness": 5, "clarity": 5, "language": 5, "template": 5}, "issues": ["Claim that 'salt improves shelf life' of dough is slightly overstated and could mislead about food safety.", "A few units mix volume and weight guidance (e.g., '1 cup rice to 1.5 cups water') despite the chapter's core push to measure by weight, creating mild inconsistency."]}

@@ -1,0 +1,405 @@
+{
+  "title": "Transplant Shock and Collapse",
+  "cases": [
+    {
+      "title": "Tomato seedlings wilt permanently after transplanting",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A home gardener bought healthy tomato seedlings from a nursery and transplanted them into a garden bed on a sunny afternoon. By evening, the seedlings were drooping and never recovered."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Transplant shock occurs when seedlings experience stress from sudden changes in light, temperature, soil moisture, and root disturbance. Tomatoes are particularly sensitive if transplanted without hardening off."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check if the soil is dry or waterlogged. Inspect roots for damage. Look for signs of sunscald on leaves. Determine if hardening off was done."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Water the seedlings thoroughly before transplanting.",
+              "Transplant in the evening or on a cloudy day.",
+              "Provide shade for a few days using cloth or newspaper.",
+              "Ensure soil is moist but well-drained."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Always harden off seedlings for at least a week before transplanting. Gradually expose them to outdoor conditions."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review after 3-4 days to see if plants recover. If they continue to decline, check for root rot or pest damage."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Overwatering can cause root rot, while underwatering exacerbates wilting. Too much shade can make plants leggy."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Chilli plants stall for weeks after transplant",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "Chilli seedlings transplanted into containers showed no new growth for over a month, though they remained green."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Transplant shock can cause a temporary growth stall as plants redirect energy to root establishment. Chillies are slow to recover if roots are disturbed."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check soil temperature; chillies prefer warm soil. Inspect for root bound conditions before transplant. Ensure adequate drainage."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Avoid disturbing the root ball when transplanting.",
+              "Water with a diluted seaweed solution to reduce stress.",
+              "Keep soil consistently moist but not wet.",
+              "Provide warmth, especially in cool weather."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Patience is key; chillies may take 2-3 weeks to resume growth. Avoid over-fertilizing during this period."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check after two weeks for new leaves. If no growth after four weeks, consider soil pH or nutrient issues."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Excess fertilizer can burn roots. Cold temperatures can prolong shock."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Coriander seedlings collapse after moving outdoors",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "Coriander seedlings grown indoors were moved to a balcony and collapsed within two days."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Coriander has delicate roots and is prone to shock from sudden exposure to wind and direct sun. Indoor-grown seedlings lack thick cuticles."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check for wind damage and sunscald. Inspect soil moisture; seedlings may dry out quickly outdoors."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Harden off gradually over 5-7 days.",
+              "Provide wind protection with a screen.",
+              "Water gently but thoroughly.",
+              "Mulch around seedlings to retain moisture."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Start hardening off by placing seedlings outdoors for 1-2 hours in shade, then gradually increase time and sun exposure."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review daily during hardening off. If wilting occurs, move back to shade and shorten exposure."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Overexposure can cause irreversible wilting. Underwatering during hardening can also stress plants."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Brinjal seedlings show leaf drop after transplant",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "Brinjal seedlings transplanted into a garden bed dropped several leaves and appeared stunted."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Leaf drop is a common response to transplant shock as plants shed leaves to reduce water loss. Brinjal is susceptible if roots are damaged during transplanting."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check for root damage and soil moisture. Ensure the plant is not exposed to strong winds."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Water deeply after transplanting.",
+              "Apply a light mulch to conserve moisture.",
+              "Avoid fertilizing until new growth appears.",
+              "Provide temporary shade if conditions are harsh."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Transplant on a cloudy day or in the evening. Keep the root ball intact."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Monitor for new growth over 10-14 days. If leaf drop continues, check for pests or diseases."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Overwatering can lead to root rot. Excessive shade can slow recovery."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Cucumber vines wilt after transplanting into raised bed",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "Cucumber seedlings transplanted into a raised bed wilted by midday and remained wilted for a week."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Cucumbers have shallow roots and are sensitive to transplant shock, especially if the root ball is disturbed. Raised beds can dry out faster."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check soil moisture in the raised bed; it may be drier than expected. Inspect roots for damage."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Water regularly to keep soil evenly moist.",
+              "Use a shade cloth during the hottest part of the day.",
+              "Avoid disturbing roots when transplanting.",
+              "Add compost to improve moisture retention."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Consider direct seeding cucumbers to avoid transplant shock, as they resent root disturbance."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check after 5-7 days for signs of recovery. If wilting persists, examine for root rot."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Overwatering can cause fungal diseases. Underwatering in raised beds can be fatal."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Mint cuttings collapse after being potted",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "Mint cuttings rooted in water were potted into soil and collapsed within a day."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Water-rooted cuttings have thin roots that are not adapted to soil. The transition can cause shock, leading to wilting."
+          ]
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check if roots were damaged during potting. Ensure soil is kept moist but not soggy."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Keep the soil consistently moist for the first week.",
+              "Provide indirect light initially.",
+              "Cover with a plastic bag to maintain humidity.",
+              "Avoid fertilizing until new growth appears."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Gradually acclimate the cuttings to lower humidity by opening the bag for increasing periods."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review after a week; if plants are still wilted, check for root rot."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Overwatering can cause rot. Too much light can scorch leaves."
+          }
+        ]
+      ]
+    }
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Harden Off",
+        "text": "Gradually expose seedlings to outdoor conditions over 7-10 days to reduce transplant shock."
+      },
+      {
+        "heading": "Water Wisely",
+        "text": "Water seedlings before transplanting and keep soil consistently moist but not waterlogged after."
+      },
+      {
+        "heading": "Timing Matters",
+        "text": "Transplant on cloudy days or in the evening to minimize stress from sun and heat."
+      }
+    ],
+    "mcqs": [
+      {
+        "question": "What is the main cause of transplant shock?",
+        "options": [
+          "Excess fertilizer",
+          "Sudden environmental change",
+          "Overwatering",
+          "Pest attack"
+        ],
+        "answer": 1,
+        "explanation": "Transplant shock is primarily caused by sudden changes in light, temperature, and moisture."
+      },
+      {
+        "question": "Which practice helps reduce transplant shock?",
+        "options": [
+          "Transplanting in full sun",
+          "Hardening off seedlings",
+          "Fertilizing heavily",
+          "Disturbing roots"
+        ],
+        "answer": 1,
+        "explanation": "Hardening off gradually acclimates seedlings to outdoor conditions."
+      },
+      {
+        "question": "What is a common sign of transplant shock?",
+        "options": [
+          "Yellow leaves",
+          "Wilting",
+          "Flowering",
+          "Fruiting"
+        ],
+        "answer": 1,
+        "explanation": "Wilting is a typical immediate response to transplant shock."
+      },
+      {
+        "question": "Why should you avoid fertilizing immediately after transplant?",
+        "options": [
+          "It causes wilting",
+          "It can burn damaged roots",
+          "It attracts pests",
+          "It prevents flowering"
+        ],
+        "answer": 1,
+        "explanation": "Fertilizer can burn sensitive roots during recovery."
+      },
+      {
+        "question": "When is the best time to transplant?",
+        "options": [
+          "Midday",
+          "Evening or cloudy day",
+          "Early morning",
+          "Any time"
+        ],
+        "answer": 1,
+        "explanation": "Evening or cloudy conditions reduce heat and sun stress."
+      }
+    ],
+    "qna": [
+      {
+        "question": "How can I prevent transplant shock in tomato seedlings?",
+        "modelAnswer": "Harden off seedlings for a week before transplanting. Water them well before and after transplanting, and provide shade for a few days. Transplant in the evening or on a cloudy day."
+      },
+      {
+        "question": "My chilli plants are not growing after transplant. What should I do?",
+        "modelAnswer": "Be patient; chillies may take weeks to recover. Ensure soil is warm and moist, and avoid disturbing roots. A diluted seaweed solution can help reduce stress."
+      },
+      {
+        "question": "Can I transplant cucumbers without shock?",
+        "modelAnswer": "Cucumbers are sensitive to root disturbance, so direct seeding is best. If transplanting, keep the root ball intact, water regularly, and provide shade initially."
+      }
+    ]
+  }
+}
+--- check: not JSON: Expecting ',' delimiter: line 277 column 11 (char 9217)

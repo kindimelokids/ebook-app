@@ -1,0 +1,1 @@
+chapters/0/cases/0: Additional properties are not allowed ('name' was unexpected); chapters/0/cases/1: Additional properties are not allowed ('name' was unexpected); chapters/0/cases/2: Additional properties are not allowed ('name' was unexpected); 1585 words, target 930 (70% to 150%)

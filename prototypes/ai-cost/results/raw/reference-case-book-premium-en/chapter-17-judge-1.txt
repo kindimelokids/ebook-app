@@ -1,0 +1,14 @@
+{
+  "scores": {
+    "accuracy": 4,
+    "usefulness": 5,
+    "clarity": 5,
+    "language": 5,
+    "template": 5
+  },
+  "issues": [
+    "The phrase 'Taste-free smell test' is confusing and potentially misleading, as it implies tasting is part of the process. A clearer, safer instruction would be 'Smell test: a tea should smell earthy'.",
+    "Some chemical details are simplified; for example, attributing ammonia release from DAP specifically to 'alkaline or moist soil' is not entirely accurate, as ammonia volatilization from DAP is more dependent on soil pH and moisture conditions. The core advice remains sound.",
+    "The chemical explanation for fertiliser burn states that concentrated salts lower soil water potential 'below that of the roots'. It might be clearer to say they lower it to a level that draws water out of the roots, as the roots' water potential also changes."
+  ]
+}

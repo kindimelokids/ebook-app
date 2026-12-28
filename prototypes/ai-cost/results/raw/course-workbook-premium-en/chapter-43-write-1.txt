@@ -1,0 +1,195 @@
+{
+  "title": "Your Personal Balance Sheet",
+  "intro": "Turn everything you have learned into a one-page net worth statement and an annual money review you can repeat every year.",
+  "sections": [
+    {
+      "heading": "Why a Balance Sheet Matters",
+      "paragraphs": [
+        "You have spent this workbook learning about income, expenses, savings, investments, insurance, and debt. Now it is time to bring all of that into one place. A personal balance sheet is a snapshot of what you own and what you owe at a point in time. It tells you your net worth: the difference between your assets and your liabilities. Unlike your monthly budget, which looks at cash flow, a balance sheet looks at your financial position. It is the financial equivalent of a health check-up.",
+        "For a first-time earner, your balance sheet may start small or even negative if you have a loan. That is normal. What matters is the direction of travel. A balance sheet you update every year shows you whether you are building wealth or sliding backwards. It also gives you a clear picture when you are making big decisions, like changing jobs, taking a loan, or starting a family.",
+        "A balance sheet is not just for the wealthy. It is especially useful for young earners because it forces you to list everything. You might discover an old subscription, a forgotten loan, or an investment you did not know you had. The act of writing it down makes your finances real and manageable."
+      ],
+      "figureCaption": "A simple personal balance sheet with assets on the left and liabilities on the right, and net worth at the bottom.",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "Your net worth is a scorecard, not a judgment. Use it to track progress, not to compare yourself with others."
+        }
+      ]
+    },
+    {
+      "heading": "What Counts as an Asset and a Liability",
+      "paragraphs": [
+        "Assets are things you own that have monetary value. This includes cash in your bank account, fixed deposits, mutual funds, stocks, gold, property, and even the surrender value of insurance policies. For a balance sheet, list the current market value, not what you paid for it. If you have a vehicle, you can list its approximate resale value, though it is often better to leave out depreciating items like cars unless they are significant. The key is consistency: if you include it this year, include it next year too.",
+        "Liabilities are what you owe. This includes home loans, car loans, personal loans, credit card balances, and any money you have borrowed from friends or family. For loans, list the outstanding principal, not the total EMI. For credit cards, list the current balance due. Do not forget small liabilities like a buy-now-pay-later installment or a pending bill you have committed to pay.",
+        "Your net worth is simply total assets minus total liabilities. If assets are greater, you have positive net worth. If liabilities are greater, you have negative net worth. Do not panic if you are negative early in your career, especially if you have a home loan or education loan. What matters is that you are reducing the negative or increasing the positive over time."
+      ],
+      "figureCaption": "Examples of assets and liabilities for a typical young earner in India.",
+      "callouts": [
+        {
+          "kind": "tip",
+          "text": "Use a simple spreadsheet or a notebook. Complexity is the enemy of consistency."
+        }
+      ]
+    },
+    {
+      "heading": "Building Your One-Page Balance Sheet",
+      "paragraphs": [
+        "You can create your balance sheet on a single page. Start with a table with two columns: assets and liabilities. Under assets, list categories such as cash and bank balances, investments (mutual funds, stocks, fixed deposits), retirement accounts (PPF, EPF, NPS), property, and other assets. Under liabilities, list home loan, car loan, personal loan, credit card debt, and other debts. At the bottom, calculate total assets, total liabilities, and net worth.",
+        "Use current values as of a specific date, for example 31 March or 31 December. Be honest. Do not inflate assets or hide liabilities. The balance sheet is for you, not for anyone else. If you are married, you can do a combined balance sheet or separate ones. For a first-time earner, separate is often simpler, but joint goals may need a combined view.",
+        "Once you have your first balance sheet, you will see patterns. Maybe most of your money is in cash, which is safe but not growing. Maybe you have a lot of high-interest debt that is eating into your net worth. This awareness is the first step to making better financial decisions."
+      ],
+      "figureCaption": "A sample one-page balance sheet template with rows for assets and liabilities.",
+      "callouts": [
+        {
+          "kind": "tip",
+          "text": "Take a photo of your balance sheet or save it digitally so you can compare it next year."
+        }
+      ]
+    },
+    {
+      "heading": "The Annual Money Review",
+      "paragraphs": [
+        "A balance sheet is most powerful when repeated annually. Pair it with an annual money review. Once a year, set aside an hour to review your finances. Start by updating your balance sheet. Then look at your income and expenses over the past year. Did you save what you planned? Did you stick to your budget? Did you achieve your financial goals?",
+        "Your annual review should cover five areas: income, expenses, savings and investments, debt, and protection (insurance and emergency fund). For each area, ask: What went well? What went wrong? What will I change next year? Write down one specific action for each area. For example, if you did not increase your emergency fund, your action could be to automate a monthly transfer.",
+        "The annual review is also a time to set financial goals for the coming year. Use the SMART framework: Specific, Measurable, Achievable, Relevant, and Time-bound. Instead of 'save more', set a goal like 'save ₹50,000 by 31 December for a vacation'. Write these goals down and keep them with your balance sheet."
+      ],
+      "figureCaption": "A checklist for your annual money review covering income, expenses, savings, debt, and protection.",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "Schedule your annual review in your calendar now. Treat it as an important appointment."
+        }
+      ]
+    },
+    {
+      "heading": "Using Your Balance Sheet to Make Decisions",
+      "paragraphs": [
+        "Your balance sheet is a decision-making tool. If you are considering a large purchase, check how it will affect your net worth. If you are thinking of taking a loan, see how it will change your liabilities and whether you can handle the extra EMI. If you are considering an investment, see how it fits into your overall asset allocation.",
+        "For example, if you have a lot of cash and little investment, your net worth may not grow fast enough to beat inflation. If you have high-interest credit card debt, paying it off gives you a guaranteed return equal to the interest rate, which is often better than any investment. Your balance sheet helps you prioritise.",
+        "Also, track your net worth over time. A simple line graph of your net worth over five years can be motivating. Even if it dips occasionally, the long-term trend is what matters. Share your progress with a trusted partner or friend if that helps you stay accountable."
+      ],
+      "figureCaption": "A line graph showing net worth increasing over five years despite a temporary dip.",
+      "callouts": [
+        {
+          "kind": "tip",
+          "text": "Review your balance sheet before making any major financial decision, not just once a year."
+        }
+      ]
+    },
+    {
+      "heading": "Common Mistakes to Avoid",
+      "paragraphs": [
+        "One common mistake is to list assets at their purchase price rather than current value. This overstates your net worth. Another is to forget small liabilities like credit card dues or money owed to a friend. A third is to include your car or gadgets at full value when they depreciate quickly. Be realistic and consistent.",
+        "Another mistake is to compare your net worth with others. Everyone's starting point and circumstances are different. Your balance sheet is a personal tool. Focus on your own progress. Finally, do not let a negative net worth discourage you. Many young earners start with education loans. What matters is that you have a plan to improve it.",
+        "Lastly, do not make the balance sheet too complicated. If you have dozens of investments, you can group them into categories. The goal is a one-page snapshot, not an accounting audit."
+      ],
+      "figureCaption": "A warning sign with common balance sheet mistakes crossed out.",
+      "callouts": [
+        {
+          "kind": "tip",
+          "text": "Keep your balance sheet simple. If a line item is small and hard to value, group it with others."
+        }
+      ]
+    }
+  ],
+  "summary": [
+    "Your personal balance sheet is a one-page summary of what you own and what you owe. It gives you your net worth, a single number that tracks your financial progress over time. Building it is simple: list assets at current value, list liabilities at outstanding balance, and subtract. Do this once a year, and pair it with an annual money review to assess your income, expenses, savings, debt, and protection. Use the insights to set goals and make better financial decisions.",
+    "Remember that your net worth is not a judgment. It is a tool. A negative net worth early in your career is common if you have loans. What matters is the trend. By repeating your balance sheet and annual review every year, you will build awareness, make informed choices, and steadily improve your financial health. Start today, keep it simple, and make it a habit."
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Use a fixed date",
+        "text": "Choose a specific date each year, like 31 March, and stick to it. This makes year-on-year comparison easy."
+      },
+      {
+        "heading": "Automate your review",
+        "text": "Set a calendar reminder for your annual review. Treat it as a non-negotiable appointment with yourself."
+      },
+      {
+        "heading": "Celebrate progress",
+        "text": "When your net worth increases, reward yourself small. This reinforces the habit of tracking and saving."
+      }
+    ],
+    "worksheet": {
+      "title": "My Personal Balance Sheet and Annual Review Worksheet",
+      "instructions": "Fill in your assets and liabilities as of today. Then answer the review questions to plan for next year.",
+      "items": [
+        {
+          "kind": "write",
+          "label": "List your assets and their current values (e.g., bank balance, mutual funds, PPF, property)."
+        },
+        {
+          "kind": "write",
+          "label": "List your liabilities and outstanding amounts (e.g., home loan, car loan, credit card debt)."
+        },
+        {
+          "kind": "write",
+          "label": "Calculate your total assets, total liabilities, and net worth."
+        },
+        {
+          "kind": "choose",
+          "label": "Which area needs the most attention in your annual review?",
+          "options": ["Income", "Expenses", "Savings", "Debt"]
+        },
+        {
+          "kind": "write",
+          "label": "Write one specific financial goal for the coming year using the SMART framework."
+        }
+      ]
+    },
+    "mcqs": [
+      {
+        "question": "What is a personal balance sheet?",
+        "options": ["A list of your monthly expenses", "A snapshot of what you own and what you owe at a point in time", "A plan for your retirement", "A record of your income tax returns"],
+        "answer": 1,
+        "explanation": "A balance sheet shows assets, liabilities, and net worth at a specific date."
+      },
+      {
+        "question": "How is net worth calculated?",
+        "options": ["Total income minus total expenses", "Total assets plus total liabilities", "Total assets minus total liabilities", "Total liabilities minus total assets"],
+        "answer": 2,
+        "explanation": "Net worth is the difference between what you own and what you owe."
+      },
+      {
+        "question": "Which of the following is a liability?",
+        "options": ["Mutual fund investment", "Fixed deposit", "Credit card balance", "Cash in bank"],
+        "answer": 2,
+        "explanation": "A credit card balance is money you owe, so it is a liability."
+      },
+      {
+        "question": "How often should you update your personal balance sheet?",
+        "options": ["Daily", "Monthly", "Annually", "Never"],
+        "answer": 2,
+        "explanation": "An annual update is sufficient for tracking net worth trends."
+      },
+      {
+        "question": "What should you do if your net worth is negative?",
+        "options": ["Panic and sell all assets", "Ignore it", "Focus on reducing liabilities and increasing assets over time", "Borrow more money"],
+        "answer": 2,
+        "explanation": "Negative net worth is common early on; the goal is to improve it gradually."
+      }
+    ],
+    "qna": [
+      {
+        "question": "Why is a personal balance sheet useful for a first-time earner?",
+        "modelAnswer": "A balance sheet gives you a clear picture of your financial position. It shows whether you are building wealth or accumulating debt. For a first-time earner, it helps you track progress and make informed decisions about saving, investing, and borrowing. It also forces you to account for everything you own and owe."
+      },
+      {
+        "question": "How can I make my annual money review effective?",
+        "modelAnswer": "Set aside uninterrupted time and review five areas: income, expenses, savings, debt, and protection. For each, note what went well and what needs improvement. Set one specific, measurable goal for the next year. Write down your conclusions and schedule the next review."
+      },
+      {
+        "question": "Should I include my car in my balance sheet?",
+        "modelAnswer": "You can include it at its current resale value, but be consistent. Cars depreciate quickly, so including them may not add much to your net worth. If you include it, use a realistic value and update it each year. The key is to be honest and consistent."
+      }
+    ],
+    "checklist": [
+      "I can list my assets and liabilities with their current values.",
+      "I can calculate my net worth.",
+      "I can create a one-page balance sheet.",
+      "I can conduct an annual money review covering income, expenses, savings, debt, and protection."
+    ]
+  }
+}

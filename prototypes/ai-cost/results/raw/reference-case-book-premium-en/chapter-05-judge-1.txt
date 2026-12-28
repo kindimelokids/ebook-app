@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 4, "usefulness": 5, "clarity": 5, "language": 5, "template": 3}, "issues": ["Length falls short of the requested ~930 words (roughly 600 words of chapter text), costing template points.", "Photo asset is left as a placeholder rather than a described image, a minor template gap for a case-book."]}

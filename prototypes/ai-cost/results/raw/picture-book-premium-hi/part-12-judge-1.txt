@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 4, "clarity": 5, "language": 4, "template": 4}, "issues": ["Length is about 108 words, short of the requested 144 words", "Direct speech is written without quotation marks or dashes, which can confuse young readers", "Sharing is only promised for tomorrow; the chapter ends without a concrete sharing moment"]}

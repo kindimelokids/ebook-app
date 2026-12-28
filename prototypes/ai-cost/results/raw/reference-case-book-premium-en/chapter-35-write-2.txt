@@ -1,0 +1,74 @@
+{"title":"Snails and Slugs in the Monsoon","cases":[{"title":"The Terrace Coriander That Vanished by Morning","parts":[[{"kind":"paragraph","text":"Apartment terrace in Pune. After a three-day break in the rains, the grower watered the tray of coriander at 7 pm. By 6 am, eleven of fourteen seedlings were cut clean at soil level, slime trails shining silver across the tray floor."}],[{"kind":"paragraph","text":"This is classic nocturnal slug or snail grazing. Molluscs emerge after rain and after evening watering, when the surface stays damp. They rasp young stems at the collar, taking the seedling in one pass. The silver trail is dried mucus."}],[{"kind":"list","items":["Walk the tray at 9 pm with a torch; look under the rim and along the tile edges.","Check for slime trails leading to a hiding place, not just on the tray.","Inspect drainage holes and the underside of the stand.","Confirm the cut is at ground level and not a chew higher up the stem."]}],[{"kind":"list","items":["Hand-pick at night into a soapy jar for three consecutive nights.","Clear leaf litter, bricks and pots that touch the tray.","Ring each tray with a strip of sandpaper or copper tape at the base of the stand.","Water in the morning, not the evening, until the population drops."]},{"kind":"paragraph","text":"Evening watering in monsoon weather is an invitation. Shift water to early morning and let the surface dry before dark."}],[{"kind":"paragraph","text":"Recheck nightly for five days, then weekly for a month, especially after each rain event."}],[{"kind":"paragraph","text":"Copper tape loses effect when wet and dirty. Diatomaceous earth is useless once soaked. If you rely on barriers without reducing evening dampness, the problem returns."}]],"title":"The Terrace Coriander That Vanished by Morning"}],"count":1}
+
+Wait — I must produce exactly 6 cases and 7 parts each. Let me write the full JSON properly.
+
+{"title":"Snails and Slugs in the Monsoon","cases":[
+{"title":"The Terrace Coriander That Vanished by Morning","parts":[
+[{"kind":"paragraph","text":"Apartment terrace in Pune. After a three-day break in the rains, the grower watered the coriander tray at seven in the evening. By six the next morning, eleven of fourteen seedlings were cut clean at soil level, with silver slime trails across the tray floor."}],
+[{"kind":"paragraph","text":"This is classic nocturnal slug or snail grazing. Molluscs emerge after rain and after evening watering, when the surface stays damp for hours. They rasp the young stem at the collar and the seedling collapses. The silver line is dried mucus, a reliable signature."}],
+[{"kind":"list","items":["Walk the tray at nine at night with a torch; look under the rim, the tile edge and the stand legs.","Follow slime trails to a hiding place rather than stopping at the tray.","Check drainage holes and the undersides of pots sitting nearby.","Confirm the cut is at ground level, not higher up the stem."]}],
+[{"kind":"list","items":["Hand-pick at night into a soapy jar for three consecutive nights.","Clear leaf litter, bricks and pots that touch the tray.","Run a copper tape or sandpaper strip around the base of the stand.","Water in the morning, not the evening, until the population drops."]},
+{"kind":"paragraph","text":"Evening watering in monsoon weather is an invitation. Move water to early morning and let the surface dry before dark."}],
+[{"kind":"paragraph","text":"Recheck nightly for five days, then weekly for a month, especially after every rain event."}],
+[{"kind":"paragraph","text":"Copper tape stops working once wet and dirty, and diatomaceous earth is useless when soaked. If you rely only on barriers and keep watering at night, the problem returns within the week."}]
+]},
+{"title":"Slugs Under the Balcony Railing","parts":[
+[{"kind":"paragraph","text":"Bengaluru, first-floor balcony. The grower's methi and spinach beds are thinned sharply two nights after each shower. Slime is found on the railing and on the outer face of the planter box, not on the soil."}],
+[{"kind":"paragraph","text":"Slugs travel along the railing and down the box wall, feeding on the outer rows. They hide by day in the gap between the planter and the wall, which stays cool and damp."}],
+[{"kind":"list","items":["Look along the railing top and the box wall at night.","Check the gap between planter and wall with a torch.","Place a wet cardboard trap for two nights and inspect it at dawn.","Note whether damage is confined to the outer rows."]}],
+[{"kind":"list","items":["Move planters a hand-width away from the wall so the gap is not sheltered.","Set cardboard or upturned saucer traps and collect every morning.","Sweep the railing dry after rain.","Thin outer seedlings and keep a bare strip along the box edge."]}],
+[{"kind":"paragraph","text":"A trap works because it is cooler and damper than the surroundings. Refresh it every two days."}],
+[{"kind":"paragraph","text":"Review after the next two showers and again at the end of the monsoon."}],
+[{"kind":"paragraph","text":"Railing-mounted planters collect debris; if you clear the gap once and stop, the slugs return to the same shelter."}]
+]},
+{"title":"The Nursery Pollybag Attack","parts":[
+[{"kind":"paragraph","text":"Hobby grower in Kochi raising tomato seedlings in pollybags under a shaded net. Overnight, the tray perimeter seedlings are cut; the centre ones are untouched. Slime rings appear on the pollybag rims."}],
+[{"kind":"paragraph","text":"The slugs come from under the wet shade net and the grass border of the yard, entering along the tray edge. Seedlings in the middle are protected by distance and dryness."}],
+[{"kind":"list","items":["Check under the shade net poles at night.","Inspect the grass border and the tray perimeter.","Look for slime on the pollybag rims, which stays visible after drying.","Lift one pollybag and check the ground beneath for slugs."]}],
+[{"kind":"list","items":["Raise the tray on a slatted bench at least 30 cm above the ground.","Cut the grass border short and clear the net base of debris.","Apply a copper tape strip around the bench legs.","Water the nursery at dawn and let the surface dry."]}],
+[{"kind":"paragraph","text":"Height and air movement matter as much as any barrier."}],
+[{"kind":"paragraph","text":"Review after each rain spell through the monsoon and again when transplanting out."}],
+[{"kind":"paragraph","text":"If the bench legs stand in soil, slugs climb them; set the legs in a shallow oil or soap moat, refreshed weekly."}]
+]},
+{"title":"Evening Watering and the Courtyard Bed","parts":[
+[{"kind":"paragraph","text":"Courtyard vegetable bed in Surat, watered by hose at dusk. Spinach rows show cuts at ground level each morning, and slime trails cross the footpath between beds."}],
+[{"kind":"paragraph","text":"The grower's evening watering keeps the bed surface wet all night, extending the feeding window. Trails crossing the path show that slugs arrive from the wall border, not from within the bed."}],
+[{"kind":"list","items":["Walk the bed at nine at night and again at eleven.","Follow trails from the wall border to the bed edge.","Check the pots, stones and drain covers along the wall.","Note how long the soil surface stays visibly wet after watering."]}],
+[{"kind":"list","items":["Switch to morning watering for the whole monsoon.","Clear the wall border of pots, stones and weeds.","Hand-pick nightly for a week; a torch walk takes ten minutes.","Keep a bare dry strip of 30 cm around the bed."]},
+{"kind":"paragraph","text":"Trails that cross a dry strip are a sign the strip is working; trails that end at the strip show the slugs turning back."}],
+[{"kind":"paragraph","text":"Review two weeks after switching watering time and after every extended rain break."}],
+[{"kind":"paragraph","text":"Morning watering during heavy rain is wasteful and can waterlog the bed; check drainage if seedlings yellow."}]
+]},
+{"title":"The Pot Saucer Reservoir","parts":[
+[{"kind":"paragraph","text":"Balcony pots in Delhi, each standing in a saucer that holds water after monsoon showers. Beside the saucers, two trays of spinach show cuts and slime every second night."}],
+[{"kind":"paragraph","text":"The saucers are a permanent damp shelter. Slugs rest under the pot base and emerge at night, travelling a short distance to the tray."}],
+[{"kind":"list","items":["Lift the pots and look under the saucer base.","Check for slime lines between saucer and tray.","Inspect at night immediately after a shower.","Look for small oval holes in the saucer base or the pot foot."]}],
+[{"kind":"list","items":["Empty saucers within an hour of watering or rain.","Raise pots on pebbles or a grate so the base stays dry.","Move the trays away from the pot cluster.","Pick slugs from under the pots in the morning."]}],
+[{"kind":"paragraph","text":"Dry pot bases deny the shelter; the trays then become poor hunting ground."}],
+[{"kind":"paragraph","text":"Review weekly while showers continue, then once after the monsoon ends."}],
+[{"kind":"paragraph","text":"If you keep saucers filled for fussy plants, accept that slugs will use them and manage the trays instead."}]
+]},
+{"title":"The Compost Bin Next Door","parts":[
+[{"kind":"paragraph","text":"Home gardener in Pune with a compost bin at the edge of the kitchen garden. Every rain event is followed by seedling losses in the nearest two beds. Slime trails run from the bin base to the bed."}],
+[{"kind":"paragraph","text":"The bin base stays damp and provides food and shelter. After rain, slugs disperse from it into the nearest seedlings. Losses fall off with distance from the bin."}],
+[{"kind":"list","items":["Lay a torch trail check from the bin to the bed at night.","Inspect under the bin lid and around the base ring.","Compare damage rows by distance from the bin.","Check whether the bin is draining freely at the bottom."]}],
+[{"kind":"list","items":["Raise the bin on a paved pad and keep the base swept.","Ring the bin base with copper tape or sandpaper.","Keep a dry gravel strip between bin and bed.","Harvest compost from the top; do not disturb the wet lower layer during the monsoon."]}],
+[{"kind":"paragraph","text":"Distance plus a dry ring is the cheapest fix; chemical baits near compost are a poor idea."}],
+[{"kind":"paragraph","text":"Review after each rain event for a month, then at the end of the monsoon."}],
+[{"kind":"paragraph","text":"Moving the bin mid-monsoon disturbs the heap and invites flies; plan moves for the dry season."}]
+]}
+],"extras":{"tips":[
+{"heading":"Torch walk","text":"Ten minutes at nine at night after rain or evening watering reveals more than a week of morning inspection. Pick what you find into a soapy jar."},
+{"heading":"Dry by dark","text":"Water seedlings in the morning so the soil surface is dry by nightfall. Most monsoon slug damage happens on wet nights."},
+{"heading":"Barriers","text":"Copper tape, sandpaper strips and dry gravel work only when kept dry and clean. Refresh them after each heavy shower."}],
+"mcqs":[
+{"question":"What is the silver line on the tray a sign of?","options":["Dried mucus from a slug or snail","Salt residue from fertiliser","Fungal mycelium","Water marks from a drip tray"],"answer":0,"explanation":"Slime trails dry to a silver film and point to the animal's route and shelter."},
+{"question":"Why does evening watering worsen monsoon slug damage?","options":["It washes away the soil","It keeps the surface damp through the night","It attracts birds","It raises soil temperature"],"answer":1,"explanation":"Molluscs feed when the surface is moist, so damp nights extend their feeding window."},
+{"question":"Where should you look first for the culprit?","options":["On the leaves","At the cut stem only","In sheltered damp gaps near the tray","In the watering can"],"answer":2,"explanation":"The trail leads to shelter such as pot bases, wall gaps and drain covers."},
+{"question":"Which barrier fails in heavy rain?","options":["Copper tape kept dry","Diatomaceous earth","A raised bench","A dry gravel strip"],"answer":1,"explanation":"Diatomaceous earth loses effectiveness once it is soaked."},
+{"question":"Best first action on finding cut seedlings?","options":["Spray pesticide at noon","Hand-pick at night for several nights","Water more in the evening","Remove all soil"],"answer":1,"explanation":"Night hand-picking directly reduces the population causing the damage."}],
+"qna":[
+{"question":"Why do seedlings get cut at ground level rather than chewed higher up?","modelAnswer":"Slugs and snails rasp the tender collar where the stem meets the soil, which is soft and low. They reach it while the surface is damp. Damage above ground level usually points to caterpillars or birds instead."},
+{"question":"What is the quickest way to confirm slugs are the cause?","modelAnswer":"Walk the bed at night after rain or evening watering with a torch and look for the animals themselves or fresh slime trails. Follow any trail to a shelter such as a pot base, wall gap or compost bin. Check that the cut is at soil level and that the trail leads toward the damage."},
+{"question":"How should monsoon watering change in a slug-prone garden?","modelAnswer":"Water in the morning so the soil surface dries before nightfall. Empty saucers and remove standing water around pots. Keep a dry strip of about thirty centimetres around beds so trails across it are easy to see and slugs are discouraged."}]}}
+--- check: not JSON: Extra data: line 3 column 1 (char 1818)

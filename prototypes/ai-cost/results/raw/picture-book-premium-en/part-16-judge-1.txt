@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 4, "usefulness": 4, "clarity": 4, "language": 4, "template": 5}, "issues": ["Dialogue lacks quotation marks, so quoted speech reads flat and slightly confusing for a child reader.", "The parenthetical 'Is a bug in my tummy?' is grammatically off; should be 'Is there a bug in my tummy?' or 'Is there a bug in my tummy?'"]}

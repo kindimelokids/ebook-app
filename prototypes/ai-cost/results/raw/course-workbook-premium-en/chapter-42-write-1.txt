@@ -1,0 +1,187 @@
+{
+  "title": "Emergency Scenarios and Insurance Claims",
+  "intro": "When a crisis hits, your first moves with money can make the difference between a setback and a disaster. This chapter gives you a checklist for job loss, hospitalisation, and accidents.",
+  "sections": [
+    {
+      "heading": "Job Loss: Your First 72 Hours",
+      "paragraphs": [
+        "Losing a job is a shock, but panic spending or borrowing is worse. In the first 72 hours, focus on cash flow. First, confirm your final settlement: pending salary, leave encashment, gratuity if eligible, and any bonus due. Get the breakdown in writing from HR. Second, file for unemployment benefits if your state offers them (for example, Karnataka's Suvarna Kayaka Nidhi or Kerala's welfare fund schemes) and check if you have any income protection insurance. Third, list every expense for the next 30 days and cut everything non-essential. Fourth, contact your bank and lenders immediately if you foresee missed EMIs; most will offer a moratorium or restructure, but only if you ask before defaulting. Fifth, apply for your provident fund (PF) advance or partial withdrawal if eligible—medical, unemployment, or housing reasons allow it. Remember, your emergency fund should cover at least three to six months of essential expenses; if it doesn't, this is the time to rebuild it aggressively once income resumes."
+      ],
+      "figureCaption": "A simple flowchart: Job loss -> Check final settlement -> Cut expenses -> Talk to lenders -> Use emergency fund -> Rebuild.",
+      "callouts": [
+        {
+          "kind": "tip",
+          "text": "Do not dip into your retirement corpus (PF, NPS) unless absolutely necessary; the tax and long-term cost is high."
+        },
+        {
+          "kind": "key-point",
+          "text": "Your emergency fund is your first line of defence. Keep it in a liquid savings account or overnight fund."
+        }
+      ]
+    },
+    {
+      "heading": "Hospitalisation: Before, During, and After",
+      "paragraphs": [
+        "A hospital admission is stressful enough without money worries. Before admission: check your health insurance policy for network hospitals, room rent limits, and pre-authorisation requirements. If you have a cashless facility, call the insurer's helpline and get pre-authorisation. During admission: keep all documents—doctor's notes, test reports, bills, payment receipts—and do not sign anything you don't understand. If you must pay upfront, use a credit card only if you can repay in full, or use your emergency fund. After discharge: submit the claim within the deadline (usually 15–30 days) with the discharge summary, original bills, and investigation reports. If your claim is rejected, ask for the reason in writing and appeal. Also, check if your employer offers group health insurance; many do, and you can claim under both policies (but you can't profit—only actual expenses are reimbursed). Finally, update your emergency fund to cover the deductible and non-covered expenses."
+      ],
+      "figureCaption": "A checklist icon: Pre-authorisation -> Documents -> Claim submission -> Follow-up.",
+      "callouts": [
+        {
+          "kind": "tip",
+          "text": "Photograph every document before submitting; keep digital copies in your email."
+        }
+      ]
+    },
+    {
+      "heading": "Accidents: Immediate Money Moves",
+      "paragraphs": [
+        "Accidents can happen anywhere—on the road, at home, or at work. The first money move is to ensure you get medical care; don't delay for paperwork. If it's a road accident, note the other vehicle's registration number and insurance details, and file an FIR. This is crucial for motor accident claims. For health insurance, the process is similar to hospitalisation. If you have personal accident cover (often bundled with health or life insurance), check its terms: it may pay a lump sum for disability or death. If the accident is work-related, report it to your employer immediately for workmen's compensation. Keep all receipts for transport, medicines, and tests. If you need to borrow, use a low-interest personal loan or borrow from family rather than a credit card cash advance. After recovery, review your insurance coverage and increase it if needed."
+      ],
+      "figureCaption": "An accident scene with a notebook: Note vehicle number, file FIR, call insurer.",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "An FIR is essential for motor accident claims; without it, your claim may be rejected."
+        }
+      ]
+    },
+    {
+      "heading": "Insurance Claims: The Paperwork That Pays",
+      "paragraphs": [
+        "Insurance is a contract; claims are paid based on documents. For health claims, you need: policy copy, ID proof, doctor's prescription, hospital bills, discharge summary, and investigation reports. For motor claims, you need: policy, driving licence, RC, FIR, and repair estimates. For term life claims, the nominee needs: death certificate, policy document, and claim form. Always inform the insurer within the stipulated time—delay can lead to rejection. If someone from the insurer visits for verification, cooperate. If the claim is rejected, don't give up: ask for the rejection letter, check the policy wording, and appeal to the grievance redressal officer. If unresolved, approach the Insurance Ombudsman. Keep a file for each policy with all documents and note renewal dates."
+      ],
+      "figureCaption": "A folder labelled 'Insurance' with sections for Health, Motor, Life.",
+      "callouts": [
+        {
+          "kind": "tip",
+          "text": "Register on the insurer's app or portal to track claims and receive alerts."
+        }
+      ]
+    }
+  ],
+  "summary": [
+    "Emergencies test your financial preparedness, but a checklist can keep you calm and in control. For job loss, act fast to secure cash flow, cut costs, and talk to lenders. For hospitalisation and accidents, prioritise care, document everything, and file claims promptly. Insurance claims are paid when paperwork is complete and timely; know your policy and keep records.",
+    "The common thread is preparation: an emergency fund, adequate insurance, and a document file. Review your coverage annually and update your emergency fund as your expenses grow. When a crisis hits, you'll be glad you did."
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Keep a digital backup",
+        "text": "Store scanned copies of all insurance policies and IDs in a secure cloud folder accessible to you and your nominee."
+      },
+      {
+        "heading": "Know your network hospitals",
+        "text": "Check your health insurer's list of network hospitals in your city and save the list on your phone."
+      },
+      {
+        "heading": "Build a contact list",
+        "text": "Save numbers for your insurer's helpline, your bank's emergency line, and your HR department in your phone."
+      }
+    ],
+    "worksheet": {
+      "title": "Emergency Preparedness Worksheet",
+      "instructions": "Fill in the details for each scenario to create your personal checklist.",
+      "items": [
+        {
+          "kind": "write",
+          "label": "List your monthly essential expenses (rent, food, utilities, EMIs, etc.)."
+        },
+        {
+          "kind": "write",
+          "label": "How many months can your emergency fund cover these expenses?"
+        },
+        {
+          "kind": "choose",
+          "label": "Do you have health insurance?",
+          "options": ["Yes, personal policy", "Yes, employer-provided", "Both", "No"]
+        },
+        {
+          "kind": "choose",
+          "label": "Do you have personal accident cover?",
+          "options": ["Yes", "No", "Not sure"]
+        },
+        {
+          "kind": "write",
+          "label": "Name one document you need to keep handy for insurance claims."
+        }
+      ]
+    },
+    "mcqs": [
+      {
+        "question": "What is the first thing to do after a job loss?",
+        "options": [
+          "Start a new business",
+          "Check your final settlement and cut non-essential expenses",
+          "Borrow from a credit card",
+          "Ignore lender calls"
+        ],
+        "answer": 1,
+        "explanation": "Securing cash flow and reducing expenses are immediate priorities to avoid debt."
+      },
+      {
+        "question": "For a cashless hospitalisation, what should you do before admission?",
+        "options": [
+          "Pay the full estimated cost",
+          "Get pre-authorisation from the insurer",
+          "Wait until discharge",
+          "Borrow from friends"
+        ],
+        "answer": 1,
+        "explanation": "Pre-authorisation ensures the insurer approves the cashless facility before you are admitted."
+      },
+      {
+        "question": "Why is an FIR important in a road accident?",
+        "options": [
+          "It helps you get a new licence",
+          "It is required for motor insurance claims",
+          "It reduces your premium",
+          "It is optional"
+        ],
+        "answer": 1,
+        "explanation": "Insurers require an FIR to process motor accident claims."
+      },
+      {
+        "question": "Which of these is NOT typically required for a health insurance claim?",
+        "options": [
+          "Discharge summary",
+          "Original bills",
+          "Your school certificate",
+          "Doctor's prescription"
+        ],
+        "answer": 2,
+        "explanation": "A school certificate is irrelevant to health insurance claims."
+      },
+      {
+        "question": "What should you do if your insurance claim is rejected?",
+        "options": [
+          "Give up",
+          "Ask for the rejection reason in writing and appeal",
+          "Post on social media",
+          "Ignore it"
+        ],
+        "answer": 1,
+        "explanation": "You have the right to know why and to appeal or approach the Ombudsman."
+      }
+    ],
+    "qna": [
+      {
+        "question": "How much emergency fund should I have?",
+        "modelAnswer": "Aim for at least three to six months of essential expenses. If you have dependents or irregular income, target six to twelve months. Keep it in a liquid savings account or overnight fund for easy access."
+      },
+      {
+        "question": "Can I claim from both my employer's health insurance and my personal policy?",
+        "modelAnswer": "Yes, you can claim from both, but you cannot profit. You must submit the original bills to one insurer and a photocopy with a settlement letter to the other. The total reimbursement cannot exceed your actual expenses."
+      },
+      {
+        "question": "What documents do I need for a term life insurance claim?",
+        "modelAnswer": "The nominee needs to submit the death certificate, the policy document, and a claim form. Additional documents like FIR or post-mortem report may be required for accidental death. Inform the insurer as soon as possible."
+      }
+    ],
+    "checklist": [
+      "I can list the first three money moves after a job loss.",
+      "I know the steps for a cashless hospitalisation claim.",
+      "I have an FIR requirement for road accidents in mind.",
+      "I can assemble the documents needed for a health insurance claim."
+    ]
+  }
+}

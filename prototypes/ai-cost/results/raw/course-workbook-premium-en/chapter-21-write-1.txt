@@ -1,0 +1,176 @@
+{
+  "title": "Chapter 21: Health Insurance Without Confusion",
+  "intro": "Demystify health insurance so you can choose a policy that actually protects you when you need it.",
+  "sections": [
+    {
+      "heading": "Sum Insured: Your Safety Net",
+      "paragraphs": [
+        "Sum insured is the maximum amount your insurance company will pay for your medical expenses in a year. It is the foundation of your health cover. For a single young adult in India, a base cover of at least Rs 3 lakh to 5 lakh is recommended, but if you live in a metro or have dependents, consider Rs 10 lakh or more. Remember that this limit applies per year, and if you exhaust it, you pay the rest out of pocket.",
+        "The sum insured is not the only thing that matters; how it is used is equally important. Some policies offer a single sum insured for the entire family (floater), while others have individual sums. A floater can be cost-effective but may be depleted quickly if multiple members fall ill. Also, check if your policy has a 'restoration' benefit that automatically refills the sum insured after it is exhausted, which can be a lifesaver in a major medical event."
+      ],
+      "figureCaption": "A bar chart comparing sum insured options: Rs 3 lakh, Rs 5 lakh, Rs 10 lakh, with the recommended range highlighted.",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "A higher sum insured costs more in premium but protects your savings from a single major illness."
+        }
+      ]
+    },
+    {
+      "heading": "Deductibles and Co-payment: Sharing the Cost",
+      "paragraphs": [
+        "A deductible is the amount you agree to pay before your insurance kicks in. For example, a Rs 10,000 deductible means you pay the first Rs 10,000 of a claim, and the insurer covers the rest. Deductibles lower your premium but increase your out-of-pocket costs at the time of claim. Co-payment is a percentage of the claim you share with the insurer, such as 20%. This is common in senior citizen policies or cheaper plans. Both are ways to reduce premium, but you must be clear about how much you will pay.",
+        "When comparing policies, always check the deductible and co-payment clauses. A low premium with a high deductible may seem attractive, but it could be a burden when you are unwell. For first-time earners, it is often better to choose a policy with no deductible and no co-payment, even if the premium is slightly higher, because it offers predictable coverage."
+      ],
+      "figureCaption": "A diagram showing a claim of Rs 1,00,000 with a Rs 10,000 deductible and 20% co-payment, illustrating the split between insurer and insured.",
+      "callouts": [
+        {
+          "kind": "tip",
+          "text": "Avoid policies with co-payment unless you have a specific reason, as it means you always pay a share of every claim."
+        }
+      ]
+    },
+    {
+      "heading": "Waiting Periods: When Cover Begins",
+      "paragraphs": [
+        "Waiting periods are the time you must wait before certain benefits become available. The initial waiting period is typically 30 days, during which no claims are paid except for accidents. Then there are disease-specific waiting periods, often 1 to 2 years, for ailments like hernia, cataract, or joint replacement. Pre-existing diseases have a longer waiting period, usually 2 to 4 years. These periods are designed to prevent people from buying insurance only when they are already sick.",
+        "As a new policyholder, you must understand these periods because if you claim during them, the insurer may reject it. Some policies offer a shorter waiting period as a selling point, but they may charge a higher premium. If you have a pre-existing condition, disclose it honestly and check the waiting period. You can also buy a policy with a 'waiver of waiting period' if available, but it comes at an extra cost."
+      ],
+      "figureCaption": "A timeline showing the initial waiting period, disease-specific waiting periods, and pre-existing disease waiting period.",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "Never hide a pre-existing condition; it can lead to claim rejection and policy cancellation."
+        }
+      ]
+    },
+    {
+      "heading": "Room Rent Caps and Other Limits",
+      "paragraphs": [
+        "Many policies cap the daily room rent, such as 1% of sum insured per day, or limit it to a specific amount. If you choose a room that costs more, you pay the difference, and worse, the insurer may also reduce other associated costs proportionally. For example, if your room rent is capped at Rs 5,000 but you take a Rs 10,000 room, the insurer might pay only half of the surgeon's fee too. This is a crucial detail that many people overlook.",
+        "Besides room rent, check for limits on doctor fees, surgery costs, and specific treatments. Some policies have sub-limits for certain procedures like cataract or knee replacement. A policy with no room rent cap and no sub-limits is more comprehensive but may cost more. Always read the fine print to know what is excluded or capped."
+      ],
+      "figureCaption": "A comparison table showing two policies: one with a room rent cap and one without, and the impact on claim payout.",
+      "callouts": [
+        {
+          "kind": "tip",
+          "text": "Choose a policy with no room rent cap if you can afford it; it gives you flexibility and avoids proportional deductions."
+        }
+      ]
+    },
+    {
+      "heading": "How to Compare Two Policies",
+      "paragraphs": [
+        "When comparing two health insurance policies, look beyond the premium. Start with the sum insured, then check deductibles, co-payment, waiting periods, room rent caps, and sub-limits. Also, consider the network of hospitals, claim settlement ratio, and customer service. A policy with a slightly higher premium but better features may be more cost-effective in the long run.",
+        "Make a checklist and score each policy on these parameters. For example, Policy A may have a lower premium but a 20% co-payment, while Policy B has no co-payment but a higher premium. Calculate which one suits your needs. Also, read the policy wording carefully for exclusions and conditions. Online comparison tools can help, but always verify the details from the insurer's website or a trusted advisor."
+      ],
+      "figureCaption": "A side-by-side comparison chart of two policies with ticks and crosses for features like no co-payment, no room rent cap, etc.",
+      "callouts": [
+        {
+          "kind": "key-point",
+          "text": "The cheapest policy is not always the best; focus on comprehensive coverage that fits your health needs and budget."
+        }
+      ]
+    }
+  ],
+  "summary": [
+    "Health insurance is a critical safety net for first-time earners. Understanding key terms like sum insured, deductibles, co-payment, waiting periods, and room rent caps empowers you to choose a policy that truly protects you. Always read the fine print and compare policies on features, not just premium.",
+    "A good policy balances affordability with comprehensive coverage. Prioritize no co-payment, no room rent cap, and shorter waiting periods if possible. Remember to disclose pre-existing conditions and use online tools wisely. With the right policy, you can face medical emergencies without financial stress."
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Review Your Policy Annually",
+        "text": "Your health needs change over time, so review your policy each year and consider upgrading the sum insured or adding benefits."
+      },
+      {
+        "heading": "Use the Grace Period",
+        "text": "If you miss a premium payment, most policies offer a grace period of 15-30 days to pay without losing coverage."
+      },
+      {
+        "heading": "Check Network Hospitals",
+        "text": "Ensure the policy has a wide network of hospitals in your city, especially ones you trust, to avoid cashless claim issues."
+      }
+    ],
+    "worksheet": {
+      "title": "My Health Insurance Comparison",
+      "instructions": "Use this worksheet to compare two health insurance policies. Fill in the details for each policy and then decide which one suits you better.",
+      "items": [
+        {
+          "kind": "write",
+          "label": "Policy A: Sum insured, premium, deductible, co-payment, room rent cap, waiting periods."
+        },
+        {
+          "kind": "write",
+          "label": "Policy B: Sum insured, premium, deductible, co-payment, room rent cap, waiting periods."
+        },
+        {
+          "kind": "choose",
+          "label": "Which policy has no co-payment?",
+          "options": ["Policy A", "Policy B", "Both", "Neither"]
+        },
+        {
+          "kind": "choose",
+          "label": "Which policy has a shorter waiting period for pre-existing diseases?",
+          "options": ["Policy A", "Policy B", "Same", "Not sure"]
+        },
+        {
+          "kind": "write",
+          "label": "Based on your comparison, which policy do you choose and why?"
+        }
+      ]
+    },
+    "mcqs": [
+      {
+        "question": "What is the initial waiting period in most health insurance policies?",
+        "options": ["7 days", "15 days", "30 days", "60 days"],
+        "answer": 2,
+        "explanation": "Most policies have a 30-day initial waiting period during which only accident claims are covered."
+      },
+      {
+        "question": "What does a deductible mean in health insurance?",
+        "options": ["The amount the insurer pays", "The amount you pay before insurance kicks in", "A discount on premium", "A type of waiting period"],
+        "answer": 1,
+        "explanation": "A deductible is the initial amount you must pay out of pocket before the insurance company starts covering the claim."
+      },
+      {
+        "question": "If a policy has a room rent cap of 1% of sum insured per day for a Rs 5 lakh policy, what is the maximum daily room rent allowed?",
+        "options": ["Rs 1,000", "Rs 5,000", "Rs 10,000", "Rs 50,000"],
+        "answer": 1,
+        "explanation": "1% of Rs 5,00,000 is Rs 5,000 per day."
+      },
+      {
+        "question": "What is a co-payment in health insurance?",
+        "options": ["A fixed fee for filing a claim", "A percentage of the claim you share with the insurer", "A discount on premium for healthy habits", "A penalty for late payment"],
+        "answer": 1,
+        "explanation": "Co-payment is a percentage of the claim amount that you agree to pay, with the insurer covering the rest."
+      },
+      {
+        "question": "Which of the following is NOT a factor to compare when choosing a health insurance policy?",
+        "options": ["Sum insured", "Room rent cap", "Claim settlement ratio", "Brand of the insurance company's office furniture"],
+        "answer": 3,
+        "explanation": "The brand of office furniture is irrelevant; focus on coverage features and insurer reliability."
+      }
+    ],
+    "qna": [
+      {
+        "question": "Why is it important to disclose pre-existing diseases when buying health insurance?",
+        "modelAnswer": "Non-disclosure of pre-existing diseases can lead to claim rejection or policy cancellation at the time of need. Insurers may also impose a longer waiting period or higher premium if they know your health status. Honesty ensures you have a valid claim and peace of mind."
+      },
+      {
+        "question": "What is the difference between a deductible and a co-payment?",
+        "modelAnswer": "A deductible is a fixed amount you pay before insurance covers the rest of the claim. A co-payment is a percentage of the claim you share with the insurer each time you make a claim. Both reduce premium but affect your out-of-pocket costs differently."
+      },
+      {
+        "question": "How can a room rent cap affect your claim payout?",
+        "modelAnswer": "If you choose a room that costs more than the cap, you pay the difference. Moreover, the insurer may reduce other associated costs like surgeon fees proportionally, leading to a higher out-of-pocket expense. It is best to choose a policy without a room rent cap or stay within the limit."
+      }
+    ],
+    "checklist": [
+      "I can explain what sum insured means and how to choose the right amount.",
+      "I can identify the deductible and co-payment clauses in a policy.",
+      "I can list the different waiting periods and their implications.",
+      "I can compare two health insurance policies based on key features."
+    ]
+  }
+}

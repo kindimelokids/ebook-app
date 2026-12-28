@@ -1,0 +1,374 @@
+{
+  "title": "Winter Cold and Frost Injury",
+  "cases": [
+    {
+      "title": "Purple Leaves on Young Tomatoes",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A Delhi gardener notices that the young tomato plants set out in early December have developed a distinct purple tinge on the undersides of their leaves, especially on the older foliage. The plants are not wilting, but they look stunted and the new growth is slow. Night temperatures have been dipping to around 6–8°C for the past week."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Purple coloration in cold-stressed tomatoes is usually caused by phosphorus deficiency induced by low soil temperature, not by an actual lack of phosphorus in the soil. Cold roots absorb phosphorus poorly, and the pigment anthocyanin accumulates in the leaves as a stress response."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Check soil temperature at 10 cm depth in the morning; if it is below 12°C, cold-induced phosphorus deficiency is likely.",
+              "Compare the purple leaves with the newest growth: if new leaves are green and healthy, the plant is adjusting and the condition is mild.",
+              "Rule out waterlogging: soggy cold soil worsens root function and can mimic nutrient deficiency."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Do not apply more phosphorus fertilizer immediately; the soil likely has enough. Instead, warm the soil by mulching with black plastic or a layer of compost, and use row covers or cloches at night. Water only in the morning and only when the soil is dry at 5 cm depth. A light foliar spray of a balanced soluble fertilizer can give temporary relief, but the real fix is warmer roots."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Purple leaves are a symptom, not a disease. Wait for warmer nights before expecting rapid growth. In many north Indian winters, tomatoes will stall until February; consider growing them in containers that can be moved to a sunny, sheltered spot."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Recheck after 10–14 days of warmer weather or after soil-warming measures. If purple persists on new growth despite warm soil, test soil pH and phosphorus levels."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Over-fertilizing with phosphorus can lock up zinc and iron, causing new deficiencies. Also, covering plants too tightly can trap moisture and promote fungal disease."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Stalled Growth in Cold Frames",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A gardener in Ludhiana has spinach and coriander growing in a cold frame. The seedlings germinated well but have not grown noticeably in three weeks. Days are sunny but nights are frosty, and the frame is closed at night."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Cool-season crops can survive cold nights but their growth rate slows dramatically when temperatures fall below their optimum. Spinach grows best at 15–20°C; below 10°C, growth is very slow. The plants are not damaged, just dormant."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Measure night temperature inside the frame with a min-max thermometer; if it drops below 5°C, growth will stall.",
+              "Check for condensation on the inside of the glass or plastic; excessive moisture can cause damping-off in seedlings.",
+              "Inspect roots by gently lifting one plant; healthy white roots indicate the plant is alive but slow."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Improve insulation by adding a layer of straw or bubble wrap around the outside of the frame at night. Open the frame slightly on sunny days to reduce humidity and allow pollination if any crops are flowering. Avoid watering unless the soil is dry; cold wet soil is worse than cold dry soil."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Be patient. These crops will resume growth when temperatures rise in late winter. You can also use a small electric soil-warming cable if you need faster growth, but it is not necessary for survival."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review weekly, and especially after a cold snap. If plants show yellowing or wilting, check for root rot or freezing damage."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Closing the frame too tightly can cause overheating on sunny days, which can be just as harmful. Also, don't overwater in an attempt to 'wake up' the plants; that can kill them."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Frost-Damaged Marigold Flowers",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "In Jaipur, a gardener's marigolds were in full bloom until a sudden frost in early January. The flowers turned brown and mushy, and the upper leaves are blackened and limp."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Frost injury occurs when ice crystals form inside plant cells, rupturing cell walls. Tender flowers and young leaves are most susceptible. The damage is often not apparent until hours after the frost."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Check the lowest temperature recorded in your area; if it was below 0°C, frost damage is certain.",
+              "Look at the pattern: damage is usually on the exposed top and outer parts of the plant, while lower inner leaves may be spared.",
+              "Cut a damaged flower stem: if the inside is brown, it is dead; if green, it may recover."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Do not prune immediately; wait until the danger of further frost has passed and you can see which parts are truly dead. Remove mushy flowers to prevent fungal rot. Mulch around the base to protect roots, and cover plants with a light cloth on frosty nights. In the long term, choose frost-tolerant varieties or grow in containers that can be moved indoors."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Marigolds are tender annuals; in frost-prone areas, they are best grown as summer crops or in protected spots. Accept that some loss is inevitable in a cold winter."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Reassess two weeks after the frost. New growth from the base may appear if the roots survived."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Pruning too early can stimulate new growth that is then killed by a later frost. Also, covering plants with plastic directly can cause more damage; use cloth or fleece."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Brown Tips on Winter Lettuce",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A gardener in Shimla grows lettuce in a raised bed. The outer leaves develop brown, papery tips after several cold nights, while the inner leaves remain green."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "This is typical of mild frost damage or cold wind desiccation. The leaf tips are the most exposed and lose moisture faster than the plant can replace it when roots are cold."
+          }
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Check whether the brown tips are on the windward side of the plant; if so, wind is a factor.",
+              "Feel the soil: if it is frozen at the surface but moist below, the plant is not drought-stressed.",
+              "Look for signs of disease: brown tips from frost are uniform and dry, not spotted or slimy."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Provide a windbreak using cloth or a row of taller plants. Water in the morning before a cold night; moist soil holds heat better than dry soil. Avoid overhead watering in the evening. The damaged leaves can be trimmed off; the rest of the lettuce is edible."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Lettuce is fairly cold-hardy; brown tips are cosmetic. Focus on protecting the growing point, which is at the center."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Check after each cold spell and trim damaged leaves to prevent mould."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Overwatering to prevent frost can cause root rot. Also, don't cover lettuce with heavy material that can crush the leaves."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Purple Leaf Undersides on Brinjal",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "In Kanpur, brinjal seedlings transplanted in late November have leaves that are green on top but distinctly purple underneath. The plants are small and have not grown much in a month."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Brinjal is a warm-season crop and is very sensitive to cold. Purple undersides indicate cold stress and phosphorus deficiency, similar to tomatoes. Growth stalls when night temperatures fall below 15°C."
+          ]
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Confirm the variety: some brinjal varieties naturally have purple stems and leaves, but purple undersides on otherwise green leaves are a stress sign.",
+              "Check soil temperature; if below 15°C, the plant is cold-stressed.",
+              "Look for other signs: stiff, leathery leaves and slow growth."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Use black plastic mulch to warm the soil. Cover plants with cloches or a low tunnel at night. Reduce watering but don't let soil dry completely. A foliar spray of seaweed extract or a balanced fertilizer may help, but the main solution is warmth. If possible, start brinjal indoors and transplant only when nights are above 15°C."
+          ]
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Brinjal is perennial in warm climates but is usually grown as an annual in north India. In cold areas, it's better to grow in containers that can be moved indoors."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review when night temperatures consistently stay above 15°C. If purple persists after warmth, test soil fertility."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Covering plants with plastic directly can cause condensation and fungal disease. Also, don't over-fertilize with nitrogen; that promotes tender growth that is more frost-sensitive."
+          }
+        ]
+      ]
+    },
+    {
+      "title": "Frost Kills Mustard Flowers",
+      "parts": [
+        [
+          {
+            "kind": "paragraph",
+            "text": "A gardener in Hisar grows mustard for greens and flowers. A late frost in February killed the open flowers, and the plants stopped producing new buds for a while."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Mustard is generally cold-tolerant, but open flowers are easily damaged by frost. The plant's growing point may survive, allowing recovery once temperatures rise."
+          ]
+        ],
+        [
+          {
+            "kind": "list",
+            "items": [
+              "Check the growing tip: if it is green, the plant will recover; if blackened, it may die back.",
+              "Look for new buds forming lower on the stem.",
+              "Compare with nearby plants; if only the most advanced flowers are damaged, it's frost."
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Avoid cutting back the whole plant immediately. Remove dead flowers to prevent mould. Mulch to protect roots. If frost is forecast, cover plants with a light sheet in the evening and remove it in the morning."
+          ]
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Mustard is resilient; it will often branch and produce new flowers. For a continuous supply, sow in successions so that not all plants are flowering at the same time."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Review two weeks after the frost for new growth."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "text": "Do not cover plants with heavy plastic; it can cause more damage than the frost. Also, avoid nitrogen fertilizer right after frost; wait until growth resumes."
+          }
+        ]
+      ]
+    }
+  ],
+  "extras": {
+    "tips": [
+      {
+        "heading": "Know Your Frost Date",
+        "text": "Find the average last frost date for your area and avoid planting tender crops before it. Protection is easier than cure."
+      },
+      {
+        "heading": "Water Before Frost",
+        "text": "Moist soil holds heat better than dry soil. Water in the morning if a frosty night is forecast, but avoid wetting leaves."
+      },
+      {
+        "heading": "Use Cloth, Not Plastic",
+        "text": "Cloth or fleece allows some air exchange and reduces condensation. Plastic can cause more damage if it touches leaves."
+      }
+    ],
+    "mcqs": [
+      {
+        "question": "What is the most likely cause of purple leaves on tomatoes during cold weather?",
+        "options": ["Nitrogen deficiency", "Phosphorus deficiency induced by cold soil", "Frost damage", "Viral infection"],
+        "answer": 1,
+        "explanation": "Cold roots absorb phosphorus poorly, leading to purple anthocyanin accumulation."
+      },
+      {
+        "question": "Which crop is most sensitive to frost?",
+        "options": ["Spinach", "Mustard", "Marigold", "Lettuce"],
+        "answer": 2,
+        "explanation": "Marigold flowers and leaves are tender and easily damaged by frost."
+      },
+      {
+        "question": "How can you protect plants from frost?",
+        "options": ["Water them in the evening", "Cover with plastic directly", "Use cloth or fleece covers", "Apply nitrogen fertilizer"],
+        "answer": 2,
+        "explanation": "Cloth covers allow air exchange and reduce condensation damage."
+      },
+      {
+        "question": "What is a sign of frost damage on lettuce?",
+        "options": ["Brown, papery leaf tips", "Yellowing of inner leaves", "Wilting of the whole plant", "Purple undersides"],
+        "answer": 0,
+        "explanation": "Brown tips on outer leaves are typical of mild frost or wind desiccation."
+      },
+      {
+        "question": "Why should you wait to prune frost-damaged plants?",
+        "options": ["To encourage new growth", "To see which parts are truly dead", "To prevent disease", "To allow flowers to form"],
+        "answer": 1,
+        "explanation": "Pruning too early can remove living tissue and stimulate growth that may be killed by later frost."
+      }
+    ],
+    "qna": [
+      {
+        "question": "My tomato plants have purple leaves. Should I add phosphorus fertilizer?",
+        "modelAnswer": "Probably not. In cold weather, purple leaves are usually due to cold soil preventing phosphorus uptake, not a lack of phosphorus. Warm the soil with mulch or covers and wait for warmer temperatures."
+      },
+      {
+        "question": "How do I protect my vegetable garden from an unexpected frost?",
+        "modelAnswer": "Cover plants with cloth or fleece in the evening, water the soil in the morning before the frost, and use mulch. Avoid plastic directly on leaves. If possible, move containers indoors."
+      },
+      {
+        "question": "Can frost-damaged plants recover?",
+        "modelAnswer": "It depends on the plant and the extent of damage. Many plants will recover from mild frost if the growing point is alive. Wait to prune until you see new growth, and protect them from further frost."
+      }
+    ]
+  }
+}
+--- check: not JSON: Expecting ',' delimiter: line 221 column 11 (char 10264)

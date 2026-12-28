@@ -1,0 +1,12 @@
+{
+  "scores": {
+    "accuracy": 5,
+    "usefulness": 5,
+    "clarity": 5,
+    "language": 5,
+    "template": 4
+  },
+  "issues": [
+    "The chapter is slightly under the 1008-word target, though it closely follows the requested structure and length."
+  ]
+}

@@ -1,0 +1,1 @@
+chapters/0/extras/checklist: ['I can explain what SIP is and why it suits first-time earners.', 'I can decide a monthly SIP amount based on my salary

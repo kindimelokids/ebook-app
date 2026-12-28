@@ -1,0 +1,1 @@
+{"scores": {"accuracy": 5, "usefulness": 5, "clarity": 5, "language": 4, "template": 4}, "issues": ["Dialog lacks Devanagari quotation marks (e.g., \"...\") or inverted commas for direct speech", "Text length (~95–100 words) is somewhat short of the ~120-word request"]}
