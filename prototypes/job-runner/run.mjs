@@ -98,7 +98,7 @@ results.Q3a = { finalState: state, attempts: attempts.length, attemptPids: attem
   stepRuns: Object.fromEntries(runs.map((r) => [r.step, r.n])),
   killToResumeSeconds: attempts[1] ? +((attempts[1].ms - killedAt) / 1000).toFixed(1) : null,
   killToCompleteSeconds: +((completedAt - killedAt) / 1000).toFixed(1),
-  boundSeconds: SETTINGS.heartbeatSeconds + SETTINGS.monitorIntervalSeconds + SETTINGS.pollingIntervalSeconds };
+  boundSeconds: SETTINGS.heartbeatSeconds + Math.max(SETTINGS.monitorIntervalSeconds, SETTINGS.superviseIntervalSeconds) + SETTINGS.pollingIntervalSeconds };
 results.Q3a.pass = state === 'completed' && results.Q3a.stepRuns.write === 1 && attempts.length === 2;
 log('Q3a', results.Q3a);
 w2.kill('SIGTERM');

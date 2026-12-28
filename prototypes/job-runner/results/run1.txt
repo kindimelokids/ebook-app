@@ -1,0 +1,41 @@
+  sendJobSeconds: 15,
+  sendMaxActive: 2,
+  sendBacklogWhenSigninStarted: 6,
+  signinWaitsSeconds: [ 0.94, 0.94, 0.94, 0.94, 0.94 ],
+  signinMaxWaitSeconds: 0.94,
+  pass: true
+}
+18:42:41 Q5
+18:43:43 Q5 {
+  windowSeconds: 62,
+  instances: 2,
+  jobs: 12,
+  distinctSlots: 12,
+  lateSecondsMax: 0.56,
+  firstAfterSeconds: 3.82,
+  pass: true
+}
+18:43:43 Q6
+18:44:24 Q6 {
+  attempts: 9,
+  gapsSeconds: [
+    2, 4, 6, 4,
+    6, 6, 6, 4
+  ],
+  maxGapSeconds: 6,
+  allowedMaxGapSeconds: 8,
+  longQueueReadBack: { retentionSeconds: 2592000, retryLimit: 2100, retryDelayMax: 600 },
+  retrySpanAtCapDays: 14.58,
+  pass: true
+}
+18:44:24 done {
+  Q1: true,
+  Q2: true,
+  Q3a: true,
+  Q3b: true,
+  Q4: true,
+  Q5: true,
+  Q6: true
+}
+
+[exited with code 0]
