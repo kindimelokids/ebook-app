@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ClaudeClient, costUsd, parseEnv } from '../src/claude.js';
+import { ClaudeClient } from '../src/claude.js';
 
 const KEY = 'test-key-not-real';
 const sse = (events) => new Response(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(''), { status: 200 });
@@ -50,13 +50,4 @@ test('a cut-off or refused answer is an error, and is still billed in the record
 test('a stream that ends early is an error', async () => {
   const c = client([sse([{ type: 'message_start', message: { usage: { input_tokens: 9 } } }])]);
   await assert.rejects(c.json(ask), /ended early/);
-});
-
-test('cost uses $2 in and $10 out per million tokens', () => {
-  assert.equal(costUsd([{ input: 1_000_000, output: 0 }]), 2);
-  assert.equal(costUsd([{ input: 0, output: 100_000 }, { input: 500_000, output: 0 }]), 2);
-});
-
-test('the env file reader takes quotes, comments and export', () => {
-  assert.deepEqual(parseEnv('# c\nexport A="x"\nB=y\n\nC=\'z\'\n'), { A: 'x', B: 'y', C: 'z' });
 });

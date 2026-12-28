@@ -14,8 +14,50 @@
 
 Needs Node 22 or later and Google Chrome. Nothing to install.
 
-1. Put `ANTHROPIC_API_KEY=...` in `ebook-app/.env.local` (git ignores it). Give the key a spending cap in the Console.
+1. Put the AI provider's key in `ebook-app/.env.local` (git ignores it), with a spending cap or a small prepaid balance.
+   DeepSeek is the default: `DEEPSEEK_API_KEY=...` is all it needs.
 2. In this folder: `npm run demo`, then open http://localhost:4310.
+
+### Choosing the AI
+
+Set these in `ebook-app/.env.local`; a variable set in the shell wins. Only `src/ai-config.js` holds the presets.
+
+| Variable | Means | Default |
+|---|---|---|
+| `AI_PROVIDER` | `deepseek`, `anthropic`, `openai`, or any other name for an OpenAI-style API | `deepseek` |
+| `<NAME>_API_KEY` or `AI_API_KEY` | The key: `DEEPSEEK_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY`… `AI_API_KEY` wins | — |
+| `AI_MODEL` | The model | DeepSeek `deepseek-flash`, Anthropic `claude-sonnet-5-5`; OpenAI and others: must be set |
+| `AI_BASE_URL` | The API address | DeepSeek, Anthropic and OpenAI preset; others: must be set |
+| `AI_FORMAT` | `openai` (chat completions) or `anthropic` (Messages) | `anthropic` for Anthropic, else `openai` |
+| `AI_PRICE_INPUT`, `AI_PRICE_OUTPUT` | USD per million tokens, for the cost in each record | DeepSeek and Anthropic preset; others: cost shows as unknown |
+
+Examples:
+
+```
+# DeepSeek (default)
+DEEPSEEK_API_KEY=sk-...
+
+# Claude
+AI_PROVIDER=anthropic
+ANTHROPIC_API_KEY=sk-ant-...
+
+# OpenAI
+AI_PROVIDER=openai
+OPENAI_API_KEY=sk-...
+AI_MODEL=<model name>
+AI_PRICE_INPUT=<USD per 1M in>
+AI_PRICE_OUTPUT=<USD per 1M out>
+
+# Any other OpenAI-style API
+AI_PROVIDER=myprovider
+MYPROVIDER_API_KEY=...
+AI_BASE_URL=https://api.example.com/v1
+AI_MODEL=<model name>
+```
+
+DeepSeek's JSON mode promises valid JSON but not its shape, so every answer is checked against the writer's schema
+(`src/schema-check.js`); a broken or wrongly shaped answer is asked for once more, then fails the book. DeepSeek runs
+with thinking off. Its recorded cost uses the peak, cache-miss price, so it is an upper bound: off-peak is half.
 
 | Command | Does |
 |---|---|
@@ -53,6 +95,7 @@ misses every chapter by −25, −15, 0, +15 or +25%, ±15% noise on top, and 2 
 
 | Card | Here | Why |
 |---|---|---|
+| Claude Sonnet 5.5 through the Anthropic API | DeepSeek by default; any provider by setting (above), Sonnet 5.5 with `AI_PROVIDER=anthropic` | Owner, 2026-12-28: no Anthropic API budget; DeepSeek for now, kept open to any provider. Costs measured here are DeepSeek's, not Claude's |
 | 177.5 words a page; `fit_prototype.py`; `templates/course.css` | 400, measured here; the loop follows `card/p4-03-page-fit.m2-gathered`; the theme is the approved Phase 3 `theme.css` | Those three exist only on `bench/deepseek-p4-03`, which failed its review: its loop never varied the text length. The card's 177.5 is for pages with pictures; this demo has none |
 | At most 2 renders | At most 2 fit renders, plus the contents-number render | Chrome cannot print a page number for a link target |
 | Mirrored columns in the theme | The side column is always on the right | Chrome cannot mirror a grid by page side in flowing text |
@@ -61,7 +104,11 @@ misses every chapter by −25, −15, 0, +15 or +25%, ±15% noise on top, and 2 
 
 | File | Holds |
 |---|---|
-| `src/claude.js` | The only file that knows the API: plain `fetch`, no new dependency |
+| `src/ai-config.js` | Which provider, model, key and price: the presets and the `.env.local` reader |
+| `src/ai.js` | Picks the client for the provider |
+| `src/claude.js` | The Anthropic Messages API: plain `fetch`, no new dependency |
+| `src/openai-client.js` | Any OpenAI-style chat-completions API (DeepSeek, OpenAI, others): plain `fetch` |
+| `src/schema-check.js` | Checks an answer's shape where the provider's JSON mode does not |
 | `src/writer.js` | The prompts and content checks |
 | `src/budget.js`, `src/book.js` | Word budget and fit loop |
 | `src/html.js`, `src/pdf.js`, `theme/course.css` | Layout, Chrome, page counting |

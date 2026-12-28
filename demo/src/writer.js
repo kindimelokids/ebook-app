@@ -1,4 +1,4 @@
-// What Claude is asked for: content as JSON, never layout. The writer interface is outline, chapter, grow, shorten.
+// What the AI is asked for: content as JSON, never layout. The writer interface is outline, chapter, grow, shorten.
 const str = { type: 'string' };
 const list = (items) => ({ type: 'array', items });
 const obj = (properties) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
@@ -52,11 +52,19 @@ export class ClaudeWriter {
   async #ask(request, check) {
     let problem;
     for (let attempt = 1; attempt <= 2; attempt++) {
-      const answer = await this.client.json(problem ? { ...request, prompt: `${request.prompt}\n\nA first try was rejected: ${problem}.` } : request);
+      let answer;
+      try {
+        answer = await this.client.json(problem ? { ...request, prompt: `${request.prompt}\n\nA first try was rejected: ${problem}.` } : request);
+      } catch (e) {
+        // A broken or wrongly shaped answer is asked for again; any other failure stops the book.
+        if (!e.retryable) throw e;
+        problem = e.message;
+        continue;
+      }
       problem = check(answer);
       if (!problem) return answer;
     }
-    throw new Error(`Claude's ${request.label} was rejected twice: ${problem}.`);
+    throw new Error(`The ${request.label} was rejected twice: ${problem}.`);
   }
 
   outline(topic, plan) {

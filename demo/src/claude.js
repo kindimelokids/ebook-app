@@ -1,49 +1,17 @@
-// The only file that knows the Anthropic API. Plain fetch: the app repo takes no new dependency without an ADR.
-import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-
+// The Anthropic Messages API (Claude, or any service that copies it). Plain fetch: the app repo takes no new dependency without an ADR.
 export const MODEL = 'claude-sonnet-5-5';
-// USD per million tokens, https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-27).
-const PRICE = { input: 2, output: 10 };
 const RETRY = new Set([408, 429, 500, 502, 503, 504, 529]);
 const ATTEMPTS = 4;
-
-export const costUsd = (calls) => calls.reduce((s, c) => s + (c.input * PRICE.input + c.output * PRICE.output) / 1e6, 0);
-
-export function parseEnv(text) {
-  const out = {};
-  for (const line of text.split('\n')) {
-    const m = line.match(/^\s*(?:export\s+)?([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/i);
-    if (m) out[m[1]] = m[2].replace(/^(["'])(.*)\1$/, '$2');
-  }
-  return out;
-}
-
-// .env.local sits at the root of the ebook-app checkout. A worktree has no copy, so look in the main checkout too.
-export function readApiKey(demoDir) {
-  const roots = [resolve(demoDir, '..')];
-  try {
-    const git = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: demoDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-    roots.push(dirname(git.trim()));
-  } catch { /* not a git checkout: the first root is the only one */ }
-  for (const root of roots) {
-    const file = join(root, '.env.local');
-    if (existsSync(file)) {
-      const key = parseEnv(readFileSync(file, 'utf8')).ANTHROPIC_API_KEY;
-      if (key) return key;
-    }
-  }
-  return '';
-}
 
 export class ClaudeClient {
   #key;
   #fetch;
   #wait;
 
-  constructor({ apiKey, fetch = globalThis.fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+  constructor({ apiKey, model = MODEL, baseUrl = 'https://api.anthropic.com', fetch = globalThis.fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
     if (!apiKey) throw new Error('No API key: put ANTHROPIC_API_KEY=... in ebook-app/.env.local, then try again.');
+    this.model = model;
+    this.baseUrl = baseUrl;
     this.#key = apiKey;
     this.#fetch = fetch;
     this.#wait = wait;
@@ -52,7 +20,7 @@ export class ClaudeClient {
 
   async json({ label, system, prompt, schema, effort = 'low' }) {
     const response = await this.#send(JSON.stringify({
-      model: MODEL,
+      model: this.model,
       max_tokens: 32000,
       stream: true,
       system,
@@ -67,7 +35,7 @@ export class ClaudeClient {
     try {
       return JSON.parse(text);
     } catch {
-      throw new Error(`Claude's answer for ${label} was not valid JSON.`);
+      throw Object.assign(new Error(`the answer for ${label} was not valid JSON`), { retryable: true });
     }
   }
 
@@ -76,7 +44,7 @@ export class ClaudeClient {
       let response;
       let problem;
       try {
-        response = await this.#fetch('https://api.anthropic.com/v1/messages', {
+        response = await this.#fetch(`${this.baseUrl}/v1/messages`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'x-api-key': this.#key, 'anthropic-version': '2026-10-21' },
           body,
