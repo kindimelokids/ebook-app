@@ -20,3 +20,14 @@ On this Mac, does pg-boss 12 on a local Postgres 17 give what ADR 0002 needs fro
 One session. Each question runs once at the trial counts above; a failure is recorded as a failure, not tuned away.
 Settings are fixed before the run and written in `run.mjs`; if a setting must change, the first run's result is kept
 in the README beside the second. Nothing here runs on Vercel or any server; nothing needs a key or an account.
+
+## Addendum, 2026-12-29: Q7 and Q8 (p4-06 round 1, Highs 1 and 2)
+
+Written before any Q7/Q8 code or result.
+
+| # | Question | Pass |
+|---|---|---|
+| Q7 | A queue's `deadLetter` catches every way pg-boss ends a job on its last try: (a) the handler throws, (b) the job outlives `expireInSeconds`, (c) the worker is killed and the heartbeat lapses | For each of (a), (b), (c): exactly one copy in `jobs.giveup` carrying the original data, `sourceName` and `sourceId`; a `jobs.giveup` worker runs the source queue's last step once, then deletes the original job row and the copy: 0 rows of either left |
+| Q8 | pg-boss's default retry limit, and the ADR's exact queue settings | A queue created with no `retryLimit` reads back 2; each queue created with ADR 0002's settings reads back its retry limit, delay, cap, retention, dead letter and expiry as set |
+
+Stop rule as above: one run, settings fixed in `q7.mjs` before it runs, a failure recorded as a failure.
