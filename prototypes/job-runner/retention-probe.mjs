@@ -1,0 +1,20 @@
+// Reviewer probe: does pg-boss's retention sweep delete a queued job without dead-lettering it?
+import EmbeddedPostgres from 'embedded-postgres';
+import { PgBoss } from 'pg-boss';
+import pg from 'pg';
+const port = 54372, dir = process.argv[2];
+const pgs = new EmbeddedPostgres({ databaseDir: dir, user: 'jr', password: 'jr', port, persistent: true });
+await pgs.initialise(); await pgs.start(); await pgs.createDatabase('jr');
+const url = `postgres://jr:jr@127.0.0.1:${port}/jr`;
+const boss = new PgBoss({ connectionString: url, superviseIntervalSeconds: 2, monitorIntervalSeconds: 2, maintenanceIntervalSeconds: 1, schedule: false });
+boss.on('error', (e) => console.log('err', e.message));
+await boss.start();
+await boss.createQueue('jobs.giveup', { retryLimit: 5, deleteAfterSeconds: 0 });
+await boss.createQueue('r', { retryLimit: 5, retentionSeconds: 3, deleteAfterSeconds: 0, deadLetter: 'jobs.giveup' });
+const id = await boss.send('r', { k: 'waiting' });
+const pool = new pg.Pool({ connectionString: url });
+const q = async () => (await pool.query("select name, state from pgboss.job where name in ('r','jobs.giveup')")).rows;
+console.log('t0', JSON.stringify(await q()));
+await new Promise((r) => setTimeout(r, 15000));
+console.log('t15', JSON.stringify(await q()));
+await boss.stop({ graceful: false }).catch(() => {}); await pool.end(); await pgs.stop(); process.exit(0);
