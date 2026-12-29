@@ -1,3 +1,4 @@
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { migrate, query } from '../db/index.ts';
 import type { AiText } from '../ai-text/index.ts';
@@ -16,7 +17,7 @@ export type TopicCheck =
   | { unavailable: true };
 
 const KINDS: SensitiveKind[] = ['medical', 'legal', 'financial'];
-const migrations = fileURLToPath(new URL('./migrations', import.meta.url));
+const migrations = join(dirname(fileURLToPath(import.meta.url)), 'migrations');
 
 /** Creates and seeds this module's tables. Start-up calls it once, after `db.connect`. */
 export const setup = (): Promise<void> => migrate('content-policy', migrations);

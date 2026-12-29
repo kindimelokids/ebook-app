@@ -1,10 +1,11 @@
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { migrate, query } from '../db/index.ts';
 
 /** What a cost belongs to: a book's job and attempt, or an order before any book exists. */
 export type CostRef = { bookId?: string; jobId?: string; attempt?: number; orderRef?: string };
 
-const migrations = fileURLToPath(new URL('./migrations', import.meta.url));
+const migrations = join(dirname(fileURLToPath(import.meta.url)), 'migrations');
 
 /** Creates this module's tables. Start-up calls it once, after `db.connect`. */
 export const setup = (): Promise<void> => migrate('metering', migrations);
