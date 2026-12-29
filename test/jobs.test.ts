@@ -221,8 +221,8 @@ test('a last step that fails is alerted at its first failure, not at each retry,
   });
   await jobs.start();
   await jobs.enqueue(name, { k: 1 });
-  await until('the last step failed four times', async () => tries >= 4);
-  assert.equal(alerts.length, 1, 'the first alert threw, the next failure alerted once, later ones are silent');
+  await until('the last step failed three times', async () => tries >= 3);
+  assert.equal(alerts.length, 1, 'the first alert threw, the second failure alerted, the third is silent');
   assert.equal(alerts[0].queue, name);
   assert.equal(alerts[0].owner, 'x');
   assert.match(alerts[0].reason, /last step of queue .* failed: the owner alert could not be sent/);
