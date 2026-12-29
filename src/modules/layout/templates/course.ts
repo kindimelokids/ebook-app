@@ -90,7 +90,7 @@ export function composeCourse(content: BookContent, format: 'screen', pictures: 
           questions: (value as Json[]).map((mcq, q) => ({
             number: q + 1,
             question: run(mcq.question, 'question'),
-            options: (mcq.options as string[]).map((option, o) => ({ label: fixed(OPTION_KEYS[o], 'option'), text: run(option, 'option') })),
+            options: (mcq.options as string[]).map((option, o) => ({ label: fixed(OPTION_KEYS[o], 'optionLetter'), text: run(option, 'option') })),
           })),
         };
       case 'qna':
@@ -99,8 +99,8 @@ export function composeCourse(content: BookContent, format: 'screen', pictures: 
         return {
           kind,
           heading: fixed('book.extras.checklist', 'extrasHeading'),
-          columns: (['book.checklist.statement', 'book.checklist.yes', 'book.checklist.partly', 'book.checklist.notYet'] as Key[]).map((k) => fixed(k, 'tableText')),
-          statements: (value as string[]).map((s) => run(s, 'body')),
+          columns: (['book.checklist.statement', 'book.checklist.yes', 'book.checklist.partly', 'book.checklist.notYet'] as Key[]).map((k) => fixed(k, 'tableHeader')),
+          statements: (value as string[]).map((s) => run(s, 'checkStatement')),
         };
     }
   }
@@ -108,25 +108,25 @@ export function composeCourse(content: BookContent, format: 'screen', pictures: 
   function worksheetItem(item: Json): WorksheetItem {
     switch (item.kind) {
       case 'choose':
-        return { kind: 'choose', label: run(item.label, 'body'), options: (item.options as string[]).map((o) => run(o, 'option')) };
+        return { kind: 'choose', label: run(item.label, 'fieldLabel'), options: (item.options as string[]).map((o) => run(o, 'option')) };
       case 'table':
         return {
           kind: 'table',
-          columns: (item.columns as string[]).map((c) => run(c, 'tableText')),
+          columns: (item.columns as string[]).map((c) => run(c, 'tableHeader')),
           rows: (item.rows as string[][]).map((row) => row.map((cell) => run(cell, 'tableText'))),
           blankRows: item.blankRows ?? 0,
         };
       case 'draw':
-        return { kind: 'draw', label: run(item.label, 'body') };
+        return { kind: 'draw', label: run(item.label, 'fieldLabel') };
       case 'write':
-        return { kind: 'write', label: run(item.label, 'body') };
+        return { kind: 'write', label: run(item.label, 'fieldLabel') };
       default:
         throw new Error(`a worksheet item of kind "${item.kind}" is not in the schema`);
     }
   }
 
-  // The answer key: only when the book has MCQs or QnA, after the last chapter, grouped under each chapter's title (AC20).
-  const answered = chaptersIn.filter((c) => c.extras.mcqs !== undefined || c.extras.qna !== undefined);
+  // The answer key: only when the book has MCQs or QnA, after the last chapter, grouped under each chapter's heading, "Chapter N: title" with N the chapter's own number (AC20).
+  const answered = chaptersIn.flatMap((c, i) => (c.extras.mcqs !== undefined || c.extras.qna !== undefined ? [{ n: i + 1, c }] : []));
   const answerKey: Extract<Part, { kind: 'answer-key' }> | null =
     answered.length === 0
       ? null
@@ -136,8 +136,8 @@ export function composeCourse(content: BookContent, format: 'screen', pictures: 
           id: 'answer-key',
           title: fixed('book.answerKey', 'answerKeyTitle'),
           runningHead: { odd: fixed('book.answerKey', 'runningHead'), even: fixed('book.answerKey', 'runningHead') },
-          chapters: answered.map((c) => ({
-            title: run(c.title, 'answerKeyHeading'),
+          chapters: answered.map(({ n, c }) => ({
+            title: fixed('book.chapter.runningHead', 'answerKeyHeading', { n, title: c.title }),
             mcqs: ((c.extras.mcqs ?? []) as Json[]).map((mcq, q) => ({
               number: q + 1,
               answer: mcq.answer === null ? null : fixed(OPTION_KEYS[mcq.answer], 'answerKey'),

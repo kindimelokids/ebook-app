@@ -107,7 +107,7 @@ test('AC1: no answer is printed with its question; every answer is in the answer
   assert.equal(key.title.text, t('book.answerKey', 'en'));
   content.body.chapters.forEach((source: Json, i: number) => {
     const group = key.chapters[i];
-    assert.equal(group.title.text, source.title);
+    assert.equal(group.title.text, `Chapter ${i + 1}: ${source.title}`);
     assert.deepEqual(
       group.mcqs.map((m: Json) => m.answer?.text ?? null),
       source.extras.mcqs.map((m: Json) => (m.answer === null ? null : ['A', 'B', 'C', 'D'][m.answer])),
@@ -415,7 +415,11 @@ const THEME_CSS: Record<string, [face: 'body' | 'head', size: number, lineHeight
   extrasHeading: ['head', 17, 1.2, 900, false, '#000000', null],
   question: ['body', 11, 1.4, 700, false, '#000000', null],
   option: ['head', 10, 1.2, 400, false, '#000000', null],
+  optionLetter: ['head', 10, 1.2, 700, false, '#000000', null],
   tableText: ['head', 10, 1.4, 400, false, '#000000', null],
+  tableHeader: ['head', 10, 1.4, 900, false, '#000000', null],
+  fieldLabel: ['head', 10, 1.4, 700, false, '#000000', null],
+  checkStatement: ['head', 10, 1.4, 400, false, '#000000', null],
   answerKeyTitle: ['head', 17, 1.2, 900, false, '#000000', null],
   answerKeyHeading: ['head', 11, 1.2, 900, false, '#000000', null],
   answerKey: ['head', 10, 1.4, 400, false, '#000000', null],
@@ -438,6 +442,51 @@ test('AC1 (round 1 M3, M7): every style is theme.css\'s: face, size, line height
       name,
     );
   }
+});
+
+test('AC1 (m2 AC1): each worksheet label, checklist statement, option letter and table header has the style theme.css gives it', () => {
+  const input = compose(richContent(), 'screen');
+  const styles = (runs: Json[]) => [...new Set(runs.map((r) => r.style))];
+  const kinds = new Set<string>();
+  let cells = 0;
+  for (const chapter of partsOf(input, 'chapter')) {
+    const [, worksheet, mcqs, , checklist] = chapter.extras as Json[];
+    for (const item of worksheet.items) kinds.add(item.kind);
+    // `.field label` (:150): head face, bold. Worksheet fields are write, draw and choose.
+    assert.deepEqual(styles(worksheet.items.filter((i: Json) => i.kind !== 'table').map((i: Json) => i.label)), ['fieldLabel']);
+    // `th` (:155): Heavy. Both the worksheet's table columns and the checklist's.
+    const tables = worksheet.items.filter((i: Json) => i.kind === 'table');
+    assert.deepEqual(styles(tables.flatMap((tb: Json) => tb.columns)), ['tableHeader']);
+    assert.deepEqual(styles(checklist.columns), ['tableHeader']);
+    // The cells of a table stay `tableText` (`td`).
+    assert.deepEqual(styles(tables.flatMap((tb: Json) => tb.rows.flat())).filter((x) => x !== 'tableText'), []);
+    cells += tables.flatMap((tb: Json) => tb.rows.flat()).length;
+    // `.check td.st` (:165): head face, regular.
+    assert.deepEqual(styles(checklist.statements), ['checkStatement']);
+    // `.opts b` (:158): bold letters; the option text stays regular.
+    assert.deepEqual(styles(mcqs.questions.flatMap((q: Json) => q.options.map((o: Json) => o.label))), ['optionLetter']);
+    assert.deepEqual(styles(mcqs.questions.flatMap((q: Json) => q.options.map((o: Json) => o.text))), ['option']);
+    assert.deepEqual(styles(worksheet.items.filter((i: Json) => i.kind === 'choose').flatMap((i: Json) => i.options)).filter((x) => x !== 'option'), []);
+  }
+  for (const kind of ['write', 'draw', 'choose', 'table']) assert.ok(kinds.has(kind), `the content has a ${kind} item`);
+  assert.ok(cells > 0, 'the content has a table cell');
+});
+
+test('AC2 (m2 AC2): each answer-key chapter heading reads "Chapter N: title", in the book\'s language, N the chapter\'s own number', () => {
+  for (const [lang, word] of [['en', 'Chapter'], ['hi', 'अध्याय']] as const) {
+    const content = sampleContent(lang);
+    const [key] = partsOf(compose(content, 'screen'), 'answer-key');
+    content.body.chapters.forEach((source: Json, i: number) => {
+      assert.equal(key.chapters[i].title.text, `${word} ${i + 1}: ${source.title}`);
+      assert.equal(key.chapters[i].title.text, t('book.chapter.runningHead', lang, { n: i + 1, title: source.title }));
+      assert.equal(key.chapters[i].title.style, 'answerKeyHeading');
+    });
+  }
+  const content = sampleContent('en');
+  delete content.body.chapters[0].extras.mcqs;
+  delete content.body.chapters[0].extras.qna;
+  const [key] = partsOf(compose(content, 'screen'), 'answer-key');
+  assert.deepEqual(key.chapters.map((c: Json) => c.title.text), content.body.chapters.slice(1).map((c: Json, i: number) => `Chapter ${i + 2}: ${c.title}`));
 });
 
 test('round 1 M4: a change to one RenderInput reaches no later one', () => {
