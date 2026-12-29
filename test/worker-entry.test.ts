@@ -24,9 +24,9 @@ const READY = /worker ready/;
 type Env = Record<string, string | undefined>;
 
 /** Only what a process needs to run, so no key of the shell reaches a child. */
-const bare = (env: Env): Record<string, string> => {
+const bare = (env: Env): NodeJS.ProcessEnv => {
   const all: Env = { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR, ...env };
-  return Object.fromEntries(Object.entries(all).filter((e): e is [string, string] => e[1] !== undefined));
+  return Object.fromEntries(Object.entries(all).filter((e): e is [string, string] => e[1] !== undefined)) as NodeJS.ProcessEnv;
 };
 
 /** Starts the worker as `npm run dev` does: Node runs the entry file itself, with no loader hook and no bundler. */
