@@ -22,20 +22,45 @@ export const countWords = (part: unknown): number => prose(part).reduce((n, text
 const SCRIPT_PATTERNS: Record<string, RegExp> = { Deva: /^\p{Script=Devanagari}$/u };
 const SCRIPT_NAMES: Record<string, string> = { Deva: 'Devanagari' };
 
-/** Text between “ ” is a quotation and is left out of the count. */
-const outsideQuotes = (text: string): string => text.replace(/“[^”]*”/gu, ' ');
+const LETTER = /\p{L}/gu;
+
+/** Text between “ ” is a quotation. A quote is masked within its own text; an opener with no closer in that text masks nothing. */
+const withoutQuotes = (text: string): string => text.replace(/“[^”]*”/gu, ' ');
+
+/**
+ * What is left out of the count as not Hindi: Latin text in round brackets right after Devanagari, at most 60 characters ("सापेक्ष संदर्भ (Relative Reference)"),
+ * and code-like tokens: a formula from `=` to the end of its call or word, a `#N/A`-style error and an ALL-CAPS function name.
+ */
+const withoutTerms = (text: string): string =>
+  text
+    .replace(/(?<=\p{Script=Devanagari}\s*)\([^()\p{Script=Devanagari}]{0,58}\)/gu, ' ')
+    .replace(/=[A-Za-z][\w.]*\((?:[^()]|\([^()]*\))*\)|=\S+/gu, ' ')
+    .replace(/#[A-Z0-9/!?]+/gu, ' ')
+    .replace(/\b[A-Z][A-Z0-9_.]+\b/gu, ' ');
+
+/**
+ * The text of one text that counts. Quotes are left out, but a text with no letters outside them is quoted English (or Hindi) and
+ * counts whole: only a quotation inside written text is allowed, not a text that is nothing else. A text with no letters at all
+ * after the code-like tokens went (a formula alone) counts for nothing.
+ */
+const counted = (text: string): string => {
+  const outside = withoutTerms(withoutQuotes(text));
+  if ([...outside.matchAll(LETTER)].length > 0) return outside;
+  return withoutQuotes(text) === text ? outside : withoutTerms(text);
+};
 
 /**
  * A Devanagari book must be written in Devanagari: each group of texts (`groups` name them: "title", "extras.mcqs", ...)
  * is at least half Devanagari letters, out of all its letters. Only letters count: vowel signs, virama, anusvara and digits do not,
- * on either side. Text in brackets counts as written, so a few bracketed terms are allowed; text between “ ” is left out of the count,
- * so “quoted” English is allowed. A group written in English is not. Each group is judged alone, so English extras are not hidden by a Hindi body.
+ * on either side. Left out of the count, per text: “quoted” text (curly quotes only, each text alone, so an opener with no closer masks
+ * nothing; a text that is quoted from end to end counts whole), short Latin text in brackets after Devanagari, and code-like tokens
+ * (`=VLOOKUP(...)`, `#N/A`, `IFERROR`). A group written in English is not allowed. Each group is judged alone, so English extras are not hidden by a Hindi body.
  */
 export function languageProblem(profile: Profile, groups: Record<string, string[]>): string | null {
   const pattern = SCRIPT_PATTERNS[profile.language.script];
   if (!pattern) return null;
   for (const [name, texts] of Object.entries(groups)) {
-    const letters = [...outsideQuotes(texts.join(' '))].filter((c) => /^\p{L}$/u.test(c));
+    const letters = texts.flatMap((text) => [...counted(text)].filter((c) => /^\p{L}$/u.test(c)));
     const inScript = letters.filter((c) => pattern.test(c)).length;
     if (letters.length > 0 && inScript / letters.length < 0.5) {
       return `the ${name} is not in ${languageName(profile)}: write all of it in the ${SCRIPT_NAMES[profile.language.script]} script`;
