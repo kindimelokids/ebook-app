@@ -6,7 +6,6 @@ import { migrate, query, tx } from '../db/index.ts';
 export type Currency = 'INR' | 'USD';
 /** Money in minor units (paise, cents), whole numbers, never rounded (module map rule 5). */
 export type Money = { minor: number; currency: Currency };
-export type TierId = 'basic' | 'standard' | 'premium';
 export type OrderSpec = { tier: string; pages: number };
 
 export type Quote = { quoteId: string; userId: string; tierId: string; pageRange: [number, number]; price: Money; at: number };
@@ -25,11 +24,13 @@ export type SetTierRefusal = { field: string; reason: 'missing' | 'not-a-number'
 const TIER_IDS: readonly string[] = ['basic', 'standard', 'premium'];
 const CURRENCIES: readonly Currency[] = ['INR', 'USD'];
 const INT_MAX = 2_147_483_647;
+/** The fewest pages any book has, the bottom of the 24-300 range (module-map-surface.md, catalog's rows): one for every tier. */
+const MIN_PAGES = 24;
 
 const migrations = fileURLToPath(new URL('./migrations', import.meta.url));
 const seedFile = fileURLToPath(new URL('./seed.json', import.meta.url));
 
-type Terms = { id: number; minPages: number; maxPages: number; imageCount: number; chapterCap: number; since: number; prices: { INR: number; USD: number } };
+type Terms = { id: number; maxPages: number; imageCount: number; chapterCap: number; since: number; prices: { INR: number; USD: number } };
 
 /** Creates this module's tables. Start-up calls it once, after `db.connect`. */
 export const setup = (): Promise<void> => migrate('catalog', migrations);
@@ -37,7 +38,7 @@ export const setup = (): Promise<void> => migrate('catalog', migrations);
 /** The current terms of a tier: its latest row and the prices that came with it, read in one statement. */
 async function current(tierId: string): Promise<Terms | null> {
   const rows = await query(
-    `select t.id, t.min_pages, t.max_pages, t.image_count, t.chapter_cap, t.since, p.currency, p.minor
+    `select t.id, t.max_pages, t.image_count, t.chapter_cap, t.since, p.currency, p.minor
        from catalog_tiers t join catalog_prices p on p.terms_id = t.id
       where t.id = (select max(id) from catalog_tiers where tier_id = $1)`,
     [tierId],
@@ -48,7 +49,6 @@ async function current(tierId: string): Promise<Terms | null> {
   for (const r of rows) prices[r.currency as Currency] = Number(r.minor);
   return {
     id: Number(first.id),
-    minPages: Number(first.min_pages),
     maxPages: Number(first.max_pages),
     imageCount: Number(first.image_count),
     chapterCap: Number(first.chapter_cap),
@@ -57,10 +57,10 @@ async function current(tierId: string): Promise<Terms | null> {
   };
 }
 
-async function addTerms(tierId: string, minPages: number, t: TierInput, since: number, by: string): Promise<{ since: number }> {
+async function addTerms(tierId: string, t: TierInput, since: number, by: string): Promise<{ since: number }> {
   const [row] = await query(
-    'insert into catalog_tiers (tier_id, min_pages, max_pages, image_count, chapter_cap, since, changed_by) values ($1, $2, $3, $4, $5, $6, $7) returning id',
-    [tierId, minPages, t.maxPages, t.imageCount, t.chapterCap, since, by],
+    'insert into catalog_tiers (tier_id, max_pages, image_count, chapter_cap, since, changed_by) values ($1, $2, $3, $4, $5, $6) returning id',
+    [tierId, t.maxPages, t.imageCount, t.chapterCap, since, by],
   );
   for (const currency of CURRENCIES) {
     await query('insert into catalog_prices (terms_id, currency, minor, since) values ($1, $2, $3, $4)', [row.id, currency, t.prices[currency], since]);
@@ -76,7 +76,7 @@ function checkNumber(value: unknown, max: number): SetTierRefusal['reason'] | nu
   return value > max ? 'out-of-range' : null;
 }
 
-function refusals(terms: Partial<TierInput> | null | undefined, minPages: number): SetTierRefusal[] {
+function refusals(terms: Partial<TierInput> | null | undefined): SetTierRefusal[] {
   const fields: [string, unknown, number][] = [
     ['maxPages', terms?.maxPages, INT_MAX],
     ['prices.INR', terms?.prices?.INR, Number.MAX_SAFE_INTEGER],
@@ -89,16 +89,8 @@ function refusals(terms: Partial<TierInput> | null | undefined, minPages: number
     const reason = checkNumber(value, max);
     if (reason) out.push({ field, reason });
   }
-  if (!out.some((r) => r.field === 'maxPages') && (terms!.maxPages as number) < minPages) out.push({ field: 'maxPages', reason: 'out-of-range' });
+  if (!out.some((r) => r.field === 'maxPages') && (terms!.maxPages as number) < MIN_PAGES) out.push({ field: 'maxPages', reason: 'out-of-range' });
   return out;
-}
-
-/** Where a tier's lowest page count comes from: its own latest row, else the lowest of the other tiers'. */
-async function minPagesFor(tierId: string): Promise<number | null> {
-  const own = await current(tierId);
-  if (own) return own.minPages;
-  const rows = await query('select min(min_pages) as m from catalog_tiers');
-  return rows[0]?.m == null ? null : Number(rows[0].m);
 }
 
 export function createCatalog({ now }: { now: () => number }) {
@@ -118,12 +110,12 @@ export function createCatalog({ now }: { now: () => number }) {
     const t = await current(String(orderSpec.tier));
     if (!t) return { refused: 'not-for-sale' };
     const pages = orderSpec.pages;
-    if (typeof pages !== 'number' || !Number.isInteger(pages) || pages < t.minPages || pages > t.maxPages) return { refused: 'pages' };
+    if (typeof pages !== 'number' || !Number.isInteger(pages) || pages < MIN_PAGES || pages > t.maxPages) return { refused: 'pages' };
     const given: Quote = {
       quoteId: randomUUID(),
       userId,
       tierId: orderSpec.tier,
-      pageRange: [t.minPages, t.maxPages],
+      pageRange: [MIN_PAGES, t.maxPages],
       price: { minor: t.prices[currency], currency },
       at: now(),
     };
@@ -131,7 +123,7 @@ export function createCatalog({ now }: { now: () => number }) {
       given.quoteId,
       userId,
       given.tierId,
-      t.minPages,
+      MIN_PAGES,
       t.maxPages,
       given.price.minor,
       currency,
@@ -157,28 +149,29 @@ export function createCatalog({ now }: { now: () => number }) {
   function setTier(tierId: string, terms: TierInput, { by }: { by: string }): Promise<{ ok: { since: number } } | { refused: SetTierRefusal[] }> {
     return tx(async () => {
       if (!TIER_IDS.includes(tierId)) return { refused: [{ field: 'tierId', reason: 'out-of-range' as const }] };
-      const min = await minPagesFor(tierId);
-      if (min === null) return { refused: [{ field: 'minPages', reason: 'missing' as const }] };
-      const bad = refusals(terms, min);
+      const bad = refusals(terms);
       if (bad.length) return { refused: bad };
-      return { ok: await addTerms(tierId, min, terms, now(), by) };
+      return { ok: await addTerms(tierId, terms, now(), by) };
     });
   }
 
   /** Local development and tests only: runs `setup()`, then adds the owner's planning prices from the seed file to each tier that has none. */
   async function seedLocal(): Promise<void> {
     await setup();
-    const seed = JSON.parse(readFileSync(seedFile, 'utf8')) as { minPages: number; tiers: Record<string, TierInput> };
+    const seed = JSON.parse(readFileSync(seedFile, 'utf8')) as { tiers: Record<string, TierInput> };
     await tx(async () => {
       for (const [tierId, terms] of Object.entries(seed.tiers)) {
-        if (!(await current(tierId))) await addTerms(tierId, seed.minPages, terms, now(), 'seed');
+        if (!(await current(tierId))) await addTerms(tierId, terms, now(), 'seed');
       }
     });
   }
 
-  /** Erases the user's quotes (account-deletion.md); the tiers and prices hold no user. */
+  /** Erases the user's quotes and takes the user's id off the terms they set; the terms stay (account-deletion.md: no user in `catalog_tiers`). */
   async function eraseUser(userId: string, _bookIds?: readonly string[]): Promise<void> {
-    await query('delete from catalog_quotes where user_id = $1', [userId]);
+    await tx(async () => {
+      await query('delete from catalog_quotes where user_id = $1', [userId]);
+      await query('update catalog_tiers set changed_by = null where changed_by = $1', [userId]);
+    });
   }
 
   return { setup, seedLocal, tier, tierTerms, quote, quoteById, setTier, eraseUser };

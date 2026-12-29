@@ -1,13 +1,13 @@
 -- One row per change of a tier's terms; a change adds a row and overwrites none. The latest row (highest id) is current.
+-- changed_by is the admin who set the terms, or 'seed'; account erasure sets it to null.
 create table catalog_tiers (
   id bigserial primary key,
   tier_id text not null,
-  min_pages integer not null check (min_pages > 0),
-  max_pages integer not null check (max_pages >= min_pages),
+  max_pages integer not null check (max_pages > 0),
   image_count integer not null check (image_count > 0),
   chapter_cap integer not null check (chapter_cap > 0),
   since bigint not null,
-  changed_by text not null
+  changed_by text
 );
 create index catalog_tiers_tier on catalog_tiers (tier_id, id);
 

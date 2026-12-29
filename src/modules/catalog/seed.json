@@ -1,5 +1,4 @@
 {
-  "minPages": 24,
   "tiers": {
     "basic": { "maxPages": 50, "imageCount": 5, "chapterCap": 7, "prices": { "INR": 2300, "USD": 96 } },
     "premium": { "maxPages": 300, "imageCount": 10, "chapterCap": 45, "prices": { "INR": 12200, "USD": 214 } }
