@@ -264,10 +264,12 @@ test('AC4: given a target word count, a valid answer far from it is asked for ag
   const base = chapterAnswer('en', 0);
   const w = wordsIn(base);
   const longer = structuredClone(base);
-  longer.sections.push(...structuredClone(base.sections));
+  for (let i = 0; i < 3; i++) longer.sections.push(...structuredClone(base.sections));
   const answers = [base, longer, 'garbage'];
   const t = setup((request, n) => answers[n]);
-  const target = Math.round((w + wordsIn(longer)) / 2 + 20);
+  const target = 1000;
+  const near = (words: number) => Math.abs(words - target) / target;
+  assert.ok(near(w) > 0.2 && near(wordsIn(longer)) > 0.2 && near(wordsIn(longer)) < near(w), 'both answers miss, the second by less');
   const { part, words } = await t.writer.writePart(specOf('en', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 }, { targetWords: target });
   assert.equal(t.calls.length, 3, 'asked again until the calls ran out');
   assert.match(t.calls[1].prompt, new RegExp(`${w} words`));
@@ -314,12 +316,12 @@ test('AC5: by default outline goes to the outline row and a chapter and the back
   for (const call of book.calls) {
     assert.equal(call.route.provider, 'deepseek');
     assert.equal(call.route.model, 'deepseek-flash');
-    assert.equal(call.tier, 'basic');
+    assert.equal(call.tier, 'standard', 'the order\'s tier');
   }
 });
 
 test('AC5: any provider by setting: a row of settings re-routes the write calls and the outline stays', async () => {
-  const t = setup(bySequence('en', 1), { AI_WRITE_BASIC_MODEL: 'other-model' });
+  const t = setup(bySequence('en', 1), { AI_WRITE_STANDARD_MODEL: 'other-model' });
   const outline = await t.writer.outline(specOf('en'));
   await t.writer.writePart(specOf('en', 7, outline), { kind: 'chapter', chapter: 0 });
   assert.deepEqual(t.calls.map((c) => c.route.model), ['deepseek-flash', 'other-model']);

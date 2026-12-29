@@ -7,6 +7,7 @@ import { AiTextError, type Adapter, type CompleteRequest, type CompleteResult, t
 export { settingsFromEnv } from './settings.ts';
 export type { AiSettings, Env } from './settings.ts';
 export { fakeAdapter } from './adapters/fake.ts';
+export { schemaProblem } from './schema-check.ts';
 export { AiTextError } from './types.ts';
 export type { Adapter, AdapterRequest, CompleteRequest, CompleteResult, FailureKind, JsonSchema, Purpose, Tier, Usage } from './types.ts';
 
