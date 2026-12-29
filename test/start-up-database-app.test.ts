@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,23 +53,28 @@ test('AC5: a DATABASE_URL in the developer\'s shell is never reached: the app wr
   }
 });
 
-const folders = () => readdirSync(tmpdir()).filter((n) => n.startsWith('ebook-app-pg-'));
-
 /**
  * Starts the app on a LOCAL_PG_PORT where a server holds another folder's data: it must not start, and must leave no temporary folder.
- * `during` runs while the app tries to start.
+ * The app makes its folder in `tmpdir()`, which is shared with every other session on the machine, so the attempt runs with `TMPDIR`
+ * pointing at a folder only this call uses: what it holds afterwards is what this app left, whatever other sessions create or remove
+ * in the shared one. `during` runs while the app tries to start.
  */
 async function assertRefusedAndClean(during: () => void = () => {}): Promise<void> {
   const other = await startTestPg();
+  const own = mkdtempSync(join(tmpdir(), 'ebk-'));
+  const was = process.env.TMPDIR;
   try {
     const port = Number(new URL(other.url).port);
-    const before = folders();
+    process.env.TMPDIR = own;
     const attempt = startApp({ APP_MODE: 'local', LOCAL_PG_PORT: String(port) });
     during();
     await assert.rejects(attempt, /app exited with \d+[\s\S]*LOCAL_PG_PORT/);
     assert.deepEqual(await tables(other.url), []);
-    assert.deepEqual(folders(), before, 'the app that did not start left its temporary folder');
+    assert.deepEqual(readdirSync(own), [], 'the app that did not start left its temporary folder');
   } finally {
+    if (was === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = was;
+    rmSync(own, { recursive: true, force: true });
     await other.stop();
   }
 }
