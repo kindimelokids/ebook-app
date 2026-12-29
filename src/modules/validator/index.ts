@@ -1,3 +1,4 @@
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { migrate, query } from '../db/index.ts';
 import { pageRange, schemaProblem, validate, type BookContent, type PartRef } from '../book-model/index.ts';
@@ -23,7 +24,8 @@ export type CostRef = { bookId?: string; jobId?: string; attempt?: number; order
 /** `createdAt` is the `Version.createdAt` the version will carry; required, and a missing or malformed one fails the `schema` check (A24). */
 export type FreeChecksContext = { costRef?: CostRef; createdAt: string };
 
-const migrations = fileURLToPath(new URL('./migrations', import.meta.url));
+// A path, not a `new URL` of the folder: the bundler reads a `new URL` as an asset to resolve, and a folder is none.
+const migrations = join(dirname(fileURLToPath(import.meta.url)), 'migrations');
 
 /** Creates this module's tables. Start-up calls it once, after `db.connect`. */
 export const setup = (): Promise<void> => migrate('validator', migrations);
