@@ -348,3 +348,61 @@ test('AC4: version(id) of an id nothing has answers null', async () => {
 test('AC1-AC4: library\'s index exports the calls the map names for this part, and nothing of the adapters', () => {
   for (const name of ['setup', 'createBook', 'addVersion', 'seal', 'dropUnmade', 'version']) assert.equal(typeof (library as Record<string, unknown>)[name], 'function', name);
 });
+
+// p6-f08-12 AC1, AC2, AC4, AC5, written first: `screenPdf(userId, versionId)`, the local route's one read of a version's file.
+/** Connects the store again with a reader that records each `get`'s options, and answers the list of them. */
+const recordGets = () => {
+  const gets: { prefix: string; key: string; fresh: boolean | undefined }[] = [];
+  blobs.close();
+  const inner = blobs.localFolder(dir);
+  blobs.connect({
+    ...inner,
+    async get(prefix, key, options) {
+      gets.push({ prefix, key, fresh: options?.fresh });
+      return inner.get(prefix, key, options);
+    },
+  });
+  return gets;
+};
+
+test('p6-f08-12 AC1: screenPdf gives the owner the stored file byte for byte and the book\'s title, read fresh from library/', async () => {
+  const bookId = await newBook();
+  const kept = await add(bookId, { text: '%PDF-1.7 the screen file', body: content('Bees & Hives') });
+  assert.ok('versionId' in kept);
+  const gets = recordGets();
+  const answer = await library.screenPdf('user-1', kept.versionId);
+  assert.ok('pdf' in answer, JSON.stringify(answer));
+  assert.equal(new TextDecoder().decode(answer.pdf), '%PDF-1.7 the screen file');
+  assert.equal(answer.title, 'Bees & Hives');
+  assert.deepEqual(gets.map((g) => [g.prefix, g.fresh]), [['library', true]], 'one fresh read of library/ (ADR 0006)');
+});
+
+test('p6-f08-12 AC2: another user\'s version, an unknown id and a string that is not an id answer one and the same refusal, and read no file', async () => {
+  const bookId = await newBook();
+  const kept = await add(bookId);
+  assert.ok('versionId' in kept);
+  const gets = recordGets();
+  const answers = await Promise.all(
+    [['user-2', kept.versionId], ['user-1', '00000000-0000-4000-8000-000000000000'], ['user-1', 'not an id'], ['user-1', '../../etc/passwd'], ['user-1', '']].map(([user, id]) =>
+      library.screenPdf(user, id),
+    ),
+  );
+  for (const a of answers) assert.deepEqual(a, { refused: 'not-found' });
+  assert.equal(gets.length, 0, 'a refused request reads no file');
+});
+
+test('p6-f08-12 AC4: the owner\'s version whose file is gone from storage answers file-missing, and nothing is made again', async () => {
+  const bookId = await newBook();
+  const kept = await add(bookId);
+  assert.ok('versionId' in kept);
+  rmSync(join(dir, 'library'), { recursive: true, force: true });
+  const before = puts.length;
+  assert.deepEqual(await library.screenPdf('user-1', kept.versionId), { refused: 'file-missing' });
+  assert.equal(puts.length, before, 'no file was put');
+  assert.equal(filesOnDisk(), 0);
+  assert.equal((await rows('library_files')).length, 1, 'the file row is left as it was');
+});
+
+test('p6-f08-12 AC1: library\'s index exports screenPdf', () => {
+  assert.equal(typeof (library as Record<string, unknown>).screenPdf, 'function');
+});
