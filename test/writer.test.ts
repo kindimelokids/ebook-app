@@ -128,6 +128,92 @@ test('AC1: an English outline for a Hindi book is refused and asked again; a Hin
   assert.match(outline.title, /\p{Script=Devanagari}/u);
 });
 
+/** The share of a text's letters that are Devanagari letters: marks (vowel signs, virama, anusvara) and digits are not letters. */
+const devaShare = (text: string): number => [...text.matchAll(/(?=\p{Script=Devanagari})\p{L}/gu)].length / [...text.matchAll(/\p{L}/gu)].length;
+
+/** A Hindi outline whose parts are replaced by what a test gives. */
+const hindiOutline = (change: { title?: string; chapters?: string[] }) => {
+  const base = outlineAnswer('hi', 5);
+  return { title: change.title ?? base.title, chapters: (change.chapters ?? base.chapters.map((c: any) => c.title)).map((title: string) => ({ title })) };
+};
+
+test('AC1: the Devanagari share counts letters only: a Hindi chapter with 45% Devanagari letters is refused naming its running text, and asked again', async () => {
+  const mixed = chapterAnswer('hi', 0);
+  const english = chapterAnswer('en', 0);
+  mixed.intro = english.intro;
+  mixed.summary = english.summary;
+  mixed.sections[0] = { ...mixed.sections[0], paragraphs: english.sections[0].paragraphs, callouts: english.sections[0].callouts };
+  const running = [mixed.intro, ...mixed.sections.flatMap((s: any) => [...s.paragraphs, ...s.callouts.map((c: any) => c.text)]), ...mixed.summary].join(' ');
+  const share = devaShare(running);
+  assert.ok(share > 0.4 && share < 0.5, `the chapter built is ${share} Devanagari letters`);
+  const t = setup((request, n) => (n === 0 ? mixed : chapterAnswer('hi', 0)));
+  const { part } = await t.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
+  assert.equal(t.calls.length, 2);
+  assert.match(t.calls[1].prompt, /running text is not in Hindi/);
+  assert.deepEqual(part, chapterAnswer('hi', 0));
+});
+
+test('AC1: Hindi vowel signs are not letters: "Read the किताबें" (30% Devanagari letters) is refused as a book title', async () => {
+  assert.ok(devaShare('Read the किताबें') < 0.5);
+  const t = setup((request, n) => (n === 0 ? hindiOutline({ title: 'Read the किताबें' }) : outlineAnswer('hi', 3)));
+  await t.writer.outline(specOf('hi'));
+  assert.equal(t.calls.length, 2);
+  assert.match(t.calls[1].prompt, /the title is not in Hindi/);
+});
+
+test('AC1: “quoted” English is left out of the count: a heading with a quoted English term between Hindi words is accepted', async () => {
+  const title = 'मेनू में “Format Cells and Number Formatting” चुनें';
+  const t = setup(() => hindiOutline({ title }));
+  assert.equal((await t.writer.outline(specOf('hi'))).title, title);
+  assert.equal(t.calls.length, 1);
+  const inChapter = chapterAnswer('hi', 0);
+  inChapter.sections[0].heading = title;
+  const c = setup(() => inChapter);
+  await c.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
+  assert.equal(c.calls.length, 1);
+});
+
+test('AC1: English is not hidden by quotes: a title in English wholly between quotes is not accepted for what is outside them', async () => {
+  const t = setup((request, n) => (n === 0 ? hindiOutline({ title: 'Read “the किताबें” and then keep reading it carefully' }) : outlineAnswer('hi', 3)));
+  await t.writer.outline(specOf('hi'));
+  assert.equal(t.calls.length, 2);
+});
+
+test('AC2: a Hindi outline whose title alone is in English is refused naming the title, and asked again', async () => {
+  const t = setup((request, n) => (n === 0 ? hindiOutline({ title: outlineAnswer('en', 1).title }) : outlineAnswer('hi', 3)));
+  const outline = await t.writer.outline(specOf('hi'));
+  assert.equal(t.calls.length, 2);
+  assert.match(t.calls[1].prompt, /the title is not in Hindi/);
+  assert.deepEqual(outline, outlineAnswer('hi', 3));
+});
+
+test('AC2: a Hindi outline whose chapter titles alone are in English is refused naming them, and asked again', async () => {
+  const english = outlineAnswer('en', 3).chapters.map((c: any) => c.title);
+  const t = setup((request, n) => (n === 0 ? hindiOutline({ chapters: english }) : outlineAnswer('hi', 3)));
+  await t.writer.outline(specOf('hi'));
+  assert.equal(t.calls.length, 2);
+  assert.match(t.calls[1].prompt, /the chapter titles is not in Hindi/);
+});
+
+test('AC1: an outline with 3 of its 5 chapter titles in English is refused: the titles are judged together, by letters', async () => {
+  const hindi = outlineAnswer('hi', 5).chapters.map((c: any) => c.title);
+  const english = outlineAnswer('en', 5).chapters.map((c: any) => c.title);
+  const chapters = [english[0], hindi[1], english[2], hindi[3], english[4]];
+  assert.ok(devaShare(chapters.join(' ')) < 0.5);
+  const t = setup((request, n) => (n === 0 ? hindiOutline({ chapters }) : outlineAnswer('hi', 5)));
+  await t.writer.outline(specOf('hi'));
+  assert.equal(t.calls.length, 2);
+  assert.match(t.calls[1].prompt, /the chapter titles is not in Hindi/);
+});
+
+test('AC2: an English back cover for a Hindi book is refused naming it, and asked again; the Hindi one is kept', async () => {
+  const t = setup((request, n) => (n === 0 ? backCoverAnswer('en') : backCoverAnswer('hi')));
+  const { part } = await t.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'back-cover' });
+  assert.equal(t.calls.length, 2);
+  assert.match(t.calls[1].prompt, /the back cover is not in Hindi/);
+  assert.deepEqual(part, backCoverAnswer('hi'));
+});
+
 test('AC1: an outline over the chapter cap K is refused and asked again, with the cap in the message', async () => {
   const t = setup((request, n) => outlineAnswer('en', n === 0 ? 5 : 3));
   const outline = await t.writer.outline(specOf('en', 3));
