@@ -1,0 +1,5 @@
+# Test-first suites whose implementer cards are still open. `npm test` skips every *.test.ts under a listed directory;
+# run one by hand with ADR 0010's command (node --import ./test/helpers/tsx-register.ts --test ... tests/<dir>/*.test.ts).
+# One line per suite:  <dir>  <implementer card> [<implementer card>...]
+# The last implementer card to make the suite pass removes its line. A line that names a directory that does not
+# exist, or no card, fails `npm test` (the script is in package.json).
