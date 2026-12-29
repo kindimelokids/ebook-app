@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { digitsToAscii, t, type Lang } from '../languages/index.ts';
 import type { DraftAnswer } from './orders.ts';
-import { Button, Check, Field, Hint, Notice, Tile } from '../ui-kit/index.ts';
+import { Button, Check, Field, FieldError, Hint, Notice, Tile } from '../ui-kit/index.ts';
 import {
   BOOK_TYPES,
   LEVELS,
@@ -90,6 +90,8 @@ export function OrderForm({ lang, tiers = {}, initial, goOn = unreachable }: { l
    */
   const problems = told?.kind === 'problems' ? told.problems : checkForm(form, tiers).filter((p) => p.field === 'pages' && p.reason !== 'missing');
   const errorAt = (field: Problem['field']) => problems.filter((p) => p.field === field).map((p) => problemText(p, lang))[0];
+  const typeError = errorAt('type');
+  const tierError = errorAt('tier');
   const update = (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch }));
   const shown = (s: Step) => !ready || step === s;
 
@@ -147,6 +149,7 @@ export function OrderForm({ lang, tiers = {}, initial, goOn = unreachable }: { l
             />
           ))}
         </div>
+        {typeError && <FieldError field="type">{typeError}</FieldError>}
         <Field label={t('form.language.label', lang)} hint={t('form.language.hint', lang)} error={errorAt('language')} errorFor="language">
           <select
             className="in"
@@ -175,6 +178,7 @@ export function OrderForm({ lang, tiers = {}, initial, goOn = unreachable }: { l
             />
           ))}
         </div>
+        {tierError && <FieldError field="tier">{tierError}</FieldError>}
         <Field label={t('form.pages.label', lang)} hint={t('form.pages.hint', lang)} error={errorAt('pages')} errorFor="pages">
           <input
             className="in"

@@ -369,8 +369,17 @@ for (const lang of ['en', 'hi'] as const) {
   });
 
   test(`round 1 High 1 (${lang}): a kept order whose tier is no longer for sale opens with the same message, and the form stays`, { timeout: 120_000 }, async () => {
-    const [{ order_id: id }] = await rowsOf('select order_id from orders_orders order by created_at desc limit 1');
-    assert.ok(id, 'no kept order to reopen');
+    const first = await open('/new', lang);
+    await type(first, 'textarea[name=topic]', lang === 'hi' ? 'कोई विषय' : 'bees');
+    await go(first, 'shape');
+    await click(first, 'input[name=type][value=course]');
+    await choose(first, 'select[name=language]', 'en');
+    await click(first, 'input[name=tier][value=basic]');
+    await type(first, 'input[name=pages]', '30');
+    await go(first, 'extras');
+    await click(first, '[data-go-on]');
+    await first.waitFor(`document.querySelector('form[data-order-id]')`, 30_000);
+    const id = await first.eval<string>(`document.querySelector('form').dataset.orderId`);
     await rowsOf(`update orders_orders set form = jsonb_set(jsonb_set(form, '{tier}', '"standard"'), '{pages}', '"5"') where order_id = $1`, [id]);
     const page = await open(`/new?order=${id}`, lang);
     await go(page, 'shape');
@@ -388,7 +397,7 @@ test('round 1 Medium 2: a type or a tier left out is named next to its tiles, in
       const where = `[data-step=shape] [data-error=${field}]`;
       assert.ok(await exists(page, where), `${lang}: no message by the ${field} tiles`);
       const message = await textOf(page, where);
-      assert.equal(message, (await textOf(page, `[data-notice=form-incomplete]`)).includes(message) ? message : '', `${lang}: the notice and the tiles say different things`);
+      assert.ok((await textOf(page, '[data-notice=form-incomplete]')).includes(message), `${lang}: the notice and the tiles say different things`);
       if (lang === 'hi') assert.doesNotMatch(message, /\p{Script=Latin}/u, field);
     }
     await go(page, 'shape');

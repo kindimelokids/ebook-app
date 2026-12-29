@@ -17,6 +17,7 @@ import {
   checkForm,
   parseForm,
   type FormState,
+  type Problem,
 } from '../src/modules/orders/form-model.ts';
 import { problemText } from '../src/modules/orders/problem-words.ts';
 import { t } from '../src/modules/languages/index.ts';
@@ -173,7 +174,7 @@ test('round 1 High 1: with no tier to give a range, the page-count message is "a
   const notWhole = { field: 'pages', reason: 'not-whole', tier: null, range: null } as const;
   assert.equal(problemText(notWhole, 'en'), 'The number of pages must be a whole number. At least 24 pages.');
   assert.equal(problemText(notWhole, 'hi'), `${t('form.error.pages.whole', 'hi')} कम से कम 24 पन्ने।`);
-  const ranged = { field: 'pages', reason: 'too-many', tier: 'basic', range: [24, 50] } as const;
+  const ranged: Problem = { field: 'pages', reason: 'too-many', tier: 'basic', range: [24, 50] };
   assert.equal(problemText(ranged, 'en'), 'Basic: 24 to 50 pages.');
   assert.equal(problemText(ranged, 'hi'), 'बेसिक: 24 से 50 पन्ने।');
 });
