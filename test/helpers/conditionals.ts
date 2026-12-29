@@ -63,6 +63,7 @@ export function findConditionals(): Conditional[] {
 export const KNOWN: { file: string; condition: string; reaches: Key[] }[] = [
   { file: 'src/modules/orders/order-form.tsx', condition: "extra === 'checklist'", reaches: ['extra.checklist.hint'] },
   { file: 'src/modules/orders/order-form.tsx', condition: "form.type === 'picture'", reaches: ['form.picture.notice.title'] },
+  { file: 'src/modules/orders/order-form.tsx', condition: "told?.kind === 'problems'", reaches: ['form.error.title', 'form.error.note'] },
   { file: 'src/modules/orders/order-form.tsx', condition: "told?.kind === 'topic'", reaches: ['form.refused.title'] },
   { file: 'src/modules/orders/order-form.tsx', condition: "told?.kind === 'try-again'", reaches: ['form.unavailable.title'] },
   { file: 'src/modules/ui-kit/components.tsx', condition: 'nav.length > 0', reaches: ['nav.newBook'] },
@@ -70,4 +71,7 @@ export const KNOWN: { file: string; condition: string; reaches: Key[] }[] = [
   { file: 'src/modules/ui-kit/components.tsx', condition: 'nav.length > 0', reaches: ['nav.newBook'] },
   { file: 'src/modules/ui-kit/components.tsx', condition: 'props.hint', reaches: ['form.topic.hint'] },
   { file: 'src/modules/ui-kit/components.tsx', condition: 'props.hint', reaches: ['form.sensitive.hint'] },
+  { file: 'src/modules/ui-kit/components.tsx', condition: 'props.error', reaches: ['form.error.topic', 'form.error.language', 'form.error.pages', 'form.error.pages.whole', 'form.error.pages.min'] },
+  { file: 'src/modules/orders/order-form.tsx', condition: 'typeError', reaches: ['form.error.type'] },
+  { file: 'src/modules/orders/order-form.tsx', condition: 'tierError', reaches: ['form.error.tier'] },
 ];

@@ -125,6 +125,9 @@ p { margin: 0; }
 .field { display: block; }
 .field > .lab { display: block; font-weight: var(--fw-bold); margin-block-end: var(--s-1); }
 .field .hint-t { display: block; font-size: var(--fs-sm); color: var(--c-ink-soft); margin-block-start: var(--s-1); }
+.msg.err { display: flex; gap: var(--s-2); margin-block-start: var(--s-1); font-size: var(--fs-sm); color: var(--c-danger); }
+.msg.err .ico { flex: none; }
+.field.err .in { border-color: var(--c-danger); }
 .in { display: block; width: 100%; min-height: var(--size-tap); padding: var(--s-2) var(--s-4); border: var(--bw-2) solid var(--c-line); border-radius: var(--r-md); background: var(--c-card); font: inherit; color: var(--c-ink); }
 textarea.in { min-height: var(--h-area); resize: vertical; }
 .check { display: flex; gap: var(--s-3); align-items: flex-start; padding: var(--s-3) 0; }

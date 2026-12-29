@@ -35,7 +35,7 @@ const form = (o: Partial<FormState> = {}): FormState => ({
   topic: 'Beekeeping for beginners', sensitive: false, type: 'course', language: 'en', tier: 'basic', pages: '30', level: 'adult', extras: [], ...o,
 });
 const now = () => Date.UTC(2026, 11, 29, 9, 0, 0);
-const catalog = {};
+const catalog = { tier: async (id: string) => (id === 'basic' ? { maxPages: 50 } : id === 'premium' ? { maxPages: 300 } : { refused: 'not-for-sale' as const }) };
 const accounts = { isClosing: async () => false };
 
 type Check = TopicCheck;

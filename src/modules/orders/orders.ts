@@ -4,14 +4,18 @@ import { fileURLToPath } from 'node:url';
 import { migrate, query, tx } from '../db/index.ts';
 import type { TopicCheck } from '../content-policy/index.ts';
 import type { Lang } from '../languages/index.ts';
-import type { FormState } from './form-model.ts';
+import { TIERS, checkForm, levelFor, withPagesIn09, type FormState, type Level, type Limits, type Problem } from './form-model.ts';
 
 // Not `new URL('./migrations', import.meta.url)`: the bundler reads that as an asset to resolve, and a folder is none.
 const migrations = join(dirname(fileURLToPath(import.meta.url)), 'migrations');
 
-/** What `draft` answers: the order, or why the form is not taken (a topic refused or not checkable, or an order that is not the user's open one). */
+/**
+ * What `draft` answers: the order, or why the form is not taken: a field missing or a page count out of range (`incomplete`, each problem
+ * named), a topic refused or not checkable, or an order that is not the user's open one.
+ */
 export type DraftAnswer =
   | { orderId: string }
+  | { refused: 'incomplete'; problems: Problem[]; orderId: string }
   | { refused: 'topic'; category: string; reason: string; orderId: string }
   | { refused: 'check-unavailable'; orderId: string }
   | { refused: 'not-found' };
@@ -22,7 +26,7 @@ export type DraftAnswer =
  */
 export type OrdersDeps = {
   now: () => number;
-  catalog: object;
+  catalog: { tier: (tierId: string) => Promise<{ maxPages: number } | { refused: string }> };
   accounts: object;
   billing?: object;
   contentPolicy?: { checkTopic: (topic: string, lang: Lang, costRef: { orderRef: string }) => Promise<TopicCheck> };
@@ -43,16 +47,35 @@ const answerFor = (orderId: string, check: TopicCheck | null): DraftAnswer => {
   return { orderId };
 };
 
-export function createOrders({ now, contentPolicy }: OrdersDeps) {
+export function createOrders({ now, catalog, contentPolicy }: OrdersDeps) {
+  /** The tiers `catalog` sells, each with its maximum pages (a tier it does not sell, Standard until the admin sets it, is absent). */
+  async function tiers(): Promise<Limits> {
+    const limits: Limits = {};
+    for (const tier of TIERS) {
+      const terms = await catalog.tier(tier);
+      if ('maxPages' in terms) limits[tier] = terms.maxPages;
+    }
+    return limits;
+  }
+
+  /** The user's open order `orderId` as entered, with the reader level it carries; null for another user's, an unknown or a closed one. */
+  async function draftOf(orderId: string, { userId }: { userId: string }): Promise<{ orderId: string; form: FormState; level: Level | null } | null> {
+    const [row] = await query("select form from orders_orders where order_id = $1 and user_id = $2 and state = 'open'", [orderId, userId]);
+    return row ? { orderId, form: row.form as FormState, level: levelFor(row.form as FormState) } : null;
+  }
+
   /**
-   * Keeps the form as the user's open order, a new one or `orderId`'s, and runs the topic check, the last step, outside any transaction.
+   * Keeps the form as entered as the user's open order, a new one or `orderId`'s (a page count in a script's own digits kept in 0-9; the
+   * reader level the order carries is the one chosen, else the type's default, read with `draftOf`), refuses a form that is incomplete or whose page count is out of range with each problem
+   * named, and only then runs the topic check, the last step, outside any transaction: a refusal decided without a model call spends none.
    * An outcome is kept with the topic and language it was computed for and is never used for another: writing a form that changes either
    * clears it in the same statement, so a row never holds a topic with another topic's outcome, even if the check never returns or no
    * `contentPolicy` is built in (`accept` then finds none and refuses). The check runs when no outcome is kept or the kept one is
    * `unavailable`; otherwise the kept outcome is answered again. A fresh outcome is written only if the row is still open and holds the
    * topic and language it was computed for, else it is dropped (the next `draft` of an open order checks again).
    */
-  async function draft(form: FormState, { userId, orderId }: { userId: string; orderId?: string }): Promise<DraftAnswer> {
+  async function draft(entered: FormState, { userId, orderId }: { userId: string; orderId?: string }): Promise<DraftAnswer> {
+    const form = withPagesIn09(entered);
     let id: string;
     let kept: TopicCheck | null = null;
     if (orderId === undefined) {
@@ -74,6 +97,8 @@ export function createOrders({ now, contentPolicy }: OrdersDeps) {
       if (!row) return { refused: 'not-found' };
       kept = row.topic_check as TopicCheck | null;
     }
+    const problems = checkForm(form, await tiers());
+    if (problems.length > 0) return { refused: 'incomplete', problems, orderId: id };
     if (!contentPolicy) return { orderId: id };
     if (kept !== null && !('unavailable' in kept)) return answerFor(id, kept);
 
@@ -91,5 +116,5 @@ export function createOrders({ now, contentPolicy }: OrdersDeps) {
     return answerFor(id, outcome);
   }
 
-  return { draft };
+  return { draft, draftOf, tiers };
 }

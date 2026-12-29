@@ -20,6 +20,21 @@ export const LANGS: readonly LangInfo[] = [
 
 export const OFFERED: readonly Lang[] = ['en', 'hi'];
 
+/** The code point of the digit zero in each script the nine languages are written in (Urdu has both the Arabic-Indic and its own set). */
+const ZEROS = [0x660, 0x6f0, 0x966, 0x9e6, 0xbe6, 0xc66, 0xce6, 0xd66];
+
+/**
+ * The text with every digit of a script's own (Devanagari, Bengali, Tamil, Telugu, Kannada, Malayalam, Arabic-Indic) as 0-9: a number
+ * a user typed in their own digits is read as that number and shown back in 0-9 (f12 AC9, owner 2026-12-22). Other characters stay.
+ */
+export function digitsToAscii(text: string): string {
+  return Array.from(text, (ch) => {
+    const code = ch.codePointAt(0) as number;
+    const zero = ZEROS.find((z) => code >= z && code < z + 10);
+    return zero === undefined ? ch : String(code - zero);
+  }).join('');
+}
+
 const catalogues: Record<Lang, Record<Key, string>> = { en, hi };
 
 const isOffered = (code: string | undefined): code is Lang => OFFERED.some((l) => l === code);

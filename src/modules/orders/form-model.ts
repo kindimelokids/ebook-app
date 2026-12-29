@@ -1,4 +1,4 @@
-import { LANGS, OFFERED, type Lang } from '../languages/index.ts';
+import { LANGS, OFFERED, digitsToAscii, type Lang } from '../languages/index.ts';
 
 export const BOOK_TYPES = ['course', 'reference', 'howto', 'picture'] as const;
 export const TIERS = ['basic', 'standard', 'premium'] as const;
@@ -17,7 +17,8 @@ export type FormState = {
   topic: string;
   sensitive: boolean;
   type: BookType | null;
-  language: Lang | null;
+  /** A book language `languages` offers, or what a crafted request sent in its place: `checkForm` refuses the latter by name. */
+  language: string | null;
   tier: Tier | null;
   pages: string;
   level: Level | null;
@@ -49,12 +50,69 @@ export function toggleExtra(form: FormState, extra: Extra): FormState {
   return { ...form, extras: on ? form.extras.filter((e) => e !== extra) : [...form.extras, extra] };
 }
 
+/** The fewest pages any book has: the bottom of the range of every tier (`catalog` gives each tier's top). */
+export const MIN_PAGES = 24;
+
+/** The reader level a type has when the user chose none (f02 AC8). */
+export const LEVEL_DEFAULT: Record<BookType, Level> = { picture: 'child', reference: 'expert', course: 'adult', howto: 'adult' };
+
+/** The reader level the order carries: the one chosen, else the type's default, none while neither is known. */
+export const levelFor = (form: FormState): Level | null => form.level ?? (form.type === null ? null : LEVEL_DEFAULT[form.type]);
+
+/** A page count as a whole number, typed in 0-9 or in a script's own digits; null when it is not one ("30.5", "abc", nothing). */
+export function readPages(text: string): number | null {
+  const typed = digitsToAscii(text.trim());
+  return /^-?\d+$/.test(typed) ? Number(typed) : null;
+}
+
+/** The tiers on sale, each with its maximum pages, as `catalog` gives them; a tier not for sale is absent. */
+export type Limits = Partial<Record<Tier, number>>;
+
+/** What stops a form going on to the price: the field, and why. The page range comes with a page-count problem when the tier gives one. */
+export type Problem =
+  | { field: 'topic' | 'type' | 'language' | 'tier' | 'pages'; reason: 'missing' }
+  | { field: 'language'; reason: 'not-offered' }
+  | { field: 'tier'; reason: 'not-for-sale' }
+  | { field: 'pages'; reason: 'not-whole' | 'too-few' | 'too-many'; tier: Tier | null; range: [number, number] | null };
+
+/**
+ * Every problem of the form, in the order of its fields: a field not filled in, a book language the core does not offer, a tier not for
+ * sale, and a page count that is not a whole number or is outside 24 to the tier's maximum (the range comes with it when the tier gives one).
+ */
+export function checkForm(form: FormState, limits: Limits): Problem[] {
+  const out: Problem[] = [];
+  if (form.topic.trim() === '') out.push({ field: 'topic', reason: 'missing' });
+  if (form.type === null) out.push({ field: 'type', reason: 'missing' });
+  if (form.language === null) out.push({ field: 'language', reason: 'missing' });
+  else if (!member(OFFERED, form.language)) out.push({ field: 'language', reason: 'not-offered' });
+  if (form.tier === null) out.push({ field: 'tier', reason: 'missing' });
+  else if (limits[form.tier] === undefined) out.push({ field: 'tier', reason: 'not-for-sale' });
+  if (form.pages.trim() === '') {
+    out.push({ field: 'pages', reason: 'missing' });
+    return out;
+  }
+  const max = form.tier === null ? undefined : limits[form.tier];
+  const range: [number, number] | null = max === undefined ? null : [MIN_PAGES, max];
+  const tier = range === null ? null : form.tier;
+  const pages = readPages(form.pages);
+  if (pages === null) out.push({ field: 'pages', reason: 'not-whole', tier, range });
+  else if (pages < MIN_PAGES) out.push({ field: 'pages', reason: 'too-few', tier, range });
+  else if (range !== null && pages > range[1]) out.push({ field: 'pages', reason: 'too-many', tier, range });
+  return out;
+}
+
+/** The form with a page count typed in a script's own digits kept in 0-9; any other text is left as entered. */
+export const withPagesIn09 = (form: FormState): FormState => {
+  const pages = readPages(form.pages);
+  return pages === null ? form : { ...form, pages: String(pages) };
+};
+
 const member = <T extends string>(list: readonly T[], value: unknown): value is T => list.some((x) => x === value);
 
 /**
  * The form as `input` holds it, or null when `input` is not a form the order form builds: a request from a browser is not trusted to be
- * one. Whether the fields are complete or in range is not asked here (the form's own checks do that); only that each has the kind of
- * value it has, and nothing else is kept.
+ * one. Whether the fields are complete or in range is not asked here (`checkForm` does that, in `draft`); only that each has the kind of
+ * value it has, and nothing else is kept. A book language the core does not offer passes, for `checkForm` to refuse by name.
  */
 export function parseForm(input: unknown): FormState | null {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) return null;
@@ -62,7 +120,7 @@ export function parseForm(input: unknown): FormState | null {
   const { topic, sensitive, type, language, tier, pages, level, extras } = f;
   if (typeof topic !== 'string' || typeof sensitive !== 'boolean' || typeof pages !== 'string') return null;
   if (type !== null && !member(BOOK_TYPES, type)) return null;
-  if (language !== null && !member(OFFERED, language)) return null;
+  if (language !== null && typeof language !== 'string') return null;
   if (tier !== null && !member(TIERS, tier)) return null;
   if (level !== null && !member(LEVELS, level)) return null;
   if (!Array.isArray(extras) || !extras.every((e) => member(EXTRAS, e))) return null;

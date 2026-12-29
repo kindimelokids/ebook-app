@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { dir, OFFERED, t } from '../src/modules/languages/index.ts';
+import { dir, OFFERED, t, type Key } from '../src/modules/languages/index.ts';
 import { startApp, type Server } from './helpers/server.ts';
 import { launchChrome, type Browser, type Page } from './helpers/chrome.ts';
 import { explore } from './helpers/explore.ts';
@@ -162,7 +162,9 @@ test('AC15: every conditional that draws words is reached, and its words were se
   const all = (await everything()).filter((r) => r.lang === 'hi');
   const text = all.flatMap((r) => r.readings.flatMap((x) => x.seen.map((s) => s.text))).join('\n');
   const entries = KNOWN.flatMap((k) => k.reaches.map((key) => ({ where: `${k.file}: ${k.condition}`, key })));
-  const unseen = entries.filter((e) => !text.includes(t(e.key, 'hi'))).map((e) => `${e.where} shows "${e.key}", never seen`);
+  /** A key's Hindi words, a `{name}` in them standing for whatever was filled in (a tier's name, a number). */
+  const wordsOf = (key: Key) => new RegExp(t(key, 'hi').split(/\{\w+\}/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\s\\S]*?'));
+  const unseen = entries.filter((e) => !wordsOf(e.key).test(text)).map((e) => `${e.where} shows "${e.key}", never seen`);
   assert.deepEqual([...new Set(unseen)], [], 'a conditional the drive does not reach: drive it, or fix test/helpers/explore.ts');
 });
 
