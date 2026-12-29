@@ -24,8 +24,11 @@ export type Route = {
   apiKey: string;
 };
 
-/** What an adapter hands back: the answer text as the provider gave it, unchecked, and the usage. */
-export type AdapterAnswer = { raw: string; usage: Usage };
+/**
+ * What an adapter hands back: the answer text as the provider gave it, unchecked, and the usage. A paid answer that holds no text
+ * comes back with `problem` set (and `raw` empty), so its usage is still metered before it fails as `invalid-answer`.
+ */
+export type AdapterAnswer = { raw: string; usage: Usage; problem?: string };
 export type AdapterRequest = CompleteRequest & { route: Route; signal: AbortSignal };
 export type Adapter = (request: AdapterRequest) => Promise<AdapterAnswer>;
 

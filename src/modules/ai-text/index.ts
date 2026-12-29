@@ -23,6 +23,11 @@ export type AiTextOptions = {
   timeoutMs?: number;
 };
 
+/**
+ * A call's cost in whole paise, rounded up: `metering_usage.cost_minor` is an integer, and its module is not this one's to change.
+ * The error is under 1 paisa per call and always on the high side, so a book is never under-reported: 40 text calls overstate
+ * it by at most Rs 0.40, against a mean Basic text cost of about Rs 5.79 (ADR 0004).
+ */
 const costMinor = (route: Route, usage: Usage, usdToInr: number): number | null => {
   if (!route.price) return null;
   const usd = (usage.input.cacheHit * route.price.cached + usage.input.cacheMiss * route.price.input + usage.output * route.price.output) / 1e6;
@@ -60,6 +65,7 @@ export function createAiText(options: AiTextOptions): AiText {
     }
     // An answer that fails the schema was still paid for, so it is metered before it is checked.
     await record(request.costRef, 'ai-text', answer.usage, costMinor(route, answer.usage, settings.usdToInr));
+    if (answer.problem) throw new AiTextError('invalid-answer', answer.problem, answer.raw);
     let json: unknown;
     try {
       json = JSON.parse(answer.raw);

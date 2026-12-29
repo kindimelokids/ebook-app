@@ -60,7 +60,7 @@ export function openAiAdapter(fetch: Fetch): Adapter {
     if (!response.ok) throw new AiTextError('failed', `${route.provider} API error ${response.status}: ${reply.error?.message ?? 'no details given'}`);
     const message = reply.choices?.[0]?.message;
     const raw = strict ? message?.tool_calls?.[0]?.function?.arguments : message?.content;
-    if (typeof raw !== 'string') throw new AiTextError('invalid-answer', `the ${route.provider} answer had no ${strict ? 'tool call' : 'content'}`, '');
+    if (typeof raw !== 'string') return { raw: '', usage: usageOf(reply), problem: `the ${route.provider} answer had no ${strict ? 'tool call' : 'content'}` };
     return { raw, usage: usageOf(reply) };
   };
 }

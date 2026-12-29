@@ -5,8 +5,8 @@ import { resolve } from 'node:path';
 import { createAiText, settingsFromEnv, fakeAdapter } from '../src/modules/ai-text/index.ts';
 import { schemaProblem, unsupportedKeyword } from '../src/modules/ai-text/schema-check.ts';
 
-const ok = (value: unknown, schema: object) => assert.equal(schemaProblem(value, schema), null);
-const bad = (value: unknown, schema: object, words: RegExp) => {
+const ok = (value: unknown, schema: Record<string, unknown>) => assert.equal(schemaProblem(value, schema), null);
+const bad = (value: unknown, schema: Record<string, unknown>, words: RegExp) => {
   const problem = schemaProblem(value, schema);
   assert.ok(problem !== null, `expected a problem for ${JSON.stringify(value)}`);
   assert.match(problem, words);
