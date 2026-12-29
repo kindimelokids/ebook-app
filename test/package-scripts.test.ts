@@ -74,26 +74,62 @@ test('AC1: a suite that is not listed in tests/PENDING still fails npm test', ()
 
 const badLines: Array<[string, string]> = [
   ['a directory that does not exist', 'tests/missing  p9-card-one'],
-  ['a path outside tests/', 'src  p9-card-one'],
+  ['an existing directory outside tests/', 'src  p9-card-one'],
+  ['the directory test/ of the implementers', 'test  p9-card-one'],
   ['a path that climbs out of tests/', 'tests/../test  p9-card-one'],
+  ['a file, not a directory', 'tests/live/l.test.ts  p9-card-one'],
+  ['a doubled slash', 'tests/pend//  p9-card-one'],
+  ['a directory spelled in the wrong case', 'tests/PEND  p9-card-one'],
+  ['a directory name with a space', 'tests/with space  p9-card-one'],
   ['no implementer card', 'tests/pend'],
   ['a separator that is not a card', 'tests/pend - p9-card-one'],
   ['a card id with a capital letter', 'tests/pend  P9-Card'],
 ];
 
+const dirs = {
+  'src/keep.ts': '',
+  'test/a.test.ts': passes,
+  'tests/pend/x.test.ts': passes,
+  'tests/live/z.test.ts': passes,
+  'tests/live/l.test.ts': passes,
+  'tests/with space/s.test.ts': passes,
+};
+
 for (const [what, line] of badLines) {
   test(`AC2: npm test fails loudly, naming the line, for ${what}`, () => {
-    const run = runNpmTest({
-      'tests/pend/x.test.ts': passes,
-      'tests/live/z.test.ts': passes,
-      'tests/PENDING': `# header\n\n${line}\n`,
-    });
+    const run = runNpmTest({ ...dirs, 'tests/PENDING': `# header\n\n${line}\n` });
     assert.notEqual(run.status, 0, run.output);
     assert.ok(run.stderr.includes(`tests/PENDING line 3`), `the line number is not named:\n${run.stderr}`);
     assert.ok(run.stderr.includes(line), `the line is not named:\n${run.stderr}`);
     assert.deepEqual(run.ran, [], 'a suite ran although tests/PENDING is wrong');
   });
 }
+
+test('AC2: npm test reports every bad line, not only the first', () => {
+  const run = runNpmTest({
+    ...dirs,
+    'tests/PENDING': 'tests/missing  p9-card-one\ntests/pend  p9-card-one\ntest  p9-card-one\ntests/pend\n',
+  });
+  assert.notEqual(run.status, 0, run.output);
+  for (const named of ['line 1 (tests/missing  p9-card-one)', 'line 3 (test  p9-card-one)', 'line 4 (tests/pend)']) {
+    assert.ok(run.stderr.includes(named), `${named} is not reported:\n${run.stderr}`);
+  }
+  assert.ok(!run.stderr.includes('line 2'), `a good line is reported:\n${run.stderr}`);
+});
+
+test('AC1: a directory listed with one trailing slash is skipped, as without it', () => {
+  const run = runNpmTest({ ...dirs, 'tests/pend/x.test.ts': fails, 'tests/PENDING': 'tests/pend/  p9-card-one\n' });
+  assert.equal(run.status, 0, run.output);
+  assert.ok(!run.ran.includes('tests/pend/x.test.ts'));
+  assert.ok(run.ran.includes('test/a.test.ts'));
+});
+
+test('AC1: npm test refuses to run when tests/PENDING leaves no test file, rather than letting node find its own', () => {
+  const run = runNpmTest({ 'tests/pend/x.test.ts': passes, 'tests/PENDING': 'tests/pend  p9-card-one\n' });
+  assert.notEqual(run.status, 0, run.output);
+  assert.match(run.stderr, /no test files/);
+  assert.deepEqual(run.ran, []);
+});
 
 test('AC2: tests/PENDING of this repo is a valid file', () => {
   const lines = readFileSync(join(root, 'tests', 'PENDING'), 'utf8').split('\n').map((l) => l.trim());
@@ -110,6 +146,10 @@ test('AC2: npm start does not turn on the local sign-in stand-in; a named script
   const s = scripts();
   assert.doesNotMatch(s.start, /APP_MODE/, '`npm start` sets APP_MODE: a self-hosted start would sign every visitor in');
   assert.equal(s['start:local'], 'APP_MODE=local next start');
+});
+
+test('AC20: npm test runs one test file at a time (ADR 0010 Decision 2)', () => {
+  assert.match(scripts().test, /--test --test-concurrency=1/);
 });
 
 test('AC20: npm test loads .tsx files, through the hook in test/helpers', () => {

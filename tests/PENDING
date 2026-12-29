@@ -3,3 +3,5 @@
 # One line per suite:  <dir>  <implementer card> [<implementer card>...]
 # The last implementer card to make the suite pass removes its line. A line that names a directory that does not
 # exist, or no card, fails `npm test` (the script is in package.json).
+# <dir> is spelled exactly as on disk (case included), with at most one trailing slash, and cannot contain spaces
+# (the line is split on spaces).
