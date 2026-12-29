@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +12,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
  * Runs the `test` script of package.json, exactly as written, in a throwaway folder that holds `files` (path -> source),
  * and returns what the script did. Every fixture test file appends its own path to `ran.txt` when it runs.
  */
-function runNpmTest(files: Record<string, string>) {
+function runNpmTest(files: Record<string, string>, links: Record<string, string> = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'npm-test-script-'));
   try {
     const all: Record<string, string> = { 'test/helpers/tsx-register.ts': '', ...files };
@@ -23,6 +23,7 @@ function runNpmTest(files: Record<string, string>) {
         : source;
       writeFileSync(join(dir, path), body);
     }
+    for (const [path, target] of Object.entries(links)) symlinkSync(target, join(dir, path));
     // NODE_TEST_CONTEXT unset: the script starts its own `node --test`, not a child of this one
     const env = { ...process.env, PATH: `${dirname(process.execPath)}:${process.env.PATH}`, NODE_TEST_CONTEXT: undefined };
     const run = spawnSync('sh', ['-c', scripts().test], { cwd: dir, env, encoding: 'utf8' });
@@ -80,6 +81,8 @@ const badLines: Array<[string, string]> = [
   ['a file, not a directory', 'tests/live/l.test.ts  p9-card-one'],
   ['a doubled slash', 'tests/pend//  p9-card-one'],
   ['a directory spelled in the wrong case', 'tests/PEND  p9-card-one'],
+  ['a directory whose parent does not exist', 'tests/nope/b  p9-card-one'],
+  ['a path below a file', 'tests/live/l.test.ts/b  p9-card-one'],
   ['a directory name with a space', 'tests/with space  p9-card-one'],
   ['no implementer card', 'tests/pend'],
   ['a separator that is not a card', 'tests/pend - p9-card-one'],
@@ -116,6 +119,45 @@ test('AC2: npm test reports every bad line, not only the first', () => {
   }
   assert.ok(!run.stderr.includes('line 2'), `a good line is reported:\n${run.stderr}`);
 });
+
+for (const [what, parent, listed] of [
+  ['an earlier part spelled in the wrong case', 'tests/a/b', 'tests/A/b'],
+  ['an earlier part in another Unicode form', 'tests/caf\u00e9/b', 'tests/cafe\u0301/b'],
+]) {
+  test(`AC1: npm test fails loudly, naming the line, for ${what}`, () => {
+    const run = runNpmTest({ 'test/a.test.ts': passes, [`${parent}/x.test.ts`]: passes, 'tests/PENDING': `${listed}  p9-card-one\n` });
+    assert.notEqual(run.status, 0, run.output);
+    assert.ok(run.stderr.includes(`tests/PENDING line 1 (${listed}  p9-card-one)`), run.stderr);
+    assert.ok(!run.output.includes('skipping'), run.output);
+    assert.deepEqual(run.ran, []);
+  });
+}
+
+test('AC2: npm test does not follow a symlinked directory, so its files neither run twice nor escape tests/PENDING', () => {
+  const run = runNpmTest(
+    { 'test/a.test.ts': passes, 'tests/real/r.test.ts': fails, 'tests/live/z.test.ts': passes, 'tests/PENDING': 'tests/real  p9-card-one\n' },
+    { 'tests/link': 'real', 'tests/livelink': 'live', 'tests/loop': '..' },
+  );
+  assert.equal(run.status, 0, run.output);
+  assert.deepEqual(run.ran, ['test/a.test.ts', 'tests/live/z.test.ts']);
+});
+
+for (const [what, line, links] of [
+  ['a path that goes through a file', 'tests/live/z.test.ts/sub  p9-card-one', {}],
+  ['a dangling symlink', 'tests/dangling  p9-card-one', { 'tests/dangling': 'nowhere' }],
+] as Array<[string, string, Record<string, string>]>) {
+  test(`AC4: npm test names ${what} and still reports the other bad lines`, () => {
+    const run = runNpmTest(
+      { 'test/a.test.ts': passes, 'tests/live/z.test.ts': passes, 'tests/PENDING': `${line}\ntests/missing  p9-card-two\n` },
+      links,
+    );
+    assert.notEqual(run.status, 0, run.output);
+    assert.ok(run.stderr.includes(`tests/PENDING line 1 (${line})`), run.stderr);
+    assert.ok(run.stderr.includes('tests/PENDING line 2 (tests/missing  p9-card-two)'), run.stderr);
+    assert.ok(!run.stderr.includes('    at '), `a stack trace was printed:\n${run.stderr}`);
+    assert.deepEqual(run.ran, []);
+  });
+}
 
 test('AC1: a directory listed with one trailing slash is skipped, as without it', () => {
   const run = runNpmTest({ ...dirs, 'tests/pend/x.test.ts': fails, 'tests/PENDING': 'tests/pend/  p9-card-one\n' });
