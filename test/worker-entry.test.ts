@@ -95,6 +95,7 @@ test('AC5, AC3: Node starts the worker entry with no bundler or hook; it runs ev
     assert.deepEqual(MODULES, ['metering', 'catalog', 'content-policy', 'orders', 'validator', 'library', 'images']);
     assert.deepEqual(await setupOrder(db.url), [...MODULES, 'jobs'], 'not every setup() ran, in order, before jobs started');
     assert.equal((await rows(db.url, "select count(*)::int as n from information_schema.schemata where schema_name = 'pgboss'"))[0].n, 1, 'jobs did not start the runner');
+    assert.equal((await rows(db.url, "select count(*)::int as n from pgboss.schedule where name = 'jobs.lost'"))[0].n, 1, 'jobs did not start in the worker role (only a worker schedules the jobs.lost sweep)');
     const applied = (await rows(db.url, 'select count(*)::int as n from db_migrations'))[0].n;
 
     const second = spawnWorker(cwd, { APP_MODE: 'local', DATABASE_URL: db.url });
