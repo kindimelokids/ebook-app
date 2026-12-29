@@ -31,6 +31,13 @@ const MAP = ['properties', '$defs'];
 
 const isObject = TYPES.object;
 
+const regexes = new Map<string, RegExp>();
+const regex = (pattern: string): RegExp => {
+  let r = regexes.get(pattern);
+  if (!r) regexes.set(pattern, (r = new RegExp(pattern, 'u')));
+  return r;
+};
+
 /** The part of `root` a local reference (`#/$defs/Name`) points at, or undefined. */
 function resolve(root: Schema, ref: string): Schema | undefined {
   if (ref === '#') return root;
@@ -51,10 +58,13 @@ function resolve(root: Schema, ref: string): Schema | undefined {
  */
 export function unsupportedKeyword(schema: JsonSchema): string | null {
   const root = schema as Schema;
+  const nodes: [Schema, string][] = [];
+  const loopFree = new Set<object>();
   const walk = (node: unknown, at: string): string | null => {
     if (typeof node === 'boolean') return null;
     if (!isObject(node)) return `${at} is not a schema`;
     const s = node as Node;
+    nodes.push([s, at]);
     for (const key of Object.keys(s)) {
       if (!ENFORCED.has(key) && !NOTES.has(key)) return `the schema keyword "${key}" at ${at} is not supported`;
     }
@@ -62,6 +72,14 @@ export function unsupportedKeyword(schema: JsonSchema): string | null {
     for (const t of [s.type ?? []].flat()) if (!TYPES[t]) return `the schema keyword type "${t}" at ${at} is not supported`;
     if (s.$ref !== undefined && (typeof s.$ref !== 'string' || resolve(root, s.$ref) === undefined)) {
       return `the schema keyword $ref "${s.$ref}" at ${at} does not point inside the schema`;
+    }
+    if (s.pattern !== undefined) {
+      if (typeof s.pattern !== 'string') return `the schema keyword pattern at ${at} must be a string`;
+      try {
+        regex(s.pattern);
+      } catch {
+        return `the schema keyword pattern "${s.pattern}" at ${at} is not a valid regular expression`;
+      }
     }
     if (Array.isArray(s.items)) return `the schema keyword items at ${at} must be one schema, not a list`;
     for (const key of ONE) {
@@ -87,7 +105,31 @@ export function unsupportedKeyword(schema: JsonSchema): string | null {
     }
     return null;
   };
-  return walk(root, '#');
+  return walk(root, '#') ?? nodes.map(([node, at]) => loop(root, node, at, loopFree)).find((problem) => problem !== null) ?? null;
+}
+
+/** The keywords whose subschemas judge the very same value, so a `$ref` back to where they started never reaches any data. */
+const SAME_VALUE = ['allOf', 'anyOf', 'oneOf', 'not', 'if', 'then', 'else'];
+
+/** A `$ref` cycle, found from `node`, that never goes down into an item or a property: `schemaProblem` would never end on it. */
+function loop(root: Schema, start: Schema, at: string, loopFree: Set<object>): string | null {
+  const onPath = new Set<object>();
+  const visit = (node: Schema, where: string): string | null => {
+    if (typeof node === 'boolean' || loopFree.has(node)) return null;
+    if (onPath.has(node)) return `the schema keyword $ref "${where}" leads back to itself without reaching any data`;
+    onPath.add(node);
+    const s = node as Node;
+    let problem: string | null = null;
+    if (s.$ref !== undefined) problem = visit(resolve(root, s.$ref) as Schema, s.$ref);
+    for (const key of SAME_VALUE) {
+      const subs: Schema[] = s[key] === undefined ? [] : Array.isArray(s[key]) ? s[key] : [s[key]];
+      for (const [i, sub] of subs.entries()) problem ??= visit(sub, `${where}/${key}${Array.isArray(s[key]) ? `/${i}` : ''}`);
+    }
+    onPath.delete(node);
+    if (problem === null) loopFree.add(node);
+    return problem;
+  };
+  return visit(start, at);
 }
 
 /** Same JSON value, whatever the order of an object's keys. */
@@ -110,13 +152,6 @@ function isDateTime(value: string): boolean {
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
   return month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth && hour <= 23 && minute <= 59 && second <= 60 && offHour <= 23 && offMinute <= 59;
 }
-
-const regexes = new Map<string, RegExp>();
-const regex = (pattern: string): RegExp => {
-  let r = regexes.get(pattern);
-  if (!r) regexes.set(pattern, (r = new RegExp(pattern, 'u')));
-  return r;
-};
 
 const show = (v: unknown) => JSON.stringify(v);
 
