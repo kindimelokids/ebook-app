@@ -75,10 +75,10 @@ test('the reasons come from the table, not from code: changing a row changes the
 });
 
 test('the categories offered to the model are the rows of the table', async () => {
-  await query("insert into policy_refused_topics (category, reason_en, reason_hi) values ('extra-cat', 'An extra reason here.', 'अतिरिक्त कारण')");
+  await query("insert into policy_refused_topics (category, description, reason_en, reason_hi) values ('extra-cat', 'An extra kind.', 'An extra reason here.', 'अतिरिक्त कारण')");
   const { policy, prompts } = policyWith({ 'an extra topic': { category: 'extra-cat', kind: 'none' } });
   const out = await policy.checkTopic('an extra topic', 'en');
-  assert.equal(out.refused, true);
+  assert.ok('refused' in out && out.refused);
   assert.ok(prompts[0].includes('extra-cat'));
   await query("delete from policy_refused_topics where category = 'extra-cat'");
 });
@@ -154,7 +154,8 @@ for (const mode of ['json', 'strict'] as const) {
     };
     const ai = createAiText({ settings: settingsFromEnv({ DEEPSEEK_API_KEY: 'k', AI_SCHEMA_MODE: mode }), fetch: fetch as typeof globalThis.fetch, record: noRecord });
     const policy = createContentPolicy({ ai });
-    assert.equal((await policy.checkTopic('x', 'en')).refused, true);
+    const first = await policy.checkTopic('x', 'en');
+    assert.ok('refused' in first && first.refused);
     assert.deepEqual(await policy.checkTopic('x', 'en'), { refused: false, kind: 'legal' });
     assert.deepEqual(await policy.checkTopic('x', 'en'), { unavailable: true });
     if (mode === 'strict') {

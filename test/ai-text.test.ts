@@ -84,8 +84,8 @@ test('complete calls the provider with the default model, returns json and usage
   assert.deepEqual(m.calls[0].ref, costRef);
   assert.equal(m.calls[0].kind, 'ai-text');
   assert.deepEqual(m.calls[0].units, out.usage);
-  // (100*0.006 + 900*0.30 + 50*1.20) / 1e6 USD at 93.5 INR = 0.0000330... USD -> 0.31 paise, rounded up to 1
-  assert.equal(m.calls[0].cost, 1);
+  // (100*0.006 + 900*0.30 + 50*1.20) / 1e6 = $0.0003306; at 93.5 INR that is 3.09 paise, rounded up to 4
+  assert.equal(m.calls[0].cost, 4);
 });
 
 test('the key appears in no error, log line or recorded row, even when the provider echoes it', async () => {
@@ -115,8 +115,10 @@ test('JSON mode sends response_format json_object with the full schema in the pr
     bodies.push(JSON.parse(String(init?.body)));
     return deepseekReply(answers[bodies.length - 1]);
   };
-  const ai = createAiText({ settings: settingsFromEnv({ DEEPSEEK_API_KEY: KEY }), fetch: fetch as typeof globalThis.fetch, record: recorder().record });
+  const m = recorder();
+  const ai = createAiText({ settings: settingsFromEnv({ DEEPSEEK_API_KEY: KEY }), fetch: fetch as typeof globalThis.fetch, record: m.record });
   await assert.rejects(ai.complete(req), (e: AiTextError) => e.kind === 'invalid-answer' && e.raw === answers[0]);
+  assert.equal(m.calls.length, 1, 'a paid answer that fails the schema is still metered');
   await assert.rejects(ai.complete(req), (e: AiTextError) => e.kind === 'invalid-answer' && e.raw === answers[1]);
   assert.deepEqual((await ai.complete(req)).json, { word: 'ok', tags: ['a'] });
   assert.deepEqual(bodies[0].response_format, { type: 'json_object' });

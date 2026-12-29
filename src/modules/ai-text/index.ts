@@ -1,0 +1,72 @@
+import { record as meteringRecord, type CostRef } from '../metering/index.ts';
+import { openAiAdapter } from './adapters/openai.ts';
+import { schemaProblem } from './schema-check.ts';
+import type { AiSettings } from './settings.ts';
+import { AiTextError, type Adapter, type CompleteRequest, type CompleteResult, type Route, type Usage } from './types.ts';
+
+export { settingsFromEnv } from './settings.ts';
+export type { AiSettings, Env } from './settings.ts';
+export { fakeAdapter } from './adapters/fake.ts';
+export { AiTextError } from './types.ts';
+export type { Adapter, AdapterRequest, CompleteRequest, CompleteResult, FailureKind, JsonSchema, Purpose, Tier, Usage } from './types.ts';
+
+export type AiText = { complete: (request: CompleteRequest) => Promise<CompleteResult> };
+
+export type AiTextOptions = {
+  settings: AiSettings;
+  /** Replaces the OpenAI-format adapter; tests pass `fakeAdapter`. */
+  adapter?: Adapter;
+  fetch?: typeof globalThis.fetch;
+  record?: (ref: CostRef, kind: string, units: object, costMinor: number | null) => Promise<void>;
+  /** Where a failure is told, one line, with no key in it. */
+  log?: (line: string) => void;
+  timeoutMs?: number;
+};
+
+const costMinor = (route: Route, usage: Usage, usdToInr: number): number | null => {
+  if (!route.price) return null;
+  const usd = (usage.input.cacheHit * route.price.cached + usage.input.cacheMiss * route.price.input + usage.output * route.price.output) / 1e6;
+  return Math.ceil(usd * usdToInr * 100 - 1e-9);
+};
+
+/** The text-AI port: a prompt and a schema in, valid JSON and its usage out, every call metered against `costRef`. */
+export function createAiText(options: AiTextOptions): AiText {
+  const { settings, timeoutMs = 120_000, log = () => {} } = options;
+  const adapter = options.adapter ?? openAiAdapter(options.fetch ?? globalThis.fetch);
+  const record = options.record ?? meteringRecord;
+
+  const complete = async (request: CompleteRequest): Promise<CompleteResult> => {
+    const route = settings.routeFor(request.purpose, request.tier);
+    const signal = AbortSignal.timeout(timeoutMs);
+    const scrub = (text: string) => text.replaceAll(route.apiKey, '***');
+    const fail = (e: unknown): never => {
+      if (e instanceof AiTextError && e.kind === 'invalid-answer') throw e;
+      const message = scrub(e instanceof Error ? e.message : String(e));
+      const error = signal.aborted
+        ? new AiTextError('timeout', `the ${route.provider} answer for ${request.purpose} took longer than ${timeoutMs} ms`)
+        : new AiTextError('failed', message);
+      log(`ai-text ${request.purpose}: ${error.message}`);
+      throw error;
+    };
+
+    let answer;
+    try {
+      answer = await adapter({ ...request, route, signal });
+    } catch (e) {
+      return fail(e);
+    }
+    // An answer that fails the schema was still paid for, so it is metered before it is checked.
+    await record(request.costRef, 'ai-text', answer.usage, costMinor(route, answer.usage, settings.usdToInr));
+    let json: unknown;
+    try {
+      json = JSON.parse(answer.raw);
+    } catch {
+      throw new AiTextError('invalid-answer', `the answer for ${request.purpose} was not valid JSON`, answer.raw);
+    }
+    const problem = schemaProblem(json, request.schema);
+    if (problem) throw new AiTextError('invalid-answer', `in the answer for ${request.purpose}, ${problem}`, answer.raw);
+    return { json, usage: answer.usage };
+  };
+
+  return { complete };
+}
