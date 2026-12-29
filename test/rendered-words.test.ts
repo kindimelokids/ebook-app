@@ -66,7 +66,8 @@ const CONTROLS = `(() => {
 type Control = { kind: 'radio' | 'check' | 'select' | 'number' | 'text'; name: string; values: string[] };
 
 const NUMBERS = ['', '0', '1', '23', '24', '25', '100', '499', '500', '501', '1000', '99999', '-5'];
-const TEXTS = ['', 'x', 'x'.repeat(3000)];
+// A visitor's own words are not the app's: the drive types Hindi, so that what it types is no Latin word to find.
+const TEXTS = ['', 'क', 'क'.repeat(3000)];
 
 const setValue = (kind: Control['kind'], name: string, value: string) => `(() => {
   const el = document.querySelector('[data-step]:not([hidden]) [name=${q(name)}]');
@@ -196,7 +197,7 @@ test('the allow-list is small and every entry says why', () => {
 
 test('no English word on any page, in any state, at any width, in any other offered language', { timeout: 600_000 }, async () => {
   assert.ok(other.length > 0, 'no language but English is offered');
-  const problems: string[] = [];
+  const problems = new Map<string, string>();
   for (const r of await everything()) {
     for (const reading of r.readings) {
       assert.ok(
@@ -204,11 +205,12 @@ test('no English word on any page, in any state, at any width, in any other offe
         `${r.route} (${r.width} px) ${reading.where}: no Hindi on the page at all`,
       );
       for (const w of latinWords(reading.seen)) {
-        problems.push(`${r.lang} ${r.route} ${r.visitor ? 'visitor' : 'signed in'} ${r.width}px, ${reading.where}: ${w}`);
+        const key = `${r.lang} ${r.route} ${r.visitor ? 'visitor' : 'signed in'} ${r.width}px: ${w}`;
+        if (!problems.has(key)) problems.set(key, `${key} (first seen in: ${reading.where})`);
       }
     }
   }
-  assert.deepEqual([...new Set(problems)], [], 'English words reach the page');
+  assert.deepEqual([...problems.values()], [], 'English words reach the page');
 });
 
 test('AC14: an address with no page answers 404, in the language of the visitor, from the app and not from Next', { timeout: 600_000 }, async () => {

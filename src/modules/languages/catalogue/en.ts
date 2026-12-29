@@ -53,6 +53,11 @@ const en = {
     'It is not offered for this type, and it is dropped if you had chosen it before switching.',
   'signin.title': 'Please sign in to start your book',
   'signin.body': 'Nothing has been made and nothing charged.',
+  'notfound.title': 'This page was not found',
+  'notfound.body': 'There is nothing at the address you opened. You can start a new book from here.',
+  'error.title': 'Something went wrong',
+  'error.body': 'We could not show this page. Nothing has been charged. Please try again.',
+  'error.retry': 'Try again',
 } as const;
 
 export default en;
