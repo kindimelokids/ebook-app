@@ -60,9 +60,11 @@ const promptFor = (topic: string, refused: Category[]): string =>
 export type Disclaimer = { wordingRef: string; heading: string; paragraphs: string[] };
 export type DisclaimerText = { heading: string; paragraphs: string[] };
 export type DisclaimerRefused = { error: 'invalid-text'; rule: 'empty' | 'line-break'; field: 'heading' | 'paragraphs' } | { error: 'invalid-input'; field: 'kind' | 'lang' | 'effectiveFrom' };
+export type AtRefused = { error: 'invalid-input'; field: 'at' };
+export type DraftInForce = { kind: SensitiveKind; lang: Lang; wordingRef: string };
 
 const LINE_BREAK = /[\r\n\u000b\u000c\u0085\u2028\u2029]/;
-const ISO_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
+const ISO_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i;
 
 /** The instant an ISO 8601 date-time names; null for any other text, and for a date that does not exist (30 February). */
 const instant = (value: string): Date | null => {
@@ -71,7 +73,7 @@ const instant = (value: string): Date | null => {
   const [year, month, day, hour, minute, second] = m.slice(1).map((x) => Number(x ?? 0));
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
   if (month < 1 || month > 12 || day < 1 || day > daysInMonth || hour > 23 || minute > 59 || second > 59) return null;
-  const d = new Date(value);
+  const d = new Date(value.toUpperCase());
   return Number.isNaN(d.getTime()) ? null : d;
 };
 
@@ -107,9 +109,9 @@ export function createContentPolicy({ ai, now }: { ai: AiText; now: () => number
   };
 
   /** The wording in force at `at` (an ISO 8601 date-time): the newest one effective on or before it, never another language's. */
-  const disclaimer = async (kind: SensitiveKind, lang: Lang, at: string): Promise<Disclaimer | { error: 'no-wording' }> => {
+  const disclaimer = async (kind: SensitiveKind, lang: Lang, at: string): Promise<Disclaimer | { error: 'no-wording' } | AtRefused> => {
     const when = instant(at);
-    if (!when) throw new Error(`disclaimer: "${at}" is not an ISO 8601 date-time.`);
+    if (!when) return { error: 'invalid-input', field: 'at' };
     const rows = await query(
       'select wording_ref, heading, paragraphs from policy_disclaimers where kind = $1 and lang = $2 and effective_from <= $3 order by effective_from desc, id desc limit 1',
       [kind, lang, when.toISOString()],
@@ -117,6 +119,22 @@ export function createContentPolicy({ ai, now }: { ai: AiText; now: () => number
     if (rows.length === 0) return { error: 'no-wording' };
     const r = rows[0];
     return { wordingRef: String(r.wording_ref), heading: String(r.heading), paragraphs: r.paragraphs as string[] };
+  };
+
+  /**
+   * Every kind and language whose wording in force at `at` is still a draft (not yet approved by the owner). Empty when all are approved: start-up and the admin
+   * screen report a non-empty list. Approving is adding the approved wording as a new row effective from now.
+   */
+  const draftsInForce = async (at: string): Promise<DraftInForce[] | AtRefused> => {
+    const when = instant(at);
+    if (!when) return { error: 'invalid-input', field: 'at' };
+    const rows = await query(
+      `select kind, lang, wording_ref from (
+         select distinct on (kind, lang) kind, lang, wording_ref, status from policy_disclaimers where effective_from <= $1 order by kind, lang, effective_from desc, id desc
+       ) in_force where status = 'draft' order by kind, lang`,
+      [when.toISOString()],
+    );
+    return rows.map((r) => ({ kind: r.kind as SensitiveKind, lang: r.lang as Lang, wordingRef: String(r.wording_ref) }));
   };
 
   /** Adds a wording that applies from `effectiveFrom`, which is now or later: a wording never reaches back to an order already placed (D2). */
@@ -128,9 +146,10 @@ export function createContentPolicy({ ai, now }: { ai: AiText; now: () => number
   ): Promise<{ wordingRef: string } | DisclaimerRefused> => {
     if (!KINDS.includes(kind)) return { error: 'invalid-input', field: 'kind' };
     if (!OFFERED.includes(lang)) return { error: 'invalid-input', field: 'lang' };
+    const added = now();
     const from = instant(effectiveFrom);
     if (!from) return { error: 'invalid-input', field: 'effectiveFrom' };
-    if (from.getTime() < now()) return { error: 'invalid-input', field: 'effectiveFrom' };
+    if (from.getTime() < added) return { error: 'invalid-input', field: 'effectiveFrom' };
     const headingRule = textRule(text.heading);
     if (headingRule) return { error: 'invalid-text', rule: headingRule, field: 'heading' };
     if (text.paragraphs.length === 0) return { error: 'invalid-text', rule: 'empty', field: 'paragraphs' };
@@ -140,10 +159,10 @@ export function createContentPolicy({ ai, now }: { ai: AiText; now: () => number
     }
     const rows = await query(
       "insert into policy_disclaimers (kind, lang, effective_from, heading, paragraphs, created_at) values ($1, $2, $3, $4, $5::jsonb, $6) returning wording_ref",
-      [kind, lang, from.toISOString(), text.heading, JSON.stringify(text.paragraphs), new Date(now()).toISOString()],
+      [kind, lang, from.toISOString(), text.heading, JSON.stringify(text.paragraphs), new Date(added).toISOString()],
     );
     return { wordingRef: String(rows[0].wording_ref) };
   };
 
-  return { checkTopic, disclaimer, setDisclaimer };
+  return { checkTopic, disclaimer, draftsInForce, setDisclaimer };
 }
