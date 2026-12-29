@@ -5,3 +5,4 @@
 # exist, or no card, fails `npm test` (the script is in package.json).
 # <dir> is spelled exactly as on disk (case included), with at most one trailing slash, and cannot contain spaces
 # (the line is split on spaces).
+tests/f02-quote  p6-f02-06-catalog-quote p6-f02-09-price-shown-and-held
