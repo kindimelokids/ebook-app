@@ -1,5 +1,5 @@
 import * as accounts from '../modules/accounts/index.ts';
-import * as catalog from '../modules/catalog/index.ts';
+import { createCatalog } from '../modules/catalog/index.ts';
 import { createContentPolicy, refusedTopics } from '../modules/content-policy/index.ts';
 import { connect } from '../modules/db/index.ts';
 import type { Lang } from '../modules/languages/index.ts';
@@ -12,14 +12,16 @@ let composed: Promise<Composition> | undefined;
 
 /**
  * What a route needs from the modules, built once per process: the database connected from `DATABASE_URL` (start-up made its tables
- * and left its address in the environment; a route's bundle has its own `db`, which this connects), the text AI by setting, and `orders`
- * over `content-policy`. A failure is not kept: the next request tries again.
+ * and left its address in the environment; a route's bundle has its own `db`, which this connects), the catalog (in local mode only, with
+ * the owner's planning prices seeded for each tier that has none), the text AI by setting, and `orders` over `catalog` and `content-policy`. A failure is not kept: the next request tries again.
  */
 export function composition(): Promise<Composition> {
   composed ??= (async () => {
     const url = process.env.DATABASE_URL;
     if (!url) throw new Error('DATABASE_URL is not set: start-up leaves the address of the database there.');
     connect(url);
+    const catalog = createCatalog({ now: Date.now });
+    if (process.env.APP_MODE === 'local') await catalog.seedLocal();
     const contentPolicy = createContentPolicy({ ai: makeAi(process.env), now: Date.now });
     return { orders: createOrders({ now: Date.now, catalog, accounts, contentPolicy }) };
   })().catch((e) => {

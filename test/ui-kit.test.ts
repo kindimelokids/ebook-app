@@ -49,16 +49,16 @@ test('the phone view switches at a width, and the page never scrolls sideways by
 
 test('p6-f02-08: a Field with an error draws it by its field, in the danger colour, with an alert icon; one without draws none', () => {
   const input = createElement('input', { name: 'pages' });
-  const bad = renderToStaticMarkup(createElement(Field, { label: 'L', error: 'Too many', errorFor: 'pages' }, input));
+  const bad = renderToStaticMarkup(createElement(Field, { label: 'L', error: 'Too many', errorFor: 'pages', children: input }));
   assert.match(bad, /class="field err"/);
   assert.match(bad, /<span class="msg err" data-error="pages"[^>]*><svg[^>]*class="ico"[\s\S]*<span>Too many<\/span><\/span>/);
-  const fine = renderToStaticMarkup(createElement(Field, { label: 'L' }, input));
+  const fine = renderToStaticMarkup(createElement(Field, { label: 'L', children: input }));
   assert.doesNotMatch(fine, /err|msg/);
   assert.match(css, /\.msg\.err\s*\{[^}]*var\(--c-danger\)/);
   assert.match(css, /\.field\.err \.in\s*\{[^}]*var\(--c-danger\)/);
 });
 
 test('p6-f02-08: FieldError draws a message for a group that is no Field (tiles, a radio row)', () => {
-  const html = renderToStaticMarkup(createElement(FieldError, { field: 'tier' }, 'Choose one'));
+  const html = renderToStaticMarkup(createElement(FieldError, { field: 'tier', children: 'Choose one' }));
   assert.match(html, /<span class="msg err" data-error="tier"[^>]*>[\s\S]*<span>Choose one<\/span><\/span>/);
 });

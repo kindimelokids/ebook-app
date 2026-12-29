@@ -12,8 +12,11 @@ type Control = { kind: Kind; name: string; idx: number; values: string[] };
 
 const q = JSON.stringify;
 
-/** Numbers around plausible limits; a text is Hindi so that what the drive types is no Latin word to find. */
-const NUMBERS = ['', '0', '1', '23', '24', '25', '100', '499', '500', '501', '1000', '99999', '-5'];
+/**
+ * Numbers around plausible limits, one that is not whole, one in a script's own digits and a Hindi letter (never a Latin one: a value
+ * the page shows back would be an English word to find); a text is Hindi for the same reason.
+ */
+const NUMBERS = ['', '0', '1', '23', '24', '25', '100', '499', '500', '501', '1000', '99999', '-5', '30.5', '३०', 'क'];
 const TEXTS = ['', 'क', 'क'.repeat(3000)];
 /** What a field holds when a button is pressed: a plausible value, tried in turn when the step does not open. */
 const BASELINE_NUMBERS = ['30', '24', '100', '500'];
@@ -23,6 +26,8 @@ const BASELINE_TEXT = 'कोई विषय';
  * in its own way (`LOCAL_WORDS` in `src/app/local-ai.ts`: refused, a failed call, sensitive), so what the form says to each is read.
  */
 const PRESS_TOPICS = ['प्रतिबंधित विषय', 'अनुपलब्ध विषय', 'चिकित्सा विषय'];
+/** The last press is made with every text, number and select blank: a form with fields left out is told which. */
+const BLANK = '\0blank';
 
 const FORM = (f: number) => `const form = document.forms[${f}]; const els = [...form.querySelectorAll('input, select, textarea')]
   .filter((e) => !['hidden', 'submit', 'button', 'reset', 'image', 'file'].includes(e.type));`;
@@ -40,7 +45,7 @@ const listControls = (f: number) => `(() => { ${FORM(f)}
       out.push({ kind: 'radio', name: el.name, idx, values: els.filter((r) => r.type === 'radio' && r.name === el.name).map((r) => r.value) });
     } else if (el.type === 'checkbox') out.push({ kind: 'check', name: el.name, idx, values: ['on', 'off'], value: el.value });
     else if (el.tagName === 'SELECT') out.push({ kind: 'select', name: el.name, idx, values: [...el.options].map((o) => o.value) });
-    else if (el.type === 'number') out.push({ kind: 'number', name: el.name, idx, values: [] });
+    else if (el.type === 'number' || el.inputMode === 'numeric') out.push({ kind: 'number', name: el.name, idx, values: [] });
     else out.push({ kind: 'text', name: el.name, idx, values: [] });
   });
   return out; })()`;
@@ -179,15 +184,17 @@ export async function explore(
           }
         } else {
           let moved: string | null = null;
-          for (const topic of [null, ...PRESS_TOPICS]) {
+          for (const topic of [null, ...PRESS_TOPICS, BLANK]) {
             await setBaseline(0);
             const field = controls.find((c) => c.kind === 'text');
-            if (topic !== null && field) await page.eval(apply(f, field, topic));
+            if (topic === BLANK) {
+              for (const c of controls) if (c.kind === 'text' || c.kind === 'number' || c.kind === 'select') await page.eval(apply(f, c, ''));
+            } else if (topic !== null && field) await page.eval(apply(f, field, topic));
             await page.eval(press(f, id, i));
             await sleep(120);
             await waitUntil(page, `!document.querySelector('[aria-busy=true]')`, 8000);
             await keepPage();
-            await collect(`${id === null ? 'form' : `step ${id}`}, pressed "${b.label}"${topic === null ? '' : ` with "${topic}"`}`);
+            await collect(`${id === null ? 'form' : `step ${id}`}, pressed "${b.label}"${topic === null ? '' : topic === BLANK ? ' with fields blank' : ` with "${topic}"`}`);
             const now = await page.eval<string | null>(VISIBLE_STEP);
             if (id !== null && now !== id && now !== null) {
               moved = now;

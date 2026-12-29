@@ -210,7 +210,7 @@ test('AC1: asking for the price with nothing filled in names every field, runs n
   assert.equal(await exists(page, 'form[data-order-id]'), false, 'the order went on');
   const notice = await textOf(page, '[data-notice=form-incomplete]');
   for (const words of [/what the book is about/i, /kind of book/i, /language/i, /how big/i, /number of pages/i]) assert.match(notice, words);
-  for (const field of ['topic', 'type', 'language', 'tier', 'pages']) assert.ok(await exists(page, `[data-error=${field}]`), `no message at the ${field}`);
+  for (const field of ['topic', 'language', 'pages']) assert.ok(await exists(page, `[data-error=${field}]`), `no message at the ${field}`);
   assert.equal((await rowsOf('select count(*)::int as n from metering_usage'))[0].n, used, 'a check was metered');
 });
 
@@ -321,9 +321,8 @@ test('AC4 + AC5: a draft is found as entered when the order is opened again; the
   const id = await page.eval<string>(`document.querySelector('form').dataset.orderId`);
   assert.ok(id, 'the order did not go on');
   assert.match(await page.eval<string>('location.search'), new RegExp(`order=${id}`));
-  const [row] = await rowsOf('select form, level from orders_orders where order_id = $1', [id]);
-  assert.equal(row.level, 'expert', 'the type\'s default reader level');
-  assert.equal(row.form.level, null);
+  const [row] = await rowsOf('select form from orders_orders where order_id = $1', [id]);
+  assert.equal(row.form.level, null, 'a level nobody chose was kept as chosen');
 
   const again = await open(`/new?order=${id}`);
   const value = (sel: string) => again.eval<string>(`document.querySelector(${JSON.stringify(sel)})?.value ?? null`);

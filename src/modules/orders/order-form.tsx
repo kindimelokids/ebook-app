@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { t, type Lang } from '../languages/index.ts';
+import { digitsToAscii, t, type Lang } from '../languages/index.ts';
 import type { DraftAnswer } from './orders.ts';
 import { Button, Check, Field, Hint, Notice, Tile } from '../ui-kit/index.ts';
 import {
@@ -10,30 +10,51 @@ import {
   STEPS,
   TIERS,
   bookLanguages,
+  checkForm,
   chooseType,
   emptyForm,
   extrasOffered,
   toggleExtra,
   type FormState,
+  type Limits,
+  type Problem,
   type Step,
 } from './form-model.ts';
+import { problemText } from './problem-words.ts';
 
 const [TOPIC, SHAPE, EXTRAS] = STEPS;
 
 /** Asks the server to keep the form as the user's order (`orderId` when it kept one before) and check its topic. Rejects when it cannot be reached. */
 export type GoOn = (form: FormState, orderId?: string) => Promise<DraftAnswer>;
 
-/** What the form is told when it asks to go on: the order goes on, the topic is refused with its reason, or the check could not be made. */
-type Told = { kind: 'on'; orderId: string } | { kind: 'topic'; reason: string } | { kind: 'try-again' };
+/**
+ * What the form is told when it asks to go on: the order goes on, a field is missing or the page count is out of range (each problem
+ * named), the topic is refused with its reason, or the check could not be made.
+ */
+type Told = { kind: 'on'; orderId: string } | { kind: 'problems'; problems: Problem[] } | { kind: 'topic'; reason: string } | { kind: 'try-again' };
+
+/** An order the user kept before and opens again: its id and the form as entered. */
+export type Initial = { orderId: string; form: FormState };
+
+/** What the form is told about the server's answer. */
+function toldOf(answer: DraftAnswer): Told {
+  if (!('refused' in answer)) return { kind: 'on', orderId: answer.orderId };
+  if (answer.refused === 'incomplete') return { kind: 'problems', problems: answer.problems };
+  return answer.refused === 'topic' ? { kind: 'topic', reason: answer.reason } : { kind: 'try-again' };
+}
 
 const unreachable: GoOn = () => Promise.reject(new Error('this form has no way to the server'));
 
-/** The order form: topic, shape and extras in three steps; the last asks to go on to the price, and a topic that is refused or not checkable stops there. */
-export function OrderForm({ lang, goOn = unreachable }: { lang: Lang; goOn?: GoOn }) {
-  const [form, setForm] = useState<FormState>(emptyForm);
+/**
+ * The order form: topic, shape and extras in three steps; the last asks to go on to the price, and an incomplete form, a page count out of
+ * the tier's range, or a topic that is refused or not checkable stops there. `tiers` are those on sale with their maximum pages (none until given: nothing is offered that cannot be sold); `initial`
+ * is a kept order opened again.
+ */
+export function OrderForm({ lang, tiers = {}, initial, goOn = unreachable }: { lang: Lang; tiers?: Limits; initial?: Initial; goOn?: GoOn }) {
+  const [form, setForm] = useState<FormState>(() => initial?.form ?? emptyForm());
   const [step, setStep] = useState<Step>(TOPIC);
   const [ready, setReady] = useState(false);
-  const [orderId, setOrderId] = useState<string>();
+  const [orderId, setOrderId] = useState<string | undefined>(initial?.orderId);
   const [busy, setBusy] = useState(false);
   const [asked, setAsked] = useState<{ form: FormState; told: Told } | null>(null);
   useEffect(() => setReady(true), []);
@@ -45,9 +66,14 @@ export function OrderForm({ lang, goOn = unreachable }: { lang: Lang; goOn?: GoO
     let result: Told;
     try {
       const answer = await goOn(sent, orderId);
-      if ('orderId' in answer) setOrderId(answer.orderId);
-      else if (answer.refused === 'not-found') setOrderId(undefined);
-      result = 'refused' in answer ? (answer.refused === 'topic' ? { kind: 'topic', reason: answer.reason } : { kind: 'try-again' }) : { kind: 'on', orderId: answer.orderId };
+      if ('orderId' in answer) {
+        setOrderId(answer.orderId);
+        window.history.replaceState(null, '', `${window.location.pathname}?order=${encodeURIComponent(answer.orderId)}`);
+      } else if (answer.refused === 'not-found') {
+        setOrderId(undefined);
+        window.history.replaceState(null, '', window.location.pathname);
+      }
+      result = toldOf(answer);
     } catch {
       result = { kind: 'try-again' };
     }
@@ -58,6 +84,12 @@ export function OrderForm({ lang, goOn = unreachable }: { lang: Lang; goOn?: GoO
   /** What the form was last told, while the form is still as it was then: a changed field makes the answer old. */
   const told = asked !== null && asked.form === form ? asked.told : null;
 
+  /**
+   * What stops the form, as it stands: the server's answer while the form is as it was then, else the page count out of range as soon as
+   * it is typed (a field not yet filled in is not a fault until the user asks to go on).
+   */
+  const problems = told?.kind === 'problems' ? told.problems : checkForm(form, tiers).filter((p) => p.field === 'pages' && p.reason !== 'missing');
+  const errorAt = (field: Problem['field']) => problems.filter((p) => p.field === field).map((p) => problemText(p, lang))[0];
   const update = (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch }));
   const shown = (s: Step) => !ready || step === s;
 
@@ -77,7 +109,7 @@ export function OrderForm({ lang, goOn = unreachable }: { lang: Lang; goOn?: GoO
       </div>
 
       <section className="stack" data-step={TOPIC} hidden={!shown(TOPIC)}>
-        <Field label={t('form.topic.label', lang)} hint={t('form.topic.hint', lang)}>
+        <Field label={t('form.topic.label', lang)} hint={t('form.topic.hint', lang)} error={errorAt('topic')} errorFor="topic">
           <textarea
             className="in"
             name="topic"
@@ -115,7 +147,7 @@ export function OrderForm({ lang, goOn = unreachable }: { lang: Lang; goOn?: GoO
             />
           ))}
         </div>
-        <Field label={t('form.language.label', lang)} hint={t('form.language.hint', lang)}>
+        <Field label={t('form.language.label', lang)} hint={t('form.language.hint', lang)} error={errorAt('language')} errorFor="language">
           <select
             className="in"
             name="language"
@@ -132,7 +164,7 @@ export function OrderForm({ lang, goOn = unreachable }: { lang: Lang; goOn?: GoO
         </Field>
         <h3>{t('form.tier.heading', lang)}</h3>
         <div className="grid">
-          {TIERS.map((tier) => (
+          {TIERS.filter((tier) => tiers[tier] !== undefined).map((tier) => (
             <Tile
               key={tier}
               name="tier"
@@ -143,15 +175,15 @@ export function OrderForm({ lang, goOn = unreachable }: { lang: Lang; goOn?: GoO
             />
           ))}
         </div>
-        <Field label={t('form.pages.label', lang)} hint={t('form.pages.hint', lang)}>
+        <Field label={t('form.pages.label', lang)} hint={t('form.pages.hint', lang)} error={errorAt('pages')} errorFor="pages">
           <input
             className="in"
-            type="number"
+            type="text"
             name="pages"
             dir="ltr"
             inputMode="numeric"
             value={form.pages}
-            onChange={(e) => update({ pages: e.target.value })}
+            onChange={(e) => update({ pages: digitsToAscii(e.target.value) })}
           />
         </Field>
         <h3>{t('form.level.heading', lang)}</h3>
@@ -198,6 +230,11 @@ export function OrderForm({ lang, goOn = unreachable }: { lang: Lang; goOn?: GoO
         {form.type === 'picture' && (
           <Notice marker="picture-no-checklist" title={t('form.picture.notice.title', lang)}>
             {t('form.picture.notice.body', lang)}
+          </Notice>
+        )}
+        {told?.kind === 'problems' && (
+          <Notice tone="warn" marker="form-incomplete" title={t('form.error.title', lang)}>
+            {told.problems.map((p) => problemText(p, lang)).join(' ')} {t('form.error.note', lang)}
           </Notice>
         )}
         {told?.kind === 'topic' && (

@@ -40,7 +40,7 @@ function makeOrders() {
   return { orders: createOrders({ now, catalog, accounts, contentPolicy }), asked };
 }
 type Refusal = { refused: 'incomplete'; problems: { field: string; reason: string; tier?: string | null; range?: number[] | null }[]; orderId: string };
-const rows = () => query('select * from orders_orders order by created_at, order_id');
+const rows = () => query('select * from orders_orders order by created_at, order_id') as Promise<Record<string, any>[]>;
 
 test('AC1: an empty topic, or no type, language, tier or page count, is refused with the field named; the check is not run', async () => {
   const cases: [Partial<FormState>, string][] = [
@@ -178,7 +178,7 @@ test('AC4: with no reader level chosen the draft carries the type\'s default; a 
     const extras = ['mcq', 'qna', 'tips', 'worksheets'] as FormState['extras'];
     const a = (await orders.draft(form({ ...change, extras }), { userId: 'u1' })) as { orderId: string };
     const row = (await rows()).find((r) => r.order_id === a.orderId);
-    assert.equal(row?.level, level, JSON.stringify(change));
+    assert.equal((await orders.draftOf(a.orderId, { userId: 'u1' }))?.level, level, JSON.stringify(change));
     assert.deepEqual(row?.form.extras, extras);
     assert.equal(row?.form.level ?? null, change.level ?? null, 'the form was not kept as entered');
   }
@@ -188,9 +188,9 @@ test('AC4: the default follows a change of type on the same order, and a form wi
   const { orders } = makeOrders();
   const a = (await orders.draft(form({ type: 'course' }), { userId: 'u1' })) as { orderId: string };
   await orders.draft(form({ type: 'picture' }), { userId: 'u1', orderId: a.orderId });
-  assert.equal((await rows())[0].level, 'child');
+  assert.equal((await orders.draftOf(a.orderId, { userId: 'u1' }))?.level, 'child');
   await orders.draft(form({ type: null }), { userId: 'u1', orderId: a.orderId });
-  assert.equal((await rows())[0].level, null);
+  assert.equal((await orders.draftOf(a.orderId, { userId: 'u1' }))?.level, null);
 });
 
 test('AC5: a stored draft is found as entered, by its user; another user and an unknown id find none', async () => {
