@@ -36,8 +36,8 @@ export type Worker = { ai: AiText; jobs: Jobs; stop: () => Promise<void> };
  * `setup()` list as the web; starts `jobs` in the worker role; and connects `images` by its setting and `blob-store` on `LOCAL_BLOB_DIR`.
  * The text AI is the web's own rule, `makeAi`. `stop()` lets go of all of it, `jobs` before the database.
  *
- * `render`'s Typst adapter is not wired here: the `render` module does not exist yet (`p6-f03-05`), and its wiring and start-up check
- * are the split card that follows both (coordinator decision 2026-12-30). It is connected beside `images` and `blob-store` below.
+ * The `render` slot: its Typst adapter is not wired here, as the `render` module does not exist yet (`p6-f03-05`).
+ * `p6-f03-17c-render-in-worker` connects it beside `images` and `blob-store` below, with its start-up check (coordinator decision 2026-12-30).
  */
 export async function startWorker(env: Env, options: Pick<AiTextOptions, 'fetch' | 'record'> = {}): Promise<Worker> {
   const imageSettings = images.settingsFromEnv(env);
