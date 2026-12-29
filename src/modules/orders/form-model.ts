@@ -48,3 +48,23 @@ export function toggleExtra(form: FormState, extra: Extra): FormState {
   const on = form.extras.includes(extra);
   return { ...form, extras: on ? form.extras.filter((e) => e !== extra) : [...form.extras, extra] };
 }
+
+const member = <T extends string>(list: readonly T[], value: unknown): value is T => list.some((x) => x === value);
+
+/**
+ * The form as `input` holds it, or null when `input` is not a form the order form builds: a request from a browser is not trusted to be
+ * one. Whether the fields are complete or in range is not asked here (the form's own checks do that); only that each has the kind of
+ * value it has, and nothing else is kept.
+ */
+export function parseForm(input: unknown): FormState | null {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return null;
+  const f = input as Record<string, unknown>;
+  const { topic, sensitive, type, language, tier, pages, level, extras } = f;
+  if (typeof topic !== 'string' || typeof sensitive !== 'boolean' || typeof pages !== 'string') return null;
+  if (type !== null && !member(BOOK_TYPES, type)) return null;
+  if (language !== null && !member(OFFERED, language)) return null;
+  if (tier !== null && !member(TIERS, tier)) return null;
+  if (level !== null && !member(LEVELS, level)) return null;
+  if (!Array.isArray(extras) || !extras.every((e) => member(EXTRAS, e))) return null;
+  return { topic, sensitive, type, language, tier, pages, level, extras };
+}

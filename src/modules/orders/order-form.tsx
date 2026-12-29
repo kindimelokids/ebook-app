@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { t, type Lang } from '../languages/index.ts';
+import type { DraftAnswer } from './orders.ts';
 import { Button, Check, Field, Hint, Notice, Tile } from '../ui-kit/index.ts';
 import {
   BOOK_TYPES,
@@ -19,12 +20,43 @@ import {
 
 const [TOPIC, SHAPE, EXTRAS] = STEPS;
 
-/** The order form: topic, shape and extras in three steps. Nothing is stored yet: nothing is sent. */
-export function OrderForm({ lang }: { lang: Lang }) {
+/** Asks the server to keep the form as the user's order (`orderId` when it kept one before) and check its topic. Rejects when it cannot be reached. */
+export type GoOn = (form: FormState, orderId?: string) => Promise<DraftAnswer>;
+
+/** What the form is told when it asks to go on: the order goes on, the topic is refused with its reason, or the check could not be made. */
+type Told = { kind: 'on'; orderId: string } | { kind: 'topic'; reason: string } | { kind: 'try-again' };
+
+const unreachable: GoOn = () => Promise.reject(new Error('this form has no way to the server'));
+
+/** The order form: topic, shape and extras in three steps; the last asks to go on to the price, and a topic that is refused or not checkable stops there. */
+export function OrderForm({ lang, goOn = unreachable }: { lang: Lang; goOn?: GoOn }) {
   const [form, setForm] = useState<FormState>(emptyForm);
   const [step, setStep] = useState<Step>(TOPIC);
   const [ready, setReady] = useState(false);
+  const [orderId, setOrderId] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [asked, setAsked] = useState<{ form: FormState; told: Told } | null>(null);
   useEffect(() => setReady(true), []);
+
+  /** The order is kept in the server under `orderId`: a refused or unavailable try is made again on the same order. */
+  async function askToGoOn() {
+    const sent = form;
+    setBusy(true);
+    let result: Told;
+    try {
+      const answer = await goOn(sent, orderId);
+      if ('orderId' in answer) setOrderId(answer.orderId);
+      else if (answer.refused === 'not-found') setOrderId(undefined);
+      result = 'refused' in answer ? (answer.refused === 'topic' ? { kind: 'topic', reason: answer.reason } : { kind: 'try-again' }) : { kind: 'on', orderId: answer.orderId };
+    } catch {
+      result = { kind: 'try-again' };
+    }
+    setAsked({ form: sent, told: result });
+    setBusy(false);
+  }
+
+  /** What the form was last told, while the form is still as it was then: a changed field makes the answer old. */
+  const told = asked !== null && asked.form === form ? asked.told : null;
 
   const update = (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch }));
   const shown = (s: Step) => !ready || step === s;
@@ -34,6 +66,8 @@ export function OrderForm({ lang }: { lang: Lang }) {
       className="stack wrap"
       data-order-form=""
       data-ready={ready ? 'true' : undefined}
+      data-order-id={told?.kind === 'on' ? told.orderId : undefined}
+      aria-busy={busy}
       onSubmit={(e) => e.preventDefault()}
     >
       <div className="seg">
@@ -166,10 +200,26 @@ export function OrderForm({ lang }: { lang: Lang }) {
             {t('form.picture.notice.body', lang)}
           </Notice>
         )}
+        {told?.kind === 'topic' && (
+          <Notice tone="warn" marker="topic-refused" title={t('form.refused.title', lang)}>
+            {told.reason} {t('form.refused.note', lang)}
+            <a className="btn ghost" href="/refused-topics">
+              {t('form.refused.list', lang)}
+            </a>
+          </Notice>
+        )}
+        {told?.kind === 'try-again' && (
+          <Notice tone="warn" marker="check-unavailable" title={t('form.unavailable.title', lang)}>
+            {t('form.unavailable.body', lang)}
+          </Notice>
+        )}
         <div className="row">
           <Button kind="ghost" goto={SHAPE} onClick={() => setStep(SHAPE)}>
             {t('form.back', lang)}
           </Button>
+          <button type="button" className="btn" data-go-on="" disabled={busy} onClick={askToGoOn}>
+            {t('form.next.price', lang)}
+          </button>
         </div>
       </section>
     </form>
