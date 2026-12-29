@@ -11,13 +11,15 @@ const migrations = join(dirname(fileURLToPath(import.meta.url)), 'migrations');
 
 /**
  * What `draft` answers: the order, or why the form is not taken: a field missing or a page count out of range (`incomplete`, each problem
- * named), a topic refused or not checkable, or an order that is not the user's open one.
+ * named), a topic refused or not checkable, what milestone A cannot make yet (`not-offered-yet`, each field named), or an order that is
+ * not the user's open one.
  */
 export type DraftAnswer =
   | { orderId: string }
   | { refused: 'incomplete'; problems: Problem[]; orderId: string }
   | { refused: 'topic'; category: string; reason: string; orderId: string }
   | { refused: 'check-unavailable'; orderId: string }
+  | { refused: 'not-offered-yet'; problems: Problem[]; orderId: string }
   | { refused: 'not-found' };
 
 /**
@@ -40,11 +42,26 @@ export async function eraseUser(userId: string, _bookIds?: readonly string[]): P
   await query('delete from orders_orders where user_id = $1', [userId]);
 }
 
-const answerFor = (orderId: string, check: TopicCheck | null): DraftAnswer => {
-  if (check === null) return { orderId };
-  if ('unavailable' in check) return { refused: 'check-unavailable', orderId };
-  if (check.refused) return { refused: 'topic', category: check.category, reason: check.reason, orderId };
-  return { orderId };
+/**
+ * What milestone A cannot make yet, in the order of the form's fields (`p6-f02-16`): a topic the check calls medical, legal or financial
+ * and a ticked "sensitive" box (no disclaimer page until `p6-f02-10`), a type but the course book (until `p6-f05-11`), a book language
+ * but English. With no check made, the topic is not one of them.
+ */
+function notOfferedYet(form: FormState, check: TopicCheck | null): Problem[] {
+  const fields: Extract<Problem, { reason: 'not-offered-yet' }>['field'][] = [];
+  if (check !== null && !('unavailable' in check) && !check.refused && check.kind !== undefined) fields.push('topic');
+  if (form.sensitive) fields.push('sensitive');
+  if (form.type !== 'course') fields.push('type');
+  if (form.language !== 'en') fields.push('language');
+  return fields.map((field) => ({ field, reason: 'not-offered-yet' }));
+}
+
+/** A refused topic or a check that could not run answers first; then what is not offered yet; else the order goes on. */
+const answerFor = (orderId: string, form: FormState, check: TopicCheck | null): DraftAnswer => {
+  if (check !== null && 'unavailable' in check) return { refused: 'check-unavailable', orderId };
+  if (check !== null && check.refused) return { refused: 'topic', category: check.category, reason: check.reason, orderId };
+  const later = notOfferedYet(form, check);
+  return later.length > 0 ? { refused: 'not-offered-yet', problems: later, orderId } : { orderId };
 };
 
 export function createOrders({ now, catalog, contentPolicy }: OrdersDeps) {
@@ -67,7 +84,9 @@ export function createOrders({ now, catalog, contentPolicy }: OrdersDeps) {
   /**
    * Keeps the form as entered as the user's open order, a new one or `orderId`'s (a page count in a script's own digits kept in 0-9; the
    * reader level the order carries is the one chosen, else the type's default, read with `draftOf`), refuses a form that is incomplete or whose page count is out of range with each problem
-   * named, and only then runs the topic check, the last step, outside any transaction: a refusal decided without a model call spends none.
+   * named, and only then runs the topic check, outside any transaction: a refusal decided without a model call spends none. A refused or
+   * uncheckable topic is answered before what milestone A does not offer yet, which is decided after the check, as its topic part needs the
+   * check's kind (`p6-f02-16`; a type or a language not offered yet therefore spends a check, f05 known issue 5).
    * An outcome is kept with the topic and language it was computed for and is never used for another: writing a form that changes either
    * clears it in the same statement, so a row never holds a topic with another topic's outcome, even if the check never returns or no
    * `contentPolicy` is built in (`accept` then finds none and refuses). The check runs when no outcome is kept or the kept one is
@@ -99,8 +118,8 @@ export function createOrders({ now, catalog, contentPolicy }: OrdersDeps) {
     }
     const problems = checkForm(form, await tiers());
     if (problems.length > 0) return { refused: 'incomplete', problems, orderId: id };
-    if (!contentPolicy) return { orderId: id };
-    if (kept !== null && !('unavailable' in kept)) return answerFor(id, kept);
+    if (!contentPolicy) return answerFor(id, form, null);
+    if (kept !== null && !('unavailable' in kept)) return answerFor(id, form, kept);
 
     let outcome: TopicCheck;
     try {
@@ -113,7 +132,7 @@ export function createOrders({ now, catalog, contentPolicy }: OrdersDeps) {
         where order_id = $1 and state = 'open' and form ->> 'topic' = $3 and form ->> 'language' is not distinct from $4`,
       [id, JSON.stringify(outcome), form.topic, form.language],
     );
-    return answerFor(id, outcome);
+    return answerFor(id, form, outcome);
   }
 
   return { draft, draftOf, tiers };

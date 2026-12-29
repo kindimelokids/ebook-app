@@ -68,12 +68,17 @@ export function readPages(text: string): number | null {
 /** The tiers on sale, each with its maximum pages, as `catalog` gives them; a tier not for sale is absent. */
 export type Limits = Partial<Record<Tier, number>>;
 
-/** What stops a form going on to the price: the field, and why. The page range comes with a page-count problem when the tier gives one. */
+/**
+ * What stops a form going on to the price: the field, and why. The page range comes with a page-count problem when the tier gives one.
+ * `not-offered-yet` is what milestone A cannot make yet (`p6-f02-16`): a sensitive topic or a ticked box, a type but the course book, a
+ * book language but English.
+ */
 export type Problem =
   | { field: 'topic' | 'type' | 'language' | 'tier' | 'pages'; reason: 'missing' }
   | { field: 'language'; reason: 'not-offered' }
   | { field: 'tier'; reason: 'not-for-sale' }
-  | { field: 'pages'; reason: 'not-whole' | 'too-few' | 'too-many'; tier: Tier | null; range: [number, number] | null };
+  | { field: 'pages'; reason: 'not-whole' | 'too-few' | 'too-many'; tier: Tier | null; range: [number, number] | null }
+  | { field: 'topic' | 'sensitive' | 'type' | 'language'; reason: 'not-offered-yet' };
 
 /**
  * Every problem of the form, in the order of its fields: a field not filled in, a book language the core does not offer, a tier not for

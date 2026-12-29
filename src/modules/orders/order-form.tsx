@@ -29,9 +29,14 @@ export type GoOn = (form: FormState, orderId?: string) => Promise<DraftAnswer>;
 
 /**
  * What the form is told when it asks to go on: the order goes on, a field is missing or the page count is out of range (each problem
- * named), the topic is refused with its reason, or the check could not be made.
+ * named), the topic is refused with its reason, the check could not be made, or the order is one not offered yet (each field named).
  */
-type Told = { kind: 'on'; orderId: string } | { kind: 'problems'; problems: Problem[] } | { kind: 'topic'; reason: string } | { kind: 'try-again' };
+type Told =
+  | { kind: 'on'; orderId: string }
+  | { kind: 'problems'; problems: Problem[] }
+  | { kind: 'topic'; reason: string }
+  | { kind: 'try-again' }
+  | { kind: 'not-yet'; problems: Problem[] };
 
 /** An order the user kept before and opens again: its id and the form as entered. */
 export type Initial = { orderId: string; form: FormState };
@@ -40,6 +45,7 @@ export type Initial = { orderId: string; form: FormState };
 function toldOf(answer: DraftAnswer): Told {
   if (!('refused' in answer)) return { kind: 'on', orderId: answer.orderId };
   if (answer.refused === 'incomplete') return { kind: 'problems', problems: answer.problems };
+  if (answer.refused === 'not-offered-yet') return { kind: 'not-yet', problems: answer.problems };
   return answer.refused === 'topic' ? { kind: 'topic', reason: answer.reason } : { kind: 'try-again' };
 }
 
@@ -47,7 +53,7 @@ const unreachable: GoOn = () => Promise.reject(new Error('this form has no way t
 
 /**
  * The order form: topic, shape and extras in three steps; the last asks to go on to the price, and an incomplete form, a page count out of
- * the tier's range, or a topic that is refused or not checkable stops there. `tiers` are those on sale with their maximum pages (none until given: nothing is offered that cannot be sold); `initial`
+ * the tier's range, a topic that is refused or not checkable, or an order not offered yet stops there. `tiers` are those on sale with their maximum pages (none until given: nothing is offered that cannot be sold); `initial`
  * is a kept order opened again.
  */
 export function OrderForm({ lang, tiers = {}, initial, goOn = unreachable }: { lang: Lang; tiers?: Limits; initial?: Initial; goOn?: GoOn }) {
@@ -88,10 +94,12 @@ export function OrderForm({ lang, tiers = {}, initial, goOn = unreachable }: { l
    * What stops the form, as it stands: the server's answer while the form is as it was then, else the page count out of range as soon as
    * it is typed (a field not yet filled in is not a fault until the user asks to go on).
    */
-  const problems = told?.kind === 'problems' ? told.problems : checkForm(form, tiers).filter((p) => p.field === 'pages' && p.reason !== 'missing');
+  const problems =
+    told?.kind === 'problems' || told?.kind === 'not-yet' ? told.problems : checkForm(form, tiers).filter((p) => p.field === 'pages' && p.reason !== 'missing');
   const errorAt = (field: Problem['field']) => problems.filter((p) => p.field === field).map((p) => problemText(p, lang))[0];
   const typeError = errorAt('type');
   const tierError = errorAt('tier');
+  const sensitiveError = errorAt('sensitive');
   const update = (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch }));
   const shown = (s: Step) => !ready || step === s;
 
@@ -127,6 +135,7 @@ export function OrderForm({ lang, tiers = {}, initial, goOn = unreachable }: { l
           checked={form.sensitive}
           onChange={() => update({ sensitive: !form.sensitive })}
         />
+        {sensitiveError && <FieldError field="sensitive">{sensitiveError}</FieldError>}
         <Hint>{t('form.topic.note', lang)}</Hint>
         <div className="row">
           <Button goto={SHAPE} onClick={() => setStep(SHAPE)}>
@@ -239,6 +248,11 @@ export function OrderForm({ lang, tiers = {}, initial, goOn = unreachable }: { l
         {told?.kind === 'problems' && (
           <Notice tone="warn" marker="form-incomplete" title={t('form.error.title', lang)}>
             {told.problems.map((p) => problemText(p, lang)).join(' ')} {t('form.error.note', lang)}
+          </Notice>
+        )}
+        {told?.kind === 'not-yet' && (
+          <Notice tone="warn" marker="not-offered-yet" title={t('form.notYet.title', lang)}>
+            {told.problems.map((p) => problemText(p, lang)).join(' ')} {t('form.notYet.note', lang)}
           </Notice>
         )}
         {told?.kind === 'topic' && (
