@@ -42,8 +42,27 @@ const promptFor = (topic: string, refused: Category[]): string =>
     '</topic>',
   ].join('\n');
 
-/** The order-time topic check. `ai` is the text-AI port, injected so tests run on its fake (module map rule 4). */
-export function createContentPolicy({ ai }: { ai: AiText }) {
+/** The wording of one disclaimer: what the page shows, and the reference a book's version keeps. */
+export type Disclaimer = { wordingRef: string; heading: string; paragraphs: string[] };
+export type DisclaimerText = { heading: string; paragraphs: string[] };
+export type DisclaimerRefused = { error: 'invalid-text'; rule: 'empty' | 'line-break'; field: 'heading' | 'paragraphs' } | { error: 'invalid-input'; field: 'kind' | 'lang' | 'effectiveFrom' };
+
+const LINE_BREAK = /[\r\n\u000b\u000c\u0085\u2028\u2029]/;
+const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+
+const instant = (value: string): Date | null => {
+  const d = new Date(value);
+  return ISO_DATE_TIME.test(value) && !Number.isNaN(d.getTime()) ? d : null;
+};
+
+/** book-schema `Text` and its use here: no line break, and not empty. */
+const textRule = (t: string): 'empty' | 'line-break' | null => (t.trim() === '' ? 'empty' : LINE_BREAK.test(t) ? 'line-break' : null);
+
+/**
+ * The order-time topic check and the dated disclaimer wording. `ai` is the text-AI port and `now` the clock, both injected
+ * so tests run on fakes (module map rule 4).
+ */
+export function createContentPolicy({ ai, now = () => new Date() }: { ai: AiText; now?: () => Date }) {
   const checkTopic = async (topic: string, lang: Lang, costRef: CostRef = {}): Promise<TopicCheck> => {
     if (!OFFERED.includes(lang) || topic.trim() === '') return { unavailable: true };
     try {
@@ -66,5 +85,44 @@ export function createContentPolicy({ ai }: { ai: AiText }) {
       return { unavailable: true };
     }
   };
-  return { checkTopic };
+
+  /** The wording in force at `at` (an ISO 8601 date-time): the newest one effective on or before it, never another language's. */
+  const disclaimer = async (kind: SensitiveKind, lang: Lang, at: string): Promise<Disclaimer | { error: 'no-wording' }> => {
+    const when = instant(at);
+    if (!when) throw new Error(`disclaimer: "${at}" is not an ISO 8601 date-time.`);
+    const rows = await query(
+      'select wording_ref, heading, paragraphs from policy_disclaimers where kind = $1 and lang = $2 and effective_from <= $3 order by effective_from desc, id desc limit 1',
+      [kind, lang, when.toISOString()],
+    );
+    if (rows.length === 0) return { error: 'no-wording' };
+    const r = rows[0];
+    return { wordingRef: String(r.wording_ref), heading: String(r.heading), paragraphs: r.paragraphs as string[] };
+  };
+
+  /** Adds a wording that applies from `effectiveFrom`. An old wording is never changed, so earlier orders keep theirs. */
+  const setDisclaimer = async (
+    kind: SensitiveKind,
+    lang: Lang,
+    text: DisclaimerText,
+    effectiveFrom: string,
+  ): Promise<{ wordingRef: string } | DisclaimerRefused> => {
+    if (!KINDS.includes(kind)) return { error: 'invalid-input', field: 'kind' };
+    if (!OFFERED.includes(lang)) return { error: 'invalid-input', field: 'lang' };
+    const from = instant(effectiveFrom);
+    if (!from) return { error: 'invalid-input', field: 'effectiveFrom' };
+    const headingRule = textRule(text.heading);
+    if (headingRule) return { error: 'invalid-text', rule: headingRule, field: 'heading' };
+    if (text.paragraphs.length === 0) return { error: 'invalid-text', rule: 'empty', field: 'paragraphs' };
+    for (const p of text.paragraphs) {
+      const rule = textRule(p);
+      if (rule) return { error: 'invalid-text', rule, field: 'paragraphs' };
+    }
+    const rows = await query(
+      "insert into policy_disclaimers (kind, lang, effective_from, heading, paragraphs, created_at) values ($1, $2, $3, $4, $5::jsonb, $6) returning wording_ref",
+      [kind, lang, from.toISOString(), text.heading, JSON.stringify(text.paragraphs), now().toISOString()],
+    );
+    return { wordingRef: String(rows[0].wording_ref) };
+  };
+
+  return { checkTopic, disclaimer, setDisclaimer };
 }
