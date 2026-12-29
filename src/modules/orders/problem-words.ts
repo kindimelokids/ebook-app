@@ -12,6 +12,7 @@ export function problemText(p: Problem, lang: Lang): string {
   if (p.field === 'pages' && p.reason !== 'missing') {
     return p.reason === 'not-whole' ? `${t('form.error.pages.whole', lang)} ${rangeSentence(p, lang)}` : rangeSentence(p, lang);
   }
+  if (p.reason === 'not-offered-yet') return t(`form.notYet.${p.field}`, lang);
   if (p.reason === 'not-offered') return t('form.error.language.notOffered', lang);
   if (p.reason === 'not-for-sale') return t('form.error.tier.notForSale', lang);
   return t(`form.error.${p.field}`, lang);

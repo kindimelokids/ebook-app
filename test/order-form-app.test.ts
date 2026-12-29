@@ -304,6 +304,8 @@ test('AC3: a count typed in a script\'s own digits is read as that number and sh
   assert.doesNotMatch(await textOf(page, '[data-error=pages]'), /\p{Script=Latin}/u);
 });
 
+// p6-f02-16 AC1, AC2 (milestone A): this draft (the box ticked, a case book, in Hindi) is refused as not offered yet, so it never goes on:
+// its id is read from the address, and asking again on the opened order is refused again on the same order.
 test('AC4 + AC5: a draft is found as entered when the order is opened again; the address names the order', { timeout: 180_000 }, async () => {
   const page = await open('/new');
   await type(page, 'textarea[name=topic]', 'growing vegetables on a balcony');
@@ -317,10 +319,9 @@ test('AC4 + AC5: a draft is found as entered when the order is opened again; the
   await click(page, 'input[name=extras][value=mcq]');
   await click(page, 'input[name=extras][value=tips]');
   await click(page, '[data-go-on]');
-  await answered(page);
-  const id = await page.eval<string>(`document.querySelector('form').dataset.orderId`);
-  assert.ok(id, 'the order did not go on');
-  assert.match(await page.eval<string>('location.search'), new RegExp(`order=${id}`));
+  await page.waitFor(`document.querySelector('[data-notice=not-offered-yet]')`, 30_000);
+  const id = await page.eval<string>(`new URLSearchParams(location.search).get('order') ?? ''`);
+  assert.ok(id, 'the address does not name the order');
   const [row] = await rowsOf('select form from orders_orders where order_id = $1', [id]);
   assert.equal(row.form.level, null, 'a level nobody chose was kept as chosen');
 
@@ -337,8 +338,8 @@ test('AC4 + AC5: a draft is found as entered when the order is opened again; the
   await go(again, 'shape');
   await go(again, 'extras');
   await click(again, '[data-go-on]');
-  await again.waitFor(`document.querySelector('form[data-order-id]')`, 30_000);
-  assert.equal(await again.eval<string>(`document.querySelector('form').dataset.orderId`), id, 'asking again made another order');
+  await again.waitFor(`document.querySelector('[data-notice=not-offered-yet]')`, 30_000);
+  assert.equal(await again.eval<string>(`new URLSearchParams(location.search).get('order') ?? ''`), id, 'asking again made another order');
 });
 
 test('AC5: an address naming an order that is no one\'s, or unknown, opens an empty form', { timeout: 120_000 }, async () => {
