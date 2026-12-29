@@ -168,57 +168,77 @@
 
 #let numbered(input, n, run) = txt(input, retext(run, str(n) + ". " + run.text))
 
+// A group that is never split across pages: a question with its options or its lines, a label with what answers it.
+#let together(input, after, body) = block(width: 100%, breakable: false, spacing: 0pt, below: step(input, after), body)
+
+// A table kept whole when it fits on a page; a longer one repeats its header row on every page it runs onto, so no row is
+// shown without its column names.
+#let headed-table(input, columns, header, ..rest) = context {
+  let p = input.page
+  let m = p.margins
+  let t = table(
+    columns: columns,
+    stroke: hair(input),
+    inset: step(input, 1),
+    ..rest.named(),
+    table.header(..header.map(c => table.cell(fill: colour(input.colours.accentTint), txt(input, c)))),
+    ..rest.pos(),
+  )
+  let fits = measure(t, width: mm(p.widthMm - m.innerMm - m.outerMm)).height <= mm(p.heightMm - m.topMm - m.bottomMm)
+  block(width: 100%, breakable: not fits, spacing: 0pt, t)
+}
+
 #let extra(input, e) = {
-  block(width: 100%, spacing: 0pt, above: step(input, 5), below: step(input, 3), txt(input, e.heading))
+  // The heading stays with what follows it.
+  block(width: 100%, spacing: 0pt, sticky: true, above: step(input, 5), below: step(input, 3), txt(input, e.heading))
   if e.kind == "tips" {
     for tip in e.tips {
-      if tip.heading != none { para(input, tip.heading, after: 0) }
-      para(input, tip.text, after: 2)
+      together(input, 2, {
+        if tip.heading != none { para(input, tip.heading, after: 0) }
+        txt(input, tip.text)
+      })
     }
   } else if e.kind == "worksheet" {
     if e.title != none { para(input, e.title, after: 2) }
     if e.instructions != none { para(input, e.instructions, after: 3) }
     for item in e.items {
       if item.kind == "write" {
-        para(input, item.label, after: 0)
-        write-lines(input, 3)
+        together(input, 3, { para(input, item.label, after: 0); write-lines(input, 3) })
       } else if item.kind == "choose" {
-        para(input, item.label, after: 1)
-        for o in item.options { tick-line(input, txt(input, o)) }
+        together(input, 3, { para(input, item.label, after: 1); for o in item.options { tick-line(input, txt(input, o)) } })
       } else if item.kind == "table" {
-        table(
-          columns: item.columns.len(),
-          stroke: hair(input),
-          inset: step(input, 1),
-          ..item.columns.map(c => table.cell(fill: colour(input.colours.accentTint), txt(input, c))),
+        headed-table(
+          input,
+          item.columns.len(),
+          item.columns,
           ..item.rows.flatten().map(c => txt(input, c)),
           ..range(item.blankRows * item.columns.len()).map(_ => block(height: mm(input.spacingMm.writeLine))),
         )
+        v(step(input, 3))
       } else if item.kind == "draw" {
-        para(input, item.label, after: 1)
-        rect(width: 100%, height: 60mm, stroke: hair(input), radius: mm(input.spacingMm.radius))
+        together(input, 3, {
+          para(input, item.label, after: 1)
+          rect(width: 100%, height: 60mm, stroke: hair(input), radius: mm(input.spacingMm.radius))
+        })
       }
-      v(step(input, 3))
     }
   } else if e.kind == "mcqs" {
     for q in e.questions {
-      block(spacing: 0pt, below: step(input, 1), numbered(input, q.number, q.question))
-      for o in q.options { pad(left: step(input, 3), tick-line(input, txt(input, o.label), txt(input, o.text))) }
-      v(step(input, 2))
+      together(input, 3, {
+        block(spacing: 0pt, below: step(input, 1), numbered(input, q.number, q.question))
+        for o in q.options { pad(left: step(input, 3), tick-line(input, txt(input, o.label), txt(input, o.text))) }
+      })
     }
   } else if e.kind == "qna" {
     for q in e.questions {
-      block(spacing: 0pt, below: 0pt, numbered(input, q.number, q.question))
-      write-lines(input, 3)
-      v(step(input, 3))
+      together(input, 3, { numbered(input, q.number, q.question); write-lines(input, 3) })
     }
   } else if e.kind == "checklist" {
-    table(
-      columns: (1fr, auto, auto, auto),
-      stroke: hair(input),
-      inset: step(input, 1),
+    headed-table(
+      input,
+      (1fr, auto, auto, auto),
+      e.columns,
       align: (start, center, center, center),
-      ..e.columns.map(c => table.cell(fill: colour(input.colours.accentTint), txt(input, c))),
       ..e.statements.map(s => (txt(input, s), tick-box(input), tick-box(input), tick-box(input))).flatten(),
     )
   }
@@ -242,7 +262,7 @@
 #let answer-key(input, part) = part-page(input, part, {
   block(width: 100%, spacing: 0pt, below: step(input, 4), marked(input, part.title, 1, part.id))
   for c in part.chapters {
-    block(spacing: 0pt, above: step(input, 4), below: step(input, 2), txt(input, c.title))
+    block(spacing: 0pt, sticky: true, above: step(input, 4), below: step(input, 2), txt(input, c.title))
     for m in c.mcqs {
       let style = if m.answer != none { m.answer } else { m.explanation }
       if style != none {
