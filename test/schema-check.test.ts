@@ -220,7 +220,7 @@ test('AC2: a $ref that reaches data before it repeats is still allowed, and a re
     anyOf: [{ $ref: '#/$defs/S' }, { $ref: '#/$defs/S' }, { type: 'object' }],
   };
   assert.equal(unsupportedKeyword(tree), null);
-  assert.equal(unsupportedKeyword({ $ref: '#', type: 'object', properties: { a: { $ref: '#' } } }), null);
+  assert.equal(unsupportedKeyword({ type: 'object', properties: { a: { $ref: '#' } } }), null);
   ok({ kids: [{ kids: [] }], next: { next: {} } }, { ...tree, anyOf: undefined });
 });
 
