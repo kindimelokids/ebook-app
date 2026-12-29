@@ -71,6 +71,78 @@ test('p6-f03-11 AC2 (feature-04 AC19): a fit change and a judge regeneration of 
   await assertInvariants(w, j, 'ended');
 });
 
+test('p6-f03-11 AC2: a free check that fails on an overflow keeps the attempt from saving; the failing part is regenerated with the failure as feedback and checked again', async () => {
+  const w = await world.get('p6-f03-11 AC2 (a free-check failure other than the page count: overflow; regenerate the failing part)');
+  w.script.overflows = ({ attempt, n }) => (attempt === 1 && n === 1 ? [{ partRef: { kind: 'chapter', chapter: 1 }, neededPt: 320, boxPt: 200 }] : []);
+  const j = await startJob(w);
+  const done = await waitEvent(w, j.jobId, 'JobSucceeded');
+  assert.equal(done.e.attempt, 1, 'one regeneration of one part does not fail the attempt');
+  const free = callsOf(w, j, 'free', 1);
+  assert.ok(free.length >= 2, 'freeChecks runs again on the changed book');
+  assert.deepEqual(free[0].report?.failures.map((f) => f.check), ['overflow'], 'the first check found the overflow, and only it');
+  assert.equal(free[0].report?.passed, false);
+  const chapter2 = callsOf(w, j, 'part', 1).filter((c) => c.partRef.kind === 'chapter' && c.partRef.chapter === 1);
+  assert.equal(chapter2.length, 2, 'the part that failed the check is written once more');
+  assert.notEqual(chapter2[1].feedback, undefined, 'the regeneration is given the failure as feedback');
+  const steps = callsOf(w, j, undefined, 1).map((c) => c.step);
+  assert.ok(steps.indexOf('judge') > steps.indexOf('free', steps.indexOf('free') + 1), `the judge runs only on a book that passed the free checks; saw ${steps.join(' ')}`);
+  const stored = await library.version((await versionsOf(j.bookId))[0].version_id);
+  const lastRender = callsOf(w, j, 'render', 1).at(-1)!;
+  assert.equal(new TextDecoder().decode((await blobs.get('library', stored!.files[0].key))!), `not a pdf: ${j.jobId}/1/${lastRender.n}`, 'the file kept is the one of the book that passed');
+  await assertInvariants(w, j, 'succeeded');
+});
+
+test('p6-f03-11 AC2: a book whose free checks never pass (a part that always overflows) is not saved, whatever the judge says', async () => {
+  const w = await world.get('p6-f03-11 AC2 (a book that fails the free checks is never saved)');
+  w.script.overflows = () => [{ partRef: { kind: 'chapter', chapter: 0 }, neededPt: 500, boxPt: 100 }];
+  const j = await startJob(w, { policy: await farPolicy(2) });
+  const ended = await waitEvent(w, j.jobId, 'JobEnded');
+  assert.equal(ended.e.reason, 'attempts-failed');
+  assert.equal(callsOf(w, j, 'judge').length, 0, 'the judge ran on a book that had failed the free checks');
+  assert.ok(callsOf(w, j, 'part', 1).filter((c) => c.partRef.kind === 'chapter' && c.partRef.chapter === 0).length <= 3, 'the failing part is regenerated at most twice in an attempt');
+  assert.deepEqual(await versionsOf(j.bookId), []);
+  await assertInvariants(w, j, 'ended');
+});
+
+test('p6-f03-11 AC2: a picture place left without an asset (image-missing) fails the free checks: the attempt does not save, and the next attempt can', async () => {
+  const w = await world.get('p6-f03-11 AC2 (a free-check failure other than the page count: image-missing)');
+  w.script.image = ({ attempt }) => (attempt === 1 ? 'no-asset' : undefined);
+  const j = await startJob(w);
+  const done = await waitEvent(w, j.jobId, 'JobSucceeded');
+  assert.equal(done.e.attempt, 2, 'attempt 1 delivered a book with a picture place empty');
+  const first = callsOf(w, j, 'free', 1);
+  assert.ok(first.length >= 1 && first.every((c) => c.report?.passed === false && c.report.failures.some((f) => f.check === 'image-missing')), 'attempt 1\'s free checks report image-missing');
+  assert.equal(callsOf(w, j, 'judge', 1).length, 0, 'the judge ran on a book that had failed the free checks');
+  assert.deepEqual((await versionsOf(j.bookId)).map((v) => v.origin_attempt), [2]);
+  await assertInvariants(w, j, 'succeeded');
+});
+
+test('p6-f03-11 AC2 (images, p6-f03-03): a picture the port answers {ok: false} is made again up to 2 times; still failing, the attempt fails and nothing is saved; made on a retry, the attempt goes on', async () => {
+  const w = await world.get('p6-f03-11 AC2 (an images.make answer with ok false fails the part)');
+  // every picture fails on its first call only: each is made again and the attempt delivers
+  w.script.image = ({ n }) => (n === 1 ? 'fail' : undefined);
+  const a = await startJob(w);
+  const doneA = await waitEvent(w, a.jobId, 'JobSucceeded');
+  assert.equal(doneA.e.attempt, 1, 'a picture made on its second try does not fail the attempt');
+  assert.ok(callsOf(w, a, 'image', 1).length >= 10, 'every picture was asked for twice (5 pictures)');
+  await assertInvariants(w, a, 'succeeded');
+
+  // a picture that always fails: three calls for it, then the attempt fails; no later step runs
+  await w.reset();
+  w.script.image = () => 'fail';
+  const b = await startJob(w, { policy: await farPolicy(2) });
+  const ended = await waitEvent(w, b.jobId, 'JobEnded');
+  assert.equal(ended.e.reason, 'attempts-failed');
+  for (const attempt of [1, 2]) {
+    const byPlace = new Map<string, number>();
+    for (const c of callsOf(w, b, 'image', attempt)) byPlace.set(c.placeRef!, (byPlace.get(c.placeRef!) ?? 0) + 1);
+    assert.ok(byPlace.size >= 1 && [...byPlace.values()].every((count) => count <= 3), `attempt ${attempt}: a picture is made at most 3 times (1 + 2 more), got ${JSON.stringify([...byPlace])}`);
+    assert.equal(callsOf(w, b, 'render', attempt).length + callsOf(w, b, 'judge', attempt).length, 0, `attempt ${attempt}: no book goes on with a picture missing`);
+  }
+  assert.deepEqual(await versionsOf(b.bookId), []);
+  await assertInvariants(w, b, 'ended');
+});
+
 test('p6-f03-11 AC2 (feature-04 AC21): checks that are unavailable never pass: the attempt fails, and a later available one can pass', async () => {
   const w = await world.get('p6-f03-11 AC2 (judge unavailable fails the attempt)');
   w.script.judge = ({ attempt }) => (attempt === 1 ? { unavailable: true } : undefined);
@@ -196,7 +268,7 @@ test('p6-f03-08 AC3 (plan Risk 3, finding 2): a version kept just before the end
   const book = await makeBook();
   const lock = await holdBookLock(w, book.bookId);
   try {
-    const j = await startJob(w, { book, policy: await nearPolicy({ lateMs: 60_000, endMs: 6000 }) });
+    const j = await startJob(w, { book, policy: await nearPolicy({ lateMs: 1000, endMs: 6000 }) });
     await waitForLockWaiters(1, 'the save\'s locked step, queued first');
     await waitForLockWaiters(2, 'the endAt timer\'s seal, queued behind the save');
     await lock.release();
@@ -206,7 +278,7 @@ test('p6-f03-08 AC3 (plan Risk 3, finding 2): a version kept just before the end
     assert.equal((await versionsOf(j.bookId)).length, 1);
     assert.equal(done.e.attempt, 1);
     assert.ok((await keysOf(j.jobId)).every((k) => !k.key.endsWith(':ended')));
-    assert.ok(Date.now() > Date.parse(j.policy.endAt) - 1000, 'the scenario reached the end mark');
+    assert.ok(Date.now() > j.policy.endAt.getTime() - 1000, 'the scenario reached the end mark');
     await assertInvariants(w, j, 'succeeded');
   } finally {
     await lock.release().catch(() => {});
@@ -219,7 +291,7 @@ test('p6-f03-08 AC3 (plan Risk 3): the seal first: the save answers sealed, keep
   const lock = await holdBookLock(w, book.bookId);
   try {
     const gate = holdAt(w, 'judge', book.bookId);
-    const j = await startJob(w, { book, policy: await nearPolicy({ lateMs: 60_000, endMs: 3500 }) });
+    const j = await startJob(w, { book, policy: await nearPolicy({ lateMs: 1000, endMs: 3500 }) });
     await waitCall(w, 'the attempt to be held before its save', (c) => c.jobId === j.jobId && c.step === 'judge');
     await waitForLockWaiters(1, 'the endAt timer\'s seal, queued first');
     gate.release();
@@ -286,9 +358,9 @@ test('p6-f03-08 AC3 (plan Risk 3, case 2): a save step resumed past the end mark
   const undo = await refuseEvents(); // the success step cannot publish, so the job is still running when the mark passes
   let armed = true;
   try {
-    const j = await startJob(w, { policy: await nearPolicy({ lateMs: 60_000, endMs: 4000 }) });
+    const j = await startJob(w, { policy: await nearPolicy({ lateMs: 1000, endMs: 4000 }) });
     await eventually('the version to be kept', async () => (await versionsOf(j.bookId)).length === 1, 30_000);
-    await sleep(Math.max(0, Date.parse(j.policy.endAt) - (await dbNow())) + 2500); // the mark has passed; the end cannot be published either
+    await sleep(Math.max(0, j.policy.endAt.getTime() - (await dbNow())) + 2500); // the mark has passed; the end cannot be published either
     assert.equal(eventsOf(w, j.jobId, 'JobEnded').length, 0, 'the end was published although a version was kept before the mark');
     await undo();
     armed = false;

@@ -75,7 +75,6 @@ export function makeClock(): Clock {
 export const LATE_MS = 2500;
 export const END_MS = 7000;
 export const MINUTE = 60_000;
-const iso = (ms: number) => new Date(ms).toISOString();
 
 // ---------------------------------------------------------------------------------------------------------------
 // Loading `generation`, naming what is missing
@@ -96,7 +95,7 @@ async function loadGeneration(behaviour: string): Promise<Record<string, any>> {
 // The fakes and the script a test writes for them
 
 export type Step = 'outline' | 'part' | 'image' | 'render' | 'free' | 'judge';
-export type Call = { step: Step; bookId: string; jobId: string; attempt: number; n: number; openTx: number; partRef?: any; feedback?: unknown; marks?: Record<string, { standIn: boolean }> };
+export type Call = { step: Step; bookId: string; jobId: string; attempt: number; n: number; openTx: number; partRef?: any; placeRef?: string; feedback?: unknown; marks?: Record<string, { standIn: boolean }>; report?: { passed: boolean; failures: { partRef: any; check: string }[] } };
 export type Hook = (c: Call) => void | Promise<void>;
 export type Verdict = { fail?: number[]; unavailable?: boolean } | undefined;
 
@@ -106,6 +105,12 @@ export type Script = {
   pages?: (c: { bookId: string; jobId: string; attempt: number; n: number; ordered: number }) => number;
   /** the judge's verdict on call n of an attempt; default: every chapter passes */
   judge?: (c: { bookId: string; jobId: string; attempt: number; n: number }) => Verdict;
+  /** the fixed boxes the render reports as overflowing, on its call n of an attempt; default none */
+  overflows?: (c: { bookId: string; jobId: string; attempt: number; n: number }) => { partRef: unknown; neededPt: number; boxPt: number }[];
+  /** what `images.make` answers for a place (call n of that place in the attempt): `fail` is `{ok: false, failure}`, `no-asset` an answer whose asset id is empty; default a made stand-in */
+  image?: (c: { bookId: string; jobId: string; attempt: number; placeRef: string; n: number }) => 'fail' | 'no-asset' | undefined;
+  /** held while the screen PDF is being put in the library (the save's file step) */
+  beforePut?: () => Promise<void>;
 };
 
 /** A typed failure of the writer: the attempt fails (`generation` retries by the caller's policy). */
@@ -118,7 +123,8 @@ const SHAPES: Record<Ev['name'], string[]> = {
   JobEnded: ['at', 'attempts', 'jobId', 'owner', 'ownerRef', 'reason'],
 };
 
-export type Policy = { maxAttempts: number; lateAt: string; endAt: string };
+/** The caller's policy (D2, coordinator 2026-12-30): `Date` objects, as `orders` computes them from its injected clock. */
+export type Policy = { maxAttempts: number; lateAt: Date; endAt: Date };
 export type Job = { jobId: string; bookId: string; orderId: string; userId: string; policy: Policy; spec: Record<string, any> };
 
 export type World = {
@@ -160,7 +166,7 @@ async function build(behaviour: string, o: WorldOptions): Promise<World> {
   const inner = blobs.localFolder(blobDir);
   const puts: World['puts'] = [];
   blobs.close();
-  blobs.connect({ ...inner, async put(prefix, key, bytes, options) { puts.push({ openTx: await openTxCount(probe) }); return inner.put(prefix, key, bytes, options); } });
+  blobs.connect({ ...inner, async put(prefix, key, bytes, options) { puts.push({ openTx: await openTxCount(probe) }); await w.script.beforePut?.(); return inner.put(prefix, key, bytes, options); } });
   await library.setup();
   await validator.setup();
   await mod.setup();
@@ -195,10 +201,16 @@ async function build(behaviour: string, o: WorldOptions): Promise<World> {
     },
   };
   const images = {
-    async styleGuide(bookId: string, presetId: string) { return { bookId, presetId }; },
-    async make(_guide: unknown, _request: unknown, costRef: any) {
-      await enter('image', costRef);
-      return { bytes: Uint8Array.of(1, 2, 3, 4), standIn: true };
+    // As master's `images` answers (src/modules/images/types.ts): `{ok: true, assetId, bytes, standIn}` or `{ok: false, failure}`; it never throws for a picture it cannot make.
+    async styleGuide(bookId: string, presetId?: string | null) { return { guideId: `guide-${bookId}`, bookId, presetId: presetId ?? 'preset-test', model: 'placeholder' }; },
+    async make(_guide: unknown, request: any, costRef: any) {
+      const key = `${costRef.jobId}:${costRef.attempt}:${request.placeRef}`;
+      const placeN = (seen.get(key) ?? 0) + 1;
+      seen.set(key, placeN);
+      await enter('image', costRef, { placeRef: request.placeRef });
+      const what = w.script.image?.({ bookId: costRef.bookId, jobId: costRef.jobId, attempt: costRef.attempt, placeRef: request.placeRef, n: placeN });
+      if (what === 'fail') return { ok: false, failure: { kind: 'failed', placeRef: request.placeRef, attempt: request.attempt, reason: 'test: the picture could not be made' } };
+      return { ok: true, assetId: what === 'no-asset' ? '' : `asset-${costRef.bookId}-${request.placeRef}-${costRef.attempt}`, bytes: Uint8Array.of(1, 2, 3, 4), standIn: true };
     },
   };
   const layout = {
@@ -216,13 +228,16 @@ async function build(behaviour: string, o: WorldOptions): Promise<World> {
     const c = await enter('render', ref);
     const ordered = content?.profile?.pagesOrdered ?? 24;
     const pages = w.script.pages ? w.script.pages({ bookId: ref.bookId, jobId: ref.jobId, attempt: ref.attempt, n: c.n, ordered }) : ordered;
-    return { bytes: new TextEncoder().encode(`not a pdf: ${ref.jobId}/${ref.attempt}/${c.n}`), pages, overflows: [] as unknown[] };
+    return { bytes: new TextEncoder().encode(`not a pdf: ${ref.jobId}/${ref.attempt}/${c.n}`), pages, overflows: w.script.overflows?.({ bookId: ref.bookId, jobId: ref.jobId, attempt: ref.attempt, n: c.n }) ?? [] };
+  };
+  // `validator` is what master's `createValidator` returns, `{judge}`; `freeChecks` is the plain function, a dependency of its own (A16, D4).
+  const freeChecks = async (content: any, pageCounts: any, overflows: any, ctx: any) => {
+    const c = await enter('free', ctx?.costRef ?? last.ref);
+    const report = await validator.freeChecks(content, pageCounts, overflows, ctx);
+    c.report = report;
+    return report;
   };
   const judged = {
-    freeChecks: async (content: any, pageCounts: any, overflows: any, ctx: any) => {
-      await enter('free', ctx?.costRef ?? last.ref);
-      return validator.freeChecks(content, pageCounts, overflows, ctx);
-    },
     judge: async (content: any, parts: any, costRef: any, marks?: Record<string, { standIn: boolean }>) => {
       const c = await enter('judge', costRef, { marks });
       const verdict = w.script.judge?.({ bookId: costRef.bookId, jobId: costRef.jobId, attempt: costRef.attempt, n: c.n });
@@ -247,9 +262,9 @@ async function build(behaviour: string, o: WorldOptions): Promise<World> {
 
   const jobs = createJobs({ now: clock.now, role: 'worker', pollingIntervalSeconds: 0.5, ...(o.retryDelaySecondsForTests ? { retryDelaySecondsForTests: o.retryDelaySecondsForTests } : {}) });
   // The one call this suite assumes that the map does not give (VERIFY.md §Settled interfaces, 1): `createGeneration` takes `now`, the
-  // `jobs` instance and the instances `generation` calls that are not plain functions. `db`, `library`, `blob-store`, `metering` and `book-model` are
+  // `jobs` instance, the instances `generation` calls that are not plain functions and `freeChecks`, the plain function (D4). `db`, `library`, `blob-store`, `metering` and `book-model` are
   // the modules' own functions, joined to the caller's `db.tx` as A12 says.
-  const gen = await mod.createGeneration({ now: clock.now, jobs, writer, images, layout, render, validator: judged });
+  const gen = await mod.createGeneration({ now: clock.now, jobs, writer, images, layout, render, validator: judged, freeChecks });
   for (const fn of ['start', 'stop', 'status', 'on']) assert.equal(typeof gen[fn], 'function', `generation does not export ${fn}(...) (p6-f03-11, p6-f03-12; module map row generation, A19)`);
   const onEvent = (name: Ev['name']) =>
     gen.on(name, async (e: any) => {
@@ -352,12 +367,15 @@ export async function keysOf(jobId: string): Promise<{ key: string; at: number }
 
 export async function nearPolicy(o: { lateMs?: number; endMs?: number; maxAttempts?: number } = {}): Promise<Policy> {
   const now = await dbNow();
-  return { maxAttempts: o.maxAttempts ?? 4, lateAt: iso(now + (o.lateMs ?? LATE_MS)), endAt: iso(now + (o.endMs ?? END_MS)) };
+  const lateMs = o.lateMs ?? LATE_MS;
+  const endMs = o.endMs ?? END_MS;
+  assert.ok(lateMs < endMs, `the suite's own policy has lateAt (+${lateMs} ms) at or after endAt (+${endMs} ms): start refuses that`);
+  return { maxAttempts: o.maxAttempts ?? 4, lateAt: new Date(now + lateMs), endAt: new Date(now + endMs) };
 }
 /** The product's policy: 4 attempts, late at +30 minutes, ended at +24 hours, so no timer fires during a test. */
 export async function farPolicy(maxAttempts = 4): Promise<Policy> {
   const now = await dbNow();
-  return { maxAttempts, lateAt: iso(now + 30 * MINUTE), endAt: iso(now + 24 * 60 * MINUTE) };
+  return { maxAttempts, lateAt: new Date(now + 30 * MINUTE), endAt: new Date(now + 24 * 60 * MINUTE) };
 }
 
 export const makeBook = async (lang: 'en' | 'hi' = 'en', userId = uid('user')): Promise<{ bookId: string; userId: string; profile: any }> => {

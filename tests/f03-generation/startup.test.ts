@@ -54,29 +54,52 @@ test('p6-f03-12 AC6: web start-up (register) creates the tables of validator, li
   assert.deepEqual(missing, [], `web start-up did not create ${missing.join(', ')}: it must call validator.setup(), library.setup() and generation.setup() after db.connect (p6-f03-12 AC6)`);
 });
 
-test('p6-f03-12 AC5, AC6: the worker entry sets up the same tables, then defines and registers generation.attempts and generation.events with ADR 0002\'s settings', { timeout: 180_000 }, async () => {
-  const entry = `${root}src/worker/index.ts`;
-  if (!existsSync(entry)) assert.fail('the worker entry src/worker/index.ts does not exist (ADR 0011 Decision 4; p6-f02-11 makes it, p6-f03-12 AC5 and AC6 add generation to it)');
-  const testPg = await startTestPg();
-  started.push(testPg);
+/** Starts the worker entry on a fresh database with this environment (D1, coordinator 2026-12-30: `src/worker/index.ts`, run as the test helper runs it). */
+function startWorker(url: string, extra: Record<string, string>): { child: ChildProcess; output: () => string } {
   const child: ChildProcess = spawn(process.execPath, ['--import', './test/helpers/tsx-register.ts', 'src/worker/index.ts'], {
     cwd: root,
-    env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', NODE_ENV: 'test', DATABASE_URL: testPg.url, APP_MODE: 'local', DEEPSEEK_API_KEY: 'placeholder-never-sent' },
+    // What master's settings need at start-up: a text-AI key (a placeholder, never sent) and the image provider (`placeholder`, `images/settings.ts`).
+    env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', NODE_ENV: 'test', DATABASE_URL: url, APP_MODE: 'local', DEEPSEEK_API_KEY: 'placeholder-never-sent', ...extra },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   children.push(child);
   let out = '';
   child.stdout?.on('data', (d) => (out += String(d)));
   child.stderr?.on('data', (d) => (out += String(d)));
+  return { child, output: () => out };
+}
+const needEntry = () => {
+  if (!existsSync(`${root}src/worker/index.ts`)) assert.fail('the worker entry src/worker/index.ts does not exist (coordinator decision D1, 2026-12-30; p6-f02-11 makes it, p6-f03-12 AC5 and AC6 add generation to it)');
+};
+
+test('p6-f03-12 AC5, AC6: the worker entry sets up the same tables, then defines and registers generation.attempts and generation.events with ADR 0002\'s settings', { timeout: 180_000 }, async () => {
+  needEntry();
+  const testPg = await startTestPg();
+  started.push(testPg);
+  const { child, output } = startWorker(testPg.url, { IMAGE_PROVIDER: 'placeholder' });
   try {
-    await eventually(`the worker to create ${WANT.join(', ')} (it printed: ${out.slice(-400)})`, async () => {
-      if (child.exitCode !== null) assert.fail(`the worker entry exited with ${child.exitCode} before it was ready: ${out.slice(-800)}`);
+    await eventually(`the worker to create ${WANT.join(', ')} (it printed: ${output().slice(-400)})`, async () => {
+      if (child.exitCode !== null) assert.fail(`the worker entry exited with ${child.exitCode} before it was ready: ${output().slice(-800)}`);
       const names = await tables(testPg.url);
       return WANT.every((t) => names.includes(t));
     }, 90_000, 500);
     const queues = (await rows(testPg.url, `select name, retry_limit, expire_seconds from pgboss.queue where name like 'generation.%' order by name`)).map((r) => `${r.name}:${r.retry_limit}:${r.expire_seconds}`);
     assert.ok(queues.includes('generation.attempts:2:3600'), `generation.attempts (2 crash retries, expiry 3,600 s) is defined by the worker; found ${queues.join(', ')}`);
     assert.ok(queues.includes('generation.events:5000:900'), `generation.events (5,000 tries, expiry 900 s) is defined by the worker; found ${queues.join(', ')}`);
+  } finally {
+    child.kill('SIGTERM');
+  }
+});
+
+test('p6-f03-12 AC5: with IMAGE_PROVIDER unset the worker entry stops at start-up and says what to set (the images adapter is chosen from settings)', { timeout: 120_000 }, async () => {
+  needEntry();
+  const testPg = await startTestPg();
+  started.push(testPg);
+  const { child, output } = startWorker(testPg.url, {});
+  try {
+    const code = await eventually('the worker to stop', () => (child.exitCode !== null ? { code: child.exitCode } : null), 90_000, 250);
+    assert.notEqual(code.code, 0, 'a worker with no IMAGE_PROVIDER started');
+    assert.match(output(), /IMAGE_PROVIDER/, 'the worker did not name the setting that is missing');
   } finally {
     child.kill('SIGTERM');
   }

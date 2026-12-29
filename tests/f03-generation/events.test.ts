@@ -30,7 +30,7 @@ test('p6-f03-12 AC4: each event carries exactly plan §Generation interface\'s f
   assert.deepEqual(Object.keys(lateEvent.e).sort(), SHAPE_OF.JobLate);
   assert.deepEqual(Object.keys(done.e).sort(), SHAPE_OF.JobSucceeded);
   assert.deepEqual(Object.keys(ended.e).sort(), SHAPE_OF.JobEnded);
-  assert.deepEqual({ ...lateEvent.e }, { jobId: j1.jobId, owner: 'orders', ownerRef: j1.orderId, attempt: 1, lateAt: j1.policy.lateAt });
+  assert.deepEqual({ ...lateEvent.e }, { jobId: j1.jobId, owner: 'orders', ownerRef: j1.orderId, attempt: 1, lateAt: j1.policy.lateAt.toISOString() });
   assert.equal(done.e.jobId, j1.jobId);
   assert.equal(done.e.owner, 'orders');
   assert.equal(done.e.ownerRef, j1.orderId);

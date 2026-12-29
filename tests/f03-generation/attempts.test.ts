@@ -3,7 +3,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  assertGenerationQueues, assertInvariants, assertStatusShape, attemptsSeen, callsOf, db, eventsOf, farPolicy, holdAt, lazyWorld, makeBook, quiesce, sleep,
+  assertGenerationQueues, assertInvariants, assertStatusShape, attemptsSeen, callsOf, db, deferred, eventsOf, farPolicy, holdAt, lazyWorld, makeBook, quiesce, sleep,
   startJob, typedFailure, waitCall, waitEvent, IMAGES,
 } from './support.ts';
 
@@ -31,34 +31,34 @@ test('p6-f03-12 AC2: start records the job, attempt 1 and both timers only if th
   await assertInvariants(w, j, 'succeeded');
 });
 
-test('p6-f03-12 AC2 (malformed policy): start refuses a policy that is not 1 to 4 whole attempts with lateAt before endAt, both real times, and records nothing', async () => {
-  const w = await world.get('p6-f03-12 AC2 (start refuses a malformed policy and records nothing)');
+test('p6-f03-12 AC2 (malformed policy, D2): start refuses a missing or invalid time, lateAt at or after endAt and maxAttempts below 1, each naming the problem, and records nothing', async () => {
+  const w = await world.get('p6-f03-12 AC2 (start refuses a malformed policy, naming it, and records nothing)');
   const queued = () => count(`select count(*)::int as n from pgboss.job where name like 'generation.%'`);
   const ok = await farPolicy();
-  const bad: Record<string, Record<string, unknown>> = {
-    'no attempts': { ...ok, maxAttempts: 0 },
-    'a fifth attempt': { ...ok, maxAttempts: 5 },
-    'half an attempt': { ...ok, maxAttempts: 1.5 },
-    'a negative count': { ...ok, maxAttempts: -1 },
-    'maxAttempts a string': { ...ok, maxAttempts: '4' },
-    'lateAt after endAt': { ...ok, lateAt: ok.endAt, endAt: ok.lateAt },
-    'lateAt equal to endAt': { ...ok, lateAt: ok.endAt },
-    'lateAt not a time': { ...ok, lateAt: 'half past ten' },
-    'endAt missing': { maxAttempts: 4, lateAt: ok.lateAt },
-    'an empty policy': {},
+  const bad: Record<string, [Record<string, unknown>, RegExp]> = {
+    'maxAttempts 0': [{ ...ok, maxAttempts: 0 }, /maxAttempts/i],
+    'maxAttempts -1': [{ ...ok, maxAttempts: -1 }, /maxAttempts/i],
+    'maxAttempts missing': [{ lateAt: ok.lateAt, endAt: ok.endAt }, /maxAttempts/i],
+    'lateAt after endAt': [{ ...ok, lateAt: ok.endAt, endAt: ok.lateAt }, /lateAt[^]*endAt|endAt[^]*lateAt/i],
+    'lateAt equal to endAt': [{ ...ok, lateAt: ok.endAt }, /lateAt[^]*endAt|endAt[^]*lateAt/i],
+    'lateAt an invalid Date': [{ ...ok, lateAt: new Date('half past ten') }, /lateAt/i],
+    'endAt an invalid Date': [{ ...ok, endAt: new Date(Number.NaN) }, /endAt/i],
+    'lateAt missing': [{ maxAttempts: 4, endAt: ok.endAt }, /lateAt/i],
+    'endAt missing': [{ maxAttempts: 4, lateAt: ok.lateAt }, /endAt/i],
+    'an empty policy': [{}, /maxAttempts|lateAt|endAt/i],
   };
   const before = await queued();
-  for (const [why, policy] of Object.entries(bad)) {
-    await assert.rejects(startJob(w, { policy: policy as never }), () => true, `start accepted a policy with ${why}`);
+  for (const [why, [policy, names]] of Object.entries(bad)) {
+    await assert.rejects(startJob(w, { policy: policy as never }), (e: unknown) => names.test(String((e as Error)?.message)), `start with ${why} must be refused with an error that names the policy problem`);
   }
   await sleep(1500);
   assert.equal(await queued(), before, 'a refused start left an entry behind');
   assert.deepEqual(w.calls, [], 'an attempt ran for a refused start');
 });
 
-test('p6-f03-12 AC2: a failed attempt starts the next with no action from the user, and after the last JobEnded attempts-failed follows (maxAttempts 1 to 4)', async () => {
+test('p6-f03-12 AC2: a failed attempt starts the next with no action from the user, and after the last JobEnded attempts-failed follows (maxAttempts 1, 3, 4 and 5: no fixed cap, D3)', async () => {
   const w = await world.get('p6-f03-12 AC2 (attempts to the caller\'s policy)');
-  for (const maxAttempts of [1, 2, 3, 4]) {
+  for (const maxAttempts of [1, 3, 4, 5]) {
     await w.reset();
     w.script.hooks.push((c) => {
       if (c.step === 'outline') throw typedFailure();
@@ -165,8 +165,19 @@ test('p6-f03-11 AC5: a failed attempt leaves nothing of it in the library, and s
   assertStatusShape(checking, 'status while checking');
   assert.equal(checking.stage, 'checking', 'the free checks and the judge are the "checking" stage (feature-03 AC1)');
   assert.equal(checking.state, 'running');
+  // the checks pass, then the file is made and kept: held at the library's file put, the stage is `files` (VERIFY.md §Settled interfaces 9)
+  const putting = deferred();
+  const atPut = deferred();
+  w.script.beforePut = async () => { atPut.release(); await putting.promise; };
   gate.release();
+  await atPut.promise;
+  const files = await w.gen.status(j.jobId);
+  assertStatusShape(files, 'status while the file is being made');
+  assert.equal(files.stage, 'files', '"making the file" is shown while the screen PDF is put in the library (feature-03 AC1)');
+  assert.equal(files.state, 'running');
+  putting.release();
   await waitEvent(w, j.jobId, 'JobSucceeded');
+  assert.equal((await w.gen.status(j.jobId)).stage, 'ready');
   await assertInvariants(w, j, 'succeeded');
 
   // a failing attempt: its file and its checks leave nothing; only the passing attempt's version is kept

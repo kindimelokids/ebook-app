@@ -4,7 +4,7 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   assertInvariants, attemptsSeen, callsOf, db, deferred, END_MS, eventually, eventsOf, filesIn, holdAt, holdJobLocks, keysOf, LATE_MS, lazyWorld, makeBook, MINUTE, nearPolicy, sleep, startJob,
-  typedFailure, versionsOf, waitCall, waitEvent, dbNow,
+  typedFailure, versionsOf, waitCall, waitEvent, waitForLockWaiters, dbNow,
 } from './support.ts';
 
 const world = lazyWorld();
@@ -45,7 +45,7 @@ test('p6-f03-12 AC3 (feature-03 AC12, AC13): passes on attempt 3 after the late 
   const j = await startJob(w, { book, policy: await nearPolicy({ lateMs: LATE_MS, endMs: 60_000 }) });
   const late = await waitEvent(w, j.jobId, 'JobLate');
   assert.equal(late.e.attempt, 3, 'JobLate names the attempt that is running when the mark passes');
-  assert.equal(late.e.lateAt, j.policy.lateAt, 'JobLate carries the policy\'s lateAt as given');
+  assert.equal(new Date(late.e.lateAt).getTime(), j.policy.lateAt.getTime(), 'JobLate carries the policy\'s lateAt (a Date in, its ISO time in the event)');
   const running = await w.gen.status(j.jobId);
   assert.equal(running.state, 'running');
   assert.equal(running.late, true, 'status shows the job late once JobLate is published');
@@ -69,8 +69,8 @@ test('p6-f03-12 AC3 (feature-03 AC12, D3): all 4 attempts fail before the late m
   const ended = await waitEvent(w, j.jobId, 'JobEnded');
   assert.equal(ended.e.reason, 'attempts-failed');
   assert.equal(ended.e.attempts, 4);
-  assert.ok(Date.now() < Date.parse(j.policy.lateAt), 'the scenario ended before the late mark');
-  await sleep(Math.max(0, Date.parse(j.policy.lateAt) - Date.now()) + 2000); // the late timer fires, finds the job ended and does nothing
+  assert.ok(Date.now() < j.policy.lateAt.getTime(), 'the scenario ended before the late mark');
+  await sleep(Math.max(0, j.policy.lateAt.getTime() - Date.now()) + 2000); // the late timer fires, finds the job ended and does nothing
   assert.equal(eventsOf(w, j.jobId, 'JobLate').length, 0, 'JobLate after JobEnded');
   assert.equal((await keysOf(j.jobId)).filter((k) => k.key.endsWith(':late')).length, 0);
   await assertInvariants(w, j, 'ended');
@@ -87,7 +87,7 @@ test('p6-f03-12 AC3 (feature-03 AC15, AC17): still running at the end mark: the 
   assert.ok(late.seenAt <= ended.seenAt, 'the late notice comes before the end');
   assert.equal(ended.e.reason, 'deadline');
   assert.equal(ended.e.attempts, 1);
-  assert.ok(Date.parse(ended.e.at) >= Date.parse(j.policy.endAt) - 1000, 'the end is not published before endAt');
+  assert.ok(Date.parse(ended.e.at) >= j.policy.endAt.getTime() - 1000, 'the end is not published before endAt');
   assert.equal((await w.gen.status(j.jobId)).state, 'ended');
   assert.equal((await w.gen.status(j.jobId)).endedReason, 'deadline');
 
@@ -116,7 +116,7 @@ test('p6-f03-12 AC3 (plan Risk 3, known-issues-f03 §.f2 round 2 finding 1): the
 
   const jc = await startJob(w, { book: c, policy: await nearPolicy({ lateMs: 1500, endMs: 3000 }) }); // its attempt waits for a free worker
   const ended = await waitEvent(w, jc.jobId, 'JobEnded', 20_000);
-  const endAt = Date.parse(jc.policy.endAt);
+  const endAt = jc.policy.endAt.getTime();
   const published = (await keysOf(jc.jobId)).find((k) => k.key.endsWith(':ended'))!;
   assert.ok(published, 'the end is published while both attempt workers are busy');
   assert.equal(ended.e.reason, 'deadline');
@@ -172,7 +172,7 @@ test('p6-f03-12 AC3 (plan Risk 3): JobLate and JobEnded are published under the 
   const j = await startJob(w, { book, policy: await nearPolicy({ lateMs: 1500, endMs: 3500 }) });
   await waitCall(w, 'attempt 1 to be held', (c) => c.jobId === j.jobId && c.step === 'part');
   const lock = await holdJobLocks(w); // every job row, as `orders` or a monitor would hold the one it acts on
-  await sleep(Math.max(0, Date.parse(j.policy.endAt) - (await dbNow())) + 2500); // both marks have passed
+  await sleep(Math.max(0, j.policy.endAt.getTime() - (await dbNow())) + 2500); // both marks have passed
   assert.deepEqual(eventsOf(w, j.jobId).map((e) => e.name), [], 'an event was published while the job\'s row lock was held by another transaction');
   await lock.release();
   const ended = await waitEvent(w, j.jobId, 'JobEnded');
@@ -185,18 +185,28 @@ test('p6-f03-12 AC3 (plan Risk 3): JobLate and JobEnded are published under the 
   await assertInvariants(w, j, 'ended');
 });
 
-test('p6-f03-12 AC3 (known-issues-f03 §.f2 round 2 finding 2, the job row): an end that waited on the job\'s lock reads the job again after it: a job that succeeded meanwhile is not ended', async () => {
-  const w = await world.get('p6-f03-12 AC3 (an end acts only on a job still running, read after the lock is granted)');
+test('p6-f03-12 AC3 (known-issues-f03 §.f2 round 2 finding 2, the job row): timers that find the job locked read it again after the lock: a job that succeeded meanwhile gets neither JobLate nor JobEnded', async () => {
+  const w = await world.get('p6-f03-12 AC3 (a late or end timer acts only on a job still running, read after the lock is granted)');
   const book = await makeBook();
+  const gate = holdAt(w, 'judge', book.bookId);
+  const j = await startJob(w, { book, policy: await nearPolicy({ lateMs: 1500, endMs: 3500 }) });
+  await waitCall(w, 'the attempt to be held before its save', (c) => c.jobId === j.jobId && c.step === 'judge');
+  // The job's row exists now. Lock it, as a transaction that has not finished would, then let the attempt save: its success step waits first.
   const lock = await holdJobLocks(w);
-  const j = await startJob(w, { book, policy: await nearPolicy({ lateMs: 1500, endMs: 4000 }) });
-  await waitCall(w, 'the attempt to reach its judge while the job row is locked (progress must not wait for the job\'s lock)', (c) => c.jobId === j.jobId && c.step === 'judge', 15_000);
-  await eventually('the version to be kept while the job row is locked', async () => (await versionsOf(j.bookId)).length === 1, 15_000);
-  await sleep(Math.max(0, Date.parse(j.policy.endAt) - (await dbNow())) + 1500); // the end timer is now waiting for the same lock, after the save's success step
-  await lock.release();
+  try {
+    gate.release();
+    await eventually('the version to be kept while the job row is locked (progress must not wait for the job\'s lock)', async () => (await versionsOf(j.bookId)).length === 1, 15_000);
+    await waitForLockWaiters(1, 'the success step, queued first');
+    // Both marks pass: each timer fires, finds the job still running (its success cannot commit), and queues for the lock behind the success.
+    await sleep(Math.max(0, j.policy.endAt.getTime() - (await dbNow())) + 1500);
+    await waitForLockWaiters(3, 'the late and end timers, queued behind the success step');
+    assert.deepEqual(eventsOf(w, j.jobId).map((e) => e.name), [], 'an event was published while another transaction held the job\'s row lock');
+  } finally {
+    await lock.release();
+  }
   await waitEvent(w, j.jobId, 'JobSucceeded');
-  await sleep(1500);
-  assert.equal(eventsOf(w, j.jobId, 'JobEnded').length, 0, 'the end acted on the job it read before the lock: a made book got JobEnded');
+  await sleep(2000);
+  assert.deepEqual(eventsOf(w, j.jobId).map((e) => e.name), ['JobSucceeded'], 'a timer acted on the job it read before the lock: a made book got JobLate or JobEnded after its success');
   assert.equal((await versionsOf(j.bookId)).length, 1);
   await assertInvariants(w, j, 'succeeded');
 });
