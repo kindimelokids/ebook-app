@@ -48,21 +48,27 @@ export type DisclaimerText = { heading: string; paragraphs: string[] };
 export type DisclaimerRefused = { error: 'invalid-text'; rule: 'empty' | 'line-break'; field: 'heading' | 'paragraphs' } | { error: 'invalid-input'; field: 'kind' | 'lang' | 'effectiveFrom' };
 
 const LINE_BREAK = /[\r\n\u000b\u000c\u0085\u2028\u2029]/;
-const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+const ISO_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
 
+/** The instant an ISO 8601 date-time names; null for any other text, and for a date that does not exist (30 February). */
 const instant = (value: string): Date | null => {
+  const m = ISO_DATE_TIME.exec(value);
+  if (!m) return null;
+  const [year, month, day, hour, minute, second] = m.slice(1).map((x) => Number(x ?? 0));
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonth || hour > 23 || minute > 59 || second > 59) return null;
   const d = new Date(value);
-  return ISO_DATE_TIME.test(value) && !Number.isNaN(d.getTime()) ? d : null;
+  return Number.isNaN(d.getTime()) ? null : d;
 };
 
 /** book-schema `Text` and its use here: no line break, and not empty. */
 const textRule = (t: string): 'empty' | 'line-break' | null => (t.trim() === '' ? 'empty' : LINE_BREAK.test(t) ? 'line-break' : null);
 
 /**
- * The order-time topic check and the dated disclaimer wording. `ai` is the text-AI port and `now` the clock, both injected
+ * The order-time topic check and the dated disclaimer wording. `ai` is the text-AI port and `now` the clock in milliseconds since the epoch (A16), both required and injected
  * so tests run on fakes (module map rule 4).
  */
-export function createContentPolicy({ ai, now = () => new Date() }: { ai: AiText; now?: () => Date }) {
+export function createContentPolicy({ ai, now }: { ai: AiText; now: () => number }) {
   const checkTopic = async (topic: string, lang: Lang, costRef: CostRef = {}): Promise<TopicCheck> => {
     if (!OFFERED.includes(lang) || topic.trim() === '') return { unavailable: true };
     try {
@@ -99,7 +105,7 @@ export function createContentPolicy({ ai, now = () => new Date() }: { ai: AiText
     return { wordingRef: String(r.wording_ref), heading: String(r.heading), paragraphs: r.paragraphs as string[] };
   };
 
-  /** Adds a wording that applies from `effectiveFrom`. An old wording is never changed, so earlier orders keep theirs. */
+  /** Adds a wording that applies from `effectiveFrom`, which is now or later: a wording never reaches back to an order already placed (D2). */
   const setDisclaimer = async (
     kind: SensitiveKind,
     lang: Lang,
@@ -110,6 +116,7 @@ export function createContentPolicy({ ai, now = () => new Date() }: { ai: AiText
     if (!OFFERED.includes(lang)) return { error: 'invalid-input', field: 'lang' };
     const from = instant(effectiveFrom);
     if (!from) return { error: 'invalid-input', field: 'effectiveFrom' };
+    if (from.getTime() < now()) return { error: 'invalid-input', field: 'effectiveFrom' };
     const headingRule = textRule(text.heading);
     if (headingRule) return { error: 'invalid-text', rule: headingRule, field: 'heading' };
     if (text.paragraphs.length === 0) return { error: 'invalid-text', rule: 'empty', field: 'paragraphs' };
@@ -119,7 +126,7 @@ export function createContentPolicy({ ai, now = () => new Date() }: { ai: AiText
     }
     const rows = await query(
       "insert into policy_disclaimers (kind, lang, effective_from, heading, paragraphs, created_at) values ($1, $2, $3, $4, $5::jsonb, $6) returning wording_ref",
-      [kind, lang, from.toISOString(), text.heading, JSON.stringify(text.paragraphs), now().toISOString()],
+      [kind, lang, from.toISOString(), text.heading, JSON.stringify(text.paragraphs), new Date(now()).toISOString()],
     );
     return { wordingRef: String(rows[0].wording_ref) };
   };
