@@ -155,7 +155,8 @@ test('AC1 + AC3: a check that could not run says so and keeps the fields; the ne
   assert.equal(after.topic_check.refused, false);
 });
 
-test('AC3: a clear topic and a sensitive one go on with the order id; the form calls orders.draft and the order is stored', { timeout: 120_000 }, async () => {
+// p6-f02-16 AC1 (milestone A): a sensitive topic no longer goes on; it is refused as not offered yet, its outcome still kept.
+test('AC3: a clear topic goes on with the order id and a sensitive one is refused as not offered yet; the form calls orders.draft and the order is stored', { timeout: 120_000 }, async () => {
   const page = await openForm(app.url);
   await askToGoOn(page, 'growing vegetables on a balcony', 'en');
   await answered(page);
@@ -168,8 +169,10 @@ test('AC3: a clear topic and a sensitive one go on with the order id; the form c
 
   const sensitive = await openForm(app.url);
   await askToGoOn(sensitive, `a guide to ${LOCAL_WORDS.medical}`, 'en');
-  await answered(sensitive);
-  const sid = await sensitive.eval<string>(`document.querySelector('form').dataset.orderId`);
+  await sensitive.waitFor(`document.querySelector('[data-notice=not-offered-yet], form[data-order-id]')`, 30_000);
+  assert.ok(await exists(sensitive, '[data-notice=not-offered-yet]'), 'a sensitive topic was not refused');
+  assert.equal(await exists(sensitive, 'form[data-order-id]'), false, 'a sensitive topic went on');
+  const sid = await sensitive.eval<string>(`new URLSearchParams(location.search).get('order') ?? ''`);
   const [row] = await rows(app.pgPort, 'select topic_check from orders_orders where order_id = $1', [sid]);
   assert.deepEqual(row.topic_check, { refused: false, kind: 'medical' });
 });

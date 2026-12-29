@@ -28,6 +28,11 @@ const BASELINE_TEXT = 'कोई विषय';
 const PRESS_TOPICS = ['प्रतिबंधित विषय', 'अनुपलब्ध विषय', 'चिकित्सा विषय'];
 /** The last press is made with every text, number and select blank: a form with fields left out is told which. */
 const BLANK = '\0blank';
+/**
+ * A press is also made with every box ticked and every radio and select at its last choice, the text and numbers plausible: a form is told
+ * what a choice other than the first changes (a ticked box, a later type or language: what `p6-f02-16` refuses as not offered yet).
+ */
+const LAST = '\0last';
 
 const FORM = (f: number) => `const form = document.forms[${f}]; const els = [...form.querySelectorAll('input, select, textarea')]
   .filter((e) => !['hidden', 'submit', 'button', 'reset', 'image', 'file'].includes(e.type));`;
@@ -198,17 +203,20 @@ export async function explore(
           }
         } else {
           let moved: string | null = null;
-          for (const topic of [null, ...PRESS_TOPICS, BLANK]) {
+          for (const topic of [null, ...PRESS_TOPICS, BLANK, LAST]) {
             await setBaseline(0);
             const field = controls.find((c) => c.kind === 'text');
             if (topic === BLANK) {
               for (const c of controls) if (c.kind === 'text' || c.kind === 'number' || c.kind === 'select') await page.eval(apply(f, c, ''));
+            } else if (topic === LAST) {
+              for (const c of controls) if (c.kind === 'check' || c.kind === 'radio' || c.kind === 'select') await page.eval(apply(f, c, c.kind === 'check' ? 'on' : c.values[c.values.length - 1]));
             } else if (topic !== null && field) await page.eval(apply(f, field, topic));
             await page.eval(press(f, id, i));
             await sleep(120);
             await waitUntil(page, `!document.querySelector('[aria-busy=true]')`, 8000);
             await keepPage();
-            await collect(`${id === null ? 'form' : `step ${id}`}, pressed "${b.label}"${topic === null ? '' : topic === BLANK ? ' with fields blank' : ` with "${topic}"`}`);
+            const how = topic === null ? '' : topic === BLANK ? ' with fields blank' : topic === LAST ? ' with every box ticked and every last choice' : ` with "${topic}"`;
+            await collect(`${id === null ? 'form' : `step ${id}`}, pressed "${b.label}"${how}`);
             const now = await page.eval<string | null>(VISIBLE_STEP);
             if (id !== null && now !== id && now !== null) {
               moved = now;
