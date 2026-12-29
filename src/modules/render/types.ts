@@ -25,6 +25,11 @@ export type RenderOptions = {
   inTx: () => boolean;
   record?: RecordCost;
   now?: () => Date;
-  /** How long one engine run may take before it is stopped; ADR 0002 allows no step over 300 s. */
+  /** How long one render may take, its engine runs together, before it is stopped; ADR 0002 allows no step over 300 s. */
   timeoutMs?: number;
+  /**
+   * Makes the render's one time limit from `timeoutMs`: a signal that aborts when it passes. `AbortSignal.timeout` by default;
+   * a test passes its own, so that it, not the clock, decides when the limit passes (design-principles §Determinism).
+   */
+  timeLimit?: (timeoutMs: number) => AbortSignal;
 };

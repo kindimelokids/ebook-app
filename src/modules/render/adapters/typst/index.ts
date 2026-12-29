@@ -51,13 +51,18 @@ export async function binaryProblems(path: string | undefined, expected: string 
 /** How long a child that ignores SIGTERM is given before it is sent SIGKILL. Only the spawned child is signalled. */
 const KILL_GRACE_MS = 2_000;
 
+/** The render's one time limit, as `makePdf` is given it: the signal that says it has passed, and the limit it stands for. */
+export type Limit = { signal: AbortSignal; ms: number };
+
 /**
- * Runs the engine once as a child process, by the render's one `deadline` (a time from `Date.now()`): compile and eval together
- * stay inside the render's limit (ADR 0002: no step over 300 s). Past it the child gets SIGTERM, then SIGKILL after a grace, and
- * the run fails whatever the child answers after that.
+ * Runs the engine once as a child process, inside the render's one time limit: compile and eval share it, so together they stay
+ * inside it (ADR 0002: no step over 300 s). When it passes, the child gets SIGTERM, then SIGKILL after a grace, and the run fails
+ * whatever the child answers after that, an exit 0 included. A limit already passed starts no child.
  */
-const run = (engine: Engine, args: string[], cwd: string, deadline: number, timeoutMs: number): Promise<string> =>
+const run = (engine: Engine, args: string[], cwd: string, limit: Limit): Promise<string> =>
   new Promise((resolve, reject) => {
+    const passed = () => new Error(`Typst ${args[0]} was stopped: the render passed its time limit of ${limit.ms} ms.`);
+    if (limit.signal.aborted) return reject(passed());
     const child = spawn(engine.binaryPath, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
@@ -65,20 +70,21 @@ const run = (engine: Engine, args: string[], cwd: string, deadline: number, time
     let kill: NodeJS.Timeout | undefined;
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk));
     child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk));
-    const limit = setTimeout(() => {
+    const stop = () => {
       stopped = true;
       child.kill('SIGTERM');
       kill = setTimeout(() => child.kill('SIGKILL'), KILL_GRACE_MS);
-    }, Math.max(0, deadline - Date.now()));
+    };
+    limit.signal.addEventListener('abort', stop, { once: true });
     const done = (error: Error | null) => {
-      clearTimeout(limit);
+      limit.signal.removeEventListener('abort', stop);
       clearTimeout(kill);
       if (error) reject(error);
       else resolve(stdout);
     };
     child.on('error', (error) => done(new Error(`Typst ${args[0]} could not start: ${error.message}`)));
     child.on('close', (code, signal) => {
-      if (stopped) done(new Error(`Typst ${args[0]} was stopped: the render passed its time limit of ${timeoutMs} ms. ${stderr.trim()}`.trim()));
+      if (stopped) done(new Error(`${passed().message} ${stderr.trim()}`.trim()));
       else if (code !== 0) done(new Error(`Typst ${args[0]} failed (${code ?? signal}): ${stderr.trim()}`));
       // A family the theme names but the font folder lacks would be drawn in another face: the book would not be the theme's.
       else if (/unknown font family/.test(stderr)) done(new Error(`Typst ${args[0]} could not find a font the theme names: ${stderr.trim()}`));
@@ -128,11 +134,10 @@ function mainSource(input: RenderInput): string {
 /**
  * Writes the document into a folder of its own: the main source, the element library, the input as JSON with each picture as a
  * file beside it (a place with no picture has none and is drawn as an empty frame), then compiles it to PDF and reads the
- * overflow marks the fixed boxes wrote (ADR 0003 Decision 5). Both run as child processes inside the one time limit `timeoutMs`;
+ * overflow marks the fixed boxes wrote (ADR 0003 Decision 5). Both run as child processes inside the render's one time limit;
  * the folder is removed after, on every path.
  */
-export async function makePdf(engine: Engine, input: RenderInput, timeoutMs: number): Promise<{ bytes: Uint8Array; overflows: unknown }> {
-  const deadline = Date.now() + timeoutMs;
+export async function makePdf(engine: Engine, input: RenderInput, limit: Limit): Promise<{ bytes: Uint8Array; overflows: unknown }> {
   const main = mainSource(input);
   const dir = await mkdtemp(join(tmpdir(), 'render-'));
   try {
@@ -151,8 +156,8 @@ export async function makePdf(engine: Engine, input: RenderInput, timeoutMs: num
     await copyFile(LIBRARY, join(dir, 'book.typ'));
     await writeFile(join(dir, 'main.typ'), main);
     const fonts = ['--root', dir, '--ignore-system-fonts', '--font-path', engine.fontDir];
-    await run(engine, ['compile', ...fonts, 'main.typ', 'book.pdf'], dir, deadline, timeoutMs);
-    const marks = await run(engine, ['eval', ...fonts, '--in', 'main.typ', 'query(<overflow>).map(m => m.value)'], dir, deadline, timeoutMs);
+    await run(engine, ['compile', ...fonts, 'main.typ', 'book.pdf'], dir, limit);
+    const marks = await run(engine, ['eval', ...fonts, '--in', 'main.typ', 'query(<overflow>).map(m => m.value)'], dir, limit);
     const bytes = new Uint8Array(await readFile(join(dir, 'book.pdf')));
     let overflows: unknown;
     try {

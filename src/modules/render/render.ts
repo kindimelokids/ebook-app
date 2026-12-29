@@ -66,7 +66,7 @@ function overflowsOf(marks: unknown): Overflow[] {
  * against `costRef`. A render on this host costs nothing (ADR 0003 §The numbers it must meet, Cost: locally ₹0).
  */
 export function createRender(options: RenderOptions) {
-  const { engine, inTx, record = meteringRecord, now = () => new Date(), timeoutMs = 300_000 } = options;
+  const { engine, inTx, record = meteringRecord, now = () => new Date(), timeoutMs = 300_000, timeLimit = (ms: number) => AbortSignal.timeout(ms) } = options;
   if (!checked.has(engine)) throw new Error('The engine has not passed the start-up check: make it with checkEngine(settingsFromEnv(process.env)).');
 
   return async function render(content: BookContent, format: Format, request: RenderRequest): Promise<Rendered> {
@@ -74,7 +74,7 @@ export function createRender(options: RenderOptions) {
     const input = compose(content, format, request.pictures);
     const missing = missingFonts(engine.fontDir, input.fonts);
     if (missing.length) throw new Error(`The book's font files are not in the font folder ${engine.fontDir}: ${missing.join(', ')}.`);
-    const made = await makePdf(engine, input, timeoutMs);
+    const made = await makePdf(engine, input, { signal: timeLimit(timeoutMs), ms: timeoutMs });
     const rendered: Rendered = { bytes: made.bytes, pages: pageCount(made.bytes), overflows: overflowsOf(made.overflows) };
     await record(request.costRef, 'render', { format, pages: rendered.pages }, 0, now());
     return rendered;
