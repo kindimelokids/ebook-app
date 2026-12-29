@@ -1,3 +1,4 @@
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PgBoss, type Db, type Job, type JobWithMetadata } from 'pg-boss';
 import { migrate, query, raw, tx } from '../../../db/index.ts';
@@ -5,7 +6,8 @@ import type { EnqueueOptions, Jobs, JobsOptions, QueueSettings } from '../../ind
 
 // The one place pg-boss is imported (ADR 0002 Decision 2; module map rule 3): nothing of it leaves this folder.
 
-const migrations = fileURLToPath(new URL('../../migrations', import.meta.url));
+// Not `new URL('../../migrations', import.meta.url)`: the bundler reads that as an asset to resolve, and a folder is none.
+const migrations = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'migrations');
 
 const GIVEUP = 'jobs.giveup';
 const LOST = 'jobs.lost';

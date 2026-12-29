@@ -1,5 +1,6 @@
 // jobs' own tests: what tests/f02-pay/jobs.test.ts does not reach (npm test runs this file).
 import { test, before, after } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { startTestPg, type TestPg } from './helpers/pg.ts';
 import * as db from '../src/modules/db/index.ts';
@@ -137,4 +138,13 @@ test('a queue with no last step still ends through the dead letter: its original
   assert.equal(await ended(), 1, 'the entry did not end in the dead letter');
   await new Promise((r) => setTimeout(r, 1500));
   assert.equal(await ended(), 0);
+});
+
+// The Next bundler (Turbopack) cannot resolve `new URL('<folder>', import.meta.url)`: a folder is no asset, and every page
+// that reaches the module answers 500. The form `orders` uses bundles (p6-f02-migrations-path-bundles; proved by a scratch route
+// under `next build`, recorded in the card's Pre-flight).
+test('jobs finds its migrations folder in a form the bundler resolves', () => {
+  const text = readFileSync(new URL('../src/modules/jobs/adapters/pg-boss/index.ts', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
+  assert.doesNotMatch(text, /new URL\(\s*['"][^'"]*migrations['"]/, 'a migrations folder named by new URL(...) cannot be bundled');
+  assert.match(text, /join\(dirname\(fileURLToPath\(import\.meta\.url\)\)/);
 });

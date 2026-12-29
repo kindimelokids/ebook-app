@@ -1,6 +1,7 @@
 // billing's own tests: what tests/f02-pay does not reach (npm test runs this file). The jobs port is a recording stub,
 // so every publish is read off the call; the runner itself is tests/f02-pay's. The fake provider only: no key, no network.
 import { test, before, after } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { startTestPg, type TestPg } from './helpers/pg.ts';
 import * as db from '../src/modules/db/index.ts';
@@ -200,3 +201,12 @@ test('the last step of billing.events alerts the owner under a key naming the ev
   assert.deepEqual(r.alerts[0][4], { key: `alert:${paymentId}:PaymentConfirmed-given-up` });
 });
 
+
+// The Next bundler (Turbopack) cannot resolve `new URL('<folder>', import.meta.url)`: a folder is no asset, and every page
+// that reaches the module answers 500. The form `orders` uses bundles (p6-f02-migrations-path-bundles; proved by a scratch route
+// under `next build`, recorded in the card's Pre-flight).
+test('billing finds its migrations folder in a form the bundler resolves', () => {
+  const text = readFileSync(new URL('../src/modules/billing/index.ts', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
+  assert.doesNotMatch(text, /new URL\(\s*['"][^'"]*migrations['"]/, 'a migrations folder named by new URL(...) cannot be bundled');
+  assert.match(text, /join\(dirname\(fileURLToPath\(import\.meta\.url\)\)/);
+});
