@@ -30,6 +30,13 @@ const parseNumber = (name: string, value: string | undefined): number | undefine
   return n;
 };
 
+const parseRate = (name: string, value: string | undefined): number | undefined => {
+  if (value === undefined || value === '') return undefined;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) throw new Error(`${name} must be a number of rupees per dollar, above zero.`);
+  return n;
+};
+
 /**
  * Reads the text-AI settings (ADR 0004 §Settings) once, so a missing setting stops start-up and names what to add.
  * The key is held only inside the routes and never put in a message.
@@ -78,7 +85,7 @@ export function settingsFromEnv(env: Env): AiSettings {
   for (const purpose of PURPOSES) {
     for (const tier of TIERS) table.set(`${purpose}/${tier}`, resolve([`AI_${upper(purpose)}_${upper(tier)}_`, 'AI_']));
   }
-  const usdToInr = parseNumber('AI_USD_INR', env.AI_USD_INR) ?? DEFAULT_USD_INR;
+  const usdToInr = parseRate('AI_USD_INR', env.AI_USD_INR) ?? DEFAULT_USD_INR;
   return {
     usdToInr,
     routeFor: (purpose, tier) => {
