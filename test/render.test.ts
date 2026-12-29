@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inflateSync } from 'node:zlib';
 import sharp from 'sharp';
@@ -49,11 +49,14 @@ function plainPdf(pages: number): string {
 }
 
 type Call = { args: string[]; cwd: string; pid: number; files: string };
-type StandIn = { path: string; sha256: string; configure(config: Json): void; calls(): Call[] };
+type StandIn = { path: string; sha256: string; configure(config: Json): void; calls(): Call[]; ready(command: string): Promise<number> };
 
 /**
  * A stand-in for the engine: a script that copies the folder it runs in for the test to read, then for `compile` writes the PDF
  * its config says (a plain PDF of `pages` pages by default) to its last argument, and for `eval` prints the config's overflow marks.
+ * Nothing in it waits on wall time. Its record of a call appears whole or not at all (built aside, then renamed into place), and
+ * only then does it write `ready-<command>`. A command its config lists in `hang` then waits for a signal: by default SIGTERM
+ * ends it; `onTerm: 'ignore'` ignores SIGTERM, so only SIGKILL ends it; `onTerm: 'exit0'` answers as if it had finished and exits 0.
  */
 function makeStandIn(): StandIn {
   const dir = tempDir('render-standin-');
@@ -66,12 +69,14 @@ function makeStandIn(): StandIn {
 const fs = require('fs'), path = require('path');
 const dir = ${JSON.stringify(dir)};
 const config = JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8'));
-if (config.ignoreTerm) process.on('SIGTERM', () => {});
+if (config.onTerm === 'ignore') process.on('SIGTERM', () => {});
 const args = process.argv.slice(2);
-const call = path.join(dir, 'calls', String(fs.readdirSync(path.join(dir, 'calls')).length).padStart(3, '0'));
-fs.mkdirSync(call);
-fs.cpSync(process.cwd(), path.join(call, 'files'), { recursive: true });
-fs.writeFileSync(path.join(call, 'call.json'), JSON.stringify({ args, cwd: process.cwd(), pid: process.pid }));
+const calls = path.join(dir, 'calls');
+const aside = path.join(calls, '.partial-' + process.pid);
+fs.mkdirSync(aside);
+fs.cpSync(process.cwd(), path.join(aside, 'files'), { recursive: true });
+fs.writeFileSync(path.join(aside, 'call.json'), JSON.stringify({ args, cwd: process.cwd(), pid: process.pid }));
+fs.renameSync(aside, path.join(calls, String(fs.readdirSync(calls).filter((n) => !n.startsWith('.')).length).padStart(3, '0')));
 const plainPdf = ${plainPdf.toString()};
 const answer = () => {
   if (config.exitCode) { process.stderr.write(config.stderr || 'error: the stand-in failed'); process.exit(config.exitCode); }
@@ -80,7 +85,14 @@ const answer = () => {
   else if (args[0] === 'eval') process.stdout.write(config.evalOutput ?? JSON.stringify(config.overflows ?? []));
   else { process.stderr.write('unknown command ' + args[0]); process.exit(2); }
 };
-config.sleepMs ? setTimeout(answer, config.sleepMs) : answer();
+if ((config.hang || []).includes(args[0])) {
+  if (config.onTerm === 'exit0') process.on('SIGTERM', () => { answer(); process.exit(0); });
+  fs.writeFileSync(path.join(dir, 'ready-' + args[0]), String(process.pid));
+  setInterval(() => {}, 1 << 30);
+} else {
+  answer();
+  fs.writeFileSync(path.join(dir, 'ready-' + args[0]), String(process.pid));
+}
 `,
   );
   chmodSync(path, 0o755);
@@ -90,8 +102,16 @@ config.sleepMs ? setTimeout(answer, config.sleepMs) : answer();
     configure: (config) => writeFileSync(join(dir, 'config.json'), JSON.stringify(config)),
     calls: () =>
       readdirSync(join(dir, 'calls'))
+        .filter((n) => !n.startsWith('.'))
         .sort()
         .map((n) => ({ ...JSON.parse(readFileSync(join(dir, 'calls', n, 'call.json'), 'utf8')), files: join(dir, 'calls', n, 'files') })),
+    ready: async (command) => {
+      const file = join(dir, `ready-${command}`);
+      // Polls for the file; the bound only turns a stand-in that never starts into a failure, it decides no outcome.
+      for (let i = 0; i < 6_000 && !existsSync(file); i++) await new Promise((r) => setTimeout(r, 10));
+      assert.ok(existsSync(file), `the stand-in never got ready for ${command}`);
+      return Number(readFileSync(file, 'utf8'));
+    },
   };
 }
 
@@ -351,36 +371,84 @@ test('AC5: each render is recorded by metering against its costRef, at the injec
   assert.equal(failing.recorded.length, 0);
 });
 
-async function timed(config: Json, timeoutMs: number) {
+/** A time limit the test passes by hand: `timeLimit` is what `createRender` is given, `pass()` makes the limit pass now. */
+function handLimit() {
+  const controller = new AbortController();
+  const asked: number[] = [];
+  return { asked, pass: () => controller.abort(), timeLimit: (ms: number) => (asked.push(ms), controller.signal) };
+}
+
+async function limited(config: Json, options: { timeoutMs?: number; timeLimit?: (ms: number) => AbortSignal } = {}) {
   const standIn = makeStandIn();
   standIn.configure(config);
   const engine = await checkEngine({ binaryPath: standIn.path, fontDir: fontFolder() }, standIn.sha256);
   const recorded: unknown[] = [];
-  const make = createRender({ engine, inTx: () => false, record: async (...args) => void recorded.push(args), timeoutMs });
-  const started = Date.now();
-  const outcome = await make(english(), 'screen', { costRef }).then(() => null, (e: Error) => e);
-  return { standIn, error: outcome, ms: Date.now() - started, recorded };
+  const make = createRender({ engine, inTx: () => false, record: async (...args) => void recorded.push(args), ...options });
+  const outcome = make(english(), 'screen', { costRef }).then(() => null, (e: Error) => e);
+  return { standIn, outcome, recorded };
 }
 
-test('an engine that runs past the time limit is stopped and the render fails', async () => {
-  const { error, ms, recorded } = await timed({ pages: 1, sleepMs: 5_000 }, 300);
-  assert.match(String(error?.message), /time limit/);
-  assert.ok(ms < 2_500, `the render did not wait for the engine to finish: ${ms} ms`);
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+test('an engine that runs past the time limit is stopped and the render fails, recording nothing', async () => {
+  // The default limit, AbortSignal.timeout: the engine hangs, so the limit passes whenever the stand-in has got to.
+  const { outcome, recorded } = await limited({ pages: 1, hang: ['compile'] }, { timeoutMs: 300 });
+  assert.match(String((await outcome)?.message), /time limit of 300 ms/);
   assert.equal(recorded.length, 0);
 });
 
 test('the time limit is for the whole render, not for each engine run (ADR 0002: no step over 300 s)', async () => {
-  // Compile and eval each take about 850 ms (the stand-in's start and a 500 ms wait), under the limit of 1300 ms alone, over it together.
-  const { standIn, error } = await timed({ pages: 1, sleepMs: 500 }, 1_300);
-  assert.match(String(error?.message), /time limit/);
+  // One limit is asked for per render, with the render's timeoutMs, and it still holds once compile is done: passed while eval
+  // runs, it stops eval.
+  const limit = handLimit();
+  const { standIn, outcome, recorded } = await limited({ pages: 1, hang: ['eval'] }, { timeoutMs: 1_234, timeLimit: limit.timeLimit });
+  await standIn.ready('eval');
+  limit.pass();
+  assert.match(String((await outcome)?.message), /Typst eval was stopped: the render passed its time limit of 1234 ms/);
   assert.deepEqual(standIn.calls().map((c) => c.args[0]), ['compile', 'eval']);
+  assert.deepEqual(limit.asked, [1_234]);
+  assert.equal(recorded.length, 0);
 });
 
-test('an engine that ignores SIGTERM is killed after a short grace, and its late exit 0 is no success', async () => {
-  // The limit leaves the stand-in time to start and install its handler, so SIGTERM finds it ignoring.
-  const { error, ms } = await timed({ pages: 1, sleepMs: 20_000, ignoreTerm: true }, 1_500);
-  assert.match(String(error?.message), /time limit/);
-  assert.ok(ms < 7_000, `the render ended ${ms} ms after it started, not after the engine's 20 s`);
+test('the default time limit is 300 s, asked for once per render', async () => {
+  const limit = handLimit();
+  const { outcome } = await limited({ pages: 1 }, { timeLimit: limit.timeLimit });
+  assert.equal(await outcome, null);
+  assert.deepEqual(limit.asked, [300_000]);
+});
+
+test('an engine that ignores SIGTERM is killed after a short grace', async () => {
+  const limit = handLimit();
+  const { standIn, outcome } = await limited({ pages: 1, hang: ['compile'], onTerm: 'ignore' }, { timeLimit: limit.timeLimit });
+  const pid = await standIn.ready('compile');
+  limit.pass();
+  assert.match(String((await outcome)?.message), /time limit/);
+  assert.equal(alive(pid), false, 'the engine was killed');
+});
+
+test('a stopped engine that exits 0 after SIGTERM is no success: the render fails on the time limit and records nothing', async () => {
+  // On SIGTERM the stand-in prints its overflow marks and exits 0, as a finished eval would.
+  const limit = handLimit();
+  const { standIn, outcome, recorded } = await limited({ pages: 1, hang: ['eval'], onTerm: 'exit0' }, { timeLimit: limit.timeLimit });
+  await standIn.ready('eval');
+  limit.pass();
+  assert.match(String((await outcome)?.message), /Typst eval was stopped/);
+  assert.equal(recorded.length, 0);
+});
+
+test('a limit already passed starts no engine', async () => {
+  const limit = handLimit();
+  limit.pass();
+  const { standIn, outcome } = await limited({ pages: 1 }, { timeLimit: limit.timeLimit });
+  assert.match(String((await outcome)?.message), /time limit/);
+  assert.equal(standIn.calls().length, 0);
 });
 
 test('the work folder is removed after every render: made, failed or stopped', async () => {
@@ -392,8 +460,23 @@ test('the work folder is removed after every render: made, failed or stopped', a
     assert.ok(calls.length >= 1);
     for (const call of calls) assert.equal(existsSync(call.cwd), false, `${JSON.stringify(config)}: ${call.cwd} is left behind`);
   }
-  const stopped = await timed({ pages: 1, sleepMs: 5_000 }, 300);
-  for (const call of stopped.standIn.calls()) assert.equal(existsSync(call.cwd), false, `stopped: ${call.cwd} is left behind`);
+  const limit = handLimit();
+  const stopped = await limited({ pages: 1, hang: ['compile'] }, { timeLimit: limit.timeLimit });
+  await stopped.standIn.ready('compile');
+  limit.pass();
+  assert.match(String((await stopped.outcome)?.message), /time limit/);
+  const [call] = stopped.standIn.calls();
+  assert.equal(existsSync(call.cwd), false, `stopped: ${call.cwd} is left behind`);
+});
+
+test('relative settings are made absolute once, so the engine is run and given its fonts by the paths the check looked at', async () => {
+  const standIn = makeStandIn();
+  const fontDir = fontFolder();
+  const settings = settingsFromEnv({ RENDER_TYPST_PATH: relative(process.cwd(), standIn.path), RENDER_FONT_DIR: relative(process.cwd(), fontDir) });
+  assert.deepEqual(settings, { binaryPath: standIn.path, fontDir });
+  const make = createRender({ engine: await checkEngine(settings, standIn.sha256), inTx: () => false, record: async () => {} });
+  assert.equal((await make(english(), 'screen', { costRef })).pages, 3);
+  for (const call of standIn.calls()) assert.equal(call.args[call.args.indexOf('--font-path') + 1], fontDir);
 });
 
 // ---- The real engine: Typst 0.15.1 and the theme's fonts, the owner's one-time step (milestones §A) ----
@@ -575,6 +658,63 @@ test('real engine: a quiz question is on the page of its options, and a table ro
       assert.equal(header.page, runs[at].page, `the row "${row[0]}" has its header "${table.columns[0]}" on its page`);
     }
   }
+});
+
+/**
+ * A book of 12 chapters, each the sample's first, with 1 to 12 tips: what follows the tips lands at a different place on its page
+ * in each chapter, so a table or a heading near a page's foot occurs somewhere in the book. Each table's rows are named by chapter.
+ */
+function sweepBook(): Json {
+  const content = sampleContent('en');
+  const first = content.body.chapters[0];
+  content.body.chapters = Array.from({ length: 12 }, (_, i) => {
+    const chapter = structuredClone(first);
+    chapter.title = `${first.title} ${i + 1}`;
+    chapter.extras.tips = Array.from({ length: i + 1 }, (_, k) => first.extras.tips[k % first.extras.tips.length]);
+    for (const item of chapter.extras.worksheet.items) if (item.kind === 'table') item.rows = item.rows.map((row: string[]) => [`${i + 1}-${row[0]}`, ...row.slice(1)]);
+    return chapter;
+  });
+  return content;
+}
+
+test('real engine: a table that fits on a page is never split, and an extras heading is never the last thing on its page', { skip: absent }, async () => {
+  const make = await realRender();
+  const content = sweepBook();
+  const input = compose(content as unknown as BookContent, 'screen');
+  const runs = textRuns((await make(content as unknown as BookContent, 'screen', { costRef })).bytes);
+  const pageOf = (text: string) => {
+    const found = runs.filter((r) => r.text === text);
+    assert.equal(found.length, 1, `"${text}" is shown once`);
+    return found[0].page;
+  };
+  for (const chapter of content.body.chapters) {
+    for (const table of chapter.extras.worksheet.items.filter((item: Json) => item.kind === 'table')) {
+      const pages = new Set(table.rows.map((row: string[]) => pageOf(row[0])));
+      assert.equal(pages.size, 1, `the rows of "${chapter.title}"'s table are on one page, not ${[...pages].join(', ')}`);
+    }
+  }
+  // A running head, a folio and a caption are 9 pt: the text that follows a heading is the next run of another size.
+  const small = input.styles.runningHead.sizePt;
+  const headings = new Set(input.parts.flatMap((part) => (part.kind === 'chapter' ? part.extras.map((e) => e.heading.text) : [])));
+  const body = runs.filter((r) => r.size !== small);
+  let seen = 0;
+  body.forEach((run, i) => {
+    if (!headings.has(run.text) || run.size !== input.styles.extrasHeading.sizePt) return;
+    seen++;
+    assert.equal(body[i + 1]?.page, run.page, `the heading "${run.text}" on page ${run.page} is followed on its page`);
+  });
+  assert.equal(seen, 12 * headings.size);
+});
+
+test('real engine: a table longer than a page repeats its header on every page it runs onto', { skip: absent }, async () => {
+  const make = await realRender();
+  const content = sampleContent('en');
+  const table = content.body.chapters[0].extras.worksheet.items.find((item: Json) => item.kind === 'table');
+  table.rows = Array.from({ length: 70 }, (_, i) => [`Row ${i + 1}`, ...table.columns.slice(1).map(() => '')]);
+  const runs = textRuns((await make(content as unknown as BookContent, 'screen', { costRef })).bytes);
+  const pages = new Set(table.rows.map((row: string[]) => runs.find((r) => r.text === row[0])!.page));
+  assert.ok(pages.size >= 2, `70 rows run onto more than one page: ${[...pages].join(', ')}`);
+  for (const page of pages) assert.ok(runs.some((r) => r.page === page && r.text === table.columns[0]), `page ${page} holds the header "${table.columns[0]}"`);
 });
 
 test('real engine, AC1: a back cover text taller than its fixed box is reported as an overflow', { skip: absent }, async () => {
