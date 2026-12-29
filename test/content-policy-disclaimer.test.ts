@@ -2,7 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { connect, close, query } from '../src/modules/db/index.ts';
 import { createAiText, settingsFromEnv, fakeAdapter } from '../src/modules/ai-text/index.ts';
-import { createContentPolicy, setup, type DraftInForce } from '../src/modules/content-policy/index.ts';
+import { createContentPolicy, guardDraftsAtStart, setup, type DraftInForce } from '../src/modules/content-policy/index.ts';
 import { startTestPg, type TestPg } from './helpers/pg.ts';
 
 let pg: TestPg;
@@ -185,4 +185,98 @@ test('an impossible date is refused, not rolled forward', async () => {
   const r = await policy.setDisclaimer('legal', 'en', { heading: 'L', paragraphs: ['p'] }, '2027-02-30T00:00:00Z');
   assert.deepEqual(r, { error: 'invalid-input', field: 'effectiveFrom' });
   assert.deepEqual(await policy.disclaimer('medical', 'en', '2027-02-29T23:00:00Z'), { error: 'invalid-input', field: 'at' });
+});
+
+test('AC2 (m2): a leap second is accepted at 23:59:60 UTC in any offset, as the schema checker accepts it, and is the instant after 23:59:59', async () => {
+  const at = '2016-12-31T23:59:60Z';
+  const next = await policy.disclaimer('medical', 'en', '2017-01-01T00:00:00Z');
+  assert.ok(!('error' in next));
+  for (const form of [at, '2016-12-31t23:59:60z', '2017-01-01T05:29:60+05:30', '2016-12-31T18:29:60-05:30', '2016-12-31T23:59:60.5Z']) {
+    assert.deepEqual(await policy.disclaimer('medical', 'en', form), next, form);
+  }
+  clock.ms = Date.parse('2027-01-01T00:00:00Z');
+  for (const [lang, form, stored] of [
+    ['en', '2031-12-31T23:59:60Z', '2032-01-01T00:00:00.000Z'],
+    ['hi', '2032-01-01T05:29:60+05:30', '2032-01-01T00:00:00.000Z'],
+  ] as const) {
+    const r = (await policy.setDisclaimer('financial', lang, { heading: 'F', paragraphs: ['p'] }, form)) as { wordingRef: string };
+    assert.ok('wordingRef' in r, form);
+    const rows = await query('select effective_from from policy_disclaimers where wording_ref = $1', [r.wordingRef]);
+    assert.equal((rows[0].effective_from as Date).toISOString(), stored, form);
+  }
+  // a second of 60 is a leap second only at the end of a UTC day
+  for (const form of ['2016-12-31T23:58:60Z', '2016-12-31T12:00:60Z', '2016-12-31T23:59:61Z', '2016-12-31T23:59:60+05:30']) {
+    assert.deepEqual(await policy.disclaimer('medical', 'en', form), { error: 'invalid-input', field: 'at' }, form);
+    assert.deepEqual(await policy.setDisclaimer('medical', 'en', { heading: 'M', paragraphs: ['p'] }, form), { error: 'invalid-input', field: 'effectiveFrom' }, form);
+  }
+});
+
+const BEFORE_APPROVALS = Date.parse('2026-12-29T10:00:00Z');
+const named = (message: string) => KINDS.flatMap((k) => LANGS.map((l) => `${k}/${l}`)).filter((pair) => message.includes(pair));
+
+test('AC1, AC6 (m2): guardDraftsAtStart in local mode warns once, naming each draft in force, and does not throw', async () => {
+  const drafts = (await policy.draftsInForce(new Date(BEFORE_APPROVALS).toISOString())) as DraftInForce[];
+  assert.equal(drafts.length, 6);
+  const warnings: string[] = [];
+  await guardDraftsAtStart({ mode: 'local', now: () => BEFORE_APPROVALS, warn: (m) => warnings.push(m) });
+  assert.equal(warnings.length, 1);
+  assert.deepEqual(named(warnings[0]).sort(), drafts.map((d) => `${d.kind}/${d.lang}`).sort());
+  for (const d of drafts) assert.ok(warnings[0].includes(d.wordingRef), d.wordingRef);
+  assert.match(warnings[0], /draft/i);
+});
+
+test('AC1, AC6 (m2): guardDraftsAtStart refuses to start in any mode but local while a draft is in force, naming each draft', async () => {
+  const drafts = (await policy.draftsInForce(new Date(BEFORE_APPROVALS).toISOString())) as DraftInForce[];
+  for (const mode of ['production', 'staging', '', undefined]) {
+    const warnings: string[] = [];
+    await assert.rejects(
+      guardDraftsAtStart({ mode, now: () => BEFORE_APPROVALS, warn: (m) => warnings.push(m) }),
+      (e: Error) => {
+        assert.deepEqual(named(e.message).sort(), drafts.map((d) => `${d.kind}/${d.lang}`).sort());
+        for (const d of drafts) assert.ok(e.message.includes(d.wordingRef));
+        return /draft/i.test(e.message);
+      },
+      `mode ${JSON.stringify(mode)}`,
+    );
+    assert.deepEqual(warnings, [], 'a refusal is not also a warning');
+  }
+});
+
+test('AC1, AC6 (m2): guardDraftsAtStart is silent in every mode once each wording in force is approved, and reads the clock it is given', async () => {
+  const after = Date.parse('2040-01-01T00:00:00Z');
+  assert.deepEqual(await policy.draftsInForce(new Date(after).toISOString()), []);
+  for (const mode of ['local', 'production']) {
+    const warnings: string[] = [];
+    await assert.doesNotReject(guardDraftsAtStart({ mode, now: () => after, warn: (m) => warnings.push(m) }));
+    assert.deepEqual(warnings, [], mode);
+  }
+  // the same database at an earlier instant still has drafts: the instant is `now()`, not the real clock
+  const earlier: string[] = [];
+  await guardDraftsAtStart({ mode: 'local', now: () => BEFORE_APPROVALS, warn: (m) => earlier.push(m) });
+  assert.equal(earlier.length, 1);
+});
+
+test('AC4 (m2): at the exact instant an approved wording takes effect, draftsInForce and disclaimer agree', async () => {
+  const T = '1990-01-01T00:00:00Z';
+  const wasNow = clock.ms;
+  clock.ms = Date.parse(T);
+  try {
+    assert.ok(((await policy.draftsInForce(T)) as DraftInForce[]).some((d) => d.kind === 'legal' && d.lang === 'en'), 'a draft before the approval');
+    const added = (await policy.setDisclaimer('legal', 'en', { heading: 'Approved', paragraphs: ['p'] }, T)) as { wordingRef: string };
+    assert.ok('wordingRef' in added);
+    const atT = (await policy.draftsInForce(T)) as DraftInForce[];
+    assert.ok(!atT.some((d) => d.kind === 'legal' && d.lang === 'en'), 'the approved wording is in force at T, so no draft is');
+    assert.equal(((await policy.disclaimer('legal', 'en', T)) as { wordingRef: string }).wordingRef, added.wordingRef);
+    for (const kind of KINDS) {
+      for (const lang of LANGS) {
+        const listed = atT.find((d) => d.kind === kind && d.lang === lang);
+        const w = (await policy.disclaimer(kind, lang, T)) as { wordingRef: string };
+        if (listed) assert.equal(listed.wordingRef, w.wordingRef, `${kind}/${lang}`);
+        else assert.equal(`${kind}/${lang}`, 'legal/en');
+      }
+    }
+    assert.ok(((await policy.draftsInForce('1989-12-31T23:59:59Z')) as DraftInForce[]).some((d) => d.kind === 'legal' && d.lang === 'en'), 'one second earlier it is still a draft');
+  } finally {
+    clock.ms = wasNow;
+  }
 });

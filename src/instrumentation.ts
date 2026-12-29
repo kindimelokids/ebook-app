@@ -83,10 +83,12 @@ export async function databaseUrl(env: Env = process.env): Promise<string> {
 
 type Db = typeof import('./modules/db/index.ts');
 type Setup = { setup: () => Promise<void> };
+type ContentPolicy = { guardDraftsAtStart: typeof import('./modules/content-policy/index.ts').guardDraftsAtStart };
 
 /**
  * Runs once when the app starts: it refuses to start with the local sign-in stand-in in any mode but local, then connects the database,
- * creates the tables of `metering`, `catalog`, `content-policy` and `orders` (in that order) and lets go of its pool.
+ * creates the tables of `metering`, `catalog`, `content-policy` and `orders` (in that order), checks that no draft disclaimer wording is in force (a warning
+ * in local mode, a refusal to start in any other: `content-policy`'s `guardDraftsAtStart`, which the worker entry calls too) and lets go of its pool.
  *
  * The modules are loaded by Node itself from their source, not bundled: the bundler cannot follow the `new URL('./migrations',
  * import.meta.url)` that `metering`, `catalog` and `content-policy` use to find their folders (a folder is no asset to it), and a module
@@ -104,6 +106,7 @@ export async function register(): Promise<void> {
     db.connect(url);
     try {
       for (const module of ['metering/index.ts', 'catalog/index.ts', 'content-policy/index.ts', 'orders/orders.ts']) await (await load<Setup>(module)).setup();
+      await (await load<ContentPolicy>('content-policy/index.ts')).guardDraftsAtStart({ mode: process.env.APP_MODE, now: Date.now });
     } finally {
       await db.close();
     }
