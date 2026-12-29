@@ -1,7 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { parseEnv } from 'node:util';
+import nextEnv from '@next/env';
 import { makeAi } from '../app/ai.ts';
 import { databaseUrl, setUpModules } from '../instrumentation.ts';
 import type { AiText, AiTextOptions } from '../modules/ai-text/index.ts';
@@ -16,16 +15,13 @@ type Env = Record<string, string | undefined>;
 const DATABASE_WAIT_MS = 120_000;
 const DEFAULT_BLOB_DIR = '.tmp/blobs';
 
-/** The files `next dev` reads its settings from, the first that sets a name winning; a name the shell set wins over all of them. */
-const ENV_FILES = ['.env.development.local', '.env.local', '.env.development', '.env'];
-
-/** Reads the settings files of `dir` into `env` as `next dev` does, so the worker sees what the web process sees. */
-export function loadEnvFiles(dir: string, env: Env): void {
-  for (const file of ENV_FILES) {
-    const path = join(dir, file);
-    if (!existsSync(path)) continue;
-    for (const [name, value] of Object.entries(parseEnv(readFileSync(path, 'utf8')))) if (env[name] === undefined) env[name] = value;
-  }
+/**
+ * Reads the settings files of `dir` into `process.env` with Next's own loader (`@next/env`, installed with `next`), as `next dev` does,
+ * so the worker sees what the web process sees: a name the shell set wins; with `NODE_ENV=test`, as under Next, `.env.local` is not read,
+ * so a worker a test starts never gets the owner's `AI_LIVE=on` or key from it.
+ */
+export function loadEnvFiles(dir: string): void {
+  nextEnv.loadEnvConfig(dir, true, { info: () => {}, error: console.error });
 }
 
 export type Worker = { ai: AiText; jobs: Jobs; stop: () => Promise<void> };
@@ -73,7 +69,7 @@ export async function startWorker(env: Env, options: Pick<AiTextOptions, 'fetch'
 
 /** `node src/worker/index.ts`: the worker process `npm run dev` starts. Its error is one line on stderr and exit code 1; SIGTERM or SIGINT stop it. */
 async function main(): Promise<void> {
-  loadEnvFiles(process.cwd(), process.env);
+  loadEnvFiles(process.cwd());
   let worker: Worker;
   try {
     worker = await startWorker(process.env);

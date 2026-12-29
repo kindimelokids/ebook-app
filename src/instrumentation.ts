@@ -44,28 +44,32 @@ export async function databaseUrl(env: Env = process.env, { waitMs }: { waitMs?:
     };
 
     if (waitMs !== undefined) {
-      // Nothing listens yet, the server is still starting (57P03), or the web process has not created the database (3D000): wait.
-      const notYet = (e: unknown) => nothingListens(e) || ['57P03', '3D000'].includes(String((e as { code?: string }).code));
+      // Asks the server whose data it holds first, so another checkout's Postgres is refused at once; then waits while nothing listens,
+      // the server is still starting (57P03), or the web process has not yet created the database.
+      const starting = (e: unknown) => nothingListens(e) || (e as { code?: string }).code === '57P03';
       const until = Date.now() + waitMs;
-      let found: string | null = null;
-      while (found === null) {
-        const probe = client(LOCAL_DATABASE);
+      for (;;) {
+        const probe = client('postgres');
+        let found: string | null = null;
+        let ready = false;
         try {
           await probe.connect();
           found = String((await probe.query('show data_directory')).rows[0].data_directory);
+          ready = ((await probe.query('select 1 from pg_database where datname = $1', [LOCAL_DATABASE])).rowCount ?? 0) > 0;
         } catch (e) {
-          if (!notYet(e)) throw taken(e instanceof Error ? e.message : String(e));
-          if (Date.now() >= until) {
-            throw new Error(
-              `No database answered on LOCAL_PG_PORT ${port} within ${Math.round(waitMs / 1000)} s: the web process of \`npm run dev\` starts this checkout's Postgres (in ${dir}). Start it with \`npm run dev\`, or set DATABASE_URL.`,
-            );
-          }
+          if (!starting(e)) throw taken(e instanceof Error ? e.message : String(e));
         } finally {
           await probe.end().catch(() => {});
         }
-        if (found === null) await new Promise((r) => setTimeout(r, 250));
+        if (found !== null && real(found) !== real(dir)) throw taken(`its data is in ${found}, not ${dir}`);
+        if (ready) break;
+        if (Date.now() >= until) {
+          throw new Error(
+            `No database answered on LOCAL_PG_PORT ${port} within ${Math.round(waitMs / 1000)} s: the web process of \`npm run dev\` starts this checkout's Postgres (in ${dir}). Start it with \`npm run dev\`, or set DATABASE_URL.`,
+          );
+        }
+        await new Promise((r) => setTimeout(r, 250));
       }
-      if (real(found) !== real(dir)) throw taken(`its data is in ${found}, not ${dir}`);
       env.DATABASE_URL = `postgres://postgres:postgres@localhost:${port}/${LOCAL_DATABASE}`;
       return env.DATABASE_URL;
     }
