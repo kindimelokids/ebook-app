@@ -7,9 +7,10 @@
   },
   "scripts": {
     "dev": "APP_MODE=local next dev",
-    "start": "APP_MODE=local next start",
+    "start": "next start",
     "build": "next build",
-    "test": "node --test --test-concurrency=1 test/*.test.ts"
+    "test": "node --import ./test/helpers/tsx-register.ts --test --test-concurrency=1 'test/*.test.ts' 'tests/**/*.test.ts'",
+    "start:local": "APP_MODE=local next start"
   },
   "dependencies": {
     "next": "^16.5.3",

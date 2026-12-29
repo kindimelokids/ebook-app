@@ -1,0 +1,71 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+import type { Key } from '../../src/modules/languages/index.ts';
+
+const root = fileURLToPath(new URL('../..', import.meta.url));
+
+/** A place in a `.tsx` file where what a visitor sees depends on a condition: `where` is `file: condition`. */
+export type Conditional = { file: string; condition: string; line: number };
+
+const tsxFiles = (dir: string): string[] =>
+  readdirSync(dir).flatMap((name) => {
+    const p = join(dir, name);
+    return statSync(p).isDirectory() ? tsxFiles(p) : p.endsWith('.tsx') ? [p] : [];
+  });
+
+/** Does this branch draw something: a JSX element or fragment, or a call to `t(...)` (a word from the catalogue)? */
+function draws(node: ts.Node): boolean {
+  let found = false;
+  const visit = (n: ts.Node) => {
+    if (found) return;
+    if (ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n) || ts.isJsxFragment(n)) found = true;
+    else if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 't') found = true;
+    else ts.forEachChild(n, visit);
+  };
+  visit(node);
+  return found;
+}
+
+/**
+ * Every `a && <X/>`, `a ? <X/> : <Y/>` and `if (a) return <X/>` in the `.tsx` files under `src`, where a branch draws
+ * something. The condition is the text of `a`, with white space folded. A condition that depends on state the visitor
+ * changes is one the rendered check has to reach; the list of these is compared with what the check saw.
+ */
+export function findConditionals(): Conditional[] {
+  const out: Conditional[] = [];
+  for (const path of tsxFiles(join(root, 'src'))) {
+    const file = relative(root, path).split(sep).join('/');
+    const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.ES2023, true, ts.ScriptKind.TSX);
+    const add = (cond: ts.Node) =>
+      out.push({
+        file,
+        condition: cond.getText(source).replace(/\s+/g, ' '),
+        line: source.getLineAndCharacterOfPosition(cond.getStart(source)).line + 1,
+      });
+    const visit = (n: ts.Node) => {
+      if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && draws(n.right)) add(n.left);
+      else if (ts.isConditionalExpression(n) && (draws(n.whenTrue) || draws(n.whenFalse))) add(n.condition);
+      else if (ts.isIfStatement(n) && draws(n.thenStatement)) add(n.expression);
+      ts.forEachChild(n, visit);
+    };
+    visit(source);
+  }
+  return out;
+}
+
+/**
+ * The conditionals the rendered check is known to reach, each with the catalogue keys whose words it shows. The check
+ * fails for a conditional in the source that is not listed (add it here, with the words it shows, so the drive has to
+ * show them), for a listed one that is gone, and for a listed one whose words the drive never saw in Hindi.
+ */
+export const KNOWN: { file: string; condition: string; reaches: Key[] }[] = [
+  { file: 'src/modules/orders/order-form.tsx', condition: "extra === 'checklist'", reaches: ['extra.checklist.hint'] },
+  { file: 'src/modules/orders/order-form.tsx', condition: "form.type === 'picture'", reaches: ['form.picture.notice.title'] },
+  { file: 'src/modules/ui-kit/components.tsx', condition: 'nav.length > 0', reaches: ['nav.newBook'] },
+  { file: 'src/modules/ui-kit/components.tsx', condition: 'rail', reaches: ['rail.idea'] },
+  { file: 'src/modules/ui-kit/components.tsx', condition: 'nav.length > 0', reaches: ['nav.newBook'] },
+  { file: 'src/modules/ui-kit/components.tsx', condition: 'props.hint', reaches: ['form.topic.hint'] },
+  { file: 'src/modules/ui-kit/components.tsx', condition: 'props.hint', reaches: ['form.sensitive.hint'] },
+];
