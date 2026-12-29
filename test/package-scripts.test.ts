@@ -23,7 +23,7 @@ function runNpmTest(files: Record<string, string>) {
         : source;
       writeFileSync(join(dir, path), body);
     }
-    const env = { ...process.env, PATH: `${dirname(process.execPath)}:${process.env.PATH}` };
+    const env: Record<string, string | undefined> = { ...process.env, PATH: `${dirname(process.execPath)}:${process.env.PATH}` };
     delete env.NODE_TEST_CONTEXT; // the script starts its own `node --test`, not a child of this one
     const run = spawnSync('sh', ['-c', scripts().test], { cwd: dir, env, encoding: 'utf8' });
     const ranFile = join(dir, 'ran.txt');
