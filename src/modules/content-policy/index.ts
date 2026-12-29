@@ -31,6 +31,18 @@ const categories = async (): Promise<Category[]> =>
     reasons: { en: String(r.reason_en), hi: String(r.reason_hi) },
   }));
 
+export type RefusedTopic = { category: string; reason: string };
+
+/**
+ * The refused-topics list, one entry per row of `policy_refused_topics` ordered by category, each reason in `lang`: the sentence `checkTopic` gives.
+ * A module-level read like `setup`, with no instance and no model call, so the public page lists exactly what the check refuses. The English-only
+ * `description` is the check's prompt text and is not returned. Never throws for a `lang` it does not offer.
+ */
+export const refusedTopics = async (lang: Lang): Promise<RefusedTopic[] | { error: 'invalid-input'; field: 'lang' }> => {
+  if (!OFFERED.includes(lang)) return { error: 'invalid-input', field: 'lang' };
+  return (await categories()).map((c) => ({ category: c.category, reason: c.reasons[lang] }));
+};
+
 /** `<`, `>` and the look-alikes of them (full-width, single and double angle quotation marks, CJK angle brackets) a model might read as a marker. */
 const MARKERS = '<>\uff1c\uff1e\u2039\u203a\u3008\u3009';
 /** The line breaks `JSON.stringify` leaves as written: U+0085 (NEL), U+2028 and U+2029. */
