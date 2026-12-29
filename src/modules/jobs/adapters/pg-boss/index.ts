@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { PgBoss, type IDatabase, type Job, type JobWithMetadata } from 'pg-boss';
+import { PgBoss, type Db, type Job, type JobWithMetadata } from 'pg-boss';
 import { migrate, query, raw, tx } from '../../../db/index.ts';
 import type { EnqueueOptions, Jobs, JobsOptions, QueueSettings } from '../../index.ts';
 
@@ -22,12 +22,12 @@ const STOP_TIMEOUT_MS = 5_000;
 type Definition = QueueSettings & { name: string; owner: string; handler: (payload: any) => Promise<void> };
 
 /** What the runner runs its own SQL through: `db.raw`, on connections of its own. */
-const runnerDb: IDatabase = {
+const runnerDb: Db = {
   executeSql: async (text, values) => ({ rows: (await raw(text, values)).flatMap((r) => r.rows) }),
 };
 
 /** What an enqueue runs through: `db.query`, which is the caller's transaction when there is one (ADR 0002 Decision 3). */
-const callerDb: IDatabase = {
+const callerDb: Db = {
   executeSql: async (text, values) => ({ rows: await query(text, values) }),
 };
 
