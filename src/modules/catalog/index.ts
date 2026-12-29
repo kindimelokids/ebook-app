@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { migrate, query, tx } from '../db/index.ts';
 
@@ -27,8 +28,8 @@ const INT_MAX = 2_147_483_647;
 /** The fewest pages any book has, the bottom of the 24-300 range (module-map-surface.md, catalog's rows): one for every tier. */
 const MIN_PAGES = 24;
 
-const migrations = fileURLToPath(new URL('./migrations', import.meta.url));
-const seedFile = fileURLToPath(new URL('./seed.json', import.meta.url));
+const migrations = join(dirname(fileURLToPath(import.meta.url)), 'migrations');
+const seedFile = join(dirname(fileURLToPath(import.meta.url)), 'seed.json');
 
 type Terms = { maxPages: number; imageCount: number; chapterCap: number; since: number; prices: { INR: number; USD: number } };
 
