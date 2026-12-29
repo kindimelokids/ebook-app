@@ -214,6 +214,106 @@ test('AC2: an English back cover for a Hindi book is refused naming it, and aske
   assert.deepEqual(part, backCoverAnswer('hi'));
 });
 
+// ---- round 1 of the card: whole-quoted English, masking per text, Hindi technical writing, and the threshold
+
+/** A Hindi outline whose book title is `title`, with Hindi chapter titles. */
+const refusedTitle = async (title: string) => {
+  const t = setup((request, n) => (n === 0 ? hindiOutline({ title }) : outlineAnswer('hi', 3)));
+  await t.writer.outline(specOf('hi'));
+  assert.equal(t.calls.length, 2, `${title} is refused`);
+  assert.match(t.calls[1].prompt, /the title is not in Hindi/);
+};
+
+const acceptedTitle = async (title: string) => {
+  const t = setup(() => hindiOutline({ title }));
+  assert.equal((await t.writer.outline(specOf('hi'))).title, title);
+  assert.equal(t.calls.length, 1, `${title} is accepted`);
+};
+
+test('AC1: English wholly between “ ” is not accepted: the outline title “Excel Made Easy for Beginners” is refused', async () => {
+  await refusedTitle('“Excel Made Easy for Beginners”');
+});
+
+test('AC1: chapter titles that are each wholly quoted English are refused, and a back cover of two quoted English paragraphs too', async () => {
+  const quoted = ['“Getting Started”', '“Formulas and Functions”', '“Charts”'];
+  const t = setup((request, n) => (n === 0 ? hindiOutline({ chapters: quoted }) : outlineAnswer('hi', 3)));
+  await t.writer.outline(specOf('hi'));
+  assert.equal(t.calls.length, 2);
+  assert.match(t.calls[1].prompt, /the chapter titles is not in Hindi/);
+  const cover = { description: backCoverAnswer('en').description.slice(0, 2).map((p: string) => `“${p}”`) };
+  const b = setup((request, n) => (n === 0 ? cover : backCoverAnswer('hi')));
+  await b.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'back-cover' });
+  assert.equal(b.calls.length, 2);
+  assert.match(b.calls[1].prompt, /the back cover is not in Hindi/);
+});
+
+test('AC1: a Hindi heading with one quoted English menu name is still accepted, as the title and as a section heading', async () => {
+  await acceptedTitle('मेनू में “Format Cells” चुनें');
+  await acceptedTitle('मेनू में “Format Cells and Number Formatting” चुनें');
+});
+
+test('AC1: each text is masked alone: a “ in one chapter title and a ” in a later one do not hide the titles between them', async () => {
+  const chapters = ['“Getting Started', 'Formulas and Functions', 'Charts”'];
+  const t = setup((request, n) => (n === 0 ? hindiOutline({ chapters }) : outlineAnswer('hi', 3)));
+  await t.writer.outline(specOf('hi'));
+  assert.equal(t.calls.length, 2);
+  assert.match(t.calls[1].prompt, /the chapter titles is not in Hindi/);
+});
+
+test('AC1: an opener with no closer in its own text masks nothing: the English after it is counted', async () => {
+  await refusedTitle('किताब “This is plain English text that goes on and on');
+});
+
+test('AC1: two quoted spans with English between them mask only the spans, not what lies between', async () => {
+  await refusedTitle('किताबें “A” This is plain English that goes on for a good while here and more. “B” किताबें');
+});
+
+test('AC1: only curly quotes are quotes: English between straight quotes is counted', async () => {
+  await refusedTitle('किताबें "This is plain English text that goes on for a while"');
+});
+
+const hindiAndEnglish = (hindiWords: number, englishWords: number) => `${'प्रश्नपत्र '.repeat(hindiWords)}${'book '.repeat(englishWords)}`.trim();
+
+test('AC1: the threshold is half: a group at 54% Devanagari letters is accepted, and one at 47% is refused', async () => {
+  assert.ok(devaShare(hindiAndEnglish(4, 6)) > 0.5 && devaShare(hindiAndEnglish(4, 6)) < 0.6, String(devaShare(hindiAndEnglish(4, 6))));
+  assert.ok(devaShare(hindiAndEnglish(4, 8)) < 0.5 && devaShare(hindiAndEnglish(4, 8)) > 0.46, String(devaShare(hindiAndEnglish(4, 8))));
+  await acceptedTitle(hindiAndEnglish(4, 6));
+  await refusedTitle(hindiAndEnglish(4, 8));
+});
+
+test('AC1: Hindi technical headings with the English term in brackets are accepted: the bracketed Latin text after Hindi is left out of the count', async () => {
+  const chapters = ['सापेक्ष संदर्भ (Relative Reference)', 'निरपेक्ष संदर्भ (Absolute Reference)', 'मिश्रित संदर्भ (Mixed Reference)'];
+  const t = setup(() => hindiOutline({ chapters }));
+  await t.writer.outline(specOf('hi'));
+  assert.equal(t.calls.length, 1);
+  const inChapter = chapterAnswer('hi', 0);
+  for (const [i, s] of inChapter.sections.entries()) s.heading = chapters[i % 3];
+  const c = setup(() => inChapter);
+  await c.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
+  assert.equal(c.calls.length, 1);
+});
+
+test('AC1: a bracket after Hindi is left out only if it is short: a whole English sentence in brackets is counted', async () => {
+  await refusedTitle('भाग (This is plain English that goes on for a good while here and keeps going on)');
+});
+
+const vlookupHindi =
+  'VLOOKUP फ़ंक्शन तालिका के पहले स्तंभ में मान खोजता है, जैसे =VLOOKUP(A2, Sheet2!A:C, 3, FALSE)। मान न मिले तो #N/A त्रुटि आती है; IFERROR से इसे सँभालें और lookup value सही रखें।';
+
+test('AC1: a Hindi paragraph with function names, a formula and #N/A is accepted: code-like tokens are left out of the count', async () => {
+  const cover = { description: [vlookupHindi] };
+  const t = setup(() => cover);
+  await t.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'back-cover' });
+  assert.equal(t.calls.length, 1);
+});
+
+test('AC1: a plainly English paragraph with the same formula and function names is still refused', async () => {
+  const english = { description: ['VLOOKUP finds a value in the first column of a table, as in =VLOOKUP(A2, Sheet2!A:C, 3, FALSE). If nothing matches you get #N/A, so wrap it in IFERROR and keep the lookup value right.'] };
+  const t = setup((request, n) => (n === 0 ? english : backCoverAnswer('hi')));
+  await t.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'back-cover' });
+  assert.equal(t.calls.length, 2);
+});
+
 test('AC1: an outline over the chapter cap K is refused and asked again, with the cap in the message', async () => {
   const t = setup((request, n) => outlineAnswer('en', n === 0 ? 5 : 3));
   const outline = await t.writer.outline(specOf('en', 3));
