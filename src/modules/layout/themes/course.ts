@@ -57,39 +57,40 @@ const LH_SOLID = 1;
 
 type Spec = { role: 'body' | 'head'; sizePt: number; lineHeight: number; weight?: number; italic?: boolean; colour?: ColourName; reversedOn?: ColourName };
 
-/** Each style by `style-spec.md` §Parts, sizes from §Type. Text of 24 pt or below is ink; white text only on the covers' accent ground (G8). */
+/** Each style as `theme.css` sets it, a line height it does not set being the body's 1.4 it inherits (`style-spec.md` §Parts, sizes from tokens §Type). Text of 24 pt or below is ink; white text only on the covers' accent ground (G8). */
 const specs: Record<StyleName, Spec> = {
   coverTitle: { role: 'head', sizePt: 44, lineHeight: LH_TIGHT, weight: HEAVY, colour: 'paper', reversedOn: 'accent' },
   coverSubtitle: { role: 'head', sizePt: 17, lineHeight: LH_TIGHT, colour: 'paper', reversedOn: 'accent' },
-  coverAuthor: { role: 'head', sizePt: 17, lineHeight: LH_TIGHT, weight: BOLD, colour: 'paper', reversedOn: 'accent' },
+  coverAuthor: { role: 'head', sizePt: 17, lineHeight: LH_BODY, weight: BOLD, colour: 'paper', reversedOn: 'accent' },
   titlePageTitle: { role: 'head', sizePt: 30, lineHeight: LH_TIGHT, weight: HEAVY, colour: 'accent' },
-  titlePageSubtitle: { role: 'head', sizePt: 17, lineHeight: LH_TIGHT },
-  titlePageAuthor: { role: 'body', sizePt: 12.5, lineHeight: LH_BODY },
-  copyright: { role: 'body', sizePt: 10, lineHeight: LH_BODY },
+  titlePageSubtitle: { role: 'head', sizePt: 17, lineHeight: LH_BODY },
+  titlePageAuthor: { role: 'head', sizePt: 12.5, lineHeight: LH_BODY, weight: BOLD },
+  copyright: { role: 'head', sizePt: 10, lineHeight: LH_BODY },
   contentsTitle: { role: 'head', sizePt: 17, lineHeight: LH_TIGHT, weight: HEAVY },
-  contentsChapter: { role: 'head', sizePt: 14, lineHeight: LH_TIGHT, weight: BOLD },
-  contentsSection: { role: 'body', sizePt: 11, lineHeight: LH_BODY },
-  chapterLabel: { role: 'head', sizePt: 96, lineHeight: LH_SOLID, weight: HEAVY, colour: 'accent' },
+  contentsChapter: { role: 'head', sizePt: 14, lineHeight: LH_BODY, weight: HEAVY },
+  contentsSection: { role: 'head', sizePt: 11, lineHeight: LH_BODY },
+  chapterNumeral: { role: 'head', sizePt: 96, lineHeight: LH_SOLID, weight: HEAVY, colour: 'accent' },
+  chapterKicker: { role: 'head', sizePt: 14, lineHeight: LH_BODY, weight: HEAVY },
   chapterTitle: { role: 'head', sizePt: 30, lineHeight: LH_TIGHT, weight: HEAVY, colour: 'accent' },
   lead: { role: 'body', sizePt: 12.5, lineHeight: LH_BODY },
   sectionHeading: { role: 'head', sizePt: 14, lineHeight: LH_TIGHT, weight: HEAVY },
   body: { role: 'body', sizePt: 11, lineHeight: LH_BODY },
   caption: { role: 'head', sizePt: 9, lineHeight: LH_TIGHT, italic: true },
-  calloutLabel: { role: 'head', sizePt: 10, lineHeight: LH_TIGHT, weight: HEAVY },
-  calloutText: { role: 'head', sizePt: 10, lineHeight: LH_TIGHT },
-  summaryLabel: { role: 'head', sizePt: 14, lineHeight: LH_TIGHT, weight: HEAVY },
+  calloutLabel: { role: 'head', sizePt: 10, lineHeight: LH_BODY, weight: HEAVY },
+  calloutText: { role: 'head', sizePt: 10, lineHeight: LH_BODY },
+  summaryLabel: { role: 'head', sizePt: 14, lineHeight: LH_BODY, weight: HEAVY },
   extrasHeading: { role: 'head', sizePt: 17, lineHeight: LH_TIGHT, weight: HEAVY },
   question: { role: 'body', sizePt: 11, lineHeight: LH_BODY, weight: BOLD },
-  option: { role: 'body', sizePt: 10, lineHeight: LH_TIGHT },
-  tableText: { role: 'head', sizePt: 10, lineHeight: LH_TIGHT },
+  option: { role: 'head', sizePt: 10, lineHeight: LH_TIGHT },
+  tableText: { role: 'head', sizePt: 10, lineHeight: LH_BODY },
   answerKeyTitle: { role: 'head', sizePt: 17, lineHeight: LH_TIGHT, weight: HEAVY },
-  answerKeyHeading: { role: 'head', sizePt: 10, lineHeight: LH_TIGHT, weight: HEAVY },
-  answerKey: { role: 'body', sizePt: 10, lineHeight: LH_BODY },
+  answerKeyHeading: { role: 'head', sizePt: 11, lineHeight: LH_TIGHT, weight: HEAVY },
+  answerKey: { role: 'head', sizePt: 10, lineHeight: LH_BODY },
   runningHead: { role: 'head', sizePt: 9, lineHeight: LH_SOLID },
   folio: { role: 'head', sizePt: 9, lineHeight: LH_SOLID, weight: BOLD },
   backCoverTitle: { role: 'head', sizePt: 30, lineHeight: LH_TIGHT, weight: HEAVY, colour: 'paper', reversedOn: 'accent' },
-  backCoverText: { role: 'body', sizePt: 12.5, lineHeight: LH_BODY, colour: 'paper', reversedOn: 'accent' },
-  backCoverAuthor: { role: 'head', sizePt: 17, lineHeight: LH_TIGHT, weight: BOLD, colour: 'paper', reversedOn: 'accent' },
+  backCoverText: { role: 'head', sizePt: 12.5, lineHeight: LH_BODY, colour: 'paper', reversedOn: 'accent' },
+  backCoverAuthor: { role: 'head', sizePt: 17, lineHeight: LH_BODY, weight: BOLD, colour: 'paper', reversedOn: 'accent' },
 };
 
 /** The scripts the theme has faces for. A book in another script fails here, naming it, rather than drawing missing letters. */
@@ -104,13 +105,13 @@ export function stylesFor(script: string): Record<StyleName, TextStyle> {
   const styles = {} as Record<StyleName, TextStyle>;
   for (const [name, spec] of Object.entries(specs) as [StyleName, Spec][]) {
     styles[name] = {
-      family: roles[spec.role],
+      family: [...roles[spec.role]],
       sizePt: spec.sizePt,
       lineHeight: spec.lineHeight,
       weight: spec.weight ?? 400,
       italic: (spec.italic ?? false) && script !== 'Deva',
-      colour: colours[spec.colour ?? 'ink'],
-      ...(spec.reversedOn ? { reversedOn: colours[spec.reversedOn] } : {}),
+      colour: structuredClone(colours[spec.colour ?? 'ink']),
+      ...(spec.reversedOn ? { reversedOn: structuredClone(colours[spec.reversedOn]) } : {}),
     };
   }
   return styles;

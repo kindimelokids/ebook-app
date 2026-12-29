@@ -28,7 +28,7 @@ export type StyleName =
   | 'titlePageTitle' | 'titlePageSubtitle' | 'titlePageAuthor'
   | 'copyright'
   | 'contentsTitle' | 'contentsChapter' | 'contentsSection'
-  | 'chapterLabel' | 'chapterTitle' | 'lead'
+  | 'chapterNumeral' | 'chapterKicker' | 'chapterTitle' | 'lead'
   | 'sectionHeading' | 'body' | 'caption' | 'calloutLabel' | 'calloutText' | 'summaryLabel'
   | 'extrasHeading' | 'question' | 'option' | 'tableText'
   | 'answerKeyTitle' | 'answerKeyHeading' | 'answerKey'
@@ -98,7 +98,9 @@ export type Part =
   | { kind: 'copyright'; folio: false; line: Run; title: Run }
   | { kind: 'contents'; folio: false; title: Run; entries: ContentsEntry[] }
   | {
-      kind: 'chapter'; folio: true; id: string; number: number; label: Run; title: Run; intro: Run | null; image: ImageElement;
+      kind: 'chapter'; folio: true; id: string; number: number;
+      /** The opener's numeral alone ("1") and its kicker ("Chapter 1"), two pieces of the template (`theme.css` `.opener-num`, `.opener-kicker`). */
+      numeral: Run; kicker: Run; title: Run; intro: Run | null; image: ImageElement;
       runningHead: RunningHead; sections: Section[]; summary: { label: Run; paragraphs: Run[] }; extras: Extra[];
     }
   | {

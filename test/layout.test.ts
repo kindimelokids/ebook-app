@@ -445,9 +445,9 @@ test('round 1 M4: a change to one RenderInput reaches no later one', () => {
   const before = compose(sampleContent('en'), 'screen');
   first.page.margins.topMm = 99;
   first.colours.ink.rgb = '#123456';
-  (first.colours.accent.cmyk as number[])[0] = 1;
+  (first.colours.accent.cmyk as unknown as number[])[0] = 1;
   (first.styles.body.family as string[]).push('Nowhere');
-  (first.styles.body.colour.cmyk as number[])[3] = 1;
+  (first.styles.body.colour.cmyk as unknown as number[])[3] = 1;
   (first.spacingMm.steps as number[]).length = 0;
   const after = compose(sampleContent('en'), 'screen');
   for (const key of ['page', 'colours', 'styles', 'fonts', 'spacingMm'] as const) assert.deepEqual(after[key], before[key], key);
