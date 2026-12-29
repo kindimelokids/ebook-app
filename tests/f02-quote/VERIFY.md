@@ -21,11 +21,10 @@
 - No price, page limit, image count or chapter cap in app source outside the seed data file.
 - A seen price holds while the order is open and unchanged; a changed order or a form left and reopened shows the current price first.
 
-## Output contract (assumed; the implementer may rename only with the reviewer's note)
-- `src/modules/catalog/index.ts`: `createCatalog({now})` with `seedLocal()`, `tier`, `tierTerms`, `quote(userId, spec, currency)`, `quoteById(id)`, `setTier(id, terms, {by})`.
-- Quote: `{quoteId, userId, tierId, pageRange, price:{minor,currency}, at}`; refusals `{refused: 'not-for-sale' | <reason>}`.
-- `src/modules/orders/index.ts`: `priceHold({catalog, userId, currency, now})` -> `show(spec)`, `forPayment(spec) -> {quote, reshow}`, `leave()`.
-- Page-range lookup: with one price per tier (G6) a "range" is the tier's whole span; a page change crosses into another price only by changing tier.
+## Output contract
+Public interfaces are the module map's `catalog` and `orders` rows. Seams the map lacks are listed on the card (p6-f02-03, "Map additions needed"), not decided here. Every call is awaited: catalog goes through the async `db` (p6-f02-02), and the suite waits on it for a real database setup.
+- Quote: `{quoteId, userId, tierId, pageRange, price:{minor,currency}, at}`; refusals `{refused: ...}`.
+- Page ranges: with one price per tier (G6) a range is the tier's whole span.
 
 ## Run
-`cd ebook-app && node --test tests/f02-quote/*.test.ts` (`npm test` globs `test/` only; the implementer widens it).
+`cd ebook-app && node --test tests/f02-quote/*.test.ts` (`npm test` is widened to `tests/**` by p6-f02-01-order-form.m1-gathered).

@@ -26,18 +26,22 @@ async function load(rel: string, card: string, what: string): Promise<Record<str
   if (!existsSync(new URL(`../../src/modules/${rel}`, import.meta.url))) {
     assert.fail(`${what} is not implemented yet: src/modules/${rel} does not exist (${card} makes this pass)`);
   }
-  return (await import(`../../src/modules/${rel}`)) as Record<string, unknown>;
+  try {
+    return (await import(`../../src/modules/${rel}`)) as Record<string, unknown>;
+  } catch (e) {
+    assert.fail(`${what} cannot be loaded by node --test (${(e as Error).message.split('\n')[0]}): the module index must load without a TSX screen in the way (p6-f02-01-order-form.m1-gathered AC(b))`);
+  }
 }
 
-// Contract assumed of src/modules/catalog/index.ts (module-map row `catalog`):
-//   createCatalog({ now }) -> Catalog, seeded for local use from the seed data file by seedLocal().
+// Seams the map lacks are listed under "Map additions needed" on the card: catalog.createCatalog({now}),
+// seedLocal(), quoteById(id). Every call is awaited: catalog goes through the async `db` (p6-f02-02).
 export type Catalog = {
-  seedLocal(): Promise<void> | void;
-  tier(id: string): any;
-  tierTerms(id: string): any;
-  quote(userId: string, spec: Spec, currency: 'INR' | 'USD'): any;
-  quoteById(quoteId: string): any;
-  setTier(id: string, terms: any, by: { by: string }): any;
+  seedLocal(): Promise<void>;
+  tier(id: string): Promise<any>;
+  tierTerms(id: string): Promise<any>;
+  quote(userId: string, spec: Spec, currency: 'INR' | 'USD'): Promise<any>;
+  quoteById(quoteId: string): Promise<any>;
+  setTier(id: string, terms: any, by: { by: string }): Promise<any>;
 };
 
 export async function newCatalog(clock: Clock): Promise<Catalog> {
@@ -50,11 +54,11 @@ export async function newCatalog(clock: Clock): Promise<Catalog> {
   return cat;
 }
 
-// Contract assumed of src/modules/orders/index.ts: priceHold({ catalog, userId, currency, now }).
+// Seam the map lacks (card: Map additions needed): orders.priceHold({ catalog, userId, currency, now }).
 export type PriceHold = {
-  show(spec: Spec): any; // the quote shown on the summary; the held one while the order is unchanged
-  forPayment(spec: Spec): { quote: any; reshow: boolean };
-  leave(): void; // the form is left; reopening shows the current price again
+  show(spec: Spec): Promise<any>; // the quote shown on the summary
+  forPayment(spec: Spec): Promise<{ quote: any; reshow: boolean }>; // the quote to charge; reshow true = show it first
+  leave(): void; // the form is left
 };
 
 export async function newPriceHold(catalog: Catalog, clock: Clock, userId = 'u1', currency: 'INR' | 'USD' = 'INR'): Promise<PriceHold> {
