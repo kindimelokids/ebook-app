@@ -79,19 +79,57 @@ export type DraftInForce = { kind: SensitiveKind; lang: Lang; wordingRef: string
 const LINE_BREAK = /[\r\n\u000b\u000c\u0085\u2028\u2029]/;
 const ISO_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i;
 
-/** The instant an ISO 8601 date-time names; null for any other text, and for a date that does not exist (30 February). */
+/**
+ * The instant an ISO 8601 date-time names; null for any other text, and for a date that does not exist (30 February). A leap second
+ * (`:60`) is accepted where the schema checker accepts it, at 23:59:60 UTC in any offset, and is the instant one second after 23:59:59.
+ */
 const instant = (value: string): Date | null => {
   const m = ISO_DATE_TIME.exec(value);
   if (!m) return null;
-  const [year, month, day, hour, minute, second] = m.slice(1).map((x) => Number(x ?? 0));
+  const [year, month, day, hour, minute, second] = m.slice(1, 7).map((x) => Number(x ?? 0));
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  if (month < 1 || month > 12 || day < 1 || day > daysInMonth || hour > 23 || minute > 59 || second > 59) return null;
-  const d = new Date(value.toUpperCase());
-  return Number.isNaN(d.getTime()) ? null : d;
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonth || hour > 23 || minute > 59 || second > 60) return null;
+  const leap = second === 60;
+  const d = new Date((leap ? `${value.slice(0, 16)}:59${value.slice(19)}` : value).toUpperCase());
+  if (Number.isNaN(d.getTime())) return null;
+  if (!leap) return d;
+  if (d.getUTCHours() !== 23 || d.getUTCMinutes() !== 59) return null;
+  return new Date(d.getTime() - d.getUTCMilliseconds() + 1000);
 };
 
 /** book-schema `Text` and its use here: no line break, and not empty. */
 const textRule = (t: string): 'empty' | 'line-break' | null => (t.trim() === '' ? 'empty' : LINE_BREAK.test(t) ? 'line-break' : null);
+
+/**
+ * Every kind and language whose wording in force at `at` is still a draft (not yet approved by the owner). Empty when all are approved: start-up
+ * (`guardDraftsAtStart`) and the admin screen report a non-empty list. Approving is adding the approved wording as a new row effective from now.
+ * A module-level read like `setup`: it needs the database, no model and no clock.
+ */
+const draftsAt = async (at: string): Promise<DraftInForce[] | AtRefused> => {
+  const when = instant(at);
+  if (!when) return { error: 'invalid-input', field: 'at' };
+  const rows = await query(
+    `select kind, lang, wording_ref from (
+       select distinct on (kind, lang) kind, lang, wording_ref, status from policy_disclaimers where effective_from <= $1 order by kind, lang, effective_from desc, id desc
+     ) in_force where status = 'draft' order by kind, lang`,
+    [when.toISOString()],
+  );
+  return rows.map((r) => ({ kind: r.kind as SensitiveKind, lang: r.lang as Lang, wordingRef: String(r.wording_ref) }));
+};
+
+/**
+ * The start-up check of a process that serves or makes books, called once after `setup()` and before the process takes work: the web app's
+ * `register` and the worker entry. If a draft disclaimer wording is in force at `now()`, in local mode it prints one loud warning naming each
+ * (`warn`, `console.warn` by default) and goes on; in any other mode (the convention of `refuseUnlessLocal`: only `local` is not production)
+ * it throws, naming each, so a launch cannot ship drafts. Silent when every wording in force is approved.
+ */
+export async function guardDraftsAtStart({ mode, now, warn = console.warn }: { mode: string | undefined; now: () => number; warn?: (message: string) => void }): Promise<void> {
+  const drafts = await draftsAt(new Date(now()).toISOString());
+  if ('error' in drafts || drafts.length === 0) return;
+  const list = drafts.map((d) => `${d.kind}/${d.lang} (${d.wordingRef})`).join(', ');
+  if (mode !== 'local') throw new Error(`Refusing to start: draft disclaimer wording is in force, and the owner has not approved it: ${list}. Approve each wording (content-policy setDisclaimer) before launch.`);
+  warn(`WARNING: ${drafts.length} draft disclaimer wording(s) in force, not approved by the owner, for local work only: ${list}. A launch refuses to start until each is approved.`);
+}
 
 /**
  * The order-time topic check and the dated disclaimer wording. `ai` is the text-AI port and `now` the clock in milliseconds since the epoch (A16), both required and injected
@@ -134,22 +172,6 @@ export function createContentPolicy({ ai, now }: { ai: AiText; now: () => number
     return { wordingRef: String(r.wording_ref), heading: String(r.heading), paragraphs: r.paragraphs as string[] };
   };
 
-  /**
-   * Every kind and language whose wording in force at `at` is still a draft (not yet approved by the owner). Empty when all are approved: start-up and the admin
-   * screen report a non-empty list. Approving is adding the approved wording as a new row effective from now.
-   */
-  const draftsInForce = async (at: string): Promise<DraftInForce[] | AtRefused> => {
-    const when = instant(at);
-    if (!when) return { error: 'invalid-input', field: 'at' };
-    const rows = await query(
-      `select kind, lang, wording_ref from (
-         select distinct on (kind, lang) kind, lang, wording_ref, status from policy_disclaimers where effective_from <= $1 order by kind, lang, effective_from desc, id desc
-       ) in_force where status = 'draft' order by kind, lang`,
-      [when.toISOString()],
-    );
-    return rows.map((r) => ({ kind: r.kind as SensitiveKind, lang: r.lang as Lang, wordingRef: String(r.wording_ref) }));
-  };
-
   /** Adds a wording that applies from `effectiveFrom`, which is now or later: a wording never reaches back to an order already placed (D2). */
   const setDisclaimer = async (
     kind: SensitiveKind,
@@ -177,5 +199,5 @@ export function createContentPolicy({ ai, now }: { ai: AiText; now: () => number
     return { wordingRef: String(rows[0].wording_ref) };
   };
 
-  return { checkTopic, disclaimer, draftsInForce, setDisclaimer };
+  return { checkTopic, disclaimer, draftsInForce: draftsAt, setDisclaimer };
 }
