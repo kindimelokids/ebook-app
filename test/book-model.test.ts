@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import * as aiText from '../src/modules/ai-text/index.ts';
-import { validate, sectionsOf, pageRange, type Profile } from '../src/modules/book-model/index.ts';
+import { validate, versionTime, sectionsOf, pageRange, type Profile } from '../src/modules/book-model/index.ts';
 import { CREATED_AT, sampleContent } from './helpers/course-book.ts';
 
 const problemsOf = (content: unknown, createdAt = CREATED_AT) => {
@@ -109,4 +109,46 @@ test('importing book-model loads no ai-text, metering, db or pg module: layout a
 
 test('the schema check is book-model\'s: ai-text uses it and does not offer it', () => {
   assert.equal('schemaProblem' in aiText, false);
+});
+
+test('AC1: versionTime writes an instant at +05:30, the same instant', () => {
+  assert.equal(versionTime(Date.parse('2026-12-31T19:00:00.000Z')), '2027-01-01T00:30:00+05:30');
+  assert.equal(versionTime(Date.parse('2026-06-15T06:29:59.000Z')), '2026-06-15T11:59:59+05:30');
+  assert.equal(versionTime(0), '1970-01-01T05:30:00+05:30');
+});
+
+test('AC1: versionTime keeps a fraction of a second, so the instant is never another', () => {
+  const ms = Date.parse('2026-12-31T19:00:00.250Z');
+  const text = versionTime(ms);
+  assert.equal(text, '2027-01-01T00:30:00.250+05:30');
+  assert.equal(Date.parse(text), ms);
+});
+
+test('AC1: versionTime is the same instant for any whole-second time', () => {
+  for (const iso of ['2026-02-28T18:29:59Z', '2026-02-28T18:30:00Z', '2024-02-29T18:30:00Z', '2026-12-31T18:29:59Z', '2026-12-31T18:30:00Z']) {
+    assert.equal(Date.parse(versionTime(Date.parse(iso))), Date.parse(iso));
+  }
+});
+
+test('AC1: versionTime throws on a non-finite time', () => {
+  for (const bad of [NaN, Infinity, -Infinity]) assert.throws(() => versionTime(bad));
+});
+
+test('AC2: the year rule passes for the local year across 18:30 UTC on 31 December', () => {
+  const check = (iso: string, year: number) => {
+    const content = sampleContent('en');
+    content.copyrightPage.year = year;
+    return validate(content, versionTime(Date.parse(iso)));
+  };
+  assert.deepEqual(check('2026-12-31T18:29:59Z', 2026), { valid: true });
+  assert.deepEqual(check('2026-12-31T18:30:00Z', 2027), { valid: true });
+  assert.equal(check('2026-12-31T18:30:00Z', 2026).valid, false);
+  assert.equal(check('2026-12-31T18:29:59Z', 2027).valid, false);
+});
+
+test('AC3: versionTime reads no clock and imports nothing', async () => {
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(resolve('src/modules/book-model/version-time.ts'), 'utf8');
+  assert.doesNotMatch(source, /Date\.now|new Date\(\)|^\s*import /m);
+  assert.equal(versionTime(1e12), versionTime(1e12));
 });
