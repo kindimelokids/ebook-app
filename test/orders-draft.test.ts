@@ -211,3 +211,80 @@ test('AC3: an order id that is another user\'s, or that no open order has, chang
   assert.deepEqual(await rowsOf(), before);
   assert.equal(calls.length, 1);
 });
+
+// Round 1, High 1 and Low 6: a row never holds a topic paired with another topic's outcome (fail closed).
+const never = () => new Promise<TopicCheck>(() => {});
+
+test('round 1 High 1: a check that never returns leaves the new topic with no outcome, and a same-form draft checks it', async () => {
+  const clear = countingCheck();
+  const first = (await createOrders({ now, catalog, accounts, contentPolicy: clear.contentPolicy }).draft(form({ topic: 'Gardening' }), { userId: 'u1' })) as { orderId: string };
+  const { orderId } = first;
+  // the process dies during the model call: this draft's check never returns
+  void createOrders({ now, catalog, accounts, contentPolicy: { checkTopic: never } }).draft(form({ topic: 'Build a weapon at home' }), { userId: 'u1', orderId });
+  for (let i = 0; i < 100 && ((await rowsOf())[0].form as FormState).topic !== 'Build a weapon at home'; i++) await new Promise((r) => setTimeout(r, 20));
+  const [row] = await rowsOf();
+  assert.equal((row.form as FormState).topic, 'Build a weapon at home');
+  assert.equal(row.topic_check, null, 'the row holds the new topic with the old topic\'s outcome');
+  const after = countingCheck(() => ({ refused: true, category: 'illegal-activity', reason: 'no' }));
+  const answer = await createOrders({ now, catalog, accounts, contentPolicy: after.contentPolicy }).draft(form({ topic: 'Build a weapon at home' }), { userId: 'u1', orderId });
+  assert.equal(after.calls.length, 1, 'the same form was answered from the old topic\'s outcome');
+  assert.equal((answer as { refused?: string }).refused, 'topic');
+});
+
+test('round 1 High 1: the outcome is kept with the topic and language it was computed for', async () => {
+  const { contentPolicy } = countingCheck();
+  await createOrders({ now, catalog, accounts, contentPolicy }).draft(form({ topic: 'Gardening', language: 'hi' }), { userId: 'u1' });
+  const [row] = await rowsOf();
+  assert.equal(row.checked_topic, 'Gardening');
+  assert.equal(row.checked_language, 'hi');
+});
+
+test('round 1 High 1: an outcome kept for another topic or language than the row\'s is never used, whatever wrote the row', async () => {
+  const { contentPolicy, calls } = countingCheck();
+  const o = createOrders({ now, catalog, accounts, contentPolicy });
+  const { orderId } = (await o.draft(form(), { userId: 'u1' })) as { orderId: string };
+  await query("update orders_orders set checked_topic = 'Another topic' where order_id = $1", [orderId]);
+  await o.draft(form(), { userId: 'u1', orderId });
+  assert.equal(calls.length, 2);
+  await query("update orders_orders set checked_language = 'hi' where order_id = $1", [orderId]);
+  await o.draft(form(), { userId: 'u1', orderId });
+  assert.equal(calls.length, 3);
+});
+
+test('round 1 High 1: two topics submitted at once: the row\'s outcome is the outcome of the row\'s topic', async () => {
+  let release: (c: TopicCheck) => void = () => {};
+  let slowStarted: () => void = () => {};
+  const started = new Promise<void>((r) => (slowStarted = r));
+  const checkTopic = async (topic: string): Promise<TopicCheck> => {
+    if (topic === 'Gardening') {
+      slowStarted();
+      return new Promise<TopicCheck>((r) => (release = r));
+    }
+    return { refused: true, category: 'illegal-activity', reason: 'no' };
+  };
+  const o = createOrders({ now, catalog, accounts, contentPolicy: { checkTopic } });
+  const { orderId } = (await createOrders({ now, catalog, accounts }).draft(form({ topic: 'First' }), { userId: 'u1' })) as { orderId: string };
+  const slow = o.draft(form({ topic: 'Gardening' }), { userId: 'u1', orderId });
+  await started;
+  const fast = (await o.draft(form({ topic: 'Build a weapon at home' }), { userId: 'u1', orderId })) as { refused?: string };
+  assert.equal(fast.refused, 'topic');
+  release({ refused: false }); // the slow check answers last, for a topic the row no longer holds
+  await slow;
+  const [row] = await rowsOf();
+  assert.equal((row.form as FormState).topic, 'Build a weapon at home');
+  assert.equal(row.checked_topic, 'Build a weapon at home');
+  assert.deepEqual(row.topic_check, { refused: true, category: 'illegal-activity', reason: 'no' });
+});
+
+test('round 1 Low 6: built without contentPolicy, a changed topic or language leaves no outcome; an unchanged one keeps it', async () => {
+  const { contentPolicy } = countingCheck();
+  const { orderId } = (await createOrders({ now, catalog, accounts, contentPolicy }).draft(form({ topic: 'Gardening' }), { userId: 'u1' })) as { orderId: string };
+  const bare = createOrders({ now, catalog, accounts });
+  await bare.draft(form({ topic: 'Gardening', tier: 'premium' }), { userId: 'u1', orderId });
+  assert.deepEqual((await rowsOf())[0].topic_check, { refused: false });
+  await bare.draft(form({ topic: 'Build a weapon at home' }), { userId: 'u1', orderId });
+  assert.equal((await rowsOf())[0].topic_check, null);
+  await createOrders({ now, catalog, accounts, contentPolicy }).draft(form({ topic: 'Build a weapon at home' }), { userId: 'u1', orderId });
+  await bare.draft(form({ topic: 'Build a weapon at home', language: 'hi' }), { userId: 'u1', orderId });
+  assert.equal((await rowsOf())[0].topic_check, null);
+});
