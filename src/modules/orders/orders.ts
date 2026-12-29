@@ -49,8 +49,8 @@ export function createOrders({ now, contentPolicy }: OrdersDeps) {
    * An outcome is kept with the topic and language it was computed for and is never used for another: writing a form that changes either
    * clears it in the same statement, so a row never holds a topic with another topic's outcome, even if the check never returns or no
    * `contentPolicy` is built in (`accept` then finds none and refuses). The check runs when no outcome is kept or the kept one is
-   * `unavailable`; otherwise the kept outcome is answered again. A fresh outcome is written only if the row still holds the topic and
-   * language it was computed for, else it is dropped and the next `draft` checks again.
+   * `unavailable`; otherwise the kept outcome is answered again. A fresh outcome is written only if the row is still open and holds the
+   * topic and language it was computed for, else it is dropped (the next `draft` of an open order checks again).
    */
   async function draft(form: FormState, { userId, orderId }: { userId: string; orderId?: string }): Promise<DraftAnswer> {
     let id: string;
@@ -85,7 +85,7 @@ export function createOrders({ now, contentPolicy }: OrdersDeps) {
     }
     await query(
       `update orders_orders set topic_check = $2::jsonb, checked_topic = $3, checked_language = $4
-        where order_id = $1 and form ->> 'topic' = $3 and form ->> 'language' is not distinct from $4`,
+        where order_id = $1 and state = 'open' and form ->> 'topic' = $3 and form ->> 'language' is not distinct from $4`,
       [id, JSON.stringify(outcome), form.topic, form.language],
     );
     return answerFor(id, outcome);
