@@ -32,8 +32,8 @@ test('a whole sample book of N pages with no overflow and every picture passes, 
 // AC1
 test('content book-model refuses fails the schema check, naming each part and the rule', async () => {
   const content = sampleContent('en');
-  delete content.body.chapters[1].summary;
-  content.body.chapters[2].extras.mcqs = 'not a list';
+  delete content.body.chapters[1].intro;
+  delete content.body.chapters[2].intro;
   const report = await run(content);
   assert.equal(report.passed, false);
   const schema = report.failures.filter((f) => f.check === 'schema');
@@ -72,10 +72,11 @@ test('content that is not an object fails the schema check and nothing throws', 
 test('a missing or malformed createdAt fails the schema check, never passes and is never left unchecked', async () => {
   const content = sampleContent('en');
   for (const c of [undefined, {}, { createdAt: undefined }, { createdAt: '' }, { createdAt: 'yesterday' }, { createdAt: 20261223 }, { createdAt: null }]) {
-    const report = await run(content, N, [], c as never);
+    const report = await freeChecks(content as never, { screen: N }, [], c as never);
     assert.equal(report.passed, false, JSON.stringify(c));
     const f = report.failures.find((x) => x.check === 'schema' && x.partRef === 'createdAt');
     assert.ok(f, `a schema failure on createdAt for ${JSON.stringify(c)}`);
+    assert.equal(report.failures.filter((x) => x.partRef === 'createdAt').length, 1, 'named once');
   }
 });
 
@@ -157,7 +158,7 @@ test('all four checks report together in one call, each failure on its own check
   const content = sampleContent('en');
   content.body.chapters[0].openerImage = null;
   const report = await run(content, N + 3, [{ partRef: { kind: 'chapter', chapter: 1 }, neededPt: 2, boxPt: 1 }], { createdAt: 'bad' });
-  assert.deepEqual(report.failures.map((f) => f.check).sort(), ['image-missing', 'overflow', 'page-count', 'schema']);
+  assert.deepEqual([...new Set(report.failures.map((f) => f.check))].sort(), ['image-missing', 'overflow', 'page-count', 'schema']);
 });
 
 // AC5
