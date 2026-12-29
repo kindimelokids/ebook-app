@@ -1,9 +1,9 @@
-// p6-f02-06 behaviour, written first. Run: node --test tests/f02-quote/*.test.ts
+// p6-f02-06 behaviour, written first. Run (ADR 0010): node --import ./test/helpers/tsx-register.ts --test --test-concurrency=1 tests/f02-quote/*.test.ts
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { appRoot, fakeClock, newCatalog, spec, stopDb } from './support.ts';
+import { appRoot, fakeClock, newCatalog, rows, spec, stopDb } from './support.ts';
 
 after(stopDb);
 
@@ -113,15 +113,36 @@ test('f02 AC16: a stored quote reads back unchanged by id, after the admin chang
   assert.deepEqual((await c.quote('u1', spec(), 'INR')).price, { minor: 3000, currency: 'INR' }, 'the next quote must use the new price');
 });
 
-test('f02 AC16: a price change adds a dated row and overwrites none', async () => {
+test('f02 AC16: a price change adds dated rows and overwrites none: every earlier catalog_tiers and catalog_prices row is still there, unchanged', async () => {
   const clock = fakeClock();
   const c = await newCatalog(clock);
+  const tiersBefore = await rows('catalog_tiers');
+  const pricesBefore = await rows('catalog_prices');
+  assert.ok(tiersBefore.length > 0 && pricesBefore.length > 0, 'the seed left no rows to keep');
   const before = await c.tierTerms('basic');
   clock.advance(3_600_000);
-  await c.setTier('basic', { maxPages: 50, prices: { INR: 2500, USD: 100 }, imageCount: 5, chapterCap: 7 }, { by: 'admin1' });
+  const set = await c.setTier('basic', { maxPages: 50, prices: { INR: 2500, USD: 100 }, imageCount: 5, chapterCap: 7 }, { by: 'admin1' });
+  assert.ok(set.ok, JSON.stringify(set));
   const after = await c.tierTerms('basic');
   assert.notEqual(after.since, before.since, '`since` must move to the time of the change');
   assert.deepEqual(after.prices, { INR: 2500, USD: 100 });
+  for (const [table, was] of [['catalog_tiers', tiersBefore], ['catalog_prices', pricesBefore]] as const) {
+    const now = (await rows(table)).map((r) => JSON.stringify(r));
+    assert.ok(now.length > was.length, `${table}: a change adds a row, ${now.length} rows after ${was.length}`);
+    for (const r of was) assert.ok(now.includes(JSON.stringify(r)), `${table}: an earlier row was changed or removed: ${JSON.stringify(r)}`);
+  }
+});
+
+test('map rule 5: an admin price with paise (Rs 23.50 = 2350) is quoted, stored and read back exactly, never rounded to whole rupees', async () => {
+  const clock = fakeClock();
+  const c = await newCatalog(clock);
+  const set = await c.setTier('basic', { maxPages: 50, prices: { INR: 2350, USD: 96 }, imageCount: 5, chapterCap: 7 }, { by: 'admin1' });
+  assert.ok(set.ok, JSON.stringify(set));
+  assert.deepEqual((await c.tierTerms('basic')).prices, { INR: 2350, USD: 96 }, 'the setter changed the price it was given');
+  const q = await c.quote('u1', spec(), 'INR');
+  assert.deepEqual(q.price, { minor: 2350, currency: 'INR' });
+  assert.deepEqual((await c.quoteById(q.quoteId)).price, { minor: 2350, currency: 'INR' }, 'the stored quote changed the price');
+  assert.deepEqual((await c.quote('u1', spec(), 'USD')).price, { minor: 96, currency: 'USD' });
 });
 
 test('a quote is stored with its user: it reads back with the userId it was given', async () => {

@@ -29,7 +29,7 @@ async function load(rel: string, card: string, what: string): Promise<Record<str
   try {
     return (await import(`../../src/modules/${rel}`)) as Record<string, unknown>;
   } catch (e) {
-    assert.fail(`${what} cannot be loaded by node --test (${(e as Error).message.split('\n')[0]}): the module index must load without a TSX screen in the way (p6-f02-01-order-form.m1-gathered AC(b))`);
+    assert.fail(`${what} cannot be loaded (${(e as Error).message.split('\n')[0]}). Run the suite with ADR 0010's command, which carries the .tsx hook: node --import ./test/helpers/tsx-register.ts --test --test-concurrency=1 tests/f02-quote/*.test.ts`);
   }
 }
 
@@ -63,6 +63,12 @@ async function ensureDb(): Promise<void> {
   db.connect(pg.url);
 }
 
+/** Every row of one of the module's tables, as plain objects, read through `db` (a real Postgres). */
+export async function rows(table: string): Promise<Record<string, unknown>[]> {
+  assert.ok(db, 'no database started: build the catalog first');
+  return db.query(`SELECT * FROM ${table}`);
+}
+
 /** Call from `after()`: closes the pool and stops the throwaway Postgres. */
 export async function stopDb(): Promise<void> {
   if (!pg) return;
@@ -87,7 +93,6 @@ export type Form = { topic: string; sensitive: boolean; type: string; language: 
 export const formOf = (s: Spec): Form => ({ topic: s.topic, sensitive: false, type: s.type, language: s.language, tier: s.tier, pages: String(s.pages), level: 'adult', extras: s.extras });
 
 export type Orders = {
-  setup(): Promise<void>;
   draft(form: Form, o: { userId: string; orderId?: string }): Promise<any>;
   summary(orderId: string): Promise<any>;
   held(orderId: string): Promise<any>;
@@ -98,11 +103,12 @@ export type Orders = {
 export async function newOrders(catalog: Catalog, clock: Clock): Promise<Orders> {
   const mod = await load('orders/index.ts', 'p6-f02-09', 'orders (summary and the held price)');
   assert.equal(typeof mod.createOrders, 'function', 'orders does not export createOrders({ now, catalog, accounts }): the summary and the held price are not implemented (p6-f02-09)');
+  assert.equal(typeof mod.setup, 'function', 'orders does not export setup(), the module-level setup beside createOrders (map row `orders`, A17): not implemented (p6-f02-09)');
+  await (mod.setup as () => Promise<void>)(); // orders.setup(), then createOrders(...): map row `orders`, A17
   const accounts = { isClosing: async () => false }; // not under test: a user whose account is open
   const o = (mod.createOrders as (x: unknown) => Orders)({ now: clock.now, catalog, accounts });
-  for (const fn of ['setup', 'draft', 'summary', 'held', 'reopen'] as const)
+  for (const fn of ['draft', 'summary', 'held', 'reopen'] as const)
     assert.equal(typeof o[fn], 'function', `orders.${fn} is not implemented (p6-f02-09)`);
-  await o.setup();
   return o;
 }
 
