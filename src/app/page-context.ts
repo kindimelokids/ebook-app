@@ -6,7 +6,7 @@ import { pickLang } from '../modules/languages/index.ts';
 export async function pageContext() {
   const h = await headers();
   const c = await cookies();
-  const user = session(new Request('http://localhost/', { headers: h }));
+  const user = await session(new Request('http://localhost/', { headers: h }));
   const lang = pickLang({
     account: user?.lang,
     chosen: c.get('lang')?.value,
