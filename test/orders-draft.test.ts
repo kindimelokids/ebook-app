@@ -4,8 +4,10 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import { connect, close, query } from '../src/modules/db/index.ts';
 import * as ordersModule from '../src/modules/orders/index.ts';
+import type { Lang } from '../src/modules/languages/index.ts';
 import { createAiText, fakeAdapter, settingsFromEnv } from '../src/modules/ai-text/index.ts';
-import { createContentPolicy, setup as setupPolicy } from '../src/modules/content-policy/index.ts';
+import { createContentPolicy, setup as setupPolicy, type TopicCheck } from '../src/modules/content-policy/index.ts';
+import type { FormState } from '../src/modules/orders/form-model.ts';
 import { startTestPg, type TestPg } from './helpers/pg.ts';
 
 const { setup, createOrders, eraseUser } = ordersModule;
@@ -29,18 +31,18 @@ beforeEach(async () => {
   await setup();
 });
 
-const form = (o: Record<string, unknown> = {}) => ({
+const form = (o: Partial<FormState> = {}): FormState => ({
   topic: 'Beekeeping for beginners', sensitive: false, type: 'course', language: 'en', tier: 'basic', pages: '30', level: 'adult', extras: [], ...o,
 });
 const now = () => Date.UTC(2026, 11, 29, 9, 0, 0);
 const catalog = {};
 const accounts = { isClosing: async () => false };
 
-type Check = { refused: true; category: string; reason: string } | { refused: false; kind?: string } | { unavailable: true };
+type Check = TopicCheck;
 /** A topic check that counts its calls and, at each, reads the order and the open transactions from a second connection. */
 function countingCheck(answer: (topic: string, lang: string) => Check = () => ({ refused: false })) {
   const calls: { topic: string; lang: string; ref: unknown; openTx: number; stored: unknown }[] = [];
-  const checkTopic = async (topic: string, lang: string, ref: { orderRef: string }) => {
+  const checkTopic = async (topic: string, lang: Lang, ref: { orderRef: string }) => {
     const open = await probe.query(`select count(*)::int as n from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and state like 'idle in transaction%'`);
     const stored = await probe.query('select form from orders_orders where order_id = $1', [ref.orderRef]);
     calls.push({ topic, lang, ref, openTx: open.rows[0].n, stored: stored.rows[0]?.form });
@@ -110,7 +112,7 @@ test('AC2: a sensitive topic answers {orderId}, its outcome kept', async () => {
   const o = createOrders({ now, catalog, accounts, contentPolicy });
   const a = (await o.draft(form(), { userId: 'u1' })) as { orderId: string };
   assert.deepEqual(Object.keys(a), ['orderId']);
-  assert.deepEqual((await rowsOf())[0].topic_check, { refused: false, kind: 'medical' });
+  assert.deepEqual((await rowsOf())[0].topic_check, { refused: false, kind: 'medical' as const });
   assert.deepEqual(await o.draft(form(), { userId: 'u1', orderId: a.orderId }), { orderId: a.orderId });
   assert.equal(calls.length, 1);
 });

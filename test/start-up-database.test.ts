@@ -90,7 +90,8 @@ test('AC4: no route relies on register\'s module state: a second instance of db 
   try {
     await withEnv({ APP_MODE: 'local', LOCAL_PG_DIR: dir, LOCAL_PG_PORT: String(await freePort()) }, async () => {
       await register();
-      const second = (await import('../src/modules/db/index.ts?second-instance')) as typeof import('../src/modules/db/index.ts');
+      const again = '../src/modules/db/index.ts?second-instance'; // as a separately compiled bundle would load it
+      const second = (await import(again)) as typeof import('../src/modules/db/index.ts');
       second.connect(process.env.DATABASE_URL ?? '');
       try {
         assert.deepEqual(await second.query('select * from orders_orders'), []);
