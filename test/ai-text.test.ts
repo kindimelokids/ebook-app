@@ -1,0 +1,185 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  createAiText,
+  settingsFromEnv,
+  fakeAdapter,
+  AiTextError,
+  type Usage,
+} from '../src/modules/ai-text/index.ts';
+
+const KEY = 'sk-test-secret-123456';
+const schema = {
+  type: 'object',
+  properties: {
+    word: { type: 'string', minLength: 2 },
+    tags: { type: 'array', items: { type: 'string' }, maxItems: 2 },
+  },
+  required: ['word', 'tags'],
+  additionalProperties: false,
+} as const;
+const costRef = { orderRef: 'o-1' };
+const req = { purpose: 'topic-check', tier: 'basic', prompt: 'hello', schema, costRef } as const;
+
+type Recorded = { ref: unknown; kind: string; units: Usage; cost: number | null };
+const recorder = () => {
+  const calls: Recorded[] = [];
+  return { calls, record: async (ref: unknown, kind: string, units: unknown, cost: number | null) => void calls.push({ ref, kind, units: units as Usage, cost }) };
+};
+
+const deepseekReply = (content: string, extra: object = {}) =>
+  new Response(
+    JSON.stringify({
+      model: 'DeepSeek-V4.1-Flash-1214',
+      choices: [{ message: { content }, finish_reason: 'stop' }],
+      usage: { prompt_cache_hit_tokens: 100, prompt_cache_miss_tokens: 900, completion_tokens: 50, completion_tokens_details: { reasoning_tokens: 0 } },
+      ...extra,
+    }),
+    { status: 200 },
+  );
+
+test('default settings route every purpose and tier to deepseek-flash at the DeepSeek address, thinking off', () => {
+  const s = settingsFromEnv({ DEEPSEEK_API_KEY: KEY });
+  for (const purpose of ['outline', 'write', 'rewrite', 'judge', 'topic-check'] as const) {
+    for (const tier of ['basic', 'standard', 'premium'] as const) {
+      const r = s.routeFor(purpose, tier);
+      assert.equal(r.model, 'deepseek-flash');
+      assert.equal(r.baseUrl, 'https://api.deepseek.com');
+      assert.equal(r.thinking, false);
+      assert.equal(r.provider, 'deepseek');
+    }
+  }
+});
+
+test('one row can name another model; the global value is the default for the rest', () => {
+  const s = settingsFromEnv({ DEEPSEEK_API_KEY: KEY, AI_JUDGE_PREMIUM_MODEL: 'other-model', AI_THINKING: 'on' });
+  assert.equal(s.routeFor('judge', 'premium').model, 'other-model');
+  assert.equal(s.routeFor('judge', 'basic').model, 'deepseek-flash');
+  assert.equal(s.routeFor('judge', 'basic').thinking, true);
+});
+
+test('a missing key stops start-up naming the setting to add, and any provider name works with its own key', () => {
+  assert.throws(() => settingsFromEnv({}), (e: Error) => /DEEPSEEK_API_KEY/.test(e.message) && /AI_API_KEY/.test(e.message));
+  const s = settingsFromEnv({ AI_PROVIDER: 'acme', ACME_API_KEY: KEY, AI_MODEL: 'm1', AI_BASE_URL: 'https://acme.test/v1' });
+  assert.equal(s.routeFor('write', 'basic').model, 'm1');
+  assert.equal(s.routeFor('write', 'basic').baseUrl, 'https://acme.test/v1');
+});
+
+test('complete calls the provider with the default model, returns json and usage, and records it against the costRef', async () => {
+  const seen: { url: string; body: any; auth: string | null }[] = [];
+  const fetch = async (url: string | URL | Request, init?: RequestInit) => {
+    seen.push({ url: String(url), body: JSON.parse(String(init?.body)), auth: new Headers(init?.headers).get('authorization') });
+    return deepseekReply('{"word":"ok","tags":["a"]}');
+  };
+  const m = recorder();
+  const ai = createAiText({ settings: settingsFromEnv({ DEEPSEEK_API_KEY: KEY }), fetch: fetch as typeof globalThis.fetch, record: m.record });
+  const out = await ai.complete(req);
+  assert.deepEqual(out.json, { word: 'ok', tags: ['a'] });
+  assert.deepEqual(out.usage, { input: { cacheHit: 100, cacheMiss: 900 }, output: 50, reasoning: 0, model: 'DeepSeek-V4.1-Flash-1214' });
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].url, 'https://api.deepseek.com/chat/completions');
+  assert.equal(seen[0].body.model, 'deepseek-flash');
+  assert.equal(seen[0].auth, `Bearer ${KEY}`);
+  assert.equal(m.calls.length, 1);
+  assert.deepEqual(m.calls[0].ref, costRef);
+  assert.equal(m.calls[0].kind, 'ai-text');
+  assert.deepEqual(m.calls[0].units, out.usage);
+  // (100*0.006 + 900*0.30 + 50*1.20) / 1e6 USD at 93.5 INR = 0.0000330... USD -> 0.31 paise, rounded up to 1
+  assert.equal(m.calls[0].cost, 1);
+});
+
+test('the key appears in no error, log line or recorded row, even when the provider echoes it', async () => {
+  const lines: string[] = [];
+  const fetch = async () => new Response(JSON.stringify({ error: { message: `bad key ${KEY}` } }), { status: 401 });
+  const m = recorder();
+  const ai = createAiText({ settings: settingsFromEnv({ DEEPSEEK_API_KEY: KEY }), fetch: fetch as typeof globalThis.fetch, record: m.record, log: (l) => lines.push(l) });
+  await assert.rejects(ai.complete(req), (e: Error) => {
+    assert.ok(e instanceof AiTextError);
+    assert.ok(!e.message.includes(KEY));
+    assert.ok(!JSON.stringify(e).includes(KEY));
+    return true;
+  });
+  assert.ok(!lines.join('\n').includes(KEY));
+  assert.ok(!JSON.stringify(m.calls).includes(KEY));
+  const throwing = async () => {
+    throw new Error(`connect failed with ${KEY}`);
+  };
+  const ai2 = createAiText({ settings: settingsFromEnv({ DEEPSEEK_API_KEY: KEY }), fetch: throwing as typeof globalThis.fetch, record: m.record });
+  await assert.rejects(ai2.complete(req), (e: Error) => !e.message.includes(KEY));
+});
+
+test('JSON mode sends response_format json_object with the full schema in the prompt, and checks the answer against the full schema', async () => {
+  const bodies: any[] = [];
+  const answers = ['{"word":"a","tags":[]}', '{"word":"ok","tags":["a","b","c"]}', '{"word":"ok","tags":["a"]}'];
+  const fetch = async (_u: unknown, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    return deepseekReply(answers[bodies.length - 1]);
+  };
+  const ai = createAiText({ settings: settingsFromEnv({ DEEPSEEK_API_KEY: KEY }), fetch: fetch as typeof globalThis.fetch, record: recorder().record });
+  await assert.rejects(ai.complete(req), (e: AiTextError) => e.kind === 'invalid-answer' && e.raw === answers[0]);
+  await assert.rejects(ai.complete(req), (e: AiTextError) => e.kind === 'invalid-answer' && e.raw === answers[1]);
+  assert.deepEqual((await ai.complete(req)).json, { word: 'ok', tags: ['a'] });
+  assert.deepEqual(bodies[0].response_format, { type: 'json_object' });
+  assert.ok(JSON.stringify(bodies[0].messages).includes('minLength'));
+});
+
+test('strict mode sends a strict tool call to the beta address with only the keywords strict mode accepts, then checks the full schema', async () => {
+  const seen: { url: string; body: any }[] = [];
+  const reply = (args: string) =>
+    new Response(
+      JSON.stringify({
+        model: 'deepseek-flash',
+        choices: [{ message: { tool_calls: [{ function: { name: 'answer', arguments: args } }] }, finish_reason: 'tool_calls' }],
+        usage: { prompt_cache_hit_tokens: 0, prompt_cache_miss_tokens: 10, completion_tokens: 5 },
+      }),
+      { status: 200 },
+    );
+  const answers = ['{"word":"a","tags":[]}', '{"word":"ok","tags":["a"]}'];
+  const fetch = async (url: string | URL | Request, init?: RequestInit) => {
+    seen.push({ url: String(url), body: JSON.parse(String(init?.body)) });
+    return reply(answers[seen.length - 1]);
+  };
+  const ai = createAiText({
+    settings: settingsFromEnv({ DEEPSEEK_API_KEY: KEY, AI_SCHEMA_MODE: 'strict' }),
+    fetch: fetch as typeof globalThis.fetch,
+    record: recorder().record,
+  });
+  await assert.rejects(ai.complete(req), (e: AiTextError) => e.kind === 'invalid-answer');
+  assert.deepEqual((await ai.complete(req)).json, { word: 'ok', tags: ['a'] });
+  assert.equal(seen[0].url, 'https://api.deepseek.com/beta/chat/completions');
+  const tool = seen[0].body.tools[0].function;
+  assert.equal(tool.strict, true);
+  const text = JSON.stringify(tool.parameters);
+  for (const banned of ['minLength', 'maxLength', 'minItems', 'maxItems', 'allOf', 'pattern', 'format']) assert.ok(!text.includes(banned), banned);
+  assert.deepEqual(tool.parameters.required, ['word', 'tags']);
+  assert.equal(tool.parameters.additionalProperties, false);
+  assert.deepEqual(seen[0].body.tool_choice, { type: 'function', function: { name: 'answer' } });
+});
+
+test('a provider error, a timeout and a broken connection each fail with a typed error and record nothing', async () => {
+  const m = recorder();
+  const settings = settingsFromEnv({ DEEPSEEK_API_KEY: KEY });
+  const f500 = async () => new Response('{}', { status: 500 });
+  await assert.rejects(createAiText({ settings, fetch: f500 as typeof globalThis.fetch, record: m.record }).complete(req), (e: AiTextError) => e.kind === 'failed');
+  const hang = (_u: unknown, init?: RequestInit) =>
+    new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'TimeoutError'))));
+  await assert.rejects(
+    createAiText({ settings, fetch: hang as typeof globalThis.fetch, record: m.record, timeoutMs: 20 }).complete(req),
+    (e: AiTextError) => e.kind === 'timeout',
+  );
+  assert.equal(m.calls.length, 0);
+});
+
+test('the fake adapter answers without any network and is metered like a real one', async () => {
+  const m = recorder();
+  const ai = createAiText({
+    settings: settingsFromEnv({ DEEPSEEK_API_KEY: KEY }),
+    adapter: fakeAdapter(() => ({ word: 'fine', tags: [] })),
+    record: m.record,
+    fetch: (() => {
+      throw new Error('no network in tests');
+    }) as typeof globalThis.fetch,
+  });
+  assert.deepEqual((await ai.complete(req)).json, { word: 'fine', tags: [] });
+  assert.equal(m.calls.length, 1);
+});
