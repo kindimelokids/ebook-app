@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,18 +19,23 @@ export type TestPg = { url: string; stop: () => Promise<void> };
 const PREFIX = 'ebook-pg-run-';
 const WATCH_MS = 100;
 
+/** True only for a process of ours that is running: a pid we may not signal (EPERM, as launchd's 1) is never our runner. */
 const alive = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
     return true;
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === 'EPERM';
+  } catch {
+    return false;
   }
 };
 
+// Taken when this file is loaded, before any test runs: a runner killed later leaves `process.ppid` at 1, and a run
+// keyed by that would watch launchd and never end.
+const RUNNER = process.env.NODE_TEST_CONTEXT ? process.ppid : process.pid;
+
 /** The run's key: the runner's pid inside `node --test`, this process's own pid for a bare `node file`. */
 const runKey = (): string => {
-  process.env.EBOOK_TEST_PG_RUN ??= `p${process.env.NODE_TEST_CONTEXT ? process.ppid : process.pid}`;
+  process.env.EBOOK_TEST_PG_RUN ??= `p${RUNNER}`;
   return process.env.EBOOK_TEST_PG_RUN;
 };
 
@@ -45,6 +50,22 @@ const readCluster = (runDir: string): Cluster | null => {
     return null;
   }
 };
+/** The owner's account of a start that failed; anything else in `lock/error` is a leftover of an earlier run. */
+const readFailure = (runDir: string): { at: number; message: string } | null => {
+  try {
+    const failure = JSON.parse(readFileSync(join(runDir, 'lock', 'error'), 'utf8'));
+    return typeof failure.at === 'number' && typeof failure.message === 'string' ? failure : null;
+  } catch {
+    return null;
+  }
+};
+const modified = (path: string): number => {
+  try {
+    return statSync(path).mtimeMs;
+  } catch {
+    return 0;
+  }
+};
 const readPid = (file: string): number | null => {
   try {
     return Number(readFileSync(file, 'utf8')) || null;
@@ -56,14 +77,27 @@ const readPid = (file: string): number | null => {
 async function ensureCluster(): Promise<number> {
   const runDir = testPgRunDir();
   const watch = Number(runKey().slice(1));
-  const deadline = Date.now() + 90_000;
+  if (!(watch > 1) || !alive(watch)) {
+    throw new Error(`The test runner (pid ${watch}) is gone: no shared test Postgres is started or joined for it.`);
+  }
+  const startedAt = Date.now();
+  const deadline = startedAt + 90_000;
   for (;;) {
     const cluster = readCluster(runDir);
     if (cluster && alive(cluster.owner)) return cluster.port;
-    const errorFile = join(runDir, 'lock', 'error');
-    if (existsSync(errorFile)) throw new Error(`The shared test Postgres could not start: ${readFileSync(errorFile, 'utf8')}`);
+    const failure = readFailure(runDir);
+    if (failure && failure.at >= startedAt) {
+      rmSync(runDir, { recursive: true, force: true });
+      throw new Error(`The shared test Postgres could not start: ${failure.message}`);
+    }
     const starter = readPid(join(runDir, 'lock', 'pid'));
-    if (cluster || (starter && !alive(starter))) rmSync(runDir, { recursive: true, force: true }); // this run's own, left by a dead owner
+    const stale =
+      failure !== null || // an error from before this call: an earlier run's, or one already reported
+      cluster !== null || // its owner is gone
+      (starter !== null && !alive(starter)) ||
+      (starter === null && modified(join(runDir, 'lock')) > 0 && Date.now() - modified(join(runDir, 'lock')) > 30_000) ||
+      (modified(join(runDir, 'lock', 'error')) > 0 && failure === null);
+    if (stale) rmSync(runDir, { recursive: true, force: true }); // this run's own folder, left behind
     mkdirSync(runDir, { recursive: true });
     try {
       mkdirSync(join(runDir, 'lock'));
@@ -113,13 +147,16 @@ export async function startTestPg(): Promise<TestPg> {
 async function ownRun(runDir: string, watch: number): Promise<void> {
   let cluster: EmbeddedPostgres | undefined;
   let finishing = false;
-  const finish = async (code: number) => {
+  const finish = async () => {
     if (finishing) return;
     finishing = true;
     await cluster?.stop().catch(() => {});
-    rmSync(runDir, { recursive: true, force: true });
-    process.exit(code);
+    process.exit(0);
   };
+  if (!alive(watch)) {
+    rmSync(runDir, { recursive: true, force: true });
+    process.exit(0);
+  }
   try {
     const port = 20000 + Math.floor(Math.random() * 20000);
     cluster = new EmbeddedPostgres({
@@ -133,16 +170,19 @@ async function ownRun(runDir: string, watch: number): Promise<void> {
     });
     await cluster.initialise();
     await cluster.start();
+    // embedded-postgres's own exit hook stops the cluster on a signal and exits first: 'exit' still runs this.
+    process.on('exit', () => rmSync(runDir, { recursive: true, force: true }));
     writeFileSync(join(runDir, 'cluster.tmp'), JSON.stringify({ port, owner: process.pid }));
     renameSync(join(runDir, 'cluster.tmp'), join(runDir, 'cluster.json'));
   } catch (e) {
-    writeFileSync(join(runDir, 'lock', 'error'), String((e as Error).message ?? e));
     await cluster?.stop().catch(() => {});
+    rmSync(join(runDir, 'data'), { recursive: true, force: true });
+    writeFileSync(join(runDir, 'lock', 'error'), JSON.stringify({ at: Date.now(), message: String((e as Error).message ?? e) }));
     process.exit(1);
   }
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => void finish(0));
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => void finish());
   setInterval(() => {
-    if (!alive(watch)) void finish(0);
+    if (!alive(watch)) void finish();
   }, WATCH_MS);
 }
 
