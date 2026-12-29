@@ -1,0 +1,180 @@
+// p6-f02-06 behaviour, written first. Run: node --test tests/f02-quote/*.test.ts
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { appRoot, fakeClock, newCatalog, spec } from './support.ts';
+
+const EXTRAS = ['mcq', 'qna', 'checklist', 'tips', 'worksheets'];
+
+// ---- AC15: one price per tier and page range; extras and language never change it ----
+test('f02 AC15: two orders differing only in extras get the same price', async () => {
+  const c = await newCatalog(fakeClock());
+  for (const currency of ['INR', 'USD'] as const) {
+    const none = c.quote('u1', spec({ extras: [] }), currency);
+    const all = c.quote('u1', spec({ extras: EXTRAS }), currency);
+    assert.deepEqual(all.price, none.price);
+  }
+});
+
+test('f02 AC15: two orders differing only in book language get the same price', async () => {
+  const c = await newCatalog(fakeClock());
+  for (const currency of ['INR', 'USD'] as const) {
+    assert.deepEqual(
+      c.quote('u1', spec({ language: 'hi', topic: 'मधुमक्खी पालन' }), currency).price,
+      c.quote('u1', spec({ language: 'en' }), currency).price,
+    );
+  }
+});
+
+test('f02 AC15: Basic prices Rs 23 / $0.96 at its lower bound, upper bound; one past is not Basic', async () => {
+  const c = await newCatalog(fakeClock());
+  for (const pages of [24, 50]) {
+    assert.deepEqual(c.quote('u1', spec({ pages }), 'INR').price, { minor: 2300, currency: 'INR' });
+    assert.deepEqual(c.quote('u1', spec({ pages }), 'USD').price, { minor: 96, currency: 'USD' });
+  }
+  for (const pages of [23, 51]) {
+    const r = c.quote('u1', spec({ pages }), 'INR');
+    assert.ok(r.refused, `Basic with ${pages} pages is outside 24 to 50 and must be refused, got ${JSON.stringify(r)}`);
+  }
+});
+
+test('f02 AC15: Premium prices Rs 122 / $2.14 at its lower bound (24), upper bound (300); 301 is refused', async () => {
+  const c = await newCatalog(fakeClock());
+  for (const pages of [24, 300]) {
+    assert.deepEqual(c.quote('u1', spec({ tier: 'premium', pages }), 'INR').price, { minor: 12200, currency: 'INR' });
+    assert.deepEqual(c.quote('u1', spec({ tier: 'premium', pages }), 'USD').price, { minor: 214, currency: 'USD' });
+  }
+  assert.ok(c.quote('u1', spec({ tier: 'premium', pages: 301 }), 'INR').refused);
+});
+
+test('f02 AC15: a tier change gives a new price, a page change inside one tier does not', async () => {
+  const c = await newCatalog(fakeClock());
+  const basic = c.quote('u1', spec({ tier: 'basic', pages: 50 }), 'INR').price;
+  const premium = c.quote('u1', spec({ tier: 'premium', pages: 50 }), 'INR').price;
+  assert.notDeepEqual(basic, premium);
+  assert.deepEqual(c.quote('u1', spec({ tier: 'basic', pages: 24 }), 'INR').price, c.quote('u1', spec({ tier: 'basic', pages: 49 }), 'INR').price);
+});
+
+test('f02 AC15: malformed page counts are refused, never priced', async () => {
+  const c = await newCatalog(fakeClock());
+  for (const pages of [0, -5, 2.5, Number.NaN, Number.POSITIVE_INFINITY, '30' as unknown as number]) {
+    assert.ok(c.quote('u1', spec({ pages }), 'INR').refused, `pages ${String(pages)} must be refused`);
+  }
+});
+
+// ---- invariants over every input ----
+test('invariant: every quote is {minor, currency} with whole minor units and a price that ignores extras and language', async () => {
+  const c = await newCatalog(fakeClock());
+  const seen = new Map<string, string>();
+  for (const tier of ['basic', 'premium'])
+    for (const pages of [24, 25, 50, 51, 120, 300])
+      for (const currency of ['INR', 'USD'] as const)
+        for (const language of ['en', 'hi'] as const)
+          for (const extras of [[], ['mcq'], EXTRAS]) {
+            const q = c.quote('u1', spec({ tier, pages, language, extras }), currency);
+            if (q.refused) continue;
+            assert.deepEqual(Object.keys(q.price).sort(), ['currency', 'minor']);
+            assert.ok(Number.isSafeInteger(q.price.minor) && q.price.minor > 0, `minor ${q.price.minor} is not a whole positive number`);
+            assert.equal(q.price.currency, currency);
+            const key = `${tier}|${currency}|${pages <= 50 ? 'a' : 'b'}`;
+            const price = JSON.stringify(q.price);
+            assert.equal(seen.get(key) ?? price, price, `price for ${key} varies with extras or language`);
+            seen.set(key, price);
+          }
+  assert.ok(seen.size > 0, 'no quote was ever given');
+});
+
+test('invariant: an admin price with a fractional minor unit is refused as not whole', async () => {
+  const c = await newCatalog(fakeClock());
+  const r = c.setTier('basic', { maxPages: 50, prices: { INR: 2350.5, USD: 96 }, imageCount: 5, chapterCap: 7 }, { by: 'admin1' });
+  assert.ok(r.refused?.some((x: any) => x.field && x.reason === 'not-whole'), `expected a not-whole refusal, got ${JSON.stringify(r)}`);
+});
+
+// ---- AC16: a stored quote never changes ----
+test('f02 AC16: a stored quote reads back unchanged by id, after the admin changes the price', async () => {
+  const clock = fakeClock();
+  const c = await newCatalog(clock);
+  const q = c.quote('u1', spec(), 'INR');
+  assert.deepEqual(c.quoteById(q.quoteId), q);
+  clock.advance(60_000);
+  const set = c.setTier('basic', { maxPages: 50, prices: { INR: 3000, USD: 120 }, imageCount: 5, chapterCap: 7 }, { by: 'admin1' });
+  assert.ok(set.ok, `setTier refused: ${JSON.stringify(set)}`);
+  assert.deepEqual(c.quoteById(q.quoteId), q, 'the stored quote changed with the price');
+  assert.deepEqual(c.quote('u1', spec(), 'INR').price, { minor: 3000, currency: 'INR' }, 'the next quote must use the new price');
+});
+
+test('f02 AC16: a price change adds a dated row and overwrites none', async () => {
+  const clock = fakeClock();
+  const c = await newCatalog(clock);
+  const before = c.tierTerms('basic');
+  clock.advance(3_600_000);
+  c.setTier('basic', { maxPages: 50, prices: { INR: 2500, USD: 100 }, imageCount: 5, chapterCap: 7 }, { by: 'admin1' });
+  const after = c.tierTerms('basic');
+  assert.notEqual(after.since, before.since, '`since` must move to the time of the change');
+  assert.deepEqual(after.prices, { INR: 2500, USD: 100 });
+});
+
+test('a quote is stored with its user: it reads back with the userId it was given', async () => {
+  const c = await newCatalog(fakeClock());
+  const a = c.quote('user-a', spec({ topic: '' }), 'INR');
+  const b = c.quote('user-b', spec(), 'USD');
+  assert.equal(c.quoteById(a.quoteId).userId, 'user-a');
+  assert.equal(c.quoteById(b.quoteId).userId, 'user-b');
+  assert.notEqual(a.quoteId, b.quoteId);
+});
+
+test('a stored quote holds the user, tier, page range, price and time', async () => {
+  const clock = fakeClock();
+  const c = await newCatalog(clock);
+  const q = c.quoteById(c.quote('u1', spec({ tier: 'premium', pages: 300 }), 'USD').quoteId);
+  assert.equal(q.tierId, 'premium');
+  assert.ok(q.pageRange, 'quote has no page range');
+  assert.deepEqual(q.price, { minor: 214, currency: 'USD' });
+  assert.equal(q.at, clock.now());
+});
+
+// ---- Standard is not for sale ----
+test('plan Risk 2: Standard has no quote and no tier terms for sale while no maximum pages or price is set', async () => {
+  const c = await newCatalog(fakeClock());
+  assert.equal(c.tierTerms('standard').forSale, false);
+  assert.equal(c.tierTerms('standard').prices, null);
+  assert.deepEqual(c.tier('standard'), { refused: 'not-for-sale' });
+  assert.deepEqual(c.quote('u1', spec({ tier: 'standard' }), 'INR'), { refused: 'not-for-sale' });
+});
+
+test('plan Risk 2: Standard is for sale once the admin sets both its maximum pages and its prices', async () => {
+  const c = await newCatalog(fakeClock());
+  const r = c.setTier('standard', { maxPages: 120, prices: { INR: 6000, USD: 150 }, imageCount: 8, chapterCap: 20 }, { by: 'admin1' });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(c.tierTerms('standard').forSale, true);
+  assert.deepEqual(c.quote('u1', spec({ tier: 'standard', pages: 100 }), 'INR').price, { minor: 6000, currency: 'INR' });
+});
+
+// ---- seed: G5's prices, and none in code ----
+test('seed: catalog holds Basic 24-50 pages, 5 pictures, 7 chapters; Premium 24-300, 10 pictures, 45 chapters', async () => {
+  const c = await newCatalog(fakeClock());
+  const b = c.tierTerms('basic');
+  const p = c.tierTerms('premium');
+  assert.deepEqual([b.forSale, b.maxPages, b.imageCount, b.chapterCap, b.prices], [true, 50, 5, 7, { INR: 2300, USD: 96 }]);
+  assert.deepEqual([p.forSale, p.maxPages, p.imageCount, p.chapterCap, p.prices], [true, 300, 10, 45, { INR: 12200, USD: 214 }]);
+  assert.deepEqual(c.tier('premium'), { maxPages: 300, imageCount: 10, chapterCap: 45 });
+});
+
+test('seed: no app source file outside the seed data file holds a price, page limit, image count or chapter cap', async () => {
+  const c = await newCatalog(fakeClock()); // fails first while catalog does not exist: this must not pass vacuously
+  assert.deepEqual(c.tierTerms('basic').prices, { INR: 2300, USD: 96 });
+  const files: string[] = [];
+  const walk = (d: string) => {
+    for (const n of readdirSync(d)) {
+      const p = join(d, n);
+      statSync(p).isDirectory() ? walk(p) : /\.(ts|tsx|js|mjs)$/.test(n) && files.push(p);
+    }
+  };
+  walk(join(appRoot, 'src'));
+  const price = /(\b(2300|12200)\b|\b0\.96\b|\b2\.14\b|₹\s?(23|122)\b|\$\s?(0\.96|2\.14)\b)/;
+  const hits = files.filter((f) => price.test(readFileSync(f, 'utf8'))).map((f) => relative(appRoot, f));
+  assert.deepEqual(hits, [], 'prices written into code');
+  const catalogCode = files.filter((f) => f.includes('/modules/catalog/')).map((f) => readFileSync(f, 'utf8')).join('\n');
+  assert.doesNotMatch(catalogCode, /\b(maxPages|imageCount|chapterCap)\s*[:=]\s*\d+/, 'a limit is written into catalog code');
+});
