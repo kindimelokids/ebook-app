@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createAiText, settingsFromEnv, fakeAdapter } from '../src/modules/ai-text/index.ts';
-import { schemaProblem, unsupportedKeyword } from '../src/modules/ai-text/schema-check.ts';
+import { schemaProblem, unsupportedKeyword } from '../src/modules/book-model/index.ts';
 
 const ok = (value: unknown, schema: Record<string, unknown>) => assert.equal(schemaProblem(value, schema), null);
 const bad = (value: unknown, schema: Record<string, unknown>, words: RegExp) => {

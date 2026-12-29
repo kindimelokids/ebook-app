@@ -33,11 +33,11 @@ const setup = (script: (request: AdapterRequest, n: number) => unknown, env: Rec
 
 const specOf = (lang: Lang, chapterCap = 7, outline?: Outline): WriterSpec => ({ profile: profileOf(lang) as Profile, chapterCap, costRef, outline });
 
-/** Every string in a value, as the words `writer` counts. */
+/** Every string in a value, as the words `writer` counts: the `kind` of a callout or worksheet item is a name from a list, not a word. */
 const wordsIn = (value: unknown): number => {
   if (typeof value === 'string') return value.split(/\s+/).filter(Boolean).length;
   if (Array.isArray(value)) return value.reduce((n: number, v) => n + wordsIn(v), 0);
-  if (value !== null && typeof value === 'object') return Object.values(value).reduce((n: number, v) => n + wordsIn(v), 0);
+  if (value !== null && typeof value === 'object') return Object.entries(value).reduce((n: number, [k, v]) => (k === 'kind' ? n : n + wordsIn(v)), 0);
   return 0;
 };
 
@@ -98,6 +98,34 @@ test('AC1: an English chapter for a Hindi book that never turns into Hindi ends 
   const outline = { title: 'x', chapters: [{ title: 'y' }] };
   await assert.rejects(t.writer.writePart(specOf('hi', 7, outline), { kind: 'chapter', chapter: 0 }), (e: WriterError) => e instanceof WriterError && e.kind === 'invalid-answer');
   assert.equal(t.calls.length, 3);
+});
+
+/** A Hindi chapter with one place written in English instead, from the English sample. */
+const hindiWith = (place: string): Record<string, any> => {
+  const chapter = chapterAnswer('hi', 0);
+  const english = chapterAnswer('en', 0);
+  if (place === 'title') chapter.title = english.title;
+  else if (place === 'section headings') for (const [i, s] of chapter.sections.entries()) s.heading = english.sections[i % english.sections.length].heading;
+  else chapter.extras[place] = english.extras[place];
+  return chapter;
+};
+
+for (const place of ['title', 'section headings', 'tips', 'worksheet', 'mcqs', 'qna', 'checklist']) {
+  test(`AC1: a Hindi chapter whose ${place} is in English is refused naming it, and asked again`, async () => {
+    const t = setup((request, n) => (n === 0 ? hindiWith(place) : chapterAnswer('hi', 0)));
+    const { part } = await t.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
+    assert.equal(t.calls.length, 2);
+    assert.match(t.calls[1].prompt, new RegExp(`not in Hindi.*${place}|${place}.*not in Hindi`));
+    assert.deepEqual(part, chapterAnswer('hi', 0));
+  });
+}
+
+test('AC1: an English outline for a Hindi book is refused and asked again; a Hindi one is kept', async () => {
+  const t = setup((request, n) => (n === 0 ? outlineAnswer('en', 3) : outlineAnswer('hi', 3)));
+  const outline = await t.writer.outline(specOf('hi'));
+  assert.equal(t.calls.length, 2);
+  assert.match(t.calls[1].prompt, /not in Hindi/);
+  assert.match(outline.title, /\p{Script=Devanagari}/u);
 });
 
 test('AC1: an outline over the chapter cap K is refused and asked again, with the cap in the message', async () => {
