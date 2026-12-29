@@ -84,9 +84,11 @@ test('AC3: setDisclaimer refuses empty or line-broken text with the rule broken,
   assert.equal((await query('select count(*)::int as n from policy_disclaimers'))[0].n, before);
 });
 
-test('AC3: no code path, not even raw SQL, updates or deletes a row', async () => {
+test('AC2 (m1): no code path, not even raw SQL, updates, deletes or truncates a row (a trigger that a table owner can disable is not covered)', async () => {
   await assert.rejects(query("update policy_disclaimers set heading = 'x'"));
   await assert.rejects(query('delete from policy_disclaimers'));
+  await assert.rejects(query('truncate policy_disclaimers'));
+  assert.ok((await query('select count(*)::int as n from policy_disclaimers'))[0].n >= 6);
 });
 
 test('AC3: the row records when it was added, by the injected clock', async () => {
@@ -101,8 +103,33 @@ test('AC4: a language with no wording gives no-wording, never another language o
   assert.deepEqual(await policy.disclaimer('medical', 'en', '1960-01-01T00:00:00Z'), { error: 'no-wording' });
 });
 
-test('AC2: an at that is not an ISO date-time is refused, not guessed', async () => {
-  await assert.rejects(policy.disclaimer('medical', 'en', 'yesterday'));
+test('AC3 (m1): an at that is not an ISO date-time is refused with an error value, never thrown', async () => {
+  for (const at of ['yesterday', '2027-02-29T23:00:00Z', '']) {
+    assert.deepEqual(await policy.disclaimer('medical', 'en', at), { error: 'invalid-input', field: 'at' }, at);
+  }
+});
+
+test('AC4 (m1): every RFC 3339 date-time is accepted, lowercase t and z included', async () => {
+  const upper = await policy.disclaimer('medical', 'en', '2026-03-01T00:00:00Z');
+  assert.deepEqual(await policy.disclaimer('medical', 'en', '2026-03-01t00:00:00z'), upper);
+  assert.deepEqual(await policy.disclaimer('medical', 'en', '2026-03-01t05:30:00+05:30'), upper);
+  const r = await policy.setDisclaimer('legal', 'hi', { heading: 'सूचना', paragraphs: ['सूचना।'] }, '2031-01-01t00:00:00z');
+  assert.ok('wordingRef' in r);
+});
+
+test('AC1 (m1): the module reports every kind and language whose wording in force is still a draft', async () => {
+  const at = '2026-12-29T10:00:00Z';
+  const drafts = await policy.draftsInForce(at);
+  const key = (d: { kind: string; lang: string }) => `${d.kind}/${d.lang}`;
+  assert.deepEqual(drafts.map(key), ['financial/en', 'financial/hi', 'legal/en', 'legal/hi', 'medical/en', 'medical/hi']);
+  for (const d of drafts) assert.equal(d.wordingRef, ((await policy.disclaimer(d.kind, d.lang, at)) as { wordingRef: string }).wordingRef);
+  // an approved wording takes a pair off the list
+  clock.ms = Date.parse('2027-01-01T00:00:00Z');
+  await policy.setDisclaimer('medical', 'hi', { heading: 'चिकित्सा', paragraphs: ['सूचना।'] }, '2027-01-01T00:00:00Z');
+  const later = await policy.draftsInForce('2027-01-02T00:00:00Z');
+  assert.ok(!later.map(key).includes('medical/hi') && later.map(key).includes('medical/en'));
+  assert.ok((await policy.draftsInForce(at)).map(key).includes('medical/hi'), 'an earlier date still sees the draft');
+  assert.deepEqual(await policy.draftsInForce('nonsense'), { error: 'invalid-input', field: 'at' });
 });
 
 test('D2: setDisclaimer refuses an effectiveFrom earlier than now, so a past order keeps its wording', async () => {
@@ -120,6 +147,30 @@ test('D2: setDisclaimer refuses an effectiveFrom earlier than now, so a past ord
   const later = await policy.setDisclaimer('financial', 'en', { heading: 'F3', paragraphs: ['p'] }, '2027-06-01T00:00:00Z');
   assert.ok('wordingRef' in later);
   clock.ms = Date.parse('2027-01-01T00:00:00Z');
+});
+
+test('AC7 (m1): effectiveFrom is compared as an instant, not as text, whatever its offset', async () => {
+  clock.ms = Date.parse('2027-05-01T00:00:00Z');
+  const t = { heading: 'T', paragraphs: ['p'] };
+  for (const from of ['2027-05-01T05:29:59+05:30', '2027-04-30T19:59:59-04:00', '2027-05-01T05:29:59.999+05:30']) {
+    assert.deepEqual(await policy.setDisclaimer('financial', 'en', t, from), { error: 'invalid-input', field: 'effectiveFrom' }, from);
+  }
+  for (const from of ['2027-05-01T05:30:00+05:30', '2027-04-30T20:00:00-04:00']) {
+    assert.ok('wordingRef' in (await policy.setDisclaimer('financial', 'en', t, from)), from);
+  }
+  clock.ms = Date.parse('2027-01-01T00:00:00Z');
+});
+
+test('AC8 (m1): the clock is read once per setDisclaimer, so the check and created_at agree', async () => {
+  let reads = 0;
+  const base = Date.parse('2032-01-01T00:00:00Z');
+  const moving = createContentPolicy({ ai, now: () => base + 10_000 * reads++ });
+  const r = (await moving.setDisclaimer('medical', 'en', { heading: 'M', paragraphs: ['p'] }, new Date(base).toISOString())) as { wordingRef: string };
+  assert.ok('wordingRef' in r);
+  assert.equal(reads, 1);
+  const rows = await query('select effective_from, created_at from policy_disclaimers where wording_ref = $1', [r.wordingRef]);
+  assert.equal((rows[0].created_at as Date).getTime(), base);
+  assert.equal((rows[0].effective_from as Date).getTime(), base);
 });
 
 test('map rule 4: now is a number of milliseconds, so created_at is that instant', async () => {
