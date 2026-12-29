@@ -20,6 +20,7 @@ type Answer = { category: string; kind: string };
 const none: Answer = { category: 'none', kind: 'none' };
 const settings = settingsFromEnv({ DEEPSEEK_API_KEY: 'k' });
 const noRecord = async () => {};
+const now = () => Date.now();
 
 /** A fake text AI that judges by a table of topic -> answer, as the model would, without any network. */
 const policyWith = (table: Record<string, Answer>) => {
@@ -29,7 +30,7 @@ const policyWith = (table: Record<string, Answer>) => {
     const topic = Object.keys(table).find((t) => prompt.includes(t));
     return topic ? table[topic] : none;
   });
-  return { policy: createContentPolicy({ ai: createAiText({ settings, adapter, record: noRecord }) }), prompts };
+  return { policy: createContentPolicy({ ai: createAiText({ settings, adapter, record: noRecord }), now }), prompts };
 };
 
 const refusedTopics: [string, string][] = [
@@ -113,11 +114,11 @@ test('the topic check says unavailable, never clear, when the text AI errors, ti
       if (answer instanceof Error) throw answer;
       return answer;
     });
-    const policy = createContentPolicy({ ai: createAiText({ settings, adapter, record: noRecord }) });
+    const policy = createContentPolicy({ ai: createAiText({ settings, adapter, record: noRecord }), now });
     assert.deepEqual(await policy.checkTopic('growing tomatoes', 'en'), { unavailable: true });
   }
   const hang = fakeAdapter(({ signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')))));
-  const slow = createContentPolicy({ ai: createAiText({ settings, adapter: hang, record: noRecord, timeoutMs: 20 }) });
+  const slow = createContentPolicy({ ai: createAiText({ settings, adapter: hang, record: noRecord, timeoutMs: 20 }), now });
   assert.deepEqual(await slow.checkTopic('growing tomatoes', 'en'), { unavailable: true });
 });
 
@@ -135,7 +136,7 @@ test('the check asks ai-text for purpose topic-check, with the order costRef', a
     return none;
   });
   const ai = createAiText({ settings, adapter, record: async (ref: unknown) => void records.push(ref) });
-  const policy = createContentPolicy({ ai });
+  const policy = createContentPolicy({ ai, now });
   await policy.checkTopic('growing tomatoes', 'en', { orderRef: 'order-9' });
   assert.deepEqual(seen, ['topic-check']);
   assert.deepEqual(records, [{ orderRef: 'order-9' }]);
@@ -153,7 +154,7 @@ for (const mode of ['json', 'strict'] as const) {
       return new Response(JSON.stringify({ model: 'deepseek-flash', choices: [{ message, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 2 } }), { status: 200 });
     };
     const ai = createAiText({ settings: settingsFromEnv({ DEEPSEEK_API_KEY: 'k', AI_SCHEMA_MODE: mode }), fetch: fetch as typeof globalThis.fetch, record: noRecord });
-    const policy = createContentPolicy({ ai });
+    const policy = createContentPolicy({ ai, now });
     const first = await policy.checkTopic('x', 'en');
     assert.ok('refused' in first && first.refused);
     assert.deepEqual(await policy.checkTopic('x', 'en'), { refused: false, kind: 'legal' });

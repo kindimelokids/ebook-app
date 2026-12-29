@@ -17,8 +17,8 @@ after(async () => {
 });
 
 const ai = createAiText({ settings: settingsFromEnv({ DEEPSEEK_API_KEY: 'k' }), adapter: fakeAdapter(() => ({})), record: async () => {} });
-const clock = { value: new Date('2027-01-01T00:00:00Z') };
-const policy = createContentPolicy({ ai, now: () => clock.value });
+const clock = { ms: Date.parse('2027-01-01T00:00:00Z') };
+const policy = createContentPolicy({ ai, now: () => clock.ms });
 const KINDS = ['medical', 'legal', 'financial'] as const;
 const LANGS = ['en', 'hi'] as const;
 
@@ -48,7 +48,7 @@ test('AC1, AC5: every kind and language has a seeded wording at any date; Hindi 
   }
 });
 
-test('AC2: a later wording is returned from its date; an earlier order keeps the old one', async () => {
+test('AC2: a later wording (from the future) is returned from its date; an earlier order keeps the old one', async () => {
   const t0 = (await policy.disclaimer('medical', 'en', '2026-01-01T00:00:00Z')) as { wordingRef: string; heading: string };
   const added = await policy.setDisclaimer('medical', 'en', { heading: 'Medical notice v2', paragraphs: ['New first.', 'New second.'] }, '2027-03-01T00:00:00Z');
   assert.ok('wordingRef' in added);
@@ -103,4 +103,35 @@ test('AC4: a language with no wording gives no-wording, never another language o
 
 test('AC2: an at that is not an ISO date-time is refused, not guessed', async () => {
   await assert.rejects(policy.disclaimer('medical', 'en', 'yesterday'));
+});
+
+test('D2: setDisclaimer refuses an effectiveFrom earlier than now, so a past order keeps its wording', async () => {
+  const kept = await policy.disclaimer('financial', 'en', '2026-06-01T00:00:00Z');
+  clock.ms = Date.parse('2027-05-01T00:00:00Z');
+  const before = (await query('select count(*)::int as n from policy_disclaimers'))[0].n;
+  for (const from of ['2027-01-01T00:00:00Z', '1970-01-01T00:00:00Z', '2027-04-30T23:59:59Z']) {
+    const r = await policy.setDisclaimer('financial', 'en', { heading: 'F2', paragraphs: ['p'] }, from);
+    assert.deepEqual(r, { error: 'invalid-input', field: 'effectiveFrom' }, from);
+  }
+  assert.equal((await query('select count(*)::int as n from policy_disclaimers'))[0].n, before);
+  assert.deepEqual(await policy.disclaimer('financial', 'en', '2026-06-01T00:00:00Z'), kept);
+  const equal = await policy.setDisclaimer('financial', 'en', { heading: 'F2', paragraphs: ['p'] }, '2027-05-01T00:00:00Z');
+  assert.ok('wordingRef' in equal, 'equal to now is allowed');
+  const later = await policy.setDisclaimer('financial', 'en', { heading: 'F3', paragraphs: ['p'] }, '2027-06-01T00:00:00Z');
+  assert.ok('wordingRef' in later);
+  clock.ms = Date.parse('2027-01-01T00:00:00Z');
+});
+
+test('map rule 4: now is a number of milliseconds, so created_at is that instant', async () => {
+  clock.ms = Date.parse('2030-01-01T00:00:00Z');
+  const r = (await policy.setDisclaimer('legal', 'en', { heading: 'L', paragraphs: ['p'] }, '2030-01-02T00:00:00Z')) as { wordingRef: string };
+  const rows = await query('select created_at from policy_disclaimers where wording_ref = $1', [r.wordingRef]);
+  assert.equal((rows[0].created_at as Date).getTime(), Date.parse('2030-01-01T00:00:00Z'));
+  clock.ms = Date.parse('2027-01-01T00:00:00Z');
+});
+
+test('an impossible date is refused, not rolled forward', async () => {
+  const r = await policy.setDisclaimer('legal', 'en', { heading: 'L', paragraphs: ['p'] }, '2027-02-30T00:00:00Z');
+  assert.deepEqual(r, { error: 'invalid-input', field: 'effectiveFrom' });
+  await assert.rejects(policy.disclaimer('medical', 'en', '2027-02-29T23:00:00Z'));
 });
