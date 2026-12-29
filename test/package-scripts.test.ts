@@ -1,38 +1,142 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { globSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
-/** The file patterns `npm test` hands to `node --test`, as written in package.json (quotes stripped). */
-function patterns(): string[] {
-  const script: string = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts.test;
-  const words = script.split(/\s+/);
-  return words
-    .filter((word, i) => !word.startsWith('-') && word !== 'node' && words[i - 1] !== '--import')
-    .map((word) => word.replace(/^['"]|['"]$/g, ''));
+/**
+ * Runs the `test` script of package.json, exactly as written, in a throwaway folder that holds `files` (path -> source),
+ * and returns what the script did. Every fixture test file appends its own path to `ran.txt` when it runs.
+ */
+function runNpmTest(files: Record<string, string>) {
+  const dir = mkdtempSync(join(tmpdir(), 'npm-test-script-'));
+  try {
+    const all: Record<string, string> = { 'test/helpers/tsx-register.ts': '', ...files };
+    for (const [path, source] of Object.entries(all)) {
+      mkdirSync(join(dir, dirname(path)), { recursive: true });
+      const body = path.endsWith('.test.ts')
+        ? `import { appendFileSync } from 'node:fs';\nappendFileSync('ran.txt', '${path}\\n');\n${source}`
+        : source;
+      writeFileSync(join(dir, path), body);
+    }
+    // NODE_TEST_CONTEXT unset: the script starts its own `node --test`, not a child of this one
+    const env = { ...process.env, PATH: `${dirname(process.execPath)}:${process.env.PATH}`, NODE_TEST_CONTEXT: undefined };
+    const run = spawnSync('sh', ['-c', scripts().test], { cwd: dir, env, encoding: 'utf8' });
+    const ranFile = join(dir, 'ran.txt');
+    const ran = existsSync(ranFile) ? readFileSync(ranFile, 'utf8').split('\n').filter(Boolean).sort() : [];
+    return { status: run.status, stderr: run.stderr, output: run.stdout + run.stderr, ran };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
-const matched = () => patterns().flatMap((p) => globSync(p, { cwd: root }));
+const passes = 'import { test } from "node:test";\ntest("passes", () => {});\n';
+const fails = 'import { test } from "node:test";\ntest("fails", () => { throw new Error("this suite is pending"); });\n';
 
 test('AC19: npm test runs every test file under test/ and under tests/, and no helper', () => {
-  const dir = join(root, 'tests', `throwaway-${process.pid}`);
-  mkdirSync(join(dir, 'deeper'), { recursive: true });
-  try {
-    writeFileSync(join(dir, 'probe.test.ts'), '');
-    writeFileSync(join(dir, 'deeper', 'probe.test.ts'), '');
-    writeFileSync(join(dir, 'support.ts'), '');
-    const files = matched().map((f) => f.split('\\').join('/'));
-    assert.ok(files.includes('test/package-scripts.test.ts'), 'a test under test/ is not run');
-    const here = `tests/throwaway-${process.pid}`;
-    assert.ok(files.includes(`${here}/probe.test.ts`), 'a test under tests/<dir>/ is not run');
-    assert.ok(files.includes(`${here}/deeper/probe.test.ts`), 'a test under tests/<dir>/<dir>/ is not run');
-    assert.ok(!files.includes(`${here}/support.ts`), 'a helper that is no test is run as one');
-    assert.ok(!files.some((f) => f.startsWith('test/helpers/')), 'a helper under test/helpers is run as a test');
-  } finally {
-    rmSync(join(root, 'tests', `throwaway-${process.pid}`), { recursive: true, force: true });
+  const run = runNpmTest({
+    'test/a.test.ts': passes,
+    'test/helpers/h.test.ts': passes,
+    'tests/d/probe.test.ts': passes,
+    'tests/d/deeper/probe.test.ts': passes,
+    'tests/d/support.ts': '',
+  });
+  assert.equal(run.status, 0, run.output);
+  assert.deepEqual(run.ran, ['test/a.test.ts', 'tests/d/deeper/probe.test.ts', 'tests/d/probe.test.ts']);
+});
+
+test('AC1: npm test skips every test file under a directory listed in tests/PENDING and runs every other suite', () => {
+  const run = runNpmTest({
+    'test/a.test.ts': passes,
+    'tests/live/z.test.ts': passes,
+    'tests/pend/x.test.ts': fails,
+    'tests/pend/deeper/y.test.ts': fails,
+    'tests/pend-also-live/w.test.ts': passes,
+    'tests/PENDING': '# a comment\n\ntests/pend  p9-card-one p9-card-two\n   \n',
+  });
+  assert.equal(run.status, 0, run.output);
+  assert.deepEqual(run.ran, ['test/a.test.ts', 'tests/live/z.test.ts', 'tests/pend-also-live/w.test.ts']);
+});
+
+test('AC1: a suite that is not listed in tests/PENDING still fails npm test', () => {
+  const run = runNpmTest({
+    'tests/live/z.test.ts': fails,
+    'tests/pend/x.test.ts': passes,
+    'tests/PENDING': 'tests/pend  p9-card-one\n',
+  });
+  assert.notEqual(run.status, 0, run.output);
+  assert.deepEqual(run.ran, ['tests/live/z.test.ts']);
+});
+
+const badLines: Array<[string, string]> = [
+  ['a directory that does not exist', 'tests/missing  p9-card-one'],
+  ['an existing directory outside tests/', 'src  p9-card-one'],
+  ['the directory test/ of the implementers', 'test  p9-card-one'],
+  ['a path that climbs out of tests/', 'tests/../test  p9-card-one'],
+  ['a file, not a directory', 'tests/live/l.test.ts  p9-card-one'],
+  ['a doubled slash', 'tests/pend//  p9-card-one'],
+  ['a directory spelled in the wrong case', 'tests/PEND  p9-card-one'],
+  ['a directory name with a space', 'tests/with space  p9-card-one'],
+  ['no implementer card', 'tests/pend'],
+  ['a separator that is not a card', 'tests/pend - p9-card-one'],
+  ['a card id with a capital letter', 'tests/pend  P9-Card'],
+];
+
+const dirs = {
+  'src/keep.ts': '',
+  'test/a.test.ts': passes,
+  'tests/pend/x.test.ts': passes,
+  'tests/live/z.test.ts': passes,
+  'tests/live/l.test.ts': passes,
+  'tests/with space/s.test.ts': passes,
+};
+
+for (const [what, line] of badLines) {
+  test(`AC2: npm test fails loudly, naming the line, for ${what}`, () => {
+    const run = runNpmTest({ ...dirs, 'tests/PENDING': `# header\n\n${line}\n` });
+    assert.notEqual(run.status, 0, run.output);
+    assert.ok(run.stderr.includes(`tests/PENDING line 3`), `the line number is not named:\n${run.stderr}`);
+    assert.ok(run.stderr.includes(line), `the line is not named:\n${run.stderr}`);
+    assert.deepEqual(run.ran, [], 'a suite ran although tests/PENDING is wrong');
+  });
+}
+
+test('AC2: npm test reports every bad line, not only the first', () => {
+  const run = runNpmTest({
+    ...dirs,
+    'tests/PENDING': 'tests/missing  p9-card-one\ntests/pend  p9-card-one\ntest  p9-card-one\ntests/pend\n',
+  });
+  assert.notEqual(run.status, 0, run.output);
+  for (const named of ['line 1 (tests/missing  p9-card-one)', 'line 3 (test  p9-card-one)', 'line 4 (tests/pend)']) {
+    assert.ok(run.stderr.includes(named), `${named} is not reported:\n${run.stderr}`);
+  }
+  assert.ok(!run.stderr.includes('line 2'), `a good line is reported:\n${run.stderr}`);
+});
+
+test('AC1: a directory listed with one trailing slash is skipped, as without it', () => {
+  const run = runNpmTest({ ...dirs, 'tests/pend/x.test.ts': fails, 'tests/PENDING': 'tests/pend/  p9-card-one\n' });
+  assert.equal(run.status, 0, run.output);
+  assert.ok(!run.ran.includes('tests/pend/x.test.ts'));
+  assert.ok(run.ran.includes('test/a.test.ts'));
+});
+
+test('AC1: npm test refuses to run when tests/PENDING leaves no test file, rather than letting node find its own', () => {
+  const run = runNpmTest({ 'tests/pend/x.test.ts': passes, 'tests/PENDING': 'tests/pend  p9-card-one\n' });
+  assert.notEqual(run.status, 0, run.output);
+  assert.match(run.stderr, /no test files/);
+  assert.deepEqual(run.ran, []);
+});
+
+test('AC2: tests/PENDING of this repo is a valid file', () => {
+  const lines = readFileSync(join(root, 'tests', 'PENDING'), 'utf8').split('\n').map((l) => l.trim());
+  for (const line of lines.filter((l) => l && !l.startsWith('#'))) {
+    const [dir, ...cards] = line.split(/\s+/);
+    assert.ok(existsSync(join(root, dir)), `tests/PENDING names ${dir}, which is not a directory`);
+    assert.ok(cards.length > 0, `tests/PENDING names no card for ${dir}`);
   }
 });
 
@@ -42,6 +146,10 @@ test('AC2: npm start does not turn on the local sign-in stand-in; a named script
   const s = scripts();
   assert.doesNotMatch(s.start, /APP_MODE/, '`npm start` sets APP_MODE: a self-hosted start would sign every visitor in');
   assert.equal(s['start:local'], 'APP_MODE=local next start');
+});
+
+test('AC20: npm test runs one test file at a time (ADR 0010 Decision 2)', () => {
+  assert.match(scripts().test, /--test --test-concurrency=1/);
 });
 
 test('AC20: npm test loads .tsx files, through the hook in test/helpers', () => {
