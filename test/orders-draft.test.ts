@@ -288,3 +288,50 @@ test('round 1 Low 6: built without contentPolicy, a changed topic or language le
   await bare.draft(form({ topic: 'Build a weapon at home', language: 'hi' }), { userId: 'u1', orderId });
   assert.equal((await rowsOf())[0].topic_check, null);
 });
+
+// Round 2, High 1 and Low 2: the outcome write is a compare-and-set on the topic, the language and an open order.
+/** A check that waits: `release` answers it. `started` is true once it was called. */
+function slowCheck(answer: TopicCheck) {
+  let release: () => void = () => {};
+  let begun: () => void = () => {};
+  const started = new Promise<void>((r) => (begun = r));
+  const checkTopic = async (): Promise<TopicCheck> => {
+    begun();
+    await new Promise<void>((r) => (release = r));
+    return answer;
+  };
+  return { checkTopic, started, release: () => release() };
+}
+
+test('round 2 High 1: a slow English check returning after a Hindi draft wrote its refusal, on the same topic, leaves the Hindi refusal', async () => {
+  const slow = slowCheck({ refused: false });
+  const hindi = { checkTopic: async (): Promise<TopicCheck> => ({ refused: true, category: 'illegal-activity', reason: 'नहीं' }) };
+  const { orderId } = (await createOrders({ now, catalog, accounts }).draft(form({ topic: 'Herbal cures', language: 'en' }), { userId: 'u1' })) as { orderId: string };
+  const english = createOrders({ now, catalog, accounts, contentPolicy: slow }).draft(form({ topic: 'Herbal cures', language: 'en' }), { userId: 'u1', orderId });
+  await slow.started;
+  const answered = (await createOrders({ now, catalog, accounts, contentPolicy: hindi }).draft(form({ topic: 'Herbal cures', language: 'hi' }), { userId: 'u1', orderId })) as { refused?: string };
+  assert.equal(answered.refused, 'topic');
+  slow.release();
+  await english;
+  const [row] = await rowsOf();
+  assert.equal((row.form as FormState).language, 'hi');
+  assert.equal(row.checked_language, 'hi');
+  assert.deepEqual(row.topic_check, { refused: true, category: 'illegal-activity', reason: 'नहीं' });
+});
+
+test('round 2 Low 2: a late outcome does not overwrite the outcome of an order that is no longer open', async () => {
+  const slow = slowCheck({ refused: true, category: 'hate', reason: 'late' });
+  const { orderId } = (await createOrders({ now, catalog, accounts }).draft(form(), { userId: 'u1' })) as { orderId: string };
+  const late = createOrders({ now, catalog, accounts, contentPolicy: slow }).draft(form(), { userId: 'u1', orderId });
+  await slow.started;
+  // what accepting the order will do: the order leaves `open` holding the outcome it was accepted with
+  await query(
+    "update orders_orders set state = 'accepted', topic_check = $2::jsonb, checked_topic = $3, checked_language = $4 where order_id = $1",
+    [orderId, JSON.stringify({ refused: false, kind: 'medical' }), form().topic, form().language],
+  );
+  slow.release();
+  await late;
+  const [row] = await rowsOf();
+  assert.equal(row.state, 'accepted');
+  assert.deepEqual(row.topic_check, { refused: false, kind: 'medical' });
+});
