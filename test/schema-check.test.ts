@@ -139,7 +139,8 @@ test('complete returns an answer only when it matches a $ref, oneOf and pattern 
   assert.deepEqual((await ask()).json, { id: 'abc', v: 1 });
 });
 
-const bookSchema = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../knowledge-repo/projects/ebook-generator/architecture/book-schema.json'), 'utf8'));
+// The app's own copy (book-model owns it); test/book-schema-copy.test.ts checks it against the knowledge repo.
+const bookSchema = JSON.parse(readFileSync(resolve(import.meta.dirname, '../src/modules/book-model/book-schema.json'), 'utf8'));
 
 test('book-schema.json uses only keywords the check enforces or knows to be notes', () => {
   assert.equal(unsupportedKeyword(bookSchema), null);
@@ -254,4 +255,78 @@ test('AC3: the same places are refused through complete, before any call', async
     await assert.rejects(ask(schema), words, place);
     assert.deepEqual(seen, { calls: 0, records: 0 }, place);
   }
+});
+
+test('AC6: a keyword value of the wrong shape is refused by name and path, never coerced', async () => {
+  const wrong: [Record<string, unknown>, RegExp][] = [
+    [{ enum: 'abc' }, /enum.*must be a list/],
+    [{ required: 'ab' }, /required.*must be a list of names/],
+    [{ required: [1] }, /required.*must be a list of names/],
+    [{ minimum: '5' }, /minimum.*must be a number/],
+    [{ maximum: null }, /maximum.*must be a number/],
+    [{ exclusiveMinimum: true }, /exclusiveMinimum.*must be a number/],
+    [{ exclusiveMaximum: false }, /exclusiveMaximum.*must be a number/],
+    [{ multipleOf: 0 }, /multipleOf.*above 0/],
+    [{ multipleOf: '2' }, /multipleOf.*must be a number/],
+    [{ minLength: -1 }, /minLength.*whole number/],
+    [{ maxLength: 1.5 }, /maxLength.*whole number/],
+    [{ minItems: '1' }, /minItems.*whole number/],
+    [{ maxItems: -2 }, /maxItems.*whole number/],
+    [{ minProperties: 0.5 }, /minProperties.*whole number/],
+    [{ maxProperties: '3' }, /maxProperties.*whole number/],
+    [{ minContains: -1 }, /minContains.*whole number/],
+    [{ maxContains: 'x' }, /maxContains.*whole number/],
+    [{ uniqueItems: 'yes' }, /uniqueItems.*true or false/],
+    [{ type: { a: 1 } }, /type/],
+    [{ type: 'constructor' }, /type "constructor"/],
+    [{ format: ['date-time'] }, /format/],
+  ];
+  for (const [schema, words] of wrong) {
+    assert.match(unsupportedKeyword({ properties: { a: schema } }) ?? '', new RegExp(`${words.source}.*#/properties/a|#/properties/a.*${words.source}`), JSON.stringify(schema));
+    const { seen, ask } = counted();
+    await assert.rejects(ask({ properties: { a: schema } }), words, JSON.stringify(schema));
+    assert.deepEqual(seen, { calls: 0, records: 0 }, JSON.stringify(schema));
+  }
+  assert.equal(unsupportedKeyword({ enum: [], required: [], minimum: 0, exclusiveMaximum: 2.5, multipleOf: 0.5, minLength: 0, uniqueItems: false, type: ['string', 'null'] }), null);
+});
+
+test('AC6: a $ref must point at a place walked as a schema', () => {
+  const at = (ref: string, more: Record<string, unknown> = {}) => unsupportedKeyword({ properties: { a: { type: 'string' }, b: { $ref: ref } }, examples: [{ patternProperties: {} }], ...more });
+  assert.equal(at('#/properties/a'), null);
+  assert.equal(at('#'), null);
+  assert.match(at('#/properties') ?? '', /\$ref "#\/properties".*not a schema/);
+  assert.match(at('#/examples/0') ?? '', /\$ref "#\/examples\/0".*not a schema/);
+  assert.match(at('#/properties/a/type') ?? '', /\$ref "#\/properties\/a\/type"/);
+  assert.match(at('#/$defs') ?? '', /\$ref "#\/\$defs"/);
+  assert.match(at('#/%') ?? '', /\$ref "#\/%".*does not point inside/);
+  assert.equal(at('#/$defs/a%20b', { $defs: { 'a b': true } }), null);
+  assert.equal(at('#/properties/a', { properties: { a: true, b: { $ref: '#/properties/a' } } }), null);
+});
+
+test('AC7: maxProperties is enforced, and so is a lowercase t or z in a date-time (RFC 3339 allows both)', () => {
+  bad({ a: 1, b: 2 }, { maxProperties: 1 }, /at most 1 propert/);
+  ok({ a: 1 }, { maxProperties: 1 });
+  ok('2026-12-29t10:00:00z', { format: 'date-time' });
+  ok('2026-12-29t10:00:00+05:30', { format: 'date-time' });
+});
+
+test('AC7: a $ref pointer unescapes ~1 as / and ~0 as ~', () => {
+  const schema = { $defs: { 'a/b': { type: 'string' }, 'c~d': { type: 'integer' }, '~1': { type: 'boolean' } }, properties: { x: { $ref: '#/$defs/a~1b' }, y: { $ref: '#/$defs/c~0d' }, z: { $ref: '#/$defs/~01' } } };
+  assert.equal(unsupportedKeyword(schema), null);
+  ok({ x: 'text', y: 3, z: true }, schema);
+  bad({ x: 1 }, schema, /\.x.*string/);
+  bad({ y: 'no' }, schema, /\.y.*integer/);
+  bad({ z: 'no' }, schema, /\.z.*boolean/);
+});
+
+test('AC7: a leap second is accepted only at 23:59:60 UTC', () => {
+  bad('2026-12-29T10:00:60Z', { format: 'date-time' }, /date-time/);
+  bad('2026-12-29T23:59:60+05:30', { format: 'date-time' }, /date-time/);
+  bad('2026-12-29T23:58:60Z', { format: 'date-time' }, /date-time/);
+  ok('2026-12-31T23:59:60Z', { format: 'date-time' });
+  ok('2026-12-31T23:59:60.5Z', { format: 'date-time' });
+  ok('2027-01-01T05:29:60+05:30', { format: 'date-time' });
+  ok('2026-12-31T18:59:60-05:00', { format: 'date-time' });
+  bad('2026-12-29T10:00:61Z', { format: 'date-time' }, /date-time/);
+  ok('2026-12-29T10:00:59Z', { format: 'date-time' });
 });
