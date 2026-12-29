@@ -2,7 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { connect, close, query } from '../src/modules/db/index.ts';
 import { createAiText, settingsFromEnv, fakeAdapter } from '../src/modules/ai-text/index.ts';
-import { createContentPolicy, setup } from '../src/modules/content-policy/index.ts';
+import { createContentPolicy, setup, type DraftInForce } from '../src/modules/content-policy/index.ts';
 import { startTestPg, type TestPg } from './helpers/pg.ts';
 
 let pg: TestPg;
@@ -88,7 +88,7 @@ test('AC2 (m1): no code path, not even raw SQL, updates, deletes or truncates a 
   await assert.rejects(query("update policy_disclaimers set heading = 'x'"));
   await assert.rejects(query('delete from policy_disclaimers'));
   await assert.rejects(query('truncate policy_disclaimers'));
-  assert.ok((await query('select count(*)::int as n from policy_disclaimers'))[0].n >= 6);
+  assert.ok(Number((await query('select count(*)::int as n from policy_disclaimers'))[0].n) >= 6);
 });
 
 test('AC3: the row records when it was added, by the injected clock', async () => {
@@ -119,16 +119,16 @@ test('AC4 (m1): every RFC 3339 date-time is accepted, lowercase t and z included
 
 test('AC1 (m1): the module reports every kind and language whose wording in force is still a draft', async () => {
   const at = '2026-12-29T10:00:00Z';
-  const drafts = await policy.draftsInForce(at);
+  const drafts = (await policy.draftsInForce(at)) as DraftInForce[];
   const key = (d: { kind: string; lang: string }) => `${d.kind}/${d.lang}`;
   assert.deepEqual(drafts.map(key), ['financial/en', 'financial/hi', 'legal/en', 'legal/hi', 'medical/en', 'medical/hi']);
   for (const d of drafts) assert.equal(d.wordingRef, ((await policy.disclaimer(d.kind, d.lang, at)) as { wordingRef: string }).wordingRef);
   // an approved wording takes a pair off the list
   clock.ms = Date.parse('2027-01-01T00:00:00Z');
   await policy.setDisclaimer('medical', 'hi', { heading: 'चिकित्सा', paragraphs: ['सूचना।'] }, '2027-01-01T00:00:00Z');
-  const later = await policy.draftsInForce('2027-01-02T00:00:00Z');
+  const later = (await policy.draftsInForce('2027-01-02T00:00:00Z')) as DraftInForce[];
   assert.ok(!later.map(key).includes('medical/hi') && later.map(key).includes('medical/en'));
-  assert.ok((await policy.draftsInForce(at)).map(key).includes('medical/hi'), 'an earlier date still sees the draft');
+  assert.ok(((await policy.draftsInForce(at)) as DraftInForce[]).map(key).includes('medical/hi'), 'an earlier date still sees the draft');
   assert.deepEqual(await policy.draftsInForce('nonsense'), { error: 'invalid-input', field: 'at' });
 });
 
@@ -184,5 +184,5 @@ test('map rule 4: now is a number of milliseconds, so created_at is that instant
 test('an impossible date is refused, not rolled forward', async () => {
   const r = await policy.setDisclaimer('legal', 'en', { heading: 'L', paragraphs: ['p'] }, '2027-02-30T00:00:00Z');
   assert.deepEqual(r, { error: 'invalid-input', field: 'effectiveFrom' });
-  await assert.rejects(policy.disclaimer('medical', 'en', '2027-02-29T23:00:00Z'));
+  assert.deepEqual(await policy.disclaimer('medical', 'en', '2027-02-29T23:00:00Z'), { error: 'invalid-input', field: 'at' });
 });
