@@ -2,7 +2,7 @@ import type { Profile } from '../../book-model/index.ts';
 import { bookFacts } from './shared.ts';
 
 /** The chapter count asked for: a chapter to about every 7 pages (`p4-08`'s planned chapters), never over the cap. */
-export const suggestedChapters = (profile: Profile, cap: number): number => Math.max(1, Math.min(cap, Math.round(profile.pagesOrdered / 7)));
+const suggestedChapters = (profile: Profile, cap: number): number => Math.max(1, Math.min(cap, Math.round(profile.pagesOrdered / 7)));
 
 export const outlinePrompt = (profile: Profile, cap: number): string =>
   [
