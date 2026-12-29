@@ -39,8 +39,22 @@ export async function startApp(env: Record<string, string> = { APP_MODE: 'local'
       // the group is already gone
     }
   };
+  const groupAlive = () => {
+    try {
+      process.kill(-group, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
   const removeDir = () => rmSync(pgDir, { recursive: true, force: true, maxRetries: 5 });
+  // The Postgres in the group is given the time to shut down: killed with SIGKILL it leaves its shared-memory segment behind, and the
+  // machine allows only 32 of them (macOS `kern.sysv.shmmni`), after which no Postgres starts for anyone.
+  const GRACE_MS = 10_000;
   const atExit = () => {
+    killGroup('SIGINT');
+    const sleep = new Int32Array(new SharedArrayBuffer(4));
+    for (let waited = 0; waited < GRACE_MS && groupAlive(); waited += 50) Atomics.wait(sleep, 0, 0, 50);
     killGroup('SIGKILL');
     removeDir();
   };
@@ -52,21 +66,23 @@ export async function startApp(env: Record<string, string> = { APP_MODE: 'local'
   (child.stdout as Socket | null)?.unref();
   (child.stderr as Socket | null)?.unref();
   const url = `http://127.0.0.1:${port}`;
+  const settle = async () => {
+    for (let waited = 0; waited < GRACE_MS && groupAlive(); waited += 100) await new Promise((r) => setTimeout(r, 100));
+    killGroup('SIGKILL');
+    removeDir();
+  };
   const stop = () =>
     new Promise<void>((resolve) => {
       process.removeListener('exit', atExit);
       if (child.exitCode !== null) {
-        killGroup('SIGKILL');
-        removeDir();
-        return resolve();
+        killGroup('SIGTERM');
+        return void settle().then(resolve);
       }
       // The child is unref'd, so this timer is what keeps the run alive until it has ended; it also ends a server that ignores SIGTERM.
       const patience = setTimeout(() => killGroup('SIGKILL'), 15_000);
       child.once('exit', () => {
         clearTimeout(patience);
-        killGroup('SIGKILL');
-        removeDir();
-        resolve();
+        void settle().then(resolve);
       });
       killGroup('SIGTERM');
     });
