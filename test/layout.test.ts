@@ -172,7 +172,7 @@ test('AC2: the fixed words come from languages, in the book\'s language', () => 
     const [key] = partsOf(input, 'answer-key');
     const [copyright] = partsOf(input, 'copyright');
     assert.equal(contents.title.text, t('book.contents', lang));
-    assert.equal(chapter.label.text, t('book.chapter', lang, { n: 1 }));
+    assert.equal(chapter.kicker.text, t('book.chapter', lang, { n: 1 }));
     assert.equal(key.title.text, t('book.answerKey', lang));
     assert.equal(copyright.line.text, t('book.copyright', lang, { year: content.copyrightPage.year, author: content.cover.author }));
     assert.equal(chapter.summary.label.text, t('book.summary', lang));
@@ -180,7 +180,7 @@ test('AC2: the fixed words come from languages, in the book\'s language', () => 
   }
   const hi = compose(sampleContent('hi'), 'screen');
   assert.equal(partsOf(hi, 'contents')[0].title.text, 'विषय-सूची');
-  assert.equal(partsOf(hi, 'chapter')[0].label.text, 'अध्याय 1');
+  assert.equal(partsOf(hi, 'chapter')[0].kicker.text, 'अध्याय 1');
   assert.equal(partsOf(hi, 'answer-key')[0].title.text, 'उत्तर-कुंजी');
 });
 
@@ -281,4 +281,174 @@ test('compose refuses what this template does not lay out yet, saying what', () 
   assert.throws(() => compose({ ...content, profile: { ...content.profile, type: 'picture-book' } }, 'screen'), /picture-book/);
   const withDisclaimer = { ...content, disclaimerPage: { addedBecause: 'tick', wordings: [] } };
   assert.throws(() => compose(withDisclaimer, 'screen'), /disclaimer/);
+});
+
+// Round 1 (p6-f03-04 review, Highs 1-2, Mediums 3, 4, 7): what each part holds, and every style as theme.css sets it.
+
+/** Every run in `node` replaced by its text, so a part compares with the content it was made from. */
+function plain(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(plain);
+  if (node !== null && typeof node === 'object') {
+    const o = node as Json;
+    if ('text' in o && 'style' in o && 'lang' in o && 'dir' in o) return o.text;
+    return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, plain(v)]));
+  }
+  return node;
+}
+
+/** The English sample with each branch the schema allows in chapter 1: both callout kinds, a tip heading, a choose and a draw
+ * item, a table with blank rows, an MCQ explanation, an answer left empty by a user's edit, and a two-option MCQ. */
+function richContent(): Json {
+  const content = sampleContent('en');
+  const chapter = content.body.chapters[0];
+  chapter.sections[0].callouts = [{ kind: 'tip', text: 'Set a timer.' }, { kind: 'key-point', text: 'Small beats big.' }];
+  const extras = chapter.extras;
+  extras.tips[0].heading = 'Start small';
+  extras.worksheet.items.push(
+    { kind: 'choose', label: 'Which zone first?', options: ['Desk', 'Shelf', 'Drawer'] },
+    { kind: 'draw', label: 'Draw your zone' },
+  );
+  extras.worksheet.items.find((i: Json) => i.kind === 'table').blankRows = 2;
+  extras.mcqs[0].explanation = 'Ten minutes is short enough to start today.';
+  extras.mcqs[1].answer = null;
+  extras.mcqs[2].options = extras.mcqs[2].options.slice(0, 2);
+  extras.mcqs[2].answer = 1;
+  return content;
+}
+
+test('AC1 (round 1 H2): every section keeps its paragraphs, its figure and its callouts, each callout labelled by its own kind', () => {
+  const content = richContent();
+  const input = compose(content, 'screen');
+  partsOf(input, 'chapter').forEach((chapter, i) => {
+    assert.deepEqual(plain(chapter.sections.map((s: Json) => ({ paragraphs: s.paragraphs, callouts: s.callouts, caption: s.figure?.caption ?? null }))),
+      content.body.chapters[i].sections.map((s: Json) => ({
+        paragraphs: s.paragraphs,
+        callouts: s.callouts.map((c: Json) => ({ variant: c.kind, label: c.kind === 'tip' ? 'Tip' : 'Key point', text: c.text })),
+        caption: s.figure?.caption ?? null,
+      })));
+  });
+  assert.ok(partsOf(input, 'chapter').every((c) => c.sections.every((s: Json) => s.paragraphs.length > 0)));
+});
+
+test('AC1 (round 1 H2): every extra keeps all it holds: tips with their headings, worksheet items of each kind, MCQ options labelled A to D, QnA questions, checklist statements', () => {
+  const content = richContent();
+  const input = compose(content, 'screen');
+  partsOf(input, 'chapter').forEach((chapter, i) => {
+    const x = content.body.chapters[i].extras;
+    assert.deepEqual(plain(chapter.extras), [
+      { kind: 'tips', heading: 'Tips', tips: x.tips.map((tip: Json) => ({ heading: tip.heading ?? null, text: tip.text })) },
+      {
+        kind: 'worksheet', heading: 'Worksheet', title: x.worksheet.title ?? null, instructions: x.worksheet.instructions ?? null,
+        items: x.worksheet.items.map((item: Json) => (item.kind === 'table' ? { blankRows: 0, ...item } : item)),
+      },
+      {
+        kind: 'mcqs', heading: 'Quiz: choose one answer',
+        questions: x.mcqs.map((m: Json, q: number) => ({ number: q + 1, question: m.question, options: m.options.map((o: string, k: number) => ({ label: 'ABCD'[k], text: o })) })),
+      },
+      { kind: 'qna', heading: 'Questions and answers', questions: x.qna.map((q: Json, k: number) => ({ number: k + 1, question: q.question })) },
+      { kind: 'checklist', heading: 'How much did you learn?', columns: ['I can ...', 'Yes', 'Partly', 'Not yet'], statements: x.checklist },
+    ]);
+  });
+  const first = (partsOf(input, 'chapter')[0].extras as Json[]);
+  assert.deepEqual(first[2].questions[2].options.map((o: Json) => o.label.text), ['A', 'B'], 'a two-option MCQ has two labels');
+  assert.equal(first[0].tips[0].heading.text, 'Start small');
+});
+
+test('AC1 (round 1 H2): the answer key keeps an explanation, leaves an emptied answer empty, and letters a two-option MCQ', () => {
+  const content = richContent();
+  const [key] = partsOf(compose(content, 'screen'), 'answer-key');
+  const [first] = key.chapters;
+  assert.deepEqual(plain(first.mcqs.slice(0, 3)), [
+    { number: 1, answer: 'ABCD'[content.body.chapters[0].extras.mcqs[0].answer], explanation: 'Ten minutes is short enough to start today.' },
+    { number: 2, answer: null, explanation: null },
+    { number: 3, answer: 'B', explanation: null },
+  ]);
+});
+
+test('AC1 (round 1 H1): a chapter opener has its numeral alone and its kicker, each in its own style', () => {
+  for (const lang of ['en', 'hi'] as const) {
+    const input = compose(sampleContent(lang), 'screen');
+    partsOf(input, 'chapter').forEach((chapter, i) => {
+      assert.deepEqual([chapter.numeral.text, chapter.numeral.style], [String(i + 1), 'chapterNumeral']);
+      assert.deepEqual([chapter.kicker.text, chapter.kicker.style], [t('book.chapter', lang, { n: i + 1 }), 'chapterKicker']);
+    });
+  }
+});
+
+test('AC1 (round 1 M7): odd pages head with the chapter, even pages with the book title; the answer key\'s with its title', () => {
+  const content = sampleContent('en');
+  const input = compose(content, 'screen');
+  partsOf(input, 'chapter').forEach((chapter, i) => {
+    assert.deepEqual(plain(chapter.runningHead), { odd: `Chapter ${i + 1}: ${content.body.chapters[i].title}`, even: content.cover.title });
+  });
+  assert.deepEqual(plain(partsOf(input, 'answer-key')[0].runningHead), { odd: 'Answer key', even: 'Answer key' });
+});
+
+test('AC1 (round 1 M7): the copyright year is the content\'s, not the clock\'s', () => {
+  const content = sampleContent('en');
+  content.copyrightPage.year = 2031;
+  assert.equal(partsOf(compose(content, 'screen'), 'copyright')[0].line.text, `© 2031 ${content.cover.author}`);
+});
+
+/** Each style as course-workbook/theme.css sets it: face, size (pt), line height, weight (Heavy as Avenir Next's 900, ADR 0003 D3), italic, colour, ground. */
+const THEME_CSS: Record<string, [face: 'body' | 'head', size: number, lineHeight: number, weight: number, italic: boolean, colour: string, ground: string | null]> = {
+  coverTitle: ['head', 44, 1.2, 900, false, '#FFFFFF', '#0B5C63'],
+  coverSubtitle: ['head', 17, 1.2, 400, false, '#FFFFFF', '#0B5C63'],
+  coverAuthor: ['head', 17, 1.4, 700, false, '#FFFFFF', '#0B5C63'],
+  titlePageTitle: ['head', 30, 1.2, 900, false, '#0B5C63', null],
+  titlePageSubtitle: ['head', 17, 1.4, 400, false, '#000000', null],
+  titlePageAuthor: ['head', 12.5, 1.4, 700, false, '#000000', null],
+  copyright: ['head', 10, 1.4, 400, false, '#000000', null],
+  contentsTitle: ['head', 17, 1.2, 900, false, '#000000', null],
+  contentsChapter: ['head', 14, 1.4, 900, false, '#000000', null],
+  contentsSection: ['head', 11, 1.4, 400, false, '#000000', null],
+  chapterNumeral: ['head', 96, 1, 900, false, '#0B5C63', null],
+  chapterKicker: ['head', 14, 1.4, 900, false, '#000000', null],
+  chapterTitle: ['head', 30, 1.2, 900, false, '#0B5C63', null],
+  lead: ['body', 12.5, 1.4, 400, false, '#000000', null],
+  sectionHeading: ['head', 14, 1.2, 900, false, '#000000', null],
+  body: ['body', 11, 1.4, 400, false, '#000000', null],
+  caption: ['head', 9, 1.2, 400, true, '#000000', null],
+  calloutLabel: ['head', 10, 1.4, 900, false, '#000000', null],
+  calloutText: ['head', 10, 1.4, 400, false, '#000000', null],
+  summaryLabel: ['head', 14, 1.4, 900, false, '#000000', null],
+  extrasHeading: ['head', 17, 1.2, 900, false, '#000000', null],
+  question: ['body', 11, 1.4, 700, false, '#000000', null],
+  option: ['head', 10, 1.2, 400, false, '#000000', null],
+  tableText: ['head', 10, 1.4, 400, false, '#000000', null],
+  answerKeyTitle: ['head', 17, 1.2, 900, false, '#000000', null],
+  answerKeyHeading: ['head', 11, 1.2, 900, false, '#000000', null],
+  answerKey: ['head', 10, 1.4, 400, false, '#000000', null],
+  runningHead: ['head', 9, 1, 400, false, '#000000', null],
+  folio: ['head', 9, 1, 700, false, '#000000', null],
+  backCoverTitle: ['head', 30, 1.2, 900, false, '#FFFFFF', '#0B5C63'],
+  backCoverText: ['head', 12.5, 1.4, 400, false, '#FFFFFF', '#0B5C63'],
+  backCoverAuthor: ['head', 17, 1.4, 700, false, '#FFFFFF', '#0B5C63'],
+};
+
+test('AC1 (round 1 M3, M7): every style is theme.css\'s: face, size, line height, weight, italic, colour and ground', () => {
+  const input = compose(sampleContent('en'), 'screen');
+  assert.deepEqual(Object.keys(input.styles).sort(), Object.keys(THEME_CSS).sort());
+  const faces = { body: 'Charter', head: 'Avenir Next' };
+  for (const [name, [face, size, lineHeight, weight, italic, colour, ground]] of Object.entries(THEME_CSS)) {
+    const s = input.styles[name as keyof typeof input.styles];
+    assert.deepEqual(
+      [s.family[0], s.sizePt, s.lineHeight, s.weight, s.italic, s.colour.rgb, s.reversedOn?.rgb ?? null],
+      [faces[face], size, lineHeight, weight, italic, colour, ground],
+      name,
+    );
+  }
+});
+
+test('round 1 M4: a change to one RenderInput reaches no later one', () => {
+  const first = compose(sampleContent('en'), 'screen');
+  const before = compose(sampleContent('en'), 'screen');
+  first.page.margins.topMm = 99;
+  first.colours.ink.rgb = '#123456';
+  (first.colours.accent.cmyk as number[])[0] = 1;
+  (first.styles.body.family as string[]).push('Nowhere');
+  (first.styles.body.colour.cmyk as number[])[3] = 1;
+  (first.spacingMm.steps as number[]).length = 0;
+  const after = compose(sampleContent('en'), 'screen');
+  for (const key of ['page', 'colours', 'styles', 'fonts', 'spacingMm'] as const) assert.deepEqual(after[key], before[key], key);
 });
