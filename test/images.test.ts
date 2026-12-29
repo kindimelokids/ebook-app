@@ -113,7 +113,7 @@ test('AC3: a picture made is stored under images/ at a new key through blob-stor
   const rows = await query('select asset_id, blob_key from images_assets');
   assert.equal(rows.length, 1);
   assert.equal(rows[0].asset_id, made.assetId);
-  const stored = await blobs.get('images', rows[0].blob_key);
+  const stored = await blobs.get('images', rows[0].blob_key as string);
   assert.deepEqual(Buffer.from(stored!), Buffer.from(made.bytes));
   assert.equal((await sharp(made.bytes).metadata()).width, 300);
 });
@@ -126,7 +126,7 @@ test('AC3: the same request made twice gives the same bytes at two new keys', as
   if (!a.ok || !b.ok) return;
   assert.deepEqual(Buffer.from(a.bytes), Buffer.from(b.bytes));
   assert.notEqual(a.assetId, b.assetId);
-  const keys = (await query('select blob_key from images_assets')).map((r) => r.blob_key);
+  const keys = (await query('select blob_key from images_assets')).map((r) => r.blob_key as string);
   assert.equal(new Set(keys).size, 2);
   for (const key of keys) assert.ok(await blobs.get('images', key));
 });
@@ -159,11 +159,17 @@ test('AC3: the price per picture, when set, is what metering records for each pi
   assert.deepEqual((await query('select cost_minor from metering_usage order by id')).map((r) => r.cost_minor), [374, 374]);
 });
 
-test('AC3: the asset row and its metering row are kept together or not at all', async () => {
+test('AC3: the asset row and its metering row are kept together or not at all, and the picture stored is taken away again', async () => {
+  const inner = blobs.localFolder(dir);
+  const removed: string[] = [];
+  blobs.close();
+  blobs.connect({ ...inner, async remove(prefix, key) { removed.push(`${prefix}/${key}`); return inner.remove(prefix, key); } });
   const guide = await images.styleGuide('book-1', null);
   await query('drop table metering_usage');
   await assert.rejects(images.make(guide, request(), costRef));
   assert.equal((await query('select count(*)::int as n from images_assets'))[0].n, 0);
+  assert.equal(removed.length, 1);
+  assert.match(removed[0], /^images\/book-1\/[^/]+\.jpg$/);
 });
 
 test('AC3: a request that is not a whole picture size is refused before anything is stored or metered', async () => {

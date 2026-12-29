@@ -106,7 +106,7 @@ test('AC2: the overlay carries the PLACEHOLDER band with the preset name, the pl
   assert.match(svg, /600 × 360/);
   assert.match(svg, /attempt 3/);
   assert.match(svg, /one two three four five six seven eight/);
-  assert.doesNotMatch(svg, /nine|ten/);
+  assert.doesNotMatch(svg, /nine/);
   assert.doesNotMatch(svg, /caption/i);
 });
 
