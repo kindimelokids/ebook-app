@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { connect, close, query, tx, migrate } from '../src/modules/db/index.ts';
@@ -15,9 +15,14 @@ after(async () => {
   await close();
   await pg.stop();
 });
+after(() => {
+  for (const dir of made) assert.ok(!existsSync(dir), `${dir} was left in the temp folder`);
+});
 
+const made: string[] = [];
 const dirWith = (files: Record<string, string>) => {
   const dir = mkdtempSync(join(tmpdir(), 'mig-'));
+  made.push(dir);
   for (const [name, sql] of Object.entries(files)) writeFileSync(join(dir, name), sql);
   return dir;
 };
