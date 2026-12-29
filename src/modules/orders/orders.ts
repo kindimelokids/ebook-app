@@ -46,41 +46,49 @@ const answerFor = (orderId: string, check: TopicCheck | null): DraftAnswer => {
 export function createOrders({ now, contentPolicy }: OrdersDeps) {
   /**
    * Keeps the form as the user's open order, a new one or `orderId`'s, and runs the topic check, the last step, outside any transaction.
-   * The check runs again only when the topic or the language changed, the kept outcome is `unavailable`, or none is kept; otherwise the
-   * kept outcome is answered again.
+   * An outcome is kept with the topic and language it was computed for and is never used for another: writing a form that changes either
+   * clears it in the same statement, so a row never holds a topic with another topic's outcome, even if the check never returns or no
+   * `contentPolicy` is built in (`accept` then finds none and refuses). The check runs when no outcome is kept or the kept one is
+   * `unavailable`; otherwise the kept outcome is answered again. A fresh outcome is written only if the row still holds the topic and
+   * language it was computed for, else it is dropped and the next `draft` checks again.
    */
   async function draft(form: FormState, { userId, orderId }: { userId: string; orderId?: string }): Promise<DraftAnswer> {
-    const stored = await tx(async () => {
-      if (orderId === undefined) {
-        const id = randomUUID();
-        const at = now();
-        await query('insert into orders_orders (order_id, user_id, form, created_at, updated_at) values ($1, $2, $3::jsonb, $4, $4)', [id, userId, JSON.stringify(form), at]);
-        return { id, kept: null as TopicCheck | null, recheck: true };
-      }
-      const [row] = await query("select form, topic_check from orders_orders where order_id = $1 and user_id = $2 and state = 'open' for update", [orderId, userId]);
-      if (!row) return null;
-      await query('update orders_orders set form = $2::jsonb, updated_at = $3 where order_id = $1', [orderId, JSON.stringify(form), now()]);
-      const before = row.form as FormState;
-      const kept = row.topic_check as TopicCheck | null;
-      const changed = before.topic !== form.topic || before.language !== form.language;
-      return { id: orderId, kept, recheck: changed || kept === null || 'unavailable' in kept };
-    });
-    if (!stored) return { refused: 'not-found' };
-    if (!contentPolicy) return { orderId: stored.id };
-    if (!stored.recheck) return answerFor(stored.id, stored.kept);
+    let id: string;
+    let kept: TopicCheck | null = null;
+    if (orderId === undefined) {
+      id = randomUUID();
+      const at = now();
+      await query('insert into orders_orders (order_id, user_id, form, created_at, updated_at) values ($1, $2, $3::jsonb, $4, $4)', [id, userId, JSON.stringify(form), at]);
+    } else {
+      id = orderId;
+      const [row] = await query(
+        `update orders_orders
+            set form = $2::jsonb, updated_at = $3,
+                topic_check = case when checked_topic = $4 and checked_language is not distinct from $5 then topic_check end,
+                checked_topic = case when checked_topic = $4 and checked_language is not distinct from $5 then checked_topic end,
+                checked_language = case when checked_topic = $4 and checked_language is not distinct from $5 then checked_language end
+          where order_id = $1 and user_id = $6 and state = 'open'
+        returning topic_check`,
+        [id, JSON.stringify(form), now(), form.topic, form.language, userId],
+      );
+      if (!row) return { refused: 'not-found' };
+      kept = row.topic_check as TopicCheck | null;
+    }
+    if (!contentPolicy) return { orderId: id };
+    if (kept !== null && !('unavailable' in kept)) return answerFor(id, kept);
 
     let outcome: TopicCheck;
     try {
-      outcome = await contentPolicy.checkTopic(form.topic, form.language as Lang, { orderRef: stored.id });
+      outcome = await contentPolicy.checkTopic(form.topic, form.language as Lang, { orderRef: id });
     } catch {
       outcome = { unavailable: true };
     }
     await query(
-      `update orders_orders set topic_check = $2::jsonb
+      `update orders_orders set topic_check = $2::jsonb, checked_topic = $3, checked_language = $4
         where order_id = $1 and form ->> 'topic' = $3 and form ->> 'language' is not distinct from $4`,
-      [stored.id, JSON.stringify(outcome), form.topic, form.language],
+      [id, JSON.stringify(outcome), form.topic, form.language],
     );
-    return answerFor(stored.id, outcome);
+    return answerFor(id, outcome);
   }
 
   return { draft };
