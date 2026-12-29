@@ -1,5 +1,6 @@
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { connect, close, query } from '../src/modules/db/index.ts';
 import { setup, freeChecks } from '../src/modules/validator/index.ts';
 import { sampleContent, CREATED_AT } from './helpers/course-book.ts';
@@ -200,4 +201,12 @@ test('each call stores its own report: two attempts of one job are two rows', as
 test('setup is safe to run twice', async () => {
   await setup();
   assert.equal((await run(sampleContent('en'))).passed, true);
+});
+
+test('setup finds its migrations by a path the bundler can follow: never new URL(\'./migrations\', import.meta.url), which a build reads as an asset', async () => {
+  const source = readFileSync(new URL('../src/modules/validator/index.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /new URL\(\s*['"]\.\/migrations/);
+  assert.match(source, /join\(dirname\(fileURLToPath\(import\.meta\.url\)\), 'migrations'\)/);
+  const rows = await query("select count(*)::int as n from db_migrations where module = 'validator'");
+  assert.equal(rows[0].n, 1);
 });
