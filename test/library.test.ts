@@ -61,14 +61,16 @@ const newBook = async () => tx(() => library.createBook('user-1', profile()));
 const add = (bookId: string, o: { text?: string; originRef?: ReturnType<typeof ref>; origin?: 'order' | 'edit'; madeFrom?: string | null; rev?: number; body?: unknown; extra?: object } = {}) =>
   library.addVersion(bookId, (o.body ?? content()) as never, pdf(o.text), o.origin ?? 'order', o.madeFrom ?? null, o.rev ?? 0, opts(o.originRef ?? ref(), o.extra));
 const rows = (table: string) => query(`select * from ${table}`);
-const waitForLockWaiter = async () => {
+/** Waits until `count` lock requests are queued (a row lock wait is one request not granted, in `pg_locks`). */
+const waitForLockWaiters = async (count: number) => {
   for (let i = 0; i < 400; i++) {
-    const r = await probe.query(`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`);
-    if (r.rows[0].n > 0) return;
+    const r = await probe.query(`select count(*)::int as n from pg_locks where not granted`);
+    if (r.rows[0].n >= count) return;
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
-  throw new Error('no statement ever waited for a lock');
+  throw new Error(`fewer than ${count} lock requests ever queued`);
 };
+const waitForLockWaiter = () => waitForLockWaiters(1);
 const filesOnDisk = () => {
   try {
     return readdirSync(join(dir, 'library'), { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).length;
@@ -173,13 +175,23 @@ test('AC3: the same addVersion repeated with the same originRef returns the vers
   assert.equal(filesOnDisk(), 1);
 });
 
-test('AC3: two runs of one origin at once keep one version and one file', async () => {
+test('AC3: two runs of one origin that both put a file and meet at the book\'s lock keep one version and one file, and both answer the version kept', async () => {
   const bookId = await newBook();
-  const answers = await Promise.all([add(bookId, { text: 'a' }), add(bookId, { text: 'b' })]);
+  await probe.query('begin');
+  await probe.query('select 1 from library_books where book_id = $1 for update', [bookId]);
+  const runs = [add(bookId, { text: 'a' }), add(bookId, { text: 'b' })];
+  try {
+    await waitForLockWaiters(2);
+    assert.equal(puts.length, 2, 'both found no version before the lock, so both put a file');
+  } finally {
+    await probe.query('commit');
+  }
+  const answers = await Promise.all(runs);
+  assert.ok('versionId' in answers[0]);
   assert.deepEqual(answers[0], answers[1]);
   assert.equal((await rows('library_versions')).length, 1);
   assert.equal((await rows('library_files')).length, 1);
-  assert.equal(filesOnDisk(), 1, 'the loser\'s file is removed');
+  assert.equal(filesOnDisk(), 1, 'the run that lost removes its file');
 });
 
 test('AC3: seal with no version records the seal, and that job\'s addVersion then keeps nothing, puts nothing and answers sealed, at every try', async () => {
