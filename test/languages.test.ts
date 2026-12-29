@@ -66,11 +66,20 @@ test('every English key has a Hindi entry, and the reverse', async () => {
   for (const [k, v] of Object.entries(hi.default)) assert.ok((v as string).length > 0, k);
 });
 
-test('the Hindi entries are Hindi: each holds a Devanagari letter', async () => {
+test('the Hindi entries are Hindi: each holding a letter of its own holds a Devanagari one', async () => {
   const hi = (await import('../src/modules/languages/catalogue/hi.ts')).default as Record<string, string>;
   for (const [k, v] of Object.entries(hi)) {
+    if (!/\p{L}/u.test(v.replace(/\{\w+\}/g, ''))) continue;
     assert.match(v, /[\u0900-\u097F]/, `${k} has no Devanagari`);
   }
+});
+
+test('p6-f03-04: an entry with no letter of its own is the same in English and Hindi, so the exemption above hides no English', async () => {
+  const en = (await import('../src/modules/languages/catalogue/en.ts')).default as Record<string, string>;
+  const hi = (await import('../src/modules/languages/catalogue/hi.ts')).default as Record<string, string>;
+  const letterless = Object.keys(hi).filter((k) => !/\p{L}/u.test(hi[k].replace(/\{\w+\}/g, '')));
+  assert.deepEqual(letterless, ['book.copyright']);
+  for (const k of letterless) assert.equal(hi[k], en[k]);
 });
 
 test('AC3 (p6-f02-08): digitsToAscii turns every script digit of the nine languages into 0-9 and leaves the rest as it is', () => {
