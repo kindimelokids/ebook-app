@@ -1,0 +1,186 @@
+import { fileURLToPath } from 'node:url';
+import { PgBoss, type IDatabase, type Job, type JobWithMetadata } from 'pg-boss';
+import { migrate, query, raw, tx } from '../../../db/index.ts';
+import type { EnqueueOptions, Jobs, JobsOptions, QueueSettings } from '../../index.ts';
+
+// The one place pg-boss is imported (ADR 0002 Decision 2; module map rule 3): nothing of it leaves this folder.
+
+const migrations = fileURLToPath(new URL('../../migrations', import.meta.url));
+
+const GIVEUP = 'jobs.giveup';
+const LOST = 'jobs.lost';
+/** The `jobs_lost` sweep: every 10 minutes, cron in UTC (ADR 0002 §Queues, "Every timed duty"). */
+const SWEEP_CRON = '*/10 * * * *';
+/** Retention never ends an entry: 10 years, pg-boss sets no maximum (ADR 0002 §Queues). */
+const TEN_YEARS_SECONDS = 315_360_000;
+/** The smallest heartbeat pg-boss accepts; the same for every queue. */
+const HEARTBEAT_SECONDS = 10;
+/** With the heartbeat, bound the restart of a killed worker at 22 s (ADR 0002 Decision 4). */
+const SUPERVISION_SECONDS = 10;
+const STOP_TIMEOUT_MS = 5_000;
+
+type Definition = QueueSettings & { name: string; owner: string; handler: (payload: any) => Promise<void> };
+
+/** What the runner runs its own SQL through: `db.raw`, on connections of its own. */
+const runnerDb: IDatabase = {
+  executeSql: async (text, values) => ({ rows: (await raw(text, values)).flatMap((r) => r.rows) }),
+};
+
+/** What an enqueue runs through: `db.query`, which is the caller's transaction when there is one (ADR 0002 Decision 3). */
+const callerDb: IDatabase = {
+  executeSql: async (text, values) => ({ rows: await query(text, values) }),
+};
+
+/** The ADR's settings for one queue, as pg-boss's `createQueue` and `updateQueue` take them. */
+function queueOptions(def: QueueSettings & { deadLetter: boolean }, retryDelayForTests: number | undefined) {
+  return {
+    retryLimit: def.retryLimit,
+    retryDelay: retryDelayForTests ?? def.retryDelaySeconds,
+    retryBackoff: def.retryBackoff ?? false,
+    ...(def.retryDelayMaxSeconds === undefined ? {} : { retryDelayMax: def.retryDelayMaxSeconds }),
+    expireInSeconds: def.expireSeconds ?? 900,
+    retentionSeconds: TEN_YEARS_SECONDS,
+    deleteAfterSeconds: 0,
+    heartbeatSeconds: HEARTBEAT_SECONDS,
+    ...(def.deadLetter ? { deadLetter: GIVEUP } : {}),
+  };
+}
+
+export function createPgBossJobs({ now, role, pollingIntervalSeconds, retryDelaySecondsForTests }: JobsOptions): Jobs {
+  const worker = role === 'worker';
+  const boss = new PgBoss({
+    db: runnerDb,
+    supervise: worker,
+    schedule: worker,
+    monitorIntervalSeconds: SUPERVISION_SECONDS,
+    superviseIntervalSeconds: SUPERVISION_SECONDS,
+  });
+  boss.on('error', (error) => console.error('jobs: the job runner reported an error:', error));
+
+  const defs = new Map<string, Definition>();
+  let started = false;
+  let sweeping: Promise<void> = Promise.resolve();
+
+  /** Creates the queue, or brings an existing one to these settings (a later release may change them). */
+  async function ensureQueue(name: string, settings: QueueSettings, deadLetter: boolean): Promise<void> {
+    const want = queueOptions({ ...settings, deadLetter }, retryDelaySecondsForTests);
+    await boss.createQueue(name, want);
+    const have = await boss.getQueue(name);
+    const same = have !== null && Object.entries(want).every(([k, v]) => (have as unknown as Record<string, unknown>)[k] === v);
+    if (!same) {
+      const { deadLetter: _kept, ...changeable } = want as typeof want & { deadLetter?: string };
+      await boss.updateQueue(name, changeable);
+    }
+  }
+
+  /**
+   * The entry's row is deleted by `jobs` once its handler succeeded, fenced to the attempt this run holds: a first run
+   * that finishes after its entry was moved to a retry (the Mac slept) deletes nothing and leaves no false loss
+   * (adr/known-issues-adr.md, ADR 0002 fix card .f1-retention-sweep, finding 1).
+   */
+  const settle = (name: string, job: Job) => boss.deleteJob(name, { id: job.id, retryCount: job.retryCount });
+
+  async function startWork(def: Definition): Promise<void> {
+    const options = { localConcurrency: def.concurrency, pollingIntervalSeconds: pollingIntervalSeconds ?? 2 };
+    await boss.work<object>(def.name, options, async ([job]) => {
+      await def.handler(job.data);
+      await settle(def.name, job);
+    });
+  }
+
+  /** The dead letter's worker: each copy runs its source queue's last step, then the original and the copy go. */
+  async function startGiveUpWork(): Promise<void> {
+    await boss.work<object>(GIVEUP, { localConcurrency: 1, pollingIntervalSeconds: pollingIntervalSeconds ?? 2, includeMetadata: true }, async ([job]) => {
+      const copy = job as JobWithMetadata<object>;
+      const { sourceName, sourceId } = copy;
+      if (sourceName && sourceId) {
+        const source = defs.get(sourceName);
+        if (!source) throw new Error(`jobs: an entry of queue ${sourceName} ended, and no queue of that name is defined in this process to run its last step`);
+        await runLastStep(source, copy.data);
+        // The original ended `failed` in the statement that made this copy, so a plain delete takes no waiting entry.
+        await boss.deleteJob(sourceName, sourceId);
+      }
+      await settle(GIVEUP, job);
+    });
+  }
+
+  async function runLastStep(def: Definition, payload: unknown): Promise<void> {
+    try {
+      await def.giveUp?.(payload);
+    } catch (e) {
+      throw new Error(`jobs: the last step of queue ${def.name} (owner ${def.owner}) failed: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
+    }
+  }
+
+  async function sweepPass(): Promise<void> {
+    const kept: string[] = [];
+    for (const lost of await query('select job_id, queue, data from jobs_lost order by lost_at, job_id')) {
+      try {
+        // pg-boss moves a retry by deleting the row and inserting it again under its id: the entry is still there.
+        const [still] = await query('select 1 as there from pgboss.job where id = $1 limit 1', [lost.job_id]);
+        if (!still) {
+          const def = defs.get(String(lost.queue));
+          if (!def) throw new Error(`no queue ${String(lost.queue)} is defined in this process`);
+          await runLastStep(def, lost.data);
+        }
+        await query('delete from jobs_lost where job_id = $1', [lost.job_id]);
+      } catch (e) {
+        kept.push(`${String(lost.job_id)}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    if (kept.length) throw new Error(`jobs: ${kept.length} lost entries kept for the next sweep: ${kept.join('; ')}`);
+  }
+
+  async function defineQueue(name: string, owner: string, handler: (payload: any) => Promise<void>, settings: QueueSettings): Promise<void> {
+    if (!Number.isInteger(settings?.retryLimit) || settings.retryLimit < 0) {
+      throw new Error(`jobs.defineQueue(${name}): retryLimit is required, a whole number of retries; the runner's own default of 2 would end an event within minutes`);
+    }
+    if (defs.has(name) || name === GIVEUP || name === LOST) throw new Error(`jobs.defineQueue(${name}): the queue is already defined`);
+    const def: Definition = { ...settings, name, owner, handler };
+    defs.set(name, def);
+    if (started) {
+      await ensureQueue(name, def, true);
+      if (worker) await startWork(def);
+    }
+  }
+
+  async function start(): Promise<void> {
+    if (started) return;
+    await boss.start();
+    // After pg-boss's own schema: the guard is a trigger on its job table (finding 6).
+    await migrate('jobs', migrations);
+    const giveUpSettings: QueueSettings = { retryLimit: 5000, retryDelaySeconds: 60, retryBackoff: true, retryDelayMaxSeconds: 540, concurrency: 1 };
+    await ensureQueue(GIVEUP, giveUpSettings, false);
+    await ensureQueue(LOST, { retryLimit: 5, retryDelaySeconds: 60, concurrency: 1 }, true);
+    for (const def of defs.values()) await ensureQueue(def.name, def, true);
+    started = true;
+    if (!worker) return;
+    await startGiveUpWork();
+    await startWork({ name: LOST, owner: 'jobs', concurrency: 1, retryLimit: 5, retryDelaySeconds: 60, handler: () => sweepLost() });
+    await boss.schedule(LOST, SWEEP_CRON, {});
+    for (const def of defs.values()) await startWork(def);
+  }
+
+  async function stop(): Promise<void> {
+    if (!started) return;
+    started = false;
+    await boss.stop({ graceful: true, timeout: STOP_TIMEOUT_MS });
+  }
+
+  /** Passes never overlap in one process, so one lost entry's last step cannot run twice at once. */
+  const sweepLost = (): Promise<void> => (sweeping = sweeping.catch(() => {}).then(sweepPass));
+
+  async function enqueue(name: string, payload: object, { runAt, key }: EnqueueOptions = {}): Promise<void> {
+    if (key === '') throw new Error(`jobs.enqueue(${name}): a key, when given, is not empty`);
+    await tx(async () => {
+      if (key !== undefined) {
+        const taken = await query('insert into jobs_keys (key, at) values ($1, $2) on conflict (key) do nothing returning key', [key, now()]);
+        if (!taken.length) return;
+      }
+      const id = await boss.send(name, payload, { ...(runAt ? { startAfter: runAt } : {}), db: callerDb });
+      if (id === null) throw new Error(`jobs.enqueue(${name}): the runner made no entry`);
+    });
+  }
+
+  return { defineQueue, start, stop, sweepLost, enqueue };
+}
