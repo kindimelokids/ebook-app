@@ -60,12 +60,12 @@ const apply = (f: number, c: Listed, v: string) => `(() => { ${FORM(f)} ${FIND}
 
 const valuesOf = (c: Control) => (c.kind === 'number' ? NUMBERS : c.kind === 'text' ? TEXTS : c.values);
 
-/** A select holds the language of the page when it offers it (a book in the language the page is in), else its first real option. */
-const baselineOf = (c: Control, k: number, pageLang: string) =>
+/** A select holds its first real option, so a book in a language other than the page's is covered (the reason a refusal gives is in the page's). */
+const baselineOf = (c: Control, k: number) =>
   c.kind === 'number' ? BASELINE_NUMBERS[k % BASELINE_NUMBERS.length]
   : c.kind === 'text' ? BASELINE_TEXT
   : c.kind === 'check' ? 'off'
-  : (c.values.find((v) => v === pageLang) ?? c.values.find((v) => v !== '') ?? '');
+  : (c.values.find((v) => v !== '') ?? '');
 
 const FIELDS = (f: number) => `(() => { ${FORM(f)}
   return els.filter((e) => (e.type !== 'radio' && e.type !== 'checkbox') || e.checked)
@@ -117,7 +117,6 @@ export async function explore(
   const url = await page.eval<string>('location.href');
   await page.eval('window.__explored = true');
   const forms = await page.eval<number>('document.forms.length');
-  const pageLang = await page.eval<string>('document.documentElement.lang');
 
   /** After a press the page may have moved on (a submit): open it again, as at the start. */
   const keepPage = async () => {
@@ -154,7 +153,7 @@ export async function explore(
     }
 
     const setBaseline = async (k: number) => {
-      for (const c of controls) await page.eval(apply(f, c, baselineOf(c, k, pageLang)));
+      for (const c of controls) await page.eval(apply(f, c, baselineOf(c, k)));
     };
 
     const visit = async (id: string | null): Promise<void> => {

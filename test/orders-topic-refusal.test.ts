@@ -89,7 +89,7 @@ const answered = (page: Page) =>
 
 const mark = async (port: number) => (await rows(port, 'select count(*)::int as n from orders_orders'))[0].n as number;
 
-test('AC1: a refused topic stops the form with the reason in the book language and a link to the public list; the form keeps its fields', { timeout: 120_000 }, async () => {
+test('AC1: a refused topic stops the form with the reason and a link to the public list; the form keeps its fields', { timeout: 120_000 }, async () => {
   const before = await mark(app.pgPort);
   const page = await openForm(app.url);
   await askToGoOn(page, `a book of ${LOCAL_WORDS.refuse}`, 'en');
@@ -110,15 +110,20 @@ test('AC1: a refused topic stops the form with the reason in the book language a
   assert.equal((await rows(app.pgPort, 'select count(*)::int as n from metering_usage where kind <> $1', ['ai-text']))[0].n, 0, 'something else was metered');
 });
 
-test('AC1: in Hindi, with a Hindi book, the reason is in Hindi', { timeout: 120_000 }, async () => {
-  const page = await openForm(app.url, { lang: 'hi' });
-  await askToGoOn(page, LOCAL_WORDS.refuse, 'hi');
-  await answered(page);
-  const notice = await text(page, '[data-notice=topic-refused]');
-  const reasons = (await rows(app.pgPort, 'select reason_hi from policy_refused_topics')).map((r) => r.reason_hi as string);
-  assert.ok(reasons.some((r) => notice.includes(r)), `the Hindi reason is not in the notice: ${notice}`);
-  assert.doesNotMatch(notice, /\p{Script=Latin}/u);
-});
+// Coordinator decision 2026-12-29 (round 1 Highs 1-2, following f12 AC5): the reason is in the language of the page, whatever the book's language.
+for (const [pageLang, bookLang] of [['hi', 'hi'], ['hi', 'en'], ['en', 'hi'], ['en', 'en']] as const) {
+  test(`AC1: on a ${pageLang} page with a ${bookLang} book, the reason is in ${pageLang}`, { timeout: 120_000 }, async () => {
+    const page = await openForm(app.url, { lang: pageLang });
+    await askToGoOn(page, `a book of ${LOCAL_WORDS.refuse}`, bookLang);
+    await answered(page);
+    const notice = await text(page, '[data-notice=topic-refused]');
+    const reasons = (await rows(app.pgPort, `select reason_${pageLang} as r from policy_refused_topics`)).map((r) => r.r as string);
+    const others = (await rows(app.pgPort, `select reason_${pageLang === 'hi' ? 'en' : 'hi'} as r from policy_refused_topics`)).map((r) => r.r as string);
+    assert.ok(reasons.some((r) => notice.includes(r)), `the ${pageLang} reason is not in the notice: ${notice}`);
+    assert.ok(!others.some((r) => notice.includes(r)), `a reason of the other language is in the notice: ${notice}`);
+    if (pageLang === 'hi') assert.doesNotMatch(notice, /\p{Script=Latin}/u);
+  });
+}
 
 test('AC1 + AC3: a check that could not run says so and keeps the fields; the next try, with the topic changed, goes on with the same order', { timeout: 120_000 }, async () => {
   const before = await mark(app.pgPort);
@@ -278,6 +283,28 @@ test('AC5: the local text AI refuses the first listed category for the refuse wo
   assert.deepEqual((await ask(`x ${LOCAL_WORDS.medical}`)).json, { category: 'none', kind: 'medical' });
   assert.deepEqual((await ask('plain')).json, { category: 'none', kind: 'none' });
   await assert.rejects(ask(LOCAL_WORDS.unavailable));
+});
+
+test('round 1 Medium 4: a shell AI_LIVE=on and a shell key never reach a test app: the helper blanks them, only a test that passes them opts in', { timeout: 150_000 }, async () => {
+  const names = ['AI_LIVE', 'AI_API_KEY', 'DEEPSEEK_API_KEY', 'AI_BASE_URL'] as const;
+  const was = Object.fromEntries(names.map((n) => [n, process.env[n]]));
+  const before = trapped;
+  Object.assign(process.env, { AI_LIVE: 'on', AI_API_KEY: KEY, DEEPSEEK_API_KEY: KEY, AI_BASE_URL: trapUrl });
+  let leaky: Server | undefined;
+  try {
+    leaky = await startApp({ APP_MODE: 'local' });
+    const page = await openForm(leaky.url);
+    await askToGoOn(page, `a book of ${LOCAL_WORDS.refuse}`, 'en');
+    await answered(page);
+    assert.ok(await exists(page, '[data-notice=topic-refused]'), 'the local fake did not answer');
+  } finally {
+    for (const n of names) {
+      if (was[n] === undefined) delete process.env[n];
+      else process.env[n] = was[n];
+    }
+    await leaky?.stop();
+  }
+  assert.equal(trapped, before, 'a shell AI_LIVE=on reached a test app: a request reached the provider address');
 });
 
 test('parseForm: accepts a form as the order form builds it, and nothing else', () => {
