@@ -30,7 +30,7 @@ export type StyleName =
   | 'contentsTitle' | 'contentsChapter' | 'contentsSection'
   | 'chapterNumeral' | 'chapterKicker' | 'chapterTitle' | 'lead'
   | 'sectionHeading' | 'body' | 'caption' | 'calloutLabel' | 'calloutText' | 'summaryLabel'
-  | 'extrasHeading' | 'question' | 'option' | 'tableText'
+  | 'extrasHeading' | 'question' | 'option' | 'optionLetter' | 'tableText' | 'tableHeader' | 'fieldLabel' | 'checkStatement'
   | 'answerKeyTitle' | 'answerKeyHeading' | 'answerKey'
   | 'runningHead' | 'folio'
   | 'backCoverTitle' | 'backCoverText' | 'backCoverAuthor';

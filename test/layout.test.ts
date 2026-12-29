@@ -448,6 +448,7 @@ test('AC1 (m2 AC1): each worksheet label, checklist statement, option letter and
   const input = compose(richContent(), 'screen');
   const styles = (runs: Json[]) => [...new Set(runs.map((r) => r.style))];
   const kinds = new Set<string>();
+  let cells = 0;
   for (const chapter of partsOf(input, 'chapter')) {
     const [, worksheet, mcqs, , checklist] = chapter.extras as Json[];
     for (const item of worksheet.items) kinds.add(item.kind);
@@ -458,7 +459,8 @@ test('AC1 (m2 AC1): each worksheet label, checklist statement, option letter and
     assert.deepEqual(styles(tables.flatMap((tb: Json) => tb.columns)), ['tableHeader']);
     assert.deepEqual(styles(checklist.columns), ['tableHeader']);
     // The cells of a table stay `tableText` (`td`).
-    assert.deepEqual(styles(tables.flatMap((tb: Json) => tb.rows.flat())), ['tableText']);
+    assert.deepEqual(styles(tables.flatMap((tb: Json) => tb.rows.flat())).filter((x) => x !== 'tableText'), []);
+    cells += tables.flatMap((tb: Json) => tb.rows.flat()).length;
     // `.check td.st` (:165): head face, regular.
     assert.deepEqual(styles(checklist.statements), ['checkStatement']);
     // `.opts b` (:158): bold letters; the option text stays regular.
@@ -467,6 +469,7 @@ test('AC1 (m2 AC1): each worksheet label, checklist statement, option letter and
     assert.deepEqual(styles(worksheet.items.filter((i: Json) => i.kind === 'choose').flatMap((i: Json) => i.options)).filter((x) => x !== 'option'), []);
   }
   for (const kind of ['write', 'draw', 'choose', 'table']) assert.ok(kinds.has(kind), `the content has a ${kind} item`);
+  assert.ok(cells > 0, 'the content has a table cell');
 });
 
 test('AC2 (m2 AC2): each answer-key chapter heading reads "Chapter N: title", in the book\'s language, N the chapter\'s own number', () => {
