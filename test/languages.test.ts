@@ -1,0 +1,74 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { LANGS, OFFERED, dir, pickLang, t } from '../src/modules/languages/index.ts';
+
+test('knows nine languages and offers English and Hindi only in the core', () => {
+  assert.equal(LANGS.length, 9);
+  assert.deepEqual(
+    LANGS.map((l) => l.code).sort(),
+    ['bn', 'en', 'hi', 'kn', 'ml', 'mr', 'ta', 'te', 'ur'],
+  );
+  assert.deepEqual([...OFFERED], ['en', 'hi']);
+  assert.deepEqual(
+    LANGS.filter((l) => l.offered).map((l) => l.code),
+    ['en', 'hi'],
+  );
+});
+
+test('each language is named in its own words, and Urdu runs right to left', () => {
+  const name = (c: string) => LANGS.find((l) => l.code === c)?.name;
+  assert.equal(name('en'), 'English');
+  assert.equal(name('hi'), 'हिन्दी');
+  assert.equal(dir('en'), 'ltr');
+  assert.equal(dir('hi'), 'ltr');
+  assert.equal(dir('ur'), 'rtl');
+});
+
+test('pickLang: first offered language of the browser list, by q then written order', () => {
+  assert.equal(pickLang({ accept: 'hi-IN,hi;q=0.9,en;q=0.8' }), 'hi');
+  assert.equal(pickLang({ accept: 'fr,hi;q=0.8,en;q=0.5' }), 'hi');
+  assert.equal(pickLang({ accept: 'en;q=0.5,hi;q=0.9' }), 'hi');
+  assert.equal(pickLang({ accept: 'hi;q=0.5,en;q=0.5' }), 'hi');
+  assert.equal(pickLang({ accept: 'en,hi' }), 'en');
+});
+
+test('pickLang: English when the list holds nothing the app offers, or nothing', () => {
+  assert.equal(pickLang({ accept: 'fr,de;q=0.8,ta' }), 'en');
+  assert.equal(pickLang({ accept: '' }), 'en');
+  assert.equal(pickLang({}), 'en');
+  assert.equal(pickLang({ accept: 'hi;q=0' }), 'en');
+  assert.equal(pickLang({ accept: '*' }), 'en');
+});
+
+test('pickLang: an account language, then a chosen one, beat the browser, when offered', () => {
+  assert.equal(pickLang({ account: 'hi', chosen: 'en', accept: 'en' }), 'hi');
+  assert.equal(pickLang({ chosen: 'hi', accept: 'en' }), 'hi');
+  assert.equal(pickLang({ account: 'ta', chosen: 'hi', accept: 'en' }), 'hi');
+  assert.equal(pickLang({ account: 'ta', chosen: 'ur', accept: 'hi' }), 'hi');
+});
+
+test('t: Hindi shows the Hindi entries, English the English ones', () => {
+  assert.equal(t('nav.newBook', 'en'), 'New book');
+  assert.equal(t('nav.newBook', 'hi'), 'नई किताब');
+  assert.notEqual(t('form.topic.label', 'hi'), t('form.topic.label', 'en'));
+});
+
+test('t: fills {params}, and refuses an unknown key or a language with no words', () => {
+  assert.equal(t('rail.label', 'en', { n: 1, total: 4 }), 'Step 1 of 4');
+  assert.throws(() => t('no.such.key' as never, 'en'), /no\.such\.key/);
+  assert.throws(() => t('nav.newBook', 'ta' as never), /ta/);
+});
+
+test('every English key has a Hindi entry, and the reverse', async () => {
+  const en = await import('../src/modules/languages/catalogue/en.ts');
+  const hi = await import('../src/modules/languages/catalogue/hi.ts');
+  assert.deepEqual(Object.keys(hi.default).sort(), Object.keys(en.default).sort());
+  for (const [k, v] of Object.entries(hi.default)) assert.ok((v as string).length > 0, k);
+});
+
+test('the Hindi entries are Hindi: each holds a Devanagari letter', async () => {
+  const hi = (await import('../src/modules/languages/catalogue/hi.ts')).default as Record<string, string>;
+  for (const [k, v] of Object.entries(hi)) {
+    assert.match(v, /[\u0900-\u097F]/, `${k} has no Devanagari`);
+  }
+});
