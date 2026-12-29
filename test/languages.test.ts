@@ -55,7 +55,7 @@ test('t: Hindi shows the Hindi entries, English the English ones', () => {
 
 test('t: fills {params}, and refuses an unknown key or a language with no words', () => {
   assert.equal(t('rail.label', 'en', { n: 1, total: 4 }), 'Step 1 of 4');
-  assert.throws(() => t('no.such.key', 'en'), /no\.such\.key/);
+  assert.throws(() => t('no.such.key' as never, 'en'), /no\.such\.key/);
   assert.throws(() => t('nav.newBook', 'ta' as never), /ta/);
 });
 
