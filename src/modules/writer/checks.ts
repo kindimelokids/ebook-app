@@ -19,22 +19,25 @@ export function prose(value: unknown): string[] {
 export const countWords = (part: unknown): number => prose(part).reduce((n, text) => n + text.split(/\s+/).filter(Boolean).length, 0);
 
 /** The scripts a book's language can be checked by; a script not here is not checked (the other seven languages come with feature 12). */
-const SCRIPT_PATTERNS: Record<string, RegExp> = { Deva: /\p{Script=Devanagari}/u };
+const SCRIPT_PATTERNS: Record<string, RegExp> = { Deva: /^\p{Script=Devanagari}$/u };
 const SCRIPT_NAMES: Record<string, string> = { Deva: 'Devanagari' };
+
+/** Text between “ ” is a quotation and is left out of the count. */
+const outsideQuotes = (text: string): string => text.replace(/“[^”]*”/gu, ' ');
 
 /**
  * A Devanagari book must be written in Devanagari: each group of texts (`groups` name them: "title", "extras.mcqs", ...)
- * is mostly Devanagari letters. Terms in brackets and “quoted” English are allowed, a group written in English is not.
- * Each group is judged alone, so English extras are not hidden by a Hindi body.
+ * is at least half Devanagari letters, out of all its letters. Only letters count: vowel signs, virama, anusvara and digits do not,
+ * on either side. Text in brackets counts as written, so a few bracketed terms are allowed; text between “ ” is left out of the count,
+ * so “quoted” English is allowed. A group written in English is not. Each group is judged alone, so English extras are not hidden by a Hindi body.
  */
 export function languageProblem(profile: Profile, groups: Record<string, string[]>): string | null {
   const pattern = SCRIPT_PATTERNS[profile.language.script];
   if (!pattern) return null;
   for (const [name, texts] of Object.entries(groups)) {
-    const text = texts.join(' ');
-    const letters = [...text.matchAll(/\p{L}/gu)].length;
-    const inScript = [...text].filter((c) => pattern.test(c)).length;
-    if (letters > 0 && inScript / letters < 0.5) {
+    const letters = [...outsideQuotes(texts.join(' '))].filter((c) => /^\p{L}$/u.test(c));
+    const inScript = letters.filter((c) => pattern.test(c)).length;
+    if (letters.length > 0 && inScript / letters.length < 0.5) {
       return `the ${name} is not in ${languageName(profile)}: write all of it in the ${SCRIPT_NAMES[profile.language.script]} script`;
     }
   }

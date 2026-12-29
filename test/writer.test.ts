@@ -173,7 +173,7 @@ test('AC1: “quoted” English is left out of the count: a heading with a quote
   assert.equal(c.calls.length, 1);
 });
 
-test('AC1: English is not hidden by quotes: a title in English wholly between quotes is not accepted for what is outside them', async () => {
+test('AC1: only what is between “ ” is left out: a title in English around a quoted Hindi word is still refused', async () => {
   const t = setup((request, n) => (n === 0 ? hindiOutline({ title: 'Read “the किताबें” and then keep reading it carefully' }) : outlineAnswer('hi', 3)));
   await t.writer.outline(specOf('hi'));
   assert.equal(t.calls.length, 2);
