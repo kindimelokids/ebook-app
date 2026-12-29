@@ -159,6 +159,22 @@ test('a capture of another amount after the payment was confirmed moves nothing 
   assert.equal(r.enqueued.length, 1);
 });
 
+test('a capture or a failure that arrives after the payment was claimed moves nothing: it stays delivered, is not published again and cannot be claimed again', async () => {
+  const r = await rig();
+  const q = await quoteOf(r);
+  const { paymentId } = (await r.billing.pay('book', uid(), q, { item })) as { paymentId: string };
+  const order = r.fake.orders().find((o) => o.paymentId === paymentId)!;
+  await r.billing.handleProviderEvent(r.fake.webhook(order.providerOrderId, 'completed', { eventId: 'late-1' }));
+  assert.equal(await r.billing.claim(paymentId), true);
+  for (const [id, outcome] of [['late-2', 'completed'], ['late-3', 'failed'], ['late-4', 'cancelled']] as const) {
+    assert.equal((await r.billing.handleProviderEvent(r.fake.webhook(order.providerOrderId, outcome, { eventId: id }))).status, 200);
+  }
+  assert.equal((await r.billing.payment(paymentId))!.state, 'delivered');
+  assert.equal(await r.billing.claim(paymentId), false);
+  assert.equal(r.enqueued.length, 1);
+  assert.deepEqual(r.alerts, []);
+});
+
 test('the queue billing defines carries ADR 0002\'s numbers, runs each subscriber in order, and refuses an event it does not publish', async () => {
   const r = await rig();
   const b = r.billing;
