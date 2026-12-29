@@ -9,10 +9,14 @@ const connected = (): PostgresDb => {
   return open;
 };
 
-/** Opens the one connection pool every module shares. Start-up calls it once, with `DATABASE_URL`. */
-export function connect(url: string): void {
+/**
+ * Opens the one connection pool every module shares. Start-up calls it once, with `DATABASE_URL`. `poolMax` is this
+ * process's ceiling of connections (default 50, the worker's): a web process passes less, so that every process together
+ * stays below Postgres's `max_connections`.
+ */
+export function connect(url: string, options: { poolMax?: number } = {}): void {
   if (open) throw new Error('The database is already connected.');
-  open = openPostgres(url);
+  open = openPostgres(url, options);
 }
 
 /** Closes the pool; the next `connect` may open another. */
@@ -34,6 +38,9 @@ export const raw = (sql: string, args?: unknown[]): Promise<RawResult[]> => conn
 
 /** All or nothing. A `tx` called inside another joins it: one commit, one rollback (module map rule 9). */
 export const tx = <T>(fn: () => Promise<T>): Promise<T> => connected().tx(fn);
+
+/** Whether the caller is inside a `tx` (also one that joined another): a failure there must reach the transaction's owner, which alone can roll back. */
+export const inTx = (): boolean => connected().inTx();
 
 /** Runs the `.sql` files of a module's own folder in name order, each once; the module's name keeps its record apart. */
 export const migrate = (moduleName: string, dir: string): Promise<void> => connected().migrate(moduleName, dir);

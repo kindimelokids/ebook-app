@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { startTestPg, type TestPg } from './helpers/pg.ts';
 import * as db from '../src/modules/db/index.ts';
-import { createJobs, type Jobs } from '../src/modules/jobs/index.ts';
+import { createJobs, type Jobs, type JobsOptions, type LastStepAlert } from '../src/modules/jobs/index.ts';
 
 let pg: TestPg;
 const started: Jobs[] = [];
@@ -19,7 +19,7 @@ after(async () => {
 });
 
 // One worker per database at a time (as tests/f02-pay does): a copy a worker has no definition for would be retried by it.
-const make = async (options: { retryDelaySecondsForTests?: number } = {}): Promise<Jobs> => {
+const make = async (options: Partial<JobsOptions> = {}): Promise<Jobs> => {
   for (const earlier of started.splice(0)) await earlier.stop();
   const jobs = createJobs({ now: Date.now, role: 'worker', pollingIntervalSeconds: 0.5, ...options });
   started.push(jobs);
@@ -138,6 +138,153 @@ test('a queue with no last step still ends through the dead letter: its original
   assert.equal(await ended(), 1, 'the entry did not end in the dead letter');
   await new Promise((r) => setTimeout(r, 1500));
   assert.equal(await ended(), 0);
+});
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function until(what: string, check: () => Promise<boolean>, ms = 25_000): Promise<void> {
+  const deadline = Date.now() + ms;
+  while (!(await check())) {
+    if (Date.now() > deadline) assert.fail(`timed out: ${what}`);
+    await sleep(200);
+  }
+}
+/** A waiting `jobs.giveup` row, far in the future so no worker takes it, as pg-boss writes a copy (source columns included). */
+const insertCopy = async (source: string | null, data: object = { k: 1 }, startsIn = '1 hour') =>
+  (await db.query(
+    `insert into pgboss.job (name, data, state, start_after, source_name, source_id) values ('jobs.giveup', $1, 'created', now() + $2::interval, $3, case when $3::text is null then null else gen_random_uuid() end) returning id`,
+    [JSON.stringify(data), startsIn, source],
+  ))[0].id as string;
+
+// Finding 3 (AC1): `jobs.lost` and `jobs.giveup` are queues `jobs` owns; an entry of either ends cleanly and a row lost from either is cleared.
+test('a jobs.lost entry that keeps failing ends through the dead letter: its original and its copy are both deleted', async () => {
+  const jobs = await make({ retryDelaySecondsForTests: 1 });
+  await jobs.start();
+  await db.query(`insert into jobs_lost (job_id, queue, data, state) values (gen_random_uuid(), 'ownjobs.nobody', '{}', 'created')`);
+  try {
+    const marker = `own-lost-fail-${Date.now()}`;
+    await jobs.enqueue('jobs.lost', { marker });
+    assert.equal((await db.query(`select 1 from pgboss.job where data->>'marker' = $1`, [marker])).length, 1, 'the entry was not made');
+    await until('the failing entry and its dead-letter copy are both gone', async () => (await db.query(`select 1 from pgboss.job where data->>'marker' = $1`, [marker])).length === 0);
+  } finally {
+    await db.query(`delete from jobs_lost where queue = 'ownjobs.nobody'`);
+  }
+});
+
+test('a waiting jobs.giveup copy deleted outside jobs leaves a lost row that one sweep clears', async () => {
+  const jobs = await make();
+  await jobs.start();
+  const id = await insertCopy(null);
+  await db.query('delete from pgboss.job where id = $1', [id]);
+  assert.deepEqual((await db.query('select queue from jobs_lost where job_id = $1', [id])).map((r) => r.queue), ['jobs.giveup'], 'the guard did not copy the row');
+  await jobs.sweepLost();
+  assert.deepEqual(await db.query('select 1 from jobs_lost where job_id = $1', [id]), []);
+});
+
+// Finding 3 (AC8): a copy of a queue this process does not define is kept and retried, never completed silently, and the owner is told.
+test('a dead-letter copy of a queue this process does not define stays, is retried, and is alerted once', async () => {
+  const alerts: LastStepAlert[] = [];
+  const jobs = await make({ retryDelaySecondsForTests: 1, alertOwner: async (a) => { alerts.push(a); } });
+  await jobs.start();
+  const id = await insertCopy('ownjobs.undefined-here', { k: 'u' }, '0 seconds');
+  try {
+    await until('the copy was tried at least twice', async () => Number((await db.query('select retry_count from pgboss.job where id = $1', [id]))[0]?.retry_count ?? 0) >= 2);
+    assert.equal((await db.query('select 1 from pgboss.job where id = $1', [id])).length, 1, 'the copy was dropped without its last step');
+    assert.equal(alerts.length, 1, 'alerted at its first failure only');
+    assert.equal(alerts[0].queue, 'ownjobs.undefined-here');
+    assert.match(alerts[0].reason, /no queue of that name is defined/);
+    assert.equal(alerts[0].key, `jobs:giveup:${id}`);
+  } finally {
+    await db.query('delete from pgboss.job where id = $1', [id]);
+    await jobs.sweepLost();
+  }
+});
+
+// Finding 8 (AC6): a last step that fails is alerted at its first failure, by the injected alert (`jobs` reaches no module above it).
+test('a last step that fails is alerted at its first failure, not at each retry, and the alert failing does not stop the retries', async () => {
+  const alerts: LastStepAlert[] = [];
+  let alertBroken = true;
+  const jobs = await make({
+    retryDelaySecondsForTests: 1,
+    alertOwner: async (a) => {
+      if (alertBroken) { alertBroken = false; throw new Error('the alert path is down'); }
+      alerts.push(a);
+    },
+  });
+  const name = qname();
+  let tries = 0;
+  let broken = true;
+  await jobs.defineQueue(name, 'x', async () => { throw new Error('always'); }, {
+    retryLimit: 0,
+    retryDelaySeconds: 1,
+    concurrency: 1,
+    giveUp: async () => { tries++; if (broken) throw new Error('the owner alert could not be sent'); },
+  });
+  await jobs.start();
+  await jobs.enqueue(name, { k: 1 });
+  await until('the last step failed three times', async () => tries >= 3);
+  assert.equal(alerts.length, 1, 'the first alert threw, the second failure alerted, the third is silent');
+  assert.equal(alerts[0].queue, name);
+  assert.equal(alerts[0].owner, 'x');
+  assert.match(alerts[0].reason, /last step of queue .* failed: the owner alert could not be sent/);
+  broken = false;
+  await until('the copy and its original are deleted once the last step succeeds', async () => (await db.query(`select 1 from pgboss.job where name = $1 or source_name = $1`, [name])).length === 0);
+});
+
+test('a lost entry whose last step fails is alerted at its first failed pass only', async () => {
+  const alerts: LastStepAlert[] = [];
+  const jobs = await make({ alertOwner: async (a) => { alerts.push(a); } });
+  await jobs.start();
+  const name = qname();
+  await jobs.defineQueue(name, 'x', noop, { retryLimit: 1, retryDelaySeconds: 1, concurrency: 1, giveUp: async () => { throw new Error('no mail'); } });
+  const id = (await db.query(`insert into jobs_lost (job_id, queue, data, state) values (gen_random_uuid(), $1, '{"k":1}', 'created') returning job_id`, [name]))[0].job_id as string;
+  await assert.rejects(jobs.sweepLost(), /no mail/);
+  await assert.rejects(jobs.sweepLost(), /no mail/);
+  assert.equal(alerts.length, 1);
+  assert.equal(alerts[0].key, `jobs:lost:${id}`);
+  assert.equal(alerts[0].queue, name);
+  await db.query('delete from jobs_lost where job_id = $1', [id]);
+});
+
+// Finding 10 (AC7)
+test('a queue that exists with no dead letter, or another, is brought to jobs.giveup by the next start', async () => {
+  const [a, b] = [qname(), qname()];
+  const first = await make();
+  for (const n of [a, b]) await first.defineQueue(n, 'x', noop, { retryLimit: 1, retryDelaySeconds: 1, concurrency: 1 });
+  await first.start();
+  await first.stop();
+  await db.query('update pgboss.queue set dead_letter = null where name = $1', [a]);
+  await db.query(`update pgboss.queue set dead_letter = 'jobs.lost' where name = $1`, [b]);
+  const second = await make();
+  for (const n of [a, b]) await second.defineQueue(n, 'x', noop, { retryLimit: 1, retryDelaySeconds: 1, concurrency: 1 });
+  await second.start();
+  assert.deepEqual([(await row(a)).dead_letter, (await row(b)).dead_letter], ['jobs.giveup', 'jobs.giveup']);
+});
+
+test('jobs.giveup itself ends with no dead letter, even where an older start gave it one', async () => {
+  const first = await make();
+  await first.start();
+  await first.stop();
+  await db.query(`update pgboss.queue set dead_letter = 'jobs.lost' where name = 'jobs.giveup'`);
+  const second = await make();
+  await second.start();
+  assert.equal((await row('jobs.giveup')).dead_letter, null);
+  assert.equal((await row('jobs.lost')).dead_letter, 'jobs.giveup');
+});
+
+// Finding 13 (AC9): ADR 0002 Decision 1, P9c: only the worker supervises and schedules.
+test('a web instance registers as neither supervising nor scheduling, and a worker as both', async () => {
+  const first = await make();
+  await first.start();
+  await first.stop();
+  await db.query('delete from pgboss.instance');
+  const web = await make({ role: 'web' });
+  await web.start();
+  assert.deepEqual((await db.query('select supervise, schedule from pgboss.instance where stopped_on is null')).map((r) => [r.supervise, r.schedule]), [[false, false]]);
+  await web.stop();
+  await db.query('delete from pgboss.instance');
+  const worker = await make();
+  await worker.start();
+  assert.deepEqual((await db.query('select supervise, schedule from pgboss.instance where stopped_on is null')).map((r) => [r.supervise, r.schedule]), [[true, true]]);
 });
 
 // The Next bundler (Turbopack) cannot resolve `new URL('<folder>', import.meta.url)`: a folder is no asset, and every page
