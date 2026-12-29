@@ -1,7 +1,7 @@
 # book-model
 
 This module owns the app's copy of the book schema and what reads it: the types (`BookContent`, `Profile`, `PartRef`, ...),
-`validate(content, createdAt)` (the schema, plus a table row's cells against its columns and `copyrightPage.year` against `createdAt`,
+`versionTime(ms)` (the RFC 3339 time, at India's offset `+05:30`, a maker stamps on a version; the one place that offset is written), `validate(content, createdAt)` (the schema, plus a table row's cells against its columns and `copyrightPage.year` against `createdAt`,
 every problem naming its part; the year is the calendar year at the offset written in `createdAt`), `sectionsOf('course')` and `pageRange(n)`.
 It also owns the JSON Schema check (`schemaProblem`, `unsupportedKeyword`, `strictSchema`, in `schema-check.ts`), which `ai-text` uses for the
 answers it gets. `book-model` imports nothing outside itself (a test loads it and lists what it loaded). Only the Course type so far; the other three come with `p5-04`.
