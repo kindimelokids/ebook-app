@@ -1,7 +1,8 @@
 // p6-f03-17a, written first: the worker entry (`src/worker/index.ts`, ADR 0002 Decision 1(b)) and `npm run dev`'s runner.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { createServer, type Socket } from 'node:net';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,7 +12,7 @@ import { makeAi } from '../src/app/ai.ts';
 import { databaseUrl, SETUP_MODULES } from '../src/instrumentation.ts';
 import * as blobs from '../src/modules/blob-store/index.ts';
 import * as images from '../src/modules/images/index.ts';
-import { loadEnvFiles, startWorker } from '../src/worker/index.ts';
+import { startWorker } from '../src/worker/index.ts';
 import { startTestPg } from './helpers/pg.ts';
 import { freePort, stopLocalPg } from './helpers/local-pg.ts';
 
@@ -23,9 +24,12 @@ const READY = /worker ready/;
 
 type Env = Record<string, string | undefined>;
 
-/** Only what a process needs to run, so no key of the shell reaches a child. */
+/**
+ * Only what a process needs to run, so no key of the shell reaches a child; `NODE_ENV=test` unless the test says otherwise, so that, as
+ * under Next, no `.env.local` (the owner's `AI_LIVE=on` and key) is read by a process a test starts.
+ */
 const bare = (env: Env): NodeJS.ProcessEnv => {
-  const all: Env = { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR, ...env };
+  const all: Env = { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR, NODE_ENV: 'test', ...env };
   return Object.fromEntries(Object.entries(all).filter((e): e is [string, string] => e[1] !== undefined)) as NodeJS.ProcessEnv;
 };
 
@@ -84,7 +88,7 @@ const MODULES = SETUP_MODULES.map((m) => m.split('/')[0]);
 
 test('AC5, AC3: Node starts the worker entry with no bundler or hook; it runs every setup() in order, starts jobs, is ready, and ends by itself on SIGTERM; a second start is ready again', { timeout: 180_000 }, async () => {
   const db = await startTestPg();
-  const cwd = folder({ '.env.local': 'IMAGE_PROVIDER=placeholder\n' });
+  const cwd = folder({ '.env': 'IMAGE_PROVIDER=placeholder\n' });
   try {
     const first = spawnWorker(cwd, { APP_MODE: 'local', DATABASE_URL: db.url });
     try {
@@ -132,7 +136,7 @@ test('AC4: a worker that cannot start says why on stderr and exits non-zero (IMA
 test('AC1: in local mode a worker started before the web process waits for its Postgres, starts none itself, and is ready once the web has started it', { timeout: 180_000 }, async () => {
   const pgDir = join(folder(), 'pg');
   const port = String(await freePort());
-  const cwd = folder({ '.env.local': 'IMAGE_PROVIDER=placeholder\n' });
+  const cwd = folder({ '.env': 'IMAGE_PROVIDER=placeholder\n' });
   const worker = spawnWorker(cwd, { APP_MODE: 'local', LOCAL_PG_DIR: pgDir, LOCAL_PG_PORT: port });
   try {
     await new Promise((r) => setTimeout(r, 2_000));
@@ -168,23 +172,143 @@ test('AC1: the wait is bounded: no Postgres on LOCAL_PG_PORT within the bound is
   }
 });
 
-test('AC2: the worker reads its settings as next dev does: the shell first, then .env.development.local, .env.local, .env.development, .env', () => {
-  const dir = folder({
-    '.env': 'A=env\nB=env\nC=env\nD=env\nE=env\n',
-    '.env.development': 'A=development\nB=development\nC=development\nD=development\n',
-    '.env.local': 'A=local\nB=local\nC=local\n',
-    '.env.development.local': 'A=development-local\nB=development-local\n',
-    '.env.test.local': 'F=test\n',
-  });
+/** What `loadEnvFiles(dir)` leaves in a fresh Node process with `env`: the values of `names`. */
+function loaded(dir: string, env: Env, names: string[]): Env {
+  const code = `const m = await import(${JSON.stringify(entry)}); m.loadEnvFiles(${JSON.stringify(dir)}); console.log(JSON.stringify(Object.fromEntries(${JSON.stringify(names)}.map((n) => [n, process.env[n] ?? null]))));`;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { env: bare(env), encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const values = JSON.parse(r.stdout.trim().split('\n').pop() ?? '{}') as Record<string, string | null>;
+  return Object.fromEntries(Object.entries(values).filter(([, v]) => v !== null)) as Env;
+}
+
+const SETTINGS_FILES = {
+  '.env': 'A=env\nB=env\nC=env\nD=env\nE=env\n',
+  '.env.development': 'A=development\nB=development\nC=development\nD=development\n',
+  '.env.local': 'A=local\nB=local\nC=local\nAI_LIVE=on\nIMAGE_PROVIDER=placeholder\nDEEPSEEK_API_KEY=sk-from-env-local\n',
+  '.env.development.local': 'A=development-local\nB=development-local\n',
+  '.env.test': 'T=test\nE=test\n',
+  '.env.test.local': 'F=test-local\n',
+};
+const NAMES = ['A', 'B', 'C', 'D', 'E', 'F', 'T', 'AI_LIVE', 'IMAGE_PROVIDER', 'DEEPSEEK_API_KEY'];
+
+test('AC2: under next dev\'s mode the worker reads its settings as next dev does: the shell first, then .env.development.local, .env.local, .env.development, .env', () => {
+  const dir = folder(SETTINGS_FILES);
   try {
-    const env: Env = { A: 'shell' };
-    loadEnvFiles(dir, env);
-    assert.deepEqual(env, { A: 'shell', B: 'development-local', C: 'local', D: 'development', E: 'env' });
-    const none: Env = {};
-    loadEnvFiles(join(dir, 'missing'), none);
-    assert.deepEqual(none, {});
+    assert.deepEqual(loaded(dir, { NODE_ENV: undefined, A: 'shell' }, NAMES), {
+      A: 'shell', B: 'development-local', C: 'local', D: 'development', E: 'env', AI_LIVE: 'on', IMAGE_PROVIDER: 'placeholder', DEEPSEEK_API_KEY: 'sk-from-env-local',
+    });
+    assert.deepEqual(loaded(join(dir, 'missing'), { NODE_ENV: undefined }, NAMES), {});
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('AC2 (round 1 H1): with NODE_ENV=test the worker reads as Next does in test mode: .env.test.local, .env.test, .env, and never .env.local', () => {
+  const dir = folder(SETTINGS_FILES);
+  try {
+    assert.deepEqual(loaded(dir, { A: 'shell' }, NAMES), { A: 'shell', B: 'env', C: 'env', D: 'env', E: 'test', F: 'test-local', T: 'test' });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('AC2 (round 1 H1): a worker a test starts in a folder whose .env.local sets IMAGE_PROVIDER, AI_LIVE=on and a key reads none of them', { timeout: 60_000 }, async () => {
+  const db = await startTestPg();
+  const cwd = folder({ '.env.local': 'IMAGE_PROVIDER=placeholder\nAI_LIVE=on\nDEEPSEEK_API_KEY=sk-from-env-local\n' });
+  try {
+    const worker = spawnWorker(cwd, { APP_MODE: 'local', DATABASE_URL: db.url });
+    const end = await Promise.race([worker.exited, new Promise<null>((r) => setTimeout(() => r(null), 30_000))]);
+    if (end === null) await worker.stop();
+    assert.equal(end?.code, 1, `the worker read .env.local under NODE_ENV=test:\n${worker.output()}`);
+    assert.match(worker.output(), /IMAGE_PROVIDER is not set/);
+  } finally {
+    await db.stop();
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+/**
+ * A server on a free port that answers every connection with one Postgres error (`code`), as a cluster does while it starts (57P03),
+ * and counts the connections.
+ */
+async function failingServer(code: string): Promise<{ port: number; connections: () => number; close: () => Promise<void> }> {
+  let count = 0;
+  const sockets = new Set<Socket>();
+  const server = createServer((socket) => {
+    count++;
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
+    socket.once('data', () => {
+      const fields = Buffer.concat([Buffer.from('SFATAL\0'), Buffer.from(`C${code}\0`), Buffer.from('Mthe database system is starting up\0'), Buffer.from([0])]);
+      const head = Buffer.alloc(5);
+      head.write('E', 0);
+      head.writeInt32BE(fields.length + 4, 1);
+      socket.end(Buffer.concat([head, fields]));
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('no port');
+  return {
+    port: address.port,
+    connections: () => count,
+    close: () => new Promise<void>((r) => {
+      for (const s of sockets) s.destroy();
+      server.close(() => r());
+    }),
+  };
+}
+
+test('AC1 (round 1 M3): a server still starting up (57P03) is waited for, again and again, not refused as another checkout\'s', { timeout: 60_000 }, async () => {
+  const starting = await failingServer('57P03');
+  const pgDir = join(folder(), 'pg');
+  try {
+    await assert.rejects(databaseUrl({ APP_MODE: 'local', LOCAL_PG_DIR: pgDir, LOCAL_PG_PORT: String(starting.port) }, { waitMs: 1_500 }), (e: Error) => {
+      assert.match(e.message, /^No database answered on LOCAL_PG_PORT/);
+      return true;
+    });
+    assert.ok(starting.connections() >= 3, `it asked ${starting.connections()} time(s), so it did not wait`);
+  } finally {
+    await starting.close();
+    rmSync(join(pgDir, '..'), { recursive: true, force: true });
+  }
+});
+
+test('AC1 (round 1 M3): this checkout\'s Postgres without its database yet (the web between start and create database) is waited for; the database once made is used', { timeout: 120_000 }, async () => {
+  const pgDir = join(folder(), 'pg');
+  const port = String(await freePort());
+  const env = { APP_MODE: 'local', LOCAL_PG_DIR: pgDir, LOCAL_PG_PORT: port };
+  try {
+    const url = await databaseUrl({ ...env });
+    const admin = new URL(url);
+    admin.pathname = '/postgres';
+    await rows(admin.href, 'drop database ebook');
+    let settled = false;
+    const waiting = databaseUrl({ ...env }, { waitMs: 60_000 }).finally(() => (settled = true));
+    await new Promise((r) => setTimeout(r, 1_500));
+    assert.equal(settled, false, 'the worker did not wait for the database to be created');
+    await rows(admin.href, 'create database ebook');
+    assert.equal(await waiting, url);
+  } finally {
+    await stopLocalPg(pgDir);
+    rmSync(join(pgDir, '..'), { recursive: true, force: true });
+  }
+});
+
+test('AC1 (round 1 M4): a waiting worker refuses at once a server on LOCAL_PG_PORT whose data is another folder, and writes nothing there', { timeout: 60_000 }, async () => {
+  const other = await startTestPg();
+  const pgDir = join(folder(), 'mine');
+  try {
+    const began = Date.now();
+    await assert.rejects(
+      databaseUrl({ APP_MODE: 'local', LOCAL_PG_DIR: pgDir, LOCAL_PG_PORT: new URL(other.url).port }, { waitMs: 30_000 }),
+      /LOCAL_PG_PORT \d+ is answered by a server that is not this checkout's Postgres \(its data is in /,
+    );
+    assert.ok(Date.now() - began < 10_000, 'it waited instead of refusing');
+    assert.deepEqual(await rows(other.url, "select table_name from information_schema.tables where table_schema = 'public'"), []);
+  } finally {
+    await other.stop();
+    rmSync(join(pgDir, '..'), { recursive: true, force: true });
   }
 });
 
@@ -252,10 +376,11 @@ test('AC2, AC3: the started worker has images by setting and blob-store on LOCAL
 });
 
 /** Runs `runBoth` from dev.ts in a child, with stand-in web and worker scripts, and returns what it printed and how it ended. */
-function runDev(dir: string, web: string, worker: string, signalAfterMs?: number) {
-  writeFileSync(join(dir, 'web.mjs'), web);
+function runDev(dir: string, web: string | null, worker: string, signalAfterMs?: number) {
+  if (web !== null) writeFileSync(join(dir, 'web.mjs'), web);
   writeFileSync(join(dir, 'worker.mjs'), worker);
-  const code = `import(${JSON.stringify(devRunner)}).then((m) => m.runBoth([process.execPath, ['web.mjs']], [process.execPath, ['worker.mjs']])).then((c) => { process.exitCode = c; });`;
+  const webCommand = web === null ? `[${JSON.stringify(join(dir, 'no-such-command'))}, []]` : `[process.execPath, ['web.mjs']]`;
+  const code = `import(${JSON.stringify(devRunner)}).then((m) => m.runBoth(${webCommand}, [process.execPath, ['worker.mjs']])).then((c) => { process.exitCode = c; });`;
   const child = spawn(process.execPath, ['-e', code], { cwd: dir, env: bare({}), stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '';
   child.stdout.on('data', (d) => (output += d));
@@ -305,6 +430,25 @@ setInterval(() => {}, 1000);
     assert.notEqual(run.code, null, run.output);
     assert.equal(existsSync(join(dir, 'web-stopped')), true, `the web process was not stopped:\n${run.output}`);
     assert.equal(existsSync(join(dir, 'worker-stopped')), true, `the worker was not stopped:\n${run.output}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('AC4 (round 1 M2): a web command that cannot start (spawn ENOENT) is reported, and the runner stops the worker and exits non-zero', { timeout: 60_000 }, async () => {
+  const dir = folder();
+  try {
+    const worker = `import { writeFileSync } from 'node:fs';
+process.on('SIGTERM', () => { writeFileSync('worker-stopped', 'yes'); process.exit(0); });
+writeFileSync('worker-up', 'yes');
+setInterval(() => {}, 1000);
+`;
+    const run = await runDev(dir, null, worker);
+    assert.notEqual(run.code, 0, run.output);
+    assert.notEqual(run.code, null, run.output);
+    assert.match(run.output, /web process did not start.*ENOENT/);
+    assert.doesNotMatch(run.output, /Unhandled 'error' event/);
+    if (existsSync(join(dir, 'worker-up'))) assert.equal(existsSync(join(dir, 'worker-stopped')), true, `the worker was left running:\n${run.output}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
