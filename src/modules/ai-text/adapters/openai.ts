@@ -1,4 +1,4 @@
-import { strictSchema } from '../schema-check.ts';
+import { strictSchema } from '../../book-model/index.ts';
 import { AiTextError, type Adapter, type AdapterAnswer, type Usage } from '../types.ts';
 
 type Fetch = typeof globalThis.fetch;

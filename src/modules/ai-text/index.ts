@@ -1,13 +1,12 @@
 import { record as meteringRecord, type CostRef } from '../metering/index.ts';
+import { schemaProblem, strictSchema, unsupportedKeyword } from '../book-model/index.ts';
 import { openAiAdapter } from './adapters/openai.ts';
-import { schemaProblem, unsupportedKeyword } from './schema-check.ts';
 import type { AiSettings } from './settings.ts';
 import { AiTextError, type Adapter, type CompleteRequest, type CompleteResult, type Route, type Usage } from './types.ts';
 
 export { settingsFromEnv } from './settings.ts';
 export type { AiSettings, Env } from './settings.ts';
 export { fakeAdapter } from './adapters/fake.ts';
-export { schemaProblem } from './schema-check.ts';
 export { AiTextError } from './types.ts';
 export type { Adapter, AdapterRequest, CompleteRequest, CompleteResult, FailureKind, JsonSchema, Purpose, Tier, Usage } from './types.ts';
 
@@ -46,6 +45,14 @@ export function createAiText(options: AiTextOptions): AiText {
     const unsupported = unsupportedKeyword(request.schema);
     if (unsupported) throw new Error(`ai-text ${request.purpose}: ${unsupported}.`);
     const route = settings.routeFor(request.purpose, request.tier);
+    // Strict mode cannot send a schema that reaches itself: that too is the caller's bug, found before any paid call.
+    if (route.schemaMode === 'strict') {
+      try {
+        strictSchema(request.schema);
+      } catch (e) {
+        throw new Error(`ai-text ${request.purpose}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
     const signal = AbortSignal.timeout(timeoutMs);
     const scrub = (text: string) => text.replaceAll(route.apiKey, '***');
     const fail = (e: unknown): never => {

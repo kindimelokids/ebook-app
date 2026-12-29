@@ -312,7 +312,7 @@ export function strictSchema(schema: JsonSchema): JsonSchema {
     const source = { ...(node as Record<string, unknown>) };
     if (typeof source.$ref === 'string') {
       const ref = source.$ref;
-      if (following.includes(ref)) throw new Error(`ai-text: strict mode cannot send a recursive schema ($ref ${ref}).`);
+      if (following.includes(ref)) throw new Error(`strict mode cannot send a recursive schema ($ref ${ref}).`);
       const target = resolve(schema as Schema, ref);
       delete source.$ref;
       following.push(ref);

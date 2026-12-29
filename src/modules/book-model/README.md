@@ -2,7 +2,9 @@
 
 This module owns the app's copy of the book schema and what reads it: the types (`BookContent`, `Profile`, `PartRef`, ...),
 `validate(content, createdAt)` (the schema, plus a table row's cells against its columns and `copyrightPage.year` against `createdAt`,
-every problem naming its part), `sectionsOf('course')` and `pageRange(n)`. Only the Course type so far; the other three come with `p5-04`.
+every problem naming its part; the year is the calendar year at the offset written in `createdAt`), `sectionsOf('course')` and `pageRange(n)`.
+It also owns the JSON Schema check (`schemaProblem`, `unsupportedKeyword`, `strictSchema`, in `schema-check.ts`), which `ai-text` uses for the
+answers it gets. `book-model` imports nothing outside itself (a test loads it and lists what it loaded). Only the Course type so far; the other three come with `p5-04`.
 
 `book-schema.json` is a byte-for-byte copy of `projects/ebook-generator/architecture/book-schema.json` in the knowledge repo
 (the owner of the schema). The app's tests read this copy, never the other repo.

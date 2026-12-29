@@ -1,8 +1,9 @@
-import { schemaProblem } from '../ai-text/index.ts';
+import { schemaProblem } from './schema-check.ts';
 import bookSchemaFile from './book-schema.json' with { type: 'json' };
 import type { BookType, Problem, SectionList, ValidateResult } from './types.ts';
 
-export type { BookContent, BookType, Kind, Part, PartRef, Problem, Profile, ProfileType, SectionList, ValidateResult } from './types.ts';
+export { schemaProblem, strictSchema, unsupportedKeyword } from './schema-check.ts';
+export type { BookContent, BookType, JsonSchema, Kind, Part, PartRef, Problem, Profile, ProfileType, SectionList, ValidateResult } from './types.ts';
 
 type Json = Record<string, any>;
 
@@ -57,7 +58,9 @@ function introProblems(content: Json, found: Problem[]): void {
 /**
  * Whether `content` is a book's content under schema 1.1, with `createdAt` the version's creation time. It finds what the schema
  * says and the two rules it cannot (`book-schema.md` §What the schema does not check): a table row with as many cells as columns,
- * and `copyrightPage.year` the year of `createdAt` (UTC). Every problem names the part of the book it is in.
+ * and `copyrightPage.year` the calendar year of `createdAt` **at the offset written in it**, the year the user who made the version saw
+ * (`2027-01-01T02:00:00+05:30` is 2027 although it is still 2026 in UTC; `2026-12-31T23:30:00-05:00` is 2026). Every problem names the
+ * part of the book it is in.
  */
 export function validate(content: unknown, createdAt: string): ValidateResult {
   const problems: Problem[] = [];
@@ -69,7 +72,7 @@ export function validate(content: unknown, createdAt: string): ValidateResult {
     if (schemaProblem(createdAt, { type: 'string', format: 'date-time' })) {
       problems.push({ part: 'createdAt', problem: `createdAt "${createdAt}" is not a date-time` });
     } else if (isObject(content.copyrightPage) && Number.isInteger(content.copyrightPage.year)) {
-      const year = new Date(createdAt).getUTCFullYear();
+      const year = Number(createdAt.slice(0, 4));
       if (content.copyrightPage.year !== year) {
         problems.push({ part: 'copyrightPage.year', problem: `the copyright year is ${content.copyrightPage.year} but the version was made in ${year}` });
       }

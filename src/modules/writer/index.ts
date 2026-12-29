@@ -1,7 +1,7 @@
 import { AiTextError, type AiText } from '../ai-text/index.ts';
 import type { CostRef } from '../metering/index.ts';
 import type { Part, PartRef, Profile } from '../book-model/index.ts';
-import { chapterRunningText, countWords, languageProblem, LENGTH_TOLERANCE } from './checks.ts';
+import { chapterGroups, countWords, languageProblem, LENGTH_TOLERANCE, outlineGroups } from './checks.ts';
 import { backCoverPrompt } from './prompts/back-cover.ts';
 import { chapterPrompt } from './prompts/chapter.ts';
 import { outlinePrompt } from './prompts/outline.ts';
@@ -89,11 +89,13 @@ export function createWriter({ ai }: { ai: AiText }): Writer {
 
   const outline = async (spec: WriterSpec): Promise<Outline> => {
     course(spec);
-    return ask<Outline>(spec, 'outline', outlinePrompt(spec.profile, spec.chapterCap), outlineSchema(), (json) =>
-      json.chapters.length > spec.chapterCap
-        ? { problem: `the outline had ${json.chapters.length} chapters but at most ${spec.chapterCap} are allowed`, kind: 'too-many-chapters' }
-        : null,
-    );
+    return ask<Outline>(spec, 'outline', outlinePrompt(spec.profile, spec.chapterCap), outlineSchema(), (json) => {
+      if (json.chapters.length > spec.chapterCap) {
+        return { problem: `the outline had ${json.chapters.length} chapters but at most ${spec.chapterCap} are allowed`, kind: 'too-many-chapters' };
+      }
+      const problem = languageProblem(spec.profile, outlineGroups(json));
+      return problem ? { problem } : null;
+    });
   };
 
   const writePart = async (spec: WriterSpec, ref: PartRef, feedback: Feedback = {}): Promise<Written> => {
@@ -107,7 +109,7 @@ export function createWriter({ ai }: { ai: AiText }): Writer {
       }
       const { targetWords } = feedback;
       const part = await ask<Part>(spec, 'write', chapterPrompt(profile, book, ref.chapter, targetWords), chapterSchema(profile), (json) => {
-        const problem = languageProblem(profile, chapterRunningText(json));
+        const problem = languageProblem(profile, chapterGroups(json));
         if (problem) return { problem };
         return lengthVerdict(json, targetWords);
       });
@@ -115,7 +117,7 @@ export function createWriter({ ai }: { ai: AiText }): Writer {
     }
     if (ref.kind === 'back-cover') {
       const part = await ask<Part>(spec, 'write', backCoverPrompt(profile, book), backCoverSchema(), (json) => {
-        const problem = languageProblem(profile, json.description as string[]);
+        const problem = languageProblem(profile, { 'back cover': json.description as string[] });
         return problem ? { problem } : null;
       });
       return { part, words: countWords(part) };

@@ -1,3 +1,6 @@
+/** A JSON Schema (draft 2020-12) as plain data. */
+export type JsonSchema = Record<string, unknown>;
+
 export type ProfileType = 'course-workbook' | 'reference-case-book' | 'how-to-guide' | 'picture-book';
 /** The types `sectionsOf` knows. The other three come with feature 05's cards (`p5-04`). */
 export type BookType = 'course';
