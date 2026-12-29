@@ -86,7 +86,7 @@ test('AC2: the preset gives the palette: presets differ from each other, one boo
   for (let i = 0; i < means.length; i++) for (let j = i + 1; j < means.length; j++) assert.ok(distance(means[i], means[j]) > 15, `${PRESETS[i].presetId} and ${PRESETS[j].presetId} look alike`);
   for (let i = 0; i < PRESETS.length; i++) {
     const other = await meanColour((await draw(PRESETS[i], request({ placeRef: 'section-4.2', description: 'two hands planting seeds', attempt: 3 }))).bytes);
-    const nearest = means.map((m, k) => [distance(m, other), k]).sort((p, q) => p[0] - q[0])[0][1];
+    const nearest: number = means.map((m, k): [number, number] => [distance(m, other), k]).sort((p, q) => p[0] - q[0])[0][1];
     assert.equal(nearest, i, `${PRESETS[i].presetId}'s other picture looks nearest to ${PRESETS[nearest].presetId}`);
   }
 });
