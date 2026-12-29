@@ -185,3 +185,36 @@ test('the fake adapter answers without any network and is metered like a real on
   assert.deepEqual((await ai.complete(req)).json, { word: 'fine', tags: [] });
   assert.equal(m.calls.length, 1);
 });
+
+for (const mode of ['json', 'strict'] as const) {
+  test(`a paid ${mode}-mode answer with no content or no tool call is metered, then fails as invalid-answer`, async () => {
+    const message = (kind: string) =>
+      kind === 'empty-message' ? {} : mode === 'strict' ? (kind === 'content-instead' ? { content: '{"word":"ok","tags":[]}' } : { tool_calls: [] }) : { content: null };
+    const settings = settingsFromEnv({ DEEPSEEK_API_KEY: KEY, AI_SCHEMA_MODE: mode });
+    for (const kind of ['empty-message', mode === 'strict' ? 'content-instead' : 'null-content', 'no-tool-calls']) {
+      if (mode === 'json' && kind === 'no-tool-calls') continue;
+      const fetch = async () =>
+        new Response(
+          JSON.stringify({ model: 'deepseek-flash', choices: [{ message: message(kind), finish_reason: 'stop' }], usage: { prompt_cache_hit_tokens: 100, prompt_cache_miss_tokens: 900, completion_tokens: 50 } }),
+          { status: 200 },
+        );
+      const m = recorder();
+      const ai = createAiText({ settings, fetch: fetch as typeof globalThis.fetch, record: m.record });
+      await assert.rejects(ai.complete(req), (e: AiTextError) => e.kind === 'invalid-answer' && e.raw === '' && /no (tool call|content)/.test(e.message), `${mode} ${kind}`);
+      assert.equal(m.calls.length, 1, `${mode} ${kind}: the usage of a paid call is metered`);
+      assert.equal(m.calls[0].cost, 4);
+    }
+  });
+}
+
+test('AI_USD_INR that is not a number, or is not above zero, stops start-up naming the setting and the unit', () => {
+  for (const bad of ['abc', '0', '-5', 'Infinity']) {
+    assert.throws(
+      () => settingsFromEnv({ DEEPSEEK_API_KEY: KEY, AI_USD_INR: bad }),
+      (e: Error) => /AI_USD_INR/.test(e.message) && /rupees per dollar/.test(e.message) && /above zero/.test(e.message),
+      bad,
+    );
+  }
+  assert.equal(settingsFromEnv({ DEEPSEEK_API_KEY: KEY, AI_USD_INR: '84.25' }).usdToInr, 84.25);
+  assert.equal(settingsFromEnv({ DEEPSEEK_API_KEY: KEY }).usdToInr, 93.5);
+});
