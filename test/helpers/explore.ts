@@ -18,6 +18,11 @@ const TEXTS = ['', 'क', 'क'.repeat(3000)];
 /** What a field holds when a button is pressed: a plausible value, tried in turn when the step does not open. */
 const BASELINE_NUMBERS = ['30', '24', '100', '500'];
 const BASELINE_TEXT = 'कोई विषय';
+/**
+ * Topics a button that is no step button is pressed with, after the baseline: each holds a word that the app's local text AI answers
+ * in its own way (`LOCAL_WORDS` in `src/app/local-ai.ts`: refused, a failed call, sensitive), so what the form says to each is read.
+ */
+const PRESS_TOPICS = ['प्रतिबंधित विषय', 'अनुपलब्ध विषय', 'चिकित्सा विषय'];
 
 const FORM = (f: number) => `const form = document.forms[${f}]; const els = [...form.querySelectorAll('input, select, textarea')]
   .filter((e) => !['hidden', 'submit', 'button', 'reset', 'image', 'file'].includes(e.type));`;
@@ -55,6 +60,7 @@ const apply = (f: number, c: Listed, v: string) => `(() => { ${FORM(f)} ${FIND}
 
 const valuesOf = (c: Control) => (c.kind === 'number' ? NUMBERS : c.kind === 'text' ? TEXTS : c.values);
 
+/** A select holds its first real option, so a book in a language other than the page's is covered (the reason a refusal gives is in the page's). */
 const baselineOf = (c: Control, k: number) =>
   c.kind === 'number' ? BASELINE_NUMBERS[k % BASELINE_NUMBERS.length]
   : c.kind === 'text' ? BASELINE_TEXT
@@ -172,14 +178,24 @@ export async function explore(
             continue;
           }
         } else {
-          await setBaseline(0);
-          await page.eval(press(f, id, i));
-          await sleep(120);
-          await keepPage();
-          await collect(`${id === null ? 'form' : `step ${id}`}, pressed "${b.label}"`);
-          const now = await page.eval<string | null>(VISIBLE_STEP);
-          if (id === null || now === id || now === null) continue;
-          opened = now;
+          let moved: string | null = null;
+          for (const topic of [null, ...PRESS_TOPICS]) {
+            await setBaseline(0);
+            const field = controls.find((c) => c.kind === 'text');
+            if (topic !== null && field) await page.eval(apply(f, field, topic));
+            await page.eval(press(f, id, i));
+            await sleep(120);
+            await waitUntil(page, `!document.querySelector('[aria-busy=true]')`, 8000);
+            await keepPage();
+            await collect(`${id === null ? 'form' : `step ${id}`}, pressed "${b.label}"${topic === null ? '' : ` with "${topic}"`}`);
+            const now = await page.eval<string | null>(VISIBLE_STEP);
+            if (id !== null && now !== id && now !== null) {
+              moved = now;
+              break;
+            }
+          }
+          if (moved === null) continue;
+          opened = moved;
         }
         if (!reached.has(opened)) await visit(opened);
         const backIndex = (await page.eval<{ go: string | null }[]>(buttons(f, opened))).findIndex((x) => x.go === id);
