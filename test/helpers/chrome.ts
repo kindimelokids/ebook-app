@@ -1,9 +1,29 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const CHROME = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+/** Where a Chrome is looked for: `CHROME_PATH` first, then the usual places on macOS and on Linux. */
+export function chromeCandidates(env: Record<string, string | undefined> = process.env): string[] {
+  return [
+    ...(env.CHROME_PATH ? [env.CHROME_PATH] : []),
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+  ];
+}
+
+/** The Chrome to run, or an error that says where it was looked for and how to point at one. */
+export function findChrome(env: Record<string, string | undefined> = process.env, exists: (path: string) => boolean = existsSync): string {
+  const candidates = chromeCandidates(env);
+  const found = candidates.find(exists);
+  if (!found) {
+    throw new Error(`No Chrome found. Set CHROME_PATH to a Chrome or Chromium binary. Looked in:\n  ${candidates.join('\n  ')}`);
+  }
+  return found;
+}
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
 
@@ -19,10 +39,11 @@ export type Browser = {
 };
 
 /** Drives headless Chrome over its DevTools socket with Node's own WebSocket: no package. */
-export async function launchChrome(): Promise<Browser> {
+export async function launchChrome({ exists }: { exists?: (path: string) => boolean } = {}): Promise<Browser> {
+  const chrome = findChrome(process.env, exists);
   const profile = mkdtempSync(join(tmpdir(), 'ebook-chrome-'));
   const proc: ChildProcess = spawn(
-    CHROME,
+    chrome,
     ['--headless=new', '--disable-gpu', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'],
     { stdio: ['ignore', 'ignore', 'pipe'] },
   );
