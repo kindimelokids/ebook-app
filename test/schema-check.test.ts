@@ -282,7 +282,9 @@ test('AC6: a keyword value of the wrong shape is refused by name and path, never
     [{ format: ['date-time'] }, /format/],
   ];
   for (const [schema, words] of wrong) {
-    assert.match(unsupportedKeyword({ properties: { a: schema } }) ?? '', new RegExp(`${words.source}.*#/properties/a|#/properties/a.*${words.source}`), JSON.stringify(schema));
+    const refused = unsupportedKeyword({ properties: { a: schema } }) ?? '';
+    assert.match(refused, words, JSON.stringify(schema));
+    assert.ok(refused.includes('#/properties/a'), refused);
     const { seen, ask } = counted();
     await assert.rejects(ask({ properties: { a: schema } }), words, JSON.stringify(schema));
     assert.deepEqual(seen, { calls: 0, records: 0 }, JSON.stringify(schema));
