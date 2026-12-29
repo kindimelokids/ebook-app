@@ -62,8 +62,9 @@ fs.writeFileSync(path.join(call, 'call.json'), JSON.stringify({ args, cwd: proce
 const plainPdf = ${plainPdf.toString()};
 const answer = () => {
   if (config.exitCode) { process.stderr.write(config.stderr || 'error: the stand-in failed'); process.exit(config.exitCode); }
+  if (config.warning) process.stderr.write(config.warning);
   if (args[0] === 'compile') fs.writeFileSync(path.resolve(args[args.length - 1]), config.pdf ?? plainPdf(config.pages));
-  else if (args[0] === 'eval') process.stdout.write(JSON.stringify(config.overflows ?? []));
+  else if (args[0] === 'eval') process.stdout.write(config.evalOutput ?? JSON.stringify(config.overflows ?? []));
   else { process.stderr.write('unknown command ' + args[0]); process.exit(2); }
 };
 config.sleepMs ? setTimeout(answer, config.sleepMs) : answer();
@@ -142,6 +143,8 @@ test('AC1: a file with no readable page count, an engine failure or a malformed 
     [{ exitCode: 1, stderr: 'error: unknown font family: Charter' }, /unknown font family: Charter/],
     [{ pages: 2, overflows: [{ partRef: { kind: 'back-cover' }, neededPt: 'tall' }] }, /overflow/],
     [{ pages: 2, overflows: [{ partRef: { kind: 'cover' }, neededPt: 10, boxPt: 5 }] }, /overflow/],
+    [{ pages: 2, evalOutput: 'error: no such label' }, /overflow marks that are not JSON/],
+    [{ pages: 2, warning: 'warning: unknown font family: charter' }, /could not find a font the theme names/],
   ];
   for (const [config, message] of cases) {
     const { make } = await setUp(config);
@@ -225,6 +228,19 @@ test('the pictures given reach the engine byte for byte', async () => {
   const files = readdirSync(call.files, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name));
   const same = files.filter((f) => readFileSync(f).equals(Buffer.from(cover)));
   assert.equal(same.length, 1, 'the cover picture is written once, as given');
+});
+
+test('a picture that is not an image file fails the render, naming its asset', async () => {
+  const content = sampleContent('en');
+  const { standIn, make } = await setUp();
+  const pictures = new Map([[content.cover.image.asset, new TextEncoder().encode('not a picture')]]);
+  await assert.rejects(make(content as unknown as BookContent, 'screen', { costRef, pictures }), (e: Error) => e.message.includes(content.cover.image.asset));
+  assert.equal(standIn.calls().length, 0);
+});
+
+test('AC5: a platform with no pinned sha256 is refused, saying so', async () => {
+  const standIn = makeStandIn();
+  await assert.rejects(checkEngine({ binaryPath: standIn.path, fontDir: fontFolder() }, null), (e: Error) => /No sha256 is pinned/.test(e.message) && e.message.includes(standIn.path));
 });
 
 test('AC5: settings name the engine binary and the font folder, and nothing else', () => {

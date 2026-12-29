@@ -89,9 +89,8 @@ const LIBRARY = join(dirname(fileURLToPath(import.meta.url)), 'book.typ');
  */
 function mainSource(input: RenderInput): string {
   const { code, dir } = input.language;
-  if (!/^[a-z]{2,3}$/.test(code)) throw new Error(`The book's language "${code}" is not a language code.`);
   return [
-    `#set text(lang: "${code}")`,
+    `#set text(lang: ${JSON.stringify(code)})`,
     `#set page(binding: ${dir === 'rtl' ? 'right' : 'left'})`,
     '#import "book.typ": book, title-of',
     '#let input = json("input.json")',
