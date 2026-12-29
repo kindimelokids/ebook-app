@@ -139,7 +139,8 @@ test('complete returns an answer only when it matches a $ref, oneOf and pattern 
   assert.deepEqual((await ask()).json, { id: 'abc', v: 1 });
 });
 
-const bookSchema = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../knowledge-repo/projects/ebook-generator/architecture/book-schema.json'), 'utf8'));
+// The app's own copy (book-model owns it); test/book-schema-copy.test.ts checks it against the knowledge repo.
+const bookSchema = JSON.parse(readFileSync(resolve(import.meta.dirname, '../src/modules/book-model/book-schema.json'), 'utf8'));
 
 test('book-schema.json uses only keywords the check enforces or knows to be notes', () => {
   assert.equal(unsupportedKeyword(bookSchema), null);
@@ -166,4 +167,168 @@ test('book-schema.json: a sample book broken in one place is refused, whichever 
   const withDef = (name: string) => ({ $defs: bookSchema.$defs, $ref: `#/$defs/${name}` });
   bad('line\nbreak', withDef('Text'), /must not match/);
   ok('one line', withDef('Text'));
+});
+
+/** `complete` on `schema` with a fake adapter that counts the paid calls and the metering rows. */
+function counted() {
+  const seen = { calls: 0, records: 0 };
+  const ai = createAiText({
+    settings: settingsFromEnv({ DEEPSEEK_API_KEY: 'k' }),
+    adapter: fakeAdapter(() => (seen.calls++, {})),
+    record: async () => void seen.records++,
+  });
+  const ask = (schema: Record<string, unknown>) => ai.complete({ purpose: 'write', tier: 'basic', prompt: 'p', schema, costRef: {} });
+  return { seen, ask };
+}
+
+test('AC1: a pattern that does not compile with the u flag is refused by name before any call', async () => {
+  const schema = { type: 'object', properties: { a: { type: 'string', pattern: '\\_' } } };
+  assert.match(unsupportedKeyword(schema) ?? '', /pattern "\\_".*#\/properties\/a/);
+  const { seen, ask } = counted();
+  await assert.rejects(ask(schema), (e: Error) => e.constructor === Error && /pattern "\\_"/.test(e.message));
+  assert.deepEqual(seen, { calls: 0, records: 0 });
+  assert.match(unsupportedKeyword({ pattern: '(' }) ?? '', /pattern "\("/);
+  assert.match(unsupportedKeyword({ $defs: { P: { pattern: 5 } } }) ?? '', /pattern.*#\/\$defs\/P/);
+  assert.equal(unsupportedKeyword({ pattern: '^[a-z]+\\d$' }), null);
+});
+
+test('AC2: a $ref cycle that never reaches data is refused by name before any call, with no RangeError', async () => {
+  const cycles: Record<string, Record<string, unknown>> = {
+    'self reference': { $ref: '#' },
+    'allOf self reference': { allOf: [{ $ref: '#' }] },
+    'anyOf self reference': { anyOf: [{ type: 'string' }, { $ref: '#' }] },
+    'not self reference': { not: { $ref: '#' } },
+    'if/then self reference': { if: { type: 'string' }, then: { $ref: '#' } },
+    '$defs A to B to A': { $defs: { A: { $ref: '#/$defs/B' }, B: { $ref: '#/$defs/A' } }, $ref: '#/$defs/A' },
+    '$defs cycle only reached through data': {
+      $defs: { A: { allOf: [{ $ref: '#/$defs/B' }] }, B: { oneOf: [{ $ref: '#/$defs/A' }] } },
+      type: 'object',
+      properties: { x: { type: 'array', items: { $ref: '#/$defs/A' } } },
+    },
+  };
+  for (const [name, schema] of Object.entries(cycles)) {
+    assert.match(unsupportedKeyword(schema) ?? '', /\$ref.*without reaching any data/, name);
+    const { seen, ask } = counted();
+    await assert.rejects(ask(schema), (e: Error) => e.constructor === Error && /\$ref.*without reaching any data/.test(e.message), name);
+    assert.deepEqual(seen, { calls: 0, records: 0 }, name);
+  }
+});
+
+test('AC2: a $ref that reaches data before it repeats is still allowed, and a repeated target is not a cycle', async () => {
+  const tree = {
+    $defs: { Tree: { type: 'object', properties: { kids: { type: 'array', items: { $ref: '#/$defs/Tree' } }, next: { $ref: '#/$defs/Tree' } } }, S: { type: 'string' } },
+    allOf: [{ $ref: '#/$defs/Tree' }, { $ref: '#/$defs/Tree' }],
+    anyOf: [{ $ref: '#/$defs/S' }, { $ref: '#/$defs/S' }, { type: 'object' }],
+  };
+  assert.equal(unsupportedKeyword(tree), null);
+  assert.equal(unsupportedKeyword({ type: 'object', properties: { a: { $ref: '#' } } }), null);
+  ok({ kids: [{ kids: [] }], next: { next: {} } }, { ...tree, anyOf: undefined });
+});
+
+const KEYWORD = { patternProperties: {} };
+/** The ten nesting places of AC3, and the two that make the three list keywords. Each holds `KEYWORD`, which must be refused with its path. */
+const PLACES: Record<string, [Record<string, unknown>, RegExp]> = {
+  properties: [{ properties: { a: KEYWORD } }, /patternProperties.*#\/properties\/a\b/],
+  $defs: [{ $defs: { a: KEYWORD } }, /patternProperties.*#\/\$defs\/a\b/],
+  items: [{ items: KEYWORD }, /patternProperties.*#\/items\b/],
+  additionalProperties: [{ additionalProperties: KEYWORD }, /patternProperties.*#\/additionalProperties\b/],
+  contains: [{ contains: KEYWORD }, /patternProperties.*#\/contains\b/],
+  not: [{ not: KEYWORD }, /patternProperties.*#\/not\b/],
+  if: [{ if: KEYWORD }, /patternProperties.*#\/if\b/],
+  then: [{ then: KEYWORD }, /patternProperties.*#\/then\b/],
+  else: [{ else: KEYWORD }, /patternProperties.*#\/else\b/],
+  allOf: [{ allOf: [{ type: 'string' }, KEYWORD] }, /patternProperties.*#\/allOf\/1\b/],
+  anyOf: [{ anyOf: [{ type: 'string' }, KEYWORD] }, /patternProperties.*#\/anyOf\/1\b/],
+  oneOf: [{ oneOf: [{ type: 'string' }, KEYWORD] }, /patternProperties.*#\/oneOf\/1\b/],
+};
+
+test('AC3: an unsupported keyword is refused by name and path in every place a schema can nest', () => {
+  for (const [place, [schema, words]] of Object.entries(PLACES)) {
+    assert.match(unsupportedKeyword(schema) ?? '', words, place);
+    assert.match(unsupportedKeyword({ properties: { deep: { items: { allOf: [schema] } } } }) ?? '', /patternProperties/, `${place}, nested`);
+  }
+});
+
+test('AC3: the same places are refused through complete, before any call', async () => {
+  for (const [place, [schema, words]] of Object.entries(PLACES)) {
+    const { seen, ask } = counted();
+    await assert.rejects(ask(schema), words, place);
+    assert.deepEqual(seen, { calls: 0, records: 0 }, place);
+  }
+});
+
+test('AC6: a keyword value of the wrong shape is refused by name and path, never coerced', async () => {
+  const wrong: [Record<string, unknown>, RegExp][] = [
+    [{ enum: 'abc' }, /enum.*must be a list/],
+    [{ required: 'ab' }, /required.*must be a list of names/],
+    [{ required: [1] }, /required.*must be a list of names/],
+    [{ minimum: '5' }, /minimum.*must be a number/],
+    [{ maximum: null }, /maximum.*must be a number/],
+    [{ exclusiveMinimum: true }, /exclusiveMinimum.*must be a number/],
+    [{ exclusiveMaximum: false }, /exclusiveMaximum.*must be a number/],
+    [{ multipleOf: 0 }, /multipleOf.*above 0/],
+    [{ multipleOf: '2' }, /multipleOf.*must be a number/],
+    [{ minLength: -1 }, /minLength.*whole number/],
+    [{ maxLength: 1.5 }, /maxLength.*whole number/],
+    [{ minItems: '1' }, /minItems.*whole number/],
+    [{ maxItems: -2 }, /maxItems.*whole number/],
+    [{ minProperties: 0.5 }, /minProperties.*whole number/],
+    [{ maxProperties: '3' }, /maxProperties.*whole number/],
+    [{ minContains: -1 }, /minContains.*whole number/],
+    [{ maxContains: 'x' }, /maxContains.*whole number/],
+    [{ uniqueItems: 'yes' }, /uniqueItems.*true or false/],
+    [{ type: { a: 1 } }, /type/],
+    [{ type: 'constructor' }, /type "constructor"/],
+    [{ format: ['date-time'] }, /format/],
+  ];
+  for (const [schema, words] of wrong) {
+    const refused = unsupportedKeyword({ properties: { a: schema } }) ?? '';
+    assert.match(refused, words, JSON.stringify(schema));
+    assert.ok(refused.includes('#/properties/a'), refused);
+    const { seen, ask } = counted();
+    await assert.rejects(ask({ properties: { a: schema } }), words, JSON.stringify(schema));
+    assert.deepEqual(seen, { calls: 0, records: 0 }, JSON.stringify(schema));
+  }
+  assert.equal(unsupportedKeyword({ enum: [], required: [], minimum: 0, exclusiveMaximum: 2.5, multipleOf: 0.5, minLength: 0, uniqueItems: false, type: ['string', 'null'] }), null);
+});
+
+test('AC6: a $ref must point at a place walked as a schema', () => {
+  const at = (ref: string, more: Record<string, unknown> = {}) => unsupportedKeyword({ properties: { a: { type: 'string' }, b: { $ref: ref } }, examples: [{ patternProperties: {} }], ...more });
+  assert.equal(at('#/properties/a'), null);
+  assert.equal(at('#'), null);
+  assert.match(at('#/properties') ?? '', /\$ref "#\/properties".*not a schema/);
+  assert.match(at('#/examples/0') ?? '', /\$ref "#\/examples\/0".*not a schema/);
+  assert.match(at('#/properties/a/type') ?? '', /\$ref "#\/properties\/a\/type"/);
+  assert.match(at('#/$defs') ?? '', /\$ref "#\/\$defs"/);
+  assert.match(at('#/%') ?? '', /\$ref "#\/%".*does not point inside/);
+  assert.equal(at('#/$defs/a%20b', { $defs: { 'a b': true } }), null);
+  assert.equal(at('#/properties/a', { properties: { a: true, b: { $ref: '#/properties/a' } } }), null);
+});
+
+test('AC7: maxProperties is enforced, and so is a lowercase t or z in a date-time (RFC 3339 allows both)', () => {
+  bad({ a: 1, b: 2 }, { maxProperties: 1 }, /at most 1 propert/);
+  ok({ a: 1 }, { maxProperties: 1 });
+  ok('2026-12-29t10:00:00z', { format: 'date-time' });
+  ok('2026-12-29t10:00:00+05:30', { format: 'date-time' });
+});
+
+test('AC7: a $ref pointer unescapes ~1 as / and ~0 as ~', () => {
+  const schema = { $defs: { 'a/b': { type: 'string' }, 'c~d': { type: 'integer' }, '~1': { type: 'boolean' } }, properties: { x: { $ref: '#/$defs/a~1b' }, y: { $ref: '#/$defs/c~0d' }, z: { $ref: '#/$defs/~01' } } };
+  assert.equal(unsupportedKeyword(schema), null);
+  ok({ x: 'text', y: 3, z: true }, schema);
+  bad({ x: 1 }, schema, /\.x.*string/);
+  bad({ y: 'no' }, schema, /\.y.*integer/);
+  bad({ z: 'no' }, schema, /\.z.*boolean/);
+});
+
+test('AC7: a leap second is accepted only at 23:59:60 UTC', () => {
+  bad('2026-12-29T10:00:60Z', { format: 'date-time' }, /date-time/);
+  bad('2026-12-29T23:59:60+05:30', { format: 'date-time' }, /date-time/);
+  bad('2026-12-29T23:58:60Z', { format: 'date-time' }, /date-time/);
+  ok('2026-12-31T23:59:60Z', { format: 'date-time' });
+  ok('2026-12-31T23:59:60.5Z', { format: 'date-time' });
+  ok('2027-01-01T05:29:60+05:30', { format: 'date-time' });
+  ok('2026-12-31T18:59:60-05:00', { format: 'date-time' });
+  bad('2026-12-29T10:00:61Z', { format: 'date-time' }, /date-time/);
+  ok('2026-12-29T10:00:59Z', { format: 'date-time' });
 });

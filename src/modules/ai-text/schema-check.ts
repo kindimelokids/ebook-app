@@ -31,37 +31,79 @@ const MAP = ['properties', '$defs'];
 
 const isObject = TYPES.object;
 
+const regexes = new Map<string, RegExp>();
+const regex = (pattern: string): RegExp => {
+  let r = regexes.get(pattern);
+  if (!r) regexes.set(pattern, (r = new RegExp(pattern, 'u')));
+  return r;
+};
+
+/** The name a pointer segment stands for: percent-decoded, then `~1` as `/` and `~0` as `~`; null for a malformed `%` escape. */
+function segment(part: string): string | null {
+  try {
+    return decodeURIComponent(part).replaceAll('~1', '/').replaceAll('~0', '~');
+  } catch {
+    return null;
+  }
+}
+
+/** A name as one pointer segment: the reverse of `segment`, without the percent escapes. */
+const escapeName = (name: string): string => name.replaceAll('~', '~0').replaceAll('/', '~1');
+
 /** The part of `root` a local reference (`#/$defs/Name`) points at, or undefined. */
 function resolve(root: Schema, ref: string): Schema | undefined {
   if (ref === '#') return root;
   if (!ref.startsWith('#/')) return undefined;
   let node: unknown = root;
   for (const part of ref.slice(2).split('/')) {
-    const key = decodeURIComponent(part).replaceAll('~1', '/').replaceAll('~0', '~');
-    if (node === null || typeof node !== 'object' || !Object.hasOwn(node, key)) return undefined;
+    const key = segment(part);
+    if (key === null || node === null || typeof node !== 'object' || !Object.hasOwn(node, key)) return undefined;
     node = (node as Record<string, unknown>)[key];
   }
   return typeof node === 'boolean' || isObject(node) ? (node as Schema) : undefined;
 }
 
+/** The place a local reference names, written the way the walk writes places (`#/$defs/Name`), or null when it is not one. */
+function placeOf(ref: string): string | null {
+  if (ref === '#') return ref;
+  const names = ref.slice(2).split('/').map(segment);
+  return names.includes(null) ? null : `#/${names.map((n) => escapeName(n as string)).join('/')}`;
+}
+
 /**
  * The first thing in `schema` this check cannot enforce, named with where it is, or null. A keyword that is neither enforced nor
- * a note, a `format` other than `date-time`, a type name that does not exist, a tuple `items` and a `$ref` that does not
- * resolve inside the schema all count: the check refuses them rather than let a value pass unchecked.
+ * a note, a `format` other than `date-time`, a type name that does not exist, a `pattern` that does not compile, a keyword value of
+ * the wrong shape, a tuple `items`, a `$ref` that does not resolve to a schema place inside the schema and a `$ref` cycle that never
+ * reaches data all count: the check refuses them rather than let a value pass unchecked, or `schemaProblem` fail after a paid call.
  */
 export function unsupportedKeyword(schema: JsonSchema): string | null {
   const root = schema as Schema;
+  const nodes: [Schema, string][] = [];
+  const places = new Set<string>(['#']);
+  const loopFree = new Set<object>();
   const walk = (node: unknown, at: string): string | null => {
+    places.add(at);
     if (typeof node === 'boolean') return null;
     if (!isObject(node)) return `${at} is not a schema`;
     const s = node as Node;
+    nodes.push([s, at]);
     for (const key of Object.keys(s)) {
       if (!ENFORCED.has(key) && !NOTES.has(key)) return `the schema keyword "${key}" at ${at} is not supported`;
     }
     if (s.format !== undefined && !FORMATS.has(s.format)) return `the schema keyword format "${s.format}" at ${at} is not supported`;
-    for (const t of [s.type ?? []].flat()) if (!TYPES[t]) return `the schema keyword type "${t}" at ${at} is not supported`;
+    for (const t of [s.type ?? []].flat()) if (!Object.hasOwn(TYPES, t)) return `the schema keyword type "${t}" at ${at} is not supported`;
+    const shape = wrongShape(s, at);
+    if (shape) return shape;
     if (s.$ref !== undefined && (typeof s.$ref !== 'string' || resolve(root, s.$ref) === undefined)) {
       return `the schema keyword $ref "${s.$ref}" at ${at} does not point inside the schema`;
+    }
+    if (s.pattern !== undefined) {
+      if (typeof s.pattern !== 'string') return `the schema keyword pattern at ${at} must be a string`;
+      try {
+        regex(s.pattern);
+      } catch {
+        return `the schema keyword pattern "${s.pattern}" at ${at} is not a valid regular expression`;
+      }
     }
     if (Array.isArray(s.items)) return `the schema keyword items at ${at} must be one schema, not a list`;
     for (const key of ONE) {
@@ -81,13 +123,63 @@ export function unsupportedKeyword(schema: JsonSchema): string | null {
       if (s[key] === undefined) continue;
       if (!isObject(s[key])) return `the schema keyword ${key} at ${at} must be a map`;
       for (const [name, sub] of Object.entries(s[key] as Node)) {
-        const p = walk(sub, `${at}/${key}/${name}`);
+        const p = walk(sub, `${at}/${key}/${escapeName(name)}`);
         if (p) return p;
       }
     }
     return null;
   };
-  return walk(root, '#');
+  const first = <T>(items: T[], problem: (item: T) => string | null): string | null => items.map(problem).find((p) => p !== null) ?? null;
+  return (
+    walk(root, '#') ??
+    first(nodes, ([node, at]) =>
+      typeof (node as Node).$ref !== 'string' || places.has(placeOf((node as Node).$ref) ?? '')
+        ? null
+        : `the schema keyword $ref "${(node as Node).$ref}" at ${at} points at something that is not a schema in this schema`,
+    ) ??
+    first(nodes, ([node, at]) => loop(root, node, at, loopFree))
+  );
+}
+
+const COUNTS = ['minLength', 'maxLength', 'minItems', 'maxItems', 'minProperties', 'maxProperties', 'minContains', 'maxContains'];
+const NUMBERS = ['minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf'];
+
+/** The first keyword in `s` whose value has the wrong shape (a text for a number, a boolean `exclusiveMinimum`, ...), or null. */
+function wrongShape(s: Node, at: string): string | null {
+  const bad = (key: string, wanted: string) => `the schema keyword ${key} at ${at} must be ${wanted}`;
+  if (s.enum !== undefined && !Array.isArray(s.enum)) return bad('enum', 'a list');
+  if (s.required !== undefined && !(Array.isArray(s.required) && s.required.every((name: unknown) => typeof name === 'string'))) {
+    return bad('required', 'a list of names');
+  }
+  if (s.uniqueItems !== undefined && typeof s.uniqueItems !== 'boolean') return bad('uniqueItems', 'true or false');
+  for (const key of COUNTS) if (s[key] !== undefined && !(Number.isInteger(s[key]) && s[key] >= 0)) return bad(key, 'a whole number, 0 or more');
+  for (const key of NUMBERS) if (s[key] !== undefined && !TYPES.number(s[key])) return bad(key, 'a number');
+  if (s.multipleOf !== undefined && s.multipleOf <= 0) return bad('multipleOf', 'a number above 0');
+  return null;
+}
+
+/** The keywords whose subschemas judge the very same value, so a `$ref` back to where they started never reaches any data. */
+const SAME_VALUE = ['allOf', 'anyOf', 'oneOf', 'not', 'if', 'then', 'else'];
+
+/** A `$ref` cycle, found from `node`, that never goes down into an item or a property: `schemaProblem` would never end on it. */
+function loop(root: Schema, start: Schema, at: string, loopFree: Set<object>): string | null {
+  const onPath = new Set<object>();
+  const visit = (node: Schema, where: string): string | null => {
+    if (typeof node === 'boolean' || loopFree.has(node)) return null;
+    if (onPath.has(node)) return `the schema keyword $ref "${where}" leads back to itself without reaching any data`;
+    onPath.add(node);
+    const s = node as Node;
+    let problem: string | null = null;
+    if (s.$ref !== undefined) problem = visit(resolve(root, s.$ref) as Schema, s.$ref);
+    for (const key of SAME_VALUE) {
+      const subs: Schema[] = s[key] === undefined ? [] : Array.isArray(s[key]) ? s[key] : [s[key]];
+      for (const [i, sub] of subs.entries()) problem ??= visit(sub, `${where}/${key}${Array.isArray(s[key]) ? `/${i}` : ''}`);
+    }
+    onPath.delete(node);
+    if (problem === null) loopFree.add(node);
+    return problem;
+  };
+  return visit(start, at);
 }
 
 /** Same JSON value, whatever the order of an object's keys. */
@@ -102,21 +194,16 @@ function same(a: unknown, b: unknown): boolean {
   return a === b;
 }
 
-/** RFC 3339 date-time, and a date that exists. */
+/** RFC 3339 date-time, a date that exists, and a leap second only at 23:59:60 UTC. */
 function isDateTime(value: string): boolean {
-  const m = /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:[Zz]|[+-](\d{2}):(\d{2}))$/.exec(value);
+  const m = /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:[Zz]|([+-])(\d{2}):(\d{2}))$/.exec(value);
   if (!m) return false;
-  const [year, month, day, hour, minute, second, offHour, offMinute] = m.slice(1).map((x) => Number(x ?? 0));
+  const [year, month, day, hour, minute, second, offHour, offMinute] = [...m.slice(1, 7), m[8], m[9]].map((x) => Number(x ?? 0));
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  return month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth && hour <= 23 && minute <= 59 && second <= 60 && offHour <= 23 && offMinute <= 59;
+  if (!(month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth && hour <= 23 && minute <= 59 && second <= 60 && offHour <= 23 && offMinute <= 59)) return false;
+  const utcMinute = (((hour * 60 + minute - (m[7] === '-' ? -1 : 1) * (offHour * 60 + offMinute)) % 1440) + 1440) % 1440;
+  return second < 60 || utcMinute === 23 * 60 + 59;
 }
-
-const regexes = new Map<string, RegExp>();
-const regex = (pattern: string): RegExp => {
-  let r = regexes.get(pattern);
-  if (!r) regexes.set(pattern, (r = new RegExp(pattern, 'u')));
-  return r;
-};
 
 const show = (v: unknown) => JSON.stringify(v);
 

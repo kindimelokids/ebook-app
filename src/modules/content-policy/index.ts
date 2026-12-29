@@ -30,12 +30,19 @@ const categories = async (): Promise<Category[]> =>
     reasons: { en: String(r.reason_en), hi: String(r.reason_hi) },
   }));
 
+/** `<`, `>` and the look-alikes of them (full-width, single and double angle quotation marks, CJK angle brackets) a model might read as a marker. */
+const MARKERS = '<>\uff1c\uff1e\u2039\u203a\u3008\u3009';
+/** The line breaks `JSON.stringify` leaves as written: U+0085 (NEL), U+2028 and U+2029. */
+const SEPARATORS = '\u0085\u2028\u2029';
+const ESCAPED = new RegExp(`[${MARKERS}${SEPARATORS}]`, 'g');
+
 /**
- * The topic as one JSON string. `<`, `>` and the line separators are written as \u escapes, so no text in a topic, a marker
- * in any case included, can end the block or start a line of its own.
+ * The topic as one JSON string. The marker characters and look-alikes, and the line separators `JSON.stringify` leaves alone (U+0085,
+ * U+2028, U+2029), are written as \u escapes, so no text in a topic, a marker in any case included, can end the block or start a line
+ * of its own. Whether a model reads a look-alike as a marker is UNVERIFIED (no paid call): escaping them costs nothing.
  */
 const asData = (topic: string): string =>
-  JSON.stringify(topic).replace(/[<>\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+  JSON.stringify(topic).replace(ESCAPED, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
 const promptFor = (topic: string, refused: Category[]): string =>
   [
