@@ -197,3 +197,13 @@ test('AC20: npm test runs one test file at a time (ADR 0010 Decision 2)', () => 
 test('AC20: npm test loads .tsx files, through the hook in test/helpers', () => {
   assert.match(scripts().test, /--import \.\/test\/helpers\/tsx-register\.ts/);
 });
+
+test('p6-f03-17a AC4: npm run dev runs, in local mode, the runner that starts next dev and the worker entry, with no new dependency', async () => {
+  assert.equal(scripts().dev, 'APP_MODE=local node src/worker/dev.ts');
+  const dev = await import('../src/worker/dev.ts');
+  assert.deepEqual(dev.WEB, ['next', ['dev']]);
+  assert.deepEqual(dev.WORKER, [process.execPath, ['src/worker/index.ts']]);
+  assert.ok(existsSync(join(root, dev.WORKER[1][0])), 'the worker entry is not where the runner starts it');
+  const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  assert.deepEqual(Object.keys(pkg.dependencies).sort(), ['next', 'pg', 'pg-boss', 'react', 'react-dom', 'sharp']);
+});
