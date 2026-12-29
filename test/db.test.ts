@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { connect, close, query, tx, migrate } from '../src/modules/db/index.ts';
+import { connect, close, query, tx, migrate, raw } from '../src/modules/db/index.ts';
 import { startTestPg, type TestPg } from './helpers/pg.ts';
 
 let pg: TestPg;
@@ -95,4 +95,37 @@ test('an error inside a joined tx rolls back the outer one too', async () => {
     }),
   );
   assert.deepEqual(await query('select n from t_join'), []);
+});
+
+// p6-f02-07: `raw`, for the job runner's adapter in `jobs` only (module map `db` row, A23).
+test('raw returns one result per statement, in order, with the command, the row count and the rows', async () => {
+  const [one] = await raw('select $1::int + $2::int as sum', [2, 3]);
+  assert.deepEqual(one, { command: 'SELECT', rowCount: 1, rows: [{ sum: 5 }] });
+  await raw('create table t_raw (n int)');
+  const many = await raw('insert into t_raw (n) values (1), (2); select n from t_raw order by n; delete from t_raw');
+  assert.deepEqual(many.map((r) => [r.command, r.rowCount]), [['INSERT', 2], ['SELECT', 2], ['DELETE', 2]]);
+  assert.deepEqual(many[1].rows, [{ n: 1 }, { n: 2 }]);
+});
+
+test('raw always runs on a connection of its own: inside a tx it sees none of the tx\'s writes, and the tx\'s rollback does not undo its own', async () => {
+  await query('create table t_raw_tx (n int)');
+  await assert.rejects(
+    tx(async () => {
+      await query('insert into t_raw_tx (n) values (1)');
+      const [seen] = await raw('select count(*)::int as n from t_raw_tx');
+      assert.deepEqual(seen.rows, [{ n: 0 }], 'raw joined the caller\'s transaction');
+      await raw('insert into t_raw_tx (n) values (2)');
+      throw new Error('rollback');
+    }),
+    /rollback/,
+  );
+  assert.deepEqual(await query('select n from t_raw_tx'), [{ n: 2 }]);
+});
+
+test('raw may carry its own begin and commit, and a failure inside them leaves the pool clean for the next call', async () => {
+  await raw('create table t_raw_own (n int)');
+  await raw('begin; insert into t_raw_own (n) values (1); commit;');
+  await assert.rejects(raw('begin; insert into t_raw_own (n) values (2); select nope from nowhere; commit;'));
+  for (let i = 0; i < 12; i++) assert.deepEqual((await raw('select 1 as ok'))[0].rows, [{ ok: 1 }], 'a connection came back in an aborted transaction');
+  assert.deepEqual(await query('select n from t_raw_own'), [{ n: 1 }]);
 });
