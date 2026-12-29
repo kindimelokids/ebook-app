@@ -4,8 +4,6 @@ import type { NextConfig } from 'next';
 const config: NextConfig = {
   agentRules: false,
   experimental: { agentUpgrade: false },
-  // The local database package loads its platform's binary by a computed name, which the bundler cannot follow.
-  serverExternalPackages: ['embedded-postgres'],
 };
 
 export default config;

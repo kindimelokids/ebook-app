@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { migrate, query, tx } from '../db/index.ts';
 import type { TopicCheck } from '../content-policy/index.ts';
 import type { Lang } from '../languages/index.ts';
 import type { FormState } from './form-model.ts';
 
-const migrations = fileURLToPath(new URL('./migrations', import.meta.url));
+// Not `new URL('./migrations', import.meta.url)`: the bundler reads that as an asset to resolve, and a folder is none.
+const migrations = join(dirname(fileURLToPath(import.meta.url)), 'migrations');
 
 /** What `draft` answers: the order, or why the form is not taken (a topic refused or not checkable, or an order that is not the user's open one). */
 export type DraftAnswer =
