@@ -4,9 +4,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { dir, OFFERED } from '../src/modules/languages/index.ts';
+import { dir, OFFERED, t } from '../src/modules/languages/index.ts';
 import { startApp, type Server } from './helpers/server.ts';
 import { launchChrome, type Browser, type Page } from './helpers/chrome.ts';
+import { explore } from './helpers/explore.ts';
+import { KNOWN } from './helpers/conditionals.ts';
 import {
   COLLECT_SEEN,
   LATIN_ALLOWED,
@@ -41,99 +43,7 @@ const DEVANAGARI = /[\u0900-\u097F]/;
 /** One reading of a page in one state: what the visitor can see or hear, and the language the page says it is in. */
 type Reading = { where: string; seen: Seen[]; htmlLang: string; htmlDir: string; expectLang: string };
 
-const q = (s: string) => JSON.stringify(s);
-
-/** In-page helpers for the controls of the visible step of the order form. */
-const CONTROLS = `(() => {
-  const step = document.querySelector('[data-step]:not([hidden])');
-  if (!step) return [];
-  const out = [];
-  const done = new Set();
-  for (const el of step.querySelectorAll('input, select, textarea')) {
-    const name = el.name;
-    if (el.type === 'radio') {
-      if (done.has(name)) continue;
-      done.add(name);
-      out.push({ kind: 'radio', name, values: [...step.querySelectorAll('input[type=radio]')].filter((r) => r.name === name).map((r) => r.value) });
-    } else if (el.type === 'checkbox') out.push({ kind: 'check', name, values: [el.value] });
-    else if (el.tagName === 'SELECT') out.push({ kind: 'select', name, values: [...el.options].map((o) => o.value) });
-    else if (el.type === 'number') out.push({ kind: 'number', name, values: [] });
-    else out.push({ kind: 'text', name, values: [] });
-  }
-  return out;
-})()`;
-
-type Control = { kind: 'radio' | 'check' | 'select' | 'number' | 'text'; name: string; values: string[] };
-
-const NUMBERS = ['', '0', '1', '23', '24', '25', '100', '499', '500', '501', '1000', '99999', '-5'];
-// A visitor's own words are not the app's: the drive types Hindi, so that what it types is no Latin word to find.
-const TEXTS = ['', 'क', 'क'.repeat(3000)];
-
-const setValue = (kind: Control['kind'], name: string, value: string) => `(() => {
-  const el = document.querySelector('[data-step]:not([hidden]) [name=${q(name)}]');
-  if (!el) return false;
-  ${
-    kind === 'select'
-      ? `el.value = ${q(value)}; el.dispatchEvent(new Event('change', { bubbles: true }));`
-      : `const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-         Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, ${q(value)});
-         el.dispatchEvent(new Event('input', { bubbles: true }));`
-  }
-  return true;
-})()`;
-
-const clickOption = (name: string, value: string) => `(() => {
-  const el = document.querySelector('[data-step]:not([hidden]) input[name=${q(name)}][value=${q(value)}]');
-  if (!el) return false;
-  el.click();
-  return true;
-})()`;
-
-/**
- * Drives the order form through everything its controls allow, reading after every change: each step reached through
- * its `[data-go]` buttons, each option of each choice, a number below, at and above each plausible limit, an empty and a
- * long text, each tick on and off. The text of steps and notices that are not shown yet is read too (COLLECT_SEEN). The
- * steps the drive reached are returned, to be set against the steps the page has.
- */
-async function explore(page: Page, collect: (where: string) => Promise<void>): Promise<string[]> {
-  const reached = new Set<string>();
-  const visible = () => page.eval<string | null>(`document.querySelector('[data-step]:not([hidden])')?.dataset.step ?? null`);
-  const visit = async (id: string): Promise<void> => {
-    reached.add(id);
-    await collect(`step ${id}`);
-    for (const c of await page.eval<Control[]>(CONTROLS)) {
-      if (c.kind === 'radio' || c.kind === 'select') {
-        for (const v of c.values) {
-          const ok = await page.eval<boolean>(c.kind === 'radio' ? clickOption(c.name, v) : setValue('select', c.name, v));
-          if (ok) await collect(`step ${id}, ${c.name}=${v}`);
-        }
-      } else if (c.kind === 'check') {
-        for (const turn of ['on', 'off']) {
-          if (await page.eval<boolean>(clickOption(c.name, c.values[0]))) await collect(`step ${id}, ${c.name} ${turn}`);
-        }
-      } else {
-        for (const v of c.kind === 'number' ? NUMBERS : TEXTS) {
-          if (await page.eval<boolean>(setValue(c.kind, c.name, v))) await collect(`step ${id}, ${c.name}=${v.slice(0, 12)}`);
-        }
-      }
-    }
-    for (const target of await page.eval<string[]>(`[...document.querySelectorAll('[data-step]:not([hidden]) [data-go]')].map((b) => b.dataset.go)`)) {
-      if (reached.has(target)) continue;
-      await page.eval(`document.querySelector('[data-step]:not([hidden]) [data-go=${q(target)}]').click()`);
-      await page.waitFor(`document.querySelector('[data-step=${q(target)}]') && !document.querySelector('[data-step=${q(target)}]').hidden`);
-      await visit(target);
-      const back = await page.eval<boolean>(`Boolean(document.querySelector('[data-step]:not([hidden]) [data-go=${q(id)}]'))`);
-      if (!back) return;
-      await page.eval(`document.querySelector('[data-step]:not([hidden]) [data-go=${q(id)}]').click()`);
-      await page.waitFor(`document.querySelector('[data-step=${q(id)}]') && !document.querySelector('[data-step=${q(id)}]').hidden`);
-    }
-  };
-  const first = await visible();
-  if (first) await visit(first);
-  return [...reached];
-}
-
-type Read = { readings: Reading[]; steps: string[]; reached: string[]; status: number; route: string; lang: string; visitor: boolean; width: number };
+type Read = { readings: Reading[]; steps: string[]; reached: string[]; stuck: string[]; forms: number; status: number; route: string; lang: string; visitor: boolean; width: number };
 
 /** A page for a route, in a language, as a visitor or as the signed-in local user, at a width, once it has settled. */
 async function readPage(route: string, lang: string, visitor: boolean, width: number): Promise<Read> {
@@ -145,8 +55,10 @@ async function readPage(route: string, lang: string, visitor: boolean, width: nu
   });
   await page.open(url + route);
   await page.waitFor(`document.readyState === 'complete'`);
-  const hasForm = await page.eval<boolean>(`Boolean(document.querySelector('form[data-order-form]'))`);
-  if (hasForm) await page.waitFor(`document.querySelector('form[data-ready]')`);
+  const forms = await page.eval<number>('document.forms.length');
+  if (forms > 0 && (await page.eval<boolean>('Boolean(window.next)'))) {
+    await page.waitFor(`[...document.forms].every((f) => Object.keys(f).some((k) => k.startsWith('__reactFiber')))`);
+  }
 
   const res = await fetch(url + route, {
     headers: { 'accept-language': lang, ...(visitor ? { cookie: 'local_visitor=1' } : {}) },
@@ -161,8 +73,8 @@ async function readPage(route: string, lang: string, visitor: boolean, width: nu
   };
   await collect('opened');
   const steps = await page.eval<string[]>(`[...document.querySelectorAll('[data-step]')].map((e) => e.dataset.step)`);
-  const reached = hasForm ? await explore(page, collect) : [];
-  return { readings, steps, reached, status: res.status, route, lang, visitor, width };
+  const { reached, stuck } = await explore(page, collect, { pairs: width === WIDTHS[0] });
+  return { readings, steps, reached, stuck, forms, status: res.status, route, lang, visitor, width };
 }
 
 let cache: Promise<Read[]> | undefined;
@@ -234,14 +146,24 @@ test('AC18: <html lang> and dir say the language of the page, in every offered l
   assert.match(await english.text(), /<html[^>]*lang="en"[^>]*dir="ltr"|<html[^>]*dir="ltr"[^>]*lang="en"/);
 });
 
-test('AC15: every step of a form is reached by the drive, and every control of it was tried', { timeout: 600_000 }, async () => {
-  const forms = (await everything()).filter((r) => r.steps.length > 0 && !r.visitor);
-  assert.ok(forms.length > 0, 'no page with a form was driven');
-  for (const r of forms) {
+test('AC15: every step of every form is reached, by a button, with a plausible value', { timeout: 900_000 }, async () => {
+  const all = await everything();
+  const withSteps = all.filter((r) => r.steps.length > 0 && !r.visitor);
+  assert.ok(withSteps.length > 0, 'no page with a form was driven');
+  for (const r of all) {
     const missed = r.steps.filter((s) => !r.reached.includes(s));
-    assert.deepEqual(missed, [], `${r.route} (${r.width} px): step(s) ${missed} are on the page and no [data-go] button leads to them`);
-    assert.ok(r.readings.length > r.steps.length * 3, `${r.route}: the drive changed almost nothing (${r.readings.length} readings)`);
+    assert.deepEqual(missed, [], `${r.route} (${r.width} px): step(s) ${missed} are on the page and no button opened them. ${r.stuck.join(' | ')}`);
+    assert.deepEqual(r.stuck, []);
   }
+  for (const r of withSteps) assert.ok(r.readings.length > r.steps.length * 3, `${r.route}: the drive changed almost nothing (${r.readings.length} readings)`);
+});
+
+test('AC15: every conditional that draws words is reached, and its words were seen in Hindi', { timeout: 900_000 }, async () => {
+  const all = (await everything()).filter((r) => r.lang === 'hi');
+  const text = all.flatMap((r) => r.readings.flatMap((x) => x.seen.map((s) => s.text))).join('\n');
+  const entries = KNOWN.flatMap((k) => k.reaches.map((key) => ({ where: `${k.file}: ${k.condition}`, key })));
+  const unseen = entries.filter((e) => !text.includes(t(e.key, 'hi'))).map((e) => `${e.where} shows "${e.key}", never seen`);
+  assert.deepEqual([...new Set(unseen)], [], 'a conditional the drive does not reach: drive it, or fix test/helpers/explore.ts');
 });
 
 /**

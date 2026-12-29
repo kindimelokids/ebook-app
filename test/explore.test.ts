@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { launchChrome, type Browser } from './helpers/chrome.ts';
 import { COLLECT_SEEN, type Seen } from './helpers/rendered.ts';
 import { explore } from './helpers/explore.ts';
-import { findConditionals, KNOWN } from './helpers/conditionals.ts';
 
 let chrome: Browser;
 before(async () => {
@@ -68,10 +67,4 @@ test('AC15 / Medium 2: a step no input opens is named, with the field it was wai
   assert.equal(r.stuck.length, 1);
   assert.match(r.stuck[0], /step b/);
   assert.match(r.stuck[0], /pages/);
-});
-
-test('AC15 (d): the conditionals in the source are listed, so one the drive cannot reach is named', () => {
-  const key = (c: { file: string; condition: string }) => `${c.file}: ${c.condition}`;
-  const found = findConditionals().map(key).sort();
-  assert.deepEqual(found, KNOWN.map(key).sort(), 'a conditional that draws words is not in KNOWN (test/helpers/conditionals.ts), or one listed is gone');
 });
