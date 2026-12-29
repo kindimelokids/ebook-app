@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { put, remove } from '../blob-store/index.ts';
+import { get, put, remove } from '../blob-store/index.ts';
 import { schemaProblem, type BookContent, type Profile } from '../book-model/index.ts';
 import { migrate, query, tx } from '../db/index.ts';
 
@@ -166,4 +166,26 @@ export async function version(versionId: string): Promise<StoredVersion | null> 
     checkRecord: v.check_record as CheckRecord | null,
     files: files.map((f) => ({ format: f.format as 'screen', key: String(f.blob_key) })),
   };
+}
+
+export type ScreenPdfAnswer = { pdf: Uint8Array; title: string } | { refused: 'not-found' } | { refused: 'file-missing' };
+
+/**
+ * The screen PDF of `versionId` for its book's owner, read `fresh` (ADR 0006), with the book's title. Another user's version and an id
+ * no version has answer the same `not-found`, and read no file; a kept version whose file is gone answers `file-missing` and remakes
+ * nothing. The local download's read only: milestone B's `download` link replaces it (feature 08 plan, `p6-f08-04`).
+ */
+export async function screenPdf(userId: string, versionId: string): Promise<ScreenPdfAnswer> {
+  const [row] = await query(
+    `select f.blob_key, v.content -> 'cover' ->> 'title' as title
+       from library_versions v
+       join library_books b on b.book_id = v.book_id
+       join library_files f on f.version_id = v.version_id and f.format = 'screen'
+      where v.version_id = $1 and b.user_id = $2`,
+    [versionId, userId],
+  );
+  if (!row) return { refused: 'not-found' };
+  const pdf = await get(PREFIX, String(row.blob_key), { fresh: true });
+  if (!pdf) return { refused: 'file-missing' };
+  return { pdf, title: String(row.title ?? '') };
 }

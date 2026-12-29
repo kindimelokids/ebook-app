@@ -144,7 +144,7 @@ for (const mode of ['production', undefined]) {
     await query('alter table library_versions rename to library_versions_hidden');
     if (mode === undefined) delete process.env.APP_MODE;
     else process.env.APP_MODE = mode;
-    for (const headers of [{}, { cookie: 'local_visitor=1' }]) {
+    for (const headers of [{}, { cookie: 'local_visitor=1' }] as Record<string, string>[]) {
       const res = await download(versionId, headers);
       assert.equal(res.status, 404);
       assert.equal(await res.text(), notFound, 'the same answer as a version that does not exist');
