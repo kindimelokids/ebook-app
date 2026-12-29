@@ -4,11 +4,14 @@ export const BOOK_TYPES = ['course', 'reference', 'howto', 'picture'] as const;
 export const TIERS = ['basic', 'standard', 'premium'] as const;
 export const LEVELS = ['child', 'teen', 'adult', 'expert'] as const;
 export const EXTRAS = ['mcq', 'qna', 'checklist', 'tips', 'worksheets'] as const;
+/** The form's steps, in order. */
+export const STEPS = ['topic', 'shape', 'extras'] as const;
 
 export type BookType = (typeof BOOK_TYPES)[number];
 export type Tier = (typeof TIERS)[number];
 export type Level = (typeof LEVELS)[number];
 export type Extra = (typeof EXTRAS)[number];
+export type Step = (typeof STEPS)[number];
 
 export type FormState = {
   topic: string;

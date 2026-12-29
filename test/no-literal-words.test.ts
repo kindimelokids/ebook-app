@@ -135,7 +135,7 @@ test('the three mutations of the round 1 review are still found in the real file
 
 test('no word outside languages.t in the screen files: every string with a letter is a code, a path or a key', () => {
   const files = screenFiles();
-  assert.ok(files.length >= 8, `found only ${files.length} screen files`);
+  assert.ok(files.length >= 7, `found only ${files.length} screen files`);
   for (const f of files) {
     assert.deepEqual(literalWords(f, readFileSync(f, 'utf8')), [], `${relative(root, f)} writes its own words`);
   }

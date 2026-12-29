@@ -4,7 +4,7 @@ import { OrderForm } from './order-form.tsx';
 
 /** The new-book screen: the order form in the app's frame, in the language the page is shown in. */
 export function OrderFormScreen({ lang }: { lang: Lang }) {
-  const steps = (['rail.idea', 'rail.price', 'rail.making', 'rail.ready'] as const).map((k) => t(k, lang));
+  const steps = [t('rail.idea', lang), t('rail.price', lang), t('rail.making', lang), t('rail.ready', lang)];
   return (
     <div dir={dir(lang)}>
       <AppShell

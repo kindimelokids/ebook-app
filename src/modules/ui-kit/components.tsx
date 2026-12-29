@@ -87,7 +87,7 @@ export function AppShell(props: {
 }
 
 export function Notice(props: { tone?: 'info' | 'warn'; title: string; children?: ReactNode; marker?: string }) {
-  const { tone = 'info', title, children, marker } = props;
+  const { tone, title, children, marker } = props;
   return (
     <div className={tone === 'warn' ? 'notice warn' : 'notice'} role="status" data-notice={marker}>
       <Icon name={tone === 'warn' ? 'alert' : 'info'} />

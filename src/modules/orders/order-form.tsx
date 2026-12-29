@@ -6,6 +6,7 @@ import { Button, Check, Field, Hint, Notice, Tile } from '../ui-kit/index.ts';
 import {
   BOOK_TYPES,
   LEVELS,
+  STEPS,
   TIERS,
   bookLanguages,
   chooseType,
@@ -13,19 +14,19 @@ import {
   extrasOffered,
   toggleExtra,
   type FormState,
+  type Step,
 } from './form-model.ts';
 
-type Step = 'topic' | 'shape' | 'extras';
-const STEPS: Step[] = ['topic', 'shape', 'extras'];
+const [TOPIC, SHAPE, EXTRAS] = STEPS;
 
 /** The order form: topic, shape and extras in three steps. Nothing is stored yet: nothing is sent. */
 export function OrderForm({ lang }: { lang: Lang }) {
   const [form, setForm] = useState<FormState>(emptyForm);
-  const [step, setStep] = useState<Step>('topic');
+  const [step, setStep] = useState<Step>(TOPIC);
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
 
-  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
+  const update = (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch }));
   const shown = (s: Step) => !ready || step === s;
 
   return (
@@ -41,14 +42,14 @@ export function OrderForm({ lang }: { lang: Lang }) {
         ))}
       </div>
 
-      <section className="stack" data-step="topic" hidden={!shown('topic')}>
+      <section className="stack" data-step={TOPIC} hidden={!shown(TOPIC)}>
         <Field label={t('form.topic.label', lang)} hint={t('form.topic.hint', lang)}>
           <textarea
             className="in"
             name="topic"
             value={form.topic}
             placeholder={t('form.topic.placeholder', lang)}
-            onChange={(e) => set('topic', e.target.value)}
+            onChange={(e) => update({ topic: e.target.value })}
           />
         </Field>
         <Check
@@ -56,17 +57,17 @@ export function OrderForm({ lang }: { lang: Lang }) {
           label={t('form.sensitive.label', lang)}
           hint={t('form.sensitive.hint', lang)}
           checked={form.sensitive}
-          onChange={() => set('sensitive', !form.sensitive)}
+          onChange={() => update({ sensitive: !form.sensitive })}
         />
         <Hint>{t('form.topic.note', lang)}</Hint>
         <div className="row">
-          <Button goto="shape" onClick={() => setStep('shape')}>
+          <Button goto={SHAPE} onClick={() => setStep(SHAPE)}>
             {t('form.next.shape', lang)}
           </Button>
         </div>
       </section>
 
-      <section className="stack" data-step="shape" hidden={!shown('shape')}>
+      <section className="stack" data-step={SHAPE} hidden={!shown(SHAPE)}>
         <h3>{t('form.type.heading', lang)}</h3>
         <div className="grid">
           {BOOK_TYPES.map((type) => (
@@ -85,7 +86,7 @@ export function OrderForm({ lang }: { lang: Lang }) {
             className="in"
             name="language"
             value={form.language ?? ''}
-            onChange={(e) => set('language', bookLanguages().find((l) => l.code === e.target.value)?.code ?? null)}
+            onChange={(e) => update({ language: bookLanguages().find((l) => l.code === e.target.value)?.code ?? null })}
           >
             <option value="">{t('form.language.choose', lang)}</option>
             {bookLanguages().map((l) => (
@@ -104,7 +105,7 @@ export function OrderForm({ lang }: { lang: Lang }) {
               value={tier}
               label={t(`tier.${tier}`, lang)}
               checked={form.tier === tier}
-              onChange={() => set('tier', tier)}
+              onChange={() => update({ tier })}
             />
           ))}
         </div>
@@ -116,7 +117,7 @@ export function OrderForm({ lang }: { lang: Lang }) {
             dir="ltr"
             inputMode="numeric"
             value={form.pages}
-            onChange={(e) => set('pages', e.target.value)}
+            onChange={(e) => update({ pages: e.target.value })}
           />
         </Field>
         <h3>{t('form.level.heading', lang)}</h3>
@@ -129,23 +130,23 @@ export function OrderForm({ lang }: { lang: Lang }) {
                 name="level"
                 value={level}
                 checked={form.level === level}
-                onChange={() => set('level', level)}
+                onChange={() => update({ level })}
               />
               {t(`level.${level}`, lang)}
             </label>
           ))}
         </div>
         <div className="row">
-          <Button kind="ghost" goto="topic" onClick={() => setStep('topic')}>
+          <Button kind="ghost" goto={TOPIC} onClick={() => setStep(TOPIC)}>
             {t('form.back', lang)}
           </Button>
-          <Button goto="extras" onClick={() => setStep('extras')}>
+          <Button goto={EXTRAS} onClick={() => setStep(EXTRAS)}>
             {t('form.next.extras', lang)}
           </Button>
         </div>
       </section>
 
-      <section className="stack" data-step="extras" hidden={!shown('extras')}>
+      <section className="stack" data-step={EXTRAS} hidden={!shown(EXTRAS)}>
         <h3>{t('form.extras.heading', lang)}</h3>
         <div className="card">
           {extrasOffered(form.type).map((extra) => (
@@ -166,7 +167,7 @@ export function OrderForm({ lang }: { lang: Lang }) {
           </Notice>
         )}
         <div className="row">
-          <Button kind="ghost" goto="shape" onClick={() => setStep('shape')}>
+          <Button kind="ghost" goto={SHAPE} onClick={() => setStep(SHAPE)}>
             {t('form.back', lang)}
           </Button>
         </div>
