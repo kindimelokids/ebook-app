@@ -25,7 +25,7 @@ test('AC19: npm test runs every test file under test/ and under tests/, and no h
     writeFileSync(join(dir, 'deeper', 'probe.test.ts'), '');
     writeFileSync(join(dir, 'support.ts'), '');
     const files = matched().map((f) => f.split('\\').join('/'));
-    assert.ok(files.includes('test/npm-test-globs.test.ts'), 'a test under test/ is not run');
+    assert.ok(files.includes('test/package-scripts.test.ts'), 'a test under test/ is not run');
     const here = `tests/throwaway-${process.pid}`;
     assert.ok(files.includes(`${here}/probe.test.ts`), 'a test under tests/<dir>/ is not run');
     assert.ok(files.includes(`${here}/deeper/probe.test.ts`), 'a test under tests/<dir>/<dir>/ is not run');
