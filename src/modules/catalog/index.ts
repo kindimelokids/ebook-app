@@ -30,7 +30,7 @@ const MIN_PAGES = 24;
 const migrations = fileURLToPath(new URL('./migrations', import.meta.url));
 const seedFile = fileURLToPath(new URL('./seed.json', import.meta.url));
 
-type Terms = { id: number; maxPages: number; imageCount: number; chapterCap: number; since: number; prices: { INR: number; USD: number } };
+type Terms = { maxPages: number; imageCount: number; chapterCap: number; since: number; prices: { INR: number; USD: number } };
 
 /** Creates this module's tables. Start-up calls it once, after `db.connect`. */
 export const setup = (): Promise<void> => migrate('catalog', migrations);
@@ -38,7 +38,7 @@ export const setup = (): Promise<void> => migrate('catalog', migrations);
 /** The current terms of a tier: its latest row and the prices that came with it, read in one statement. */
 async function current(tierId: string): Promise<Terms | null> {
   const rows = await query(
-    `select t.id, t.max_pages, t.image_count, t.chapter_cap, t.since, p.currency, p.minor
+    `select t.max_pages, t.image_count, t.chapter_cap, t.since, p.currency, p.minor
        from catalog_tiers t join catalog_prices p on p.terms_id = t.id
       where t.id = (select max(id) from catalog_tiers where tier_id = $1)`,
     [tierId],
@@ -48,7 +48,6 @@ async function current(tierId: string): Promise<Terms | null> {
   const prices = { INR: 0, USD: 0 };
   for (const r of rows) prices[r.currency as Currency] = Number(r.minor);
   return {
-    id: Number(first.id),
     maxPages: Number(first.max_pages),
     imageCount: Number(first.image_count),
     chapterCap: Number(first.chapter_cap),
