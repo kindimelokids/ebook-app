@@ -1,0 +1,125 @@
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { migrate, query } from '../db/index.ts';
+import { pageRange, schemaProblem, validate, type BookContent, type PartRef } from '../book-model/index.ts';
+
+/** A part a failure names: a chapter or the back cover as `book-model` names them, else a top-level part (`cover`, `copyrightPage`, `createdAt`) or `book`, the whole book. */
+export type FailurePart = PartRef | string;
+
+/** One part that fails one free check, and what the check found there. */
+export type Failure = { partRef: FailurePart; check: 'schema' | 'page-count' | 'overflow' | 'image-missing'; detail: Record<string, unknown> };
+
+/** The answer: `passed` exactly when no check found a failure. */
+export type FreeChecksReport = { passed: boolean; failures: Failure[] };
+
+/** The page count of each file made so far. Only the screen PDF is checked here (feature-04 AC13). */
+export type PageCounts = { screen: number };
+
+/** A fixed box a text did not fit, as `render` lists it (ADR 0003 Decision 5). */
+export type Overflow = { partRef: FailurePart; neededPt: number; boxPt: number };
+
+/** What a cost belongs to, as `metering` writes it; a report is kept for the book, job and attempt of its `costRef`. */
+export type CostRef = { bookId?: string; jobId?: string; attempt?: number; orderRef?: string };
+
+/** `createdAt` is the `Version.createdAt` the version will carry; required, and a missing or malformed one fails the `schema` check (A24). */
+export type FreeChecksContext = { costRef?: CostRef; createdAt: string };
+
+// A path, not a `new URL` of the folder: the bundler reads a `new URL` as an asset to resolve, and a folder is none.
+const migrations = join(dirname(fileURLToPath(import.meta.url)), 'migrations');
+
+/** Creates this module's tables. Start-up calls it once, after `db.connect`. */
+export const setup = (): Promise<void> => migrate('validator', migrations);
+
+type Json = Record<string, any>;
+
+const isObject = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** The part of a book a `book-model` problem's path is in: "body.chapters[2].extras" is chapter 2, "backCover.description" the back cover. */
+function partOf(path: string): FailurePart {
+  const chapter = /^body\.chapters\[(\d+)\]/.exec(path);
+  if (chapter) return { kind: 'chapter', chapter: Number(chapter[1]) };
+  if (path === 'backCover' || path.startsWith('backCover.') || path.startsWith('backCover[')) return { kind: 'back-cover' };
+  return /^[^.[]+/.exec(path)?.[0] ?? 'content';
+}
+
+/** The content against `book-model`, and the `createdAt` its year rule reads: without a good one the check fails (A24). */
+function schemaFailures(content: unknown, createdAt: unknown): Failure[] {
+  const failures: Failure[] = [];
+  const badTime = typeof createdAt !== 'string' || schemaProblem(createdAt, { type: 'string', format: 'date-time' }) !== null;
+  if (badTime) {
+    failures.push({ partRef: 'createdAt', check: 'schema', detail: { part: 'createdAt', problem: 'createdAt is missing or is not a date-time, so the content cannot be checked' } });
+  }
+  const result = validate(content, badTime ? '' : (createdAt as string));
+  if (!result.valid) {
+    for (const { part, problem } of result.problems) {
+      if (part !== 'createdAt') failures.push({ partRef: partOf(part), check: 'schema', detail: { part, problem } });
+    }
+  }
+  return failures;
+}
+
+/** The screen PDF has N to N+2 pages, N the pages ordered: a count of the whole book (N3). */
+function pageCountFailures(content: unknown, pageCounts: unknown): Failure[] {
+  const ordered = isObject(content) && isObject(content.profile) ? content.profile.pagesOrdered : undefined;
+  if (!Number.isInteger(ordered) || ordered < 1) return [];
+  const [min, max] = pageRange(ordered);
+  const pages = isObject(pageCounts) ? pageCounts.screen : undefined;
+  if (Number.isInteger(pages) && pages >= min && pages <= max) return [];
+  return [{ partRef: 'book', check: 'page-count', detail: { pages, ordered, min, max } }];
+}
+
+/** Every text that did not fit its fixed box fails, each on its own part. */
+const overflowFailures = (overflows: readonly Overflow[]): Failure[] =>
+  overflows.map(({ partRef, neededPt, boxPt }) => ({ partRef, check: 'overflow', detail: { neededPt, boxPt } }));
+
+/** A picture is there when its place holds an image with an asset: one that was never made, or could not be, has none. */
+const hasPicture = (image: unknown): boolean => isObject(image) && typeof image.asset === 'string' && image.asset.trim() !== '';
+
+/** Each place the Course template fills holds a made picture; a figure left `null` is an unfilled optional place, not a missing picture. */
+function imageFailures(content: unknown): Failure[] {
+  const failures: Failure[] = [];
+  const miss = (partRef: FailurePart, place: string): void => {
+    failures.push({ partRef, check: 'image-missing', detail: { place } });
+  };
+  if (!isObject(content)) return failures;
+  if (!hasPicture(isObject(content.cover) ? content.cover.image : undefined)) miss('cover', 'cover.image');
+  const chapters = isObject(content.body) && Array.isArray(content.body.chapters) ? content.body.chapters : [];
+  chapters.forEach((chapter: unknown, i: number) => {
+    if (!isObject(chapter)) return;
+    const partRef: PartRef = { kind: 'chapter', chapter: i };
+    if (!hasPicture(chapter.openerImage)) miss(partRef, `body.chapters[${i}].openerImage`);
+    const sections = Array.isArray(chapter.sections) ? chapter.sections : [];
+    sections.forEach((section: unknown, j: number) => {
+      const figure = isObject(section) ? section.figure : undefined;
+      if (figure !== null && figure !== undefined && !hasPicture(isObject(figure) ? figure.image : undefined)) miss(partRef, `body.chapters[${i}].sections[${j}].figure`);
+    });
+  });
+  return failures;
+}
+
+/**
+ * The free checks that decide whether a book can be delivered: the content against `book-model` (`schema`), the screen PDF's page count
+ * within N to N+2 (`page-count`), every overflowing fixed box (`overflow`) and every picture place left empty (`image-missing`).
+ * Every failing part is named, so the caller can regenerate it. When `ctx.costRef` names a book, the report is kept in `validator_reports`
+ * with that book, job and attempt.
+ */
+export async function freeChecks(content: BookContent, pageCounts: PageCounts, overflows: readonly Overflow[], ctx: FreeChecksContext): Promise<FreeChecksReport> {
+  const failures = [
+    ...schemaFailures(content, ctx?.createdAt),
+    ...pageCountFailures(content, pageCounts),
+    ...overflowFailures(overflows),
+    ...imageFailures(content),
+  ];
+  const report: FreeChecksReport = { passed: failures.length === 0, failures };
+  const ref = ctx?.costRef;
+  if (ref?.bookId !== undefined) {
+    await query('insert into validator_reports (book_id, job_id, attempt, passed, failures) values ($1, $2, $3, $4, $5)', [
+      ref.bookId,
+      ref.jobId ?? null,
+      ref.attempt ?? null,
+      report.passed,
+      JSON.stringify(failures),
+    ]);
+  }
+  return report;
+}
