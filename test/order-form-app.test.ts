@@ -346,3 +346,54 @@ test('AC5: an address naming an order that is no one\'s, or unknown, opens an em
   assert.equal(await page.eval<string>(`document.querySelector('textarea[name=topic]').value`), '');
   assert.equal(await exists(page, 'input[name=type]:checked'), false);
 });
+
+// round 1 High 1: a count typed where the tier gives no range (none chosen, or the kept one off sale) is told "at least 24 pages".
+const MIN_WORDS = { en: 'At least 24 pages.', hi: 'कम से कम 24 पन्ने।' } as const;
+for (const lang of ['en', 'hi'] as const) {
+  test(`round 1 High 1 (${lang}): a count typed before any tier is chosen shows "at least 24 pages" and the form stays`, { timeout: 120_000 }, async () => {
+    const page = await open('/new', lang);
+    await type(page, 'textarea[name=topic]', lang === 'hi' ? 'कोई विषय' : 'bees');
+    await go(page, 'shape');
+    await type(page, 'input[name=pages]', '5');
+    assert.equal(await textOf(page, '[data-error=pages]'), MIN_WORDS[lang]);
+    assert.equal(await page.eval<string>(`document.querySelector('textarea[name=topic]').value`), lang === 'hi' ? 'कोई विषय' : 'bees', 'the answers were lost');
+    assert.equal(await exists(page, '[data-order-form]'), true);
+    await type(page, 'input[name=pages]', '30.5');
+    assert.match(await textOf(page, '[data-error=pages]'), new RegExp(MIN_WORDS[lang].replace('.', '\\.')));
+    await type(page, 'input[name=pages]', '30');
+    assert.equal(await exists(page, '[data-error=pages]'), false);
+    if (lang === 'hi') {
+      await type(page, 'input[name=pages]', '5');
+      assert.doesNotMatch(await textOf(page, '[data-error=pages]'), /\p{Script=Latin}/u);
+    }
+  });
+
+  test(`round 1 High 1 (${lang}): a kept order whose tier is no longer for sale opens with the same message, and the form stays`, { timeout: 120_000 }, async () => {
+    const [{ order_id: id }] = await rowsOf('select order_id from orders_orders order by created_at desc limit 1');
+    assert.ok(id, 'no kept order to reopen');
+    await rowsOf(`update orders_orders set form = jsonb_set(jsonb_set(form, '{tier}', '"standard"'), '{pages}', '"5"') where order_id = $1`, [id]);
+    const page = await open(`/new?order=${id}`, lang);
+    await go(page, 'shape');
+    assert.equal(await textOf(page, '[data-error=pages]'), MIN_WORDS[lang]);
+    assert.equal(await exists(page, 'input[name=tier]:checked'), false, 'a tier not for sale was shown as chosen');
+  });
+}
+
+test('round 1 Medium 2: a type or a tier left out is named next to its tiles, in English and in Hindi', { timeout: 120_000 }, async () => {
+  for (const lang of ['en', 'hi'] as const) {
+    const page = await open('/new', lang);
+    await goOnFromTheLastStep(page);
+    await answered(page);
+    for (const field of ['type', 'tier']) {
+      const where = `[data-step=shape] [data-error=${field}]`;
+      assert.ok(await exists(page, where), `${lang}: no message by the ${field} tiles`);
+      const message = await textOf(page, where);
+      assert.equal(message, (await textOf(page, `[data-notice=form-incomplete]`)).includes(message) ? message : '', `${lang}: the notice and the tiles say different things`);
+      if (lang === 'hi') assert.doesNotMatch(message, /\p{Script=Latin}/u, field);
+    }
+    await go(page, 'shape');
+    await click(page, 'input[name=type][value=course]');
+    assert.equal(await exists(page, '[data-error=type]'), false, `${lang}: the message stays after a type is chosen`);
+    assert.ok(await exists(page, '[data-error=tier]') === false, `${lang}: a change of the form keeps every old message`);
+  }
+});

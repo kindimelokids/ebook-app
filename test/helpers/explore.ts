@@ -137,7 +137,21 @@ export async function explore(
   for (let f = 0; f < forms; f++) {
     const controls = (await page.eval<Listed[]>(listControls(f))) ?? [];
 
-    for (const c of controls) {
+    /**
+     * The form as it opened, nothing chosen yet: each button that is no step button is pressed once, even in a step that is hidden (a
+     * click on it works the same), so that what a form says to an empty order is read, radios included: the drive cannot clear one later.
+     */
+    for (const label of await page.eval<string[]>(`(() => { ${FORM(f)} return [...form.querySelectorAll('button')].filter((b) => !b.dataset.go && !b.disabled).map((b) => (b.textContent || '').trim().slice(0, 30)); })()`)) {
+      await page.eval(`(() => { ${FORM(f)} [...form.querySelectorAll('button')].find((b) => !b.dataset.go && !b.disabled && (b.textContent || '').trim().slice(0, 30) === ${q(label)})?.click(); })()`);
+      await sleep(120);
+      await waitUntil(page, `!document.querySelector('[aria-busy=true]')`, 8000);
+      await keepPage();
+      await collect(`form as opened, pressed "${label}"`);
+    }
+
+    /** Number boxes first: while no tier is chosen, a count has no range to be shown against. */
+    const inOrder = [...controls].sort((a, b) => Number(b.kind === 'number') - Number(a.kind === 'number'));
+    for (const c of inOrder) {
       for (const v of valuesOf(c)) {
         if (await page.eval<boolean>(apply(f, c, v))) await collect(`${c.name || c.kind}=${v.slice(0, 12)}`);
       }

@@ -18,6 +18,9 @@ import {
   parseForm,
   type FormState,
 } from '../src/modules/orders/form-model.ts';
+import { problemText } from '../src/modules/orders/problem-words.ts';
+import { t } from '../src/modules/languages/index.ts';
+import hi from '../src/modules/languages/catalogue/hi.ts';
 
 test('the form offers the four book types, three tiers, four reader levels and five extras', () => {
   assert.deepEqual([...BOOK_TYPES], ['course', 'reference', 'howto', 'picture']);
@@ -161,4 +164,25 @@ test('AC1: parseForm lets a language the core does not offer through, for the dr
   assert.equal(parseForm(ok)?.language, 'fr');
   assert.equal(parseForm({ ...ok, language: 7 }), null);
   assert.equal(parseForm({ ...ok, tier: 'gold' }), null);
+});
+
+test('round 1 High 1: with no tier to give a range, the page-count message is "at least 24 pages" in each language, and says so without a range', () => {
+  const none = { field: 'pages', reason: 'too-few', tier: null, range: null } as const;
+  assert.equal(problemText(none, 'en'), 'At least 24 pages.');
+  assert.equal(problemText(none, 'hi'), 'कम से कम 24 पन्ने।');
+  const notWhole = { field: 'pages', reason: 'not-whole', tier: null, range: null } as const;
+  assert.equal(problemText(notWhole, 'en'), 'The number of pages must be a whole number. At least 24 pages.');
+  assert.equal(problemText(notWhole, 'hi'), `${t('form.error.pages.whole', 'hi')} कम से कम 24 पन्ने।`);
+  const ranged = { field: 'pages', reason: 'too-many', tier: 'basic', range: [24, 50] } as const;
+  assert.equal(problemText(ranged, 'en'), 'Basic: 24 to 50 pages.');
+  assert.equal(problemText(ranged, 'hi'), 'बेसिक: 24 से 50 पन्ने।');
+});
+
+test('round 1 High 1: no word of the form\'s messages is English in Hindi, each placeholder aside', () => {
+  const keys = Object.keys(hi).filter((k) => k.startsWith('form.error.'));
+  assert.ok(keys.length >= 12, `only ${keys.length} messages found`);
+  for (const key of keys) {
+    const words = (hi as Record<string, string>)[key].replace(/\{\w+\}/g, '');
+    assert.doesNotMatch(words, /\p{Script=Latin}/u, key);
+  }
 });
