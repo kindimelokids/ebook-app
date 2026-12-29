@@ -1,9 +1,11 @@
 // p6-f02-06 behaviour, written first. Run: node --test tests/f02-quote/*.test.ts
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { appRoot, fakeClock, newCatalog, spec } from './support.ts';
+import { appRoot, fakeClock, newCatalog, spec, stopDb } from './support.ts';
+
+after(stopDb);
 
 const EXTRAS = ['mcq', 'qna', 'checklist', 'tips', 'worksheets'];
 
