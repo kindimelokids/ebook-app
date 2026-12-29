@@ -285,14 +285,15 @@ test('AC5: the local text AI refuses the first listed category for the refuse wo
   await assert.rejects(ask(LOCAL_WORDS.unavailable));
 });
 
-test('round 1 Medium 4: a shell AI_LIVE=on and a shell key never reach a test app: the helper blanks them, only a test that passes them opts in', { timeout: 150_000 }, async () => {
+test('round 1 Medium 4: a shell AI_LIVE=on and a shell key never reach a test app: the helper blanks them, only a test that passes them opts in', { timeout: 420_000 }, async () => {
   const names = ['AI_LIVE', 'AI_API_KEY', 'DEEPSEEK_API_KEY', 'AI_BASE_URL'] as const;
   const was = Object.fromEntries(names.map((n) => [n, process.env[n]]));
   const before = trapped;
   Object.assign(process.env, { AI_LIVE: 'on', AI_API_KEY: KEY, DEEPSEEK_API_KEY: KEY, AI_BASE_URL: trapUrl });
   let leaky: Server | undefined;
   try {
-    leaky = await startApp({ APP_MODE: 'local' });
+    // the built app: a second `next dev` cannot run beside the shared one of this file
+    leaky = await startApp({ APP_MODE: 'local' }, 'built');
     const page = await openForm(leaky.url);
     await askToGoOn(page, `a book of ${LOCAL_WORDS.refuse}`, 'en');
     await answered(page);

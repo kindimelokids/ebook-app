@@ -37,7 +37,8 @@ function build(next: string, env: NodeJS.ProcessEnv): Promise<void> {
  * keep the test run alive (the pipes are let go) and is killed when the run ends.
  * The app gets a fresh temporary `LOCAL_PG_DIR`, a free `LOCAL_PG_PORT` and an empty `DATABASE_URL`, so a `DATABASE_URL` in the
  * developer's shell or `.env.local` is never reached (Next's env loading leaves a variable that is set, even to '', alone). The
- * folder is removed by `stop()` and, for an app nobody stopped, when the run ends.
+ * folder is removed by `stop()` and, for an app nobody stopped, when the run ends. `AI_LIVE` and the AI keys are blanked the same way: a shell or
+ * `.env.local` setting never makes a test app call a provider; only a test that passes them in `env` opts in (coordinator exception to rule 6, 2026-12-29).
  * With `mode` `'built'` the app is the production one: `next build` runs first (the build starts no database), then `next start`.
  * The build makes the app of the checkout's `.next`, so a test that builds runs alone, as every suite does.
  */
@@ -46,7 +47,7 @@ export async function startApp(env: Record<string, string> = { APP_MODE: 'local'
   const pgPort = await freePort();
   const pgDir = mkdtempSync(join(tmpdir(), 'ebook-app-pg-'));
   const next = fileURLToPath(new URL('../../node_modules/next/dist/bin/next', import.meta.url));
-  const childEnv = { ...process.env, LOCAL_PG_DIR: pgDir, LOCAL_PG_PORT: String(pgPort), DATABASE_URL: '', ...env, NEXT_TELEMETRY_DISABLED: '1' };
+  const childEnv = { ...process.env, LOCAL_PG_DIR: pgDir, LOCAL_PG_PORT: String(pgPort), DATABASE_URL: '', AI_LIVE: '', AI_API_KEY: '', DEEPSEEK_API_KEY: '', ...env, NEXT_TELEMETRY_DISABLED: '1' };
   if (mode === 'built') {
     try {
       await build(next, childEnv);
