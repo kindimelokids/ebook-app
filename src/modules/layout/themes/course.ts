@@ -1,0 +1,133 @@
+import type { Colour, ColourName, FontFile, Page, PlaceRef, StyleName, TextStyle } from '../types.ts';
+
+/**
+ * The Course / workbook theme: `design/book-themes/course-workbook/tokens.md`, and for Devanagari
+ * `design/book-themes/indian-languages/tokens.md` §Hindi. Every value is the token's; nothing here is measured or chosen anew.
+ */
+
+export const page: Page = {
+  widthMm: 210,
+  heightMm: 297,
+  bleedMm: 0,
+  margins: { topMm: 22, bottomMm: 24, innerMm: 20, outerMm: 15 },
+  headFromEdgeMm: 13.5,
+  columns: { mainMm: 118, sideMm: 50, gapMm: 7 },
+};
+
+/**
+ * The CMYK values are the plain device conversion of the RGB value, black as K only. The colour-managed conversion waits for
+ * the printers' profile (ADR 0003 Decision 4, E9 UNVERIFIED); these numbers are then replaced here.
+ */
+export const colours: Record<ColourName, Colour> = {
+  ink: { rgb: '#000000', cmyk: [0, 0, 0, 100] },
+  paper: { rgb: '#FFFFFF', cmyk: [0, 0, 0, 0] },
+  accent: { rgb: '#0B5C63', cmyk: [89, 7, 0, 61] },
+  accentTint: { rgb: '#E2F0F0', cmyk: [6, 0, 0, 6] },
+  key: { rgb: '#F4B740', cmyk: [0, 25, 74, 4] },
+  keyTint: { rgb: '#FDF1D8', cmyk: [0, 5, 15, 1] },
+  write: { rgb: '#EBEBEB', cmyk: [0, 0, 0, 8] },
+  rule: { rgb: '#7A7A7A', cmyk: [0, 0, 0, 52] },
+};
+
+export const spacingMm = { steps: [1.5, 3, 4.5, 6, 9, 12, 18], radius: 2, ruleHair: 0.25, rule: 0.5, ruleBar: 1.5, writeLine: 8 } as const;
+
+/** The theme's two font roles, per script. Latin is the course theme's; Devanagari the Indian-language tokens' Hindi row. */
+const families: Record<'Latn' | 'Deva', { body: string[]; head: string[] }> = {
+  Latn: { body: ['Charter'], head: ['Avenir Next'] },
+  Deva: {
+    body: ['Devanagari Sangam MN', 'Kohinoor Devanagari', 'Charter'],
+    head: ['Kohinoor Devanagari', 'Devanagari Sangam MN', 'Avenir Next'],
+  },
+};
+
+/** The files of each family. They are this Mac's system fonts, as the tokens say; the production fonts are a pre-launch item (f12 plan Risk 13). */
+const fontFiles: Record<string, string> = {
+  'Charter': '/System/Library/Fonts/Supplemental/Charter.ttc',
+  'Avenir Next': '/System/Library/Fonts/Avenir Next.ttc',
+  'Devanagari Sangam MN': '/System/Library/Fonts/Supplemental/Devanagari Sangam MN.ttc',
+  'Kohinoor Devanagari': '/System/Library/Fonts/Kohinoor.ttc',
+};
+
+const BOLD = 700;
+/** `--fw-heavy` is 800 in CSS; Avenir Next's Heavy face is 900 (ADR 0003 Decision 3, E14). */
+const HEAVY = 900;
+const LH_BODY = 1.4;
+const LH_TIGHT = 1.2;
+const LH_SOLID = 1;
+
+type Spec = { role: 'body' | 'head'; sizePt: number; lineHeight: number; weight?: number; italic?: boolean; colour?: ColourName; reversedOn?: ColourName };
+
+/** Each style by `style-spec.md` §Parts, sizes from §Type. Text of 24 pt or below is ink; white text only on the covers' accent ground (G8). */
+const specs: Record<StyleName, Spec> = {
+  coverTitle: { role: 'head', sizePt: 44, lineHeight: LH_TIGHT, weight: HEAVY, colour: 'paper', reversedOn: 'accent' },
+  coverSubtitle: { role: 'head', sizePt: 17, lineHeight: LH_TIGHT, colour: 'paper', reversedOn: 'accent' },
+  coverAuthor: { role: 'head', sizePt: 17, lineHeight: LH_TIGHT, weight: BOLD, colour: 'paper', reversedOn: 'accent' },
+  titlePageTitle: { role: 'head', sizePt: 30, lineHeight: LH_TIGHT, weight: HEAVY, colour: 'accent' },
+  titlePageSubtitle: { role: 'head', sizePt: 17, lineHeight: LH_TIGHT },
+  titlePageAuthor: { role: 'body', sizePt: 12.5, lineHeight: LH_BODY },
+  copyright: { role: 'body', sizePt: 10, lineHeight: LH_BODY },
+  contentsTitle: { role: 'head', sizePt: 17, lineHeight: LH_TIGHT, weight: HEAVY },
+  contentsChapter: { role: 'head', sizePt: 14, lineHeight: LH_TIGHT, weight: BOLD },
+  contentsSection: { role: 'body', sizePt: 11, lineHeight: LH_BODY },
+  chapterLabel: { role: 'head', sizePt: 96, lineHeight: LH_SOLID, weight: HEAVY, colour: 'accent' },
+  chapterTitle: { role: 'head', sizePt: 30, lineHeight: LH_TIGHT, weight: HEAVY, colour: 'accent' },
+  lead: { role: 'body', sizePt: 12.5, lineHeight: LH_BODY },
+  sectionHeading: { role: 'head', sizePt: 14, lineHeight: LH_TIGHT, weight: HEAVY },
+  body: { role: 'body', sizePt: 11, lineHeight: LH_BODY },
+  caption: { role: 'head', sizePt: 9, lineHeight: LH_TIGHT, italic: true },
+  calloutLabel: { role: 'head', sizePt: 10, lineHeight: LH_TIGHT, weight: HEAVY },
+  calloutText: { role: 'head', sizePt: 10, lineHeight: LH_TIGHT },
+  summaryLabel: { role: 'head', sizePt: 14, lineHeight: LH_TIGHT, weight: HEAVY },
+  extrasHeading: { role: 'head', sizePt: 17, lineHeight: LH_TIGHT, weight: HEAVY },
+  question: { role: 'body', sizePt: 11, lineHeight: LH_BODY, weight: BOLD },
+  option: { role: 'body', sizePt: 10, lineHeight: LH_TIGHT },
+  tableText: { role: 'head', sizePt: 10, lineHeight: LH_TIGHT },
+  answerKeyTitle: { role: 'head', sizePt: 17, lineHeight: LH_TIGHT, weight: HEAVY },
+  answerKeyHeading: { role: 'head', sizePt: 10, lineHeight: LH_TIGHT, weight: HEAVY },
+  answerKey: { role: 'body', sizePt: 10, lineHeight: LH_BODY },
+  runningHead: { role: 'head', sizePt: 9, lineHeight: LH_SOLID },
+  folio: { role: 'head', sizePt: 9, lineHeight: LH_SOLID, weight: BOLD },
+  backCoverTitle: { role: 'head', sizePt: 30, lineHeight: LH_TIGHT, weight: HEAVY, colour: 'paper', reversedOn: 'accent' },
+  backCoverText: { role: 'body', sizePt: 12.5, lineHeight: LH_BODY, colour: 'paper', reversedOn: 'accent' },
+  backCoverAuthor: { role: 'head', sizePt: 17, lineHeight: LH_TIGHT, weight: BOLD, colour: 'paper', reversedOn: 'accent' },
+};
+
+/** The scripts the theme has faces for. A book in another script fails here, naming it, rather than drawing missing letters. */
+function familiesFor(script: string): { body: string[]; head: string[] } {
+  if (script !== 'Latn' && script !== 'Deva') throw new Error(`the course theme has no fonts for the script "${script}"`);
+  return families[script];
+}
+
+/** Every style, resolved for the script; Devanagari has no italic, so its captions are upright (indian-languages tokens, `.cap`). */
+export function stylesFor(script: string): Record<StyleName, TextStyle> {
+  const roles = familiesFor(script);
+  const styles = {} as Record<StyleName, TextStyle>;
+  for (const [name, spec] of Object.entries(specs) as [StyleName, Spec][]) {
+    styles[name] = {
+      family: roles[spec.role],
+      sizePt: spec.sizePt,
+      lineHeight: spec.lineHeight,
+      weight: spec.weight ?? 400,
+      italic: (spec.italic ?? false) && script !== 'Deva',
+      colour: colours[spec.colour ?? 'ink'],
+      ...(spec.reversedOn ? { reversedOn: colours[spec.reversedOn] } : {}),
+    };
+  }
+  return styles;
+}
+
+export function fontsFor(script: string): FontFile[] {
+  const roles = familiesFor(script);
+  const names = [...new Set([...roles.body, ...roles.head])];
+  return names.map((family) => ({ family, path: fontFiles[family] }));
+}
+
+/** A length in millimetres as pixels at 300 ppi, rounded: the size a picture is made at (tokens.md §Image frames). */
+export const px = (mm: number): number => Math.round((mm * 300) / 25.4);
+
+/** Each image place's frame (tokens.md §Image frames). */
+export const frames: Record<PlaceRef, { widthMm: number; heightMm: number }> = {
+  'cover': { widthMm: 160, heightMm: 120 },
+  'chapter-opener': { widthMm: 175, heightMm: 105 },
+  'section-figure': { widthMm: 118, heightMm: 56 },
+};

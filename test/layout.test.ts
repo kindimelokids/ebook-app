@@ -1,11 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isAbsolute } from 'node:path';
-import { compose, imagePlaces, type RenderInput } from '../src/modules/layout/index.ts';
+import * as layout from '../src/modules/layout/index.ts';
+import { imagePlaces, type Format, type RenderInput } from '../src/modules/layout/index.ts';
+import type { BookContent } from '../src/modules/book-model/index.ts';
 import { t } from '../src/modules/languages/index.ts';
 import { sampleContent } from './helpers/course-book.ts';
 
 type Json = Record<string, any>;
+
+/** The tests change the sample content freely, as plain JSON. */
+const compose = (content: Json, format: Format, pictures?: ReadonlyMap<string, Uint8Array>) => layout.compose(content as BookContent, format, pictures);
 
 /** Every object in `node` (the node itself included) that has the property `key`. */
 function every(node: unknown, key: string, found: Json[] = []): Json[] {
