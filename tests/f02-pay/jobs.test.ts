@@ -153,10 +153,31 @@ test('p6-f02-07 AC4: no queue in the database is partitioned', async () => {
   assert.equal(await count(w, 'select count(*)::int as n from pgboss.queue where partition'), 0);
 });
 
-test('p6-f02-07 AC4: the jobs_lost sweep runs by itself: the queue jobs.lost is scheduled every 10 minutes (ADR 0002 §Queues; map `jobs`)', async () => {
+test('p6-f02-07 AC4: the jobs_lost sweep is scheduled: the queue jobs.lost every 10 minutes (ADR 0002 §Queues; map `jobs`)', async () => {
   const w = await world.get();
   const rows = await w.db.query(`select name, cron from pgboss.schedule where name = 'jobs.lost'`);
   assert.deepEqual(rows.map((r: any) => r.cron), ['*/10 * * * *'], 'no schedule jobs.lost at */10 * * * *');
+});
+
+// The schedule row alone proves nothing: a schedule whose queue has no worker never sweeps. The cron's one act is to
+// enqueue an entry on `jobs.lost` keyed `jobs:lost:<slot>` (map `jobs`: `schedule`); this test makes that entry itself, now,
+// and waits for the worker to run the sweep on it, with no call to `sweepLost()` by hand.
+test('p6-f02-07 AC4: an entry on jobs.lost, as its schedule enqueues it, makes the worker run the sweep: the lost entry\'s last step runs once, unprompted', async () => {
+  const w = await world.get();
+  const q = await testQueue(w, async () => { throw new Error('must not run'); });
+  const lost0 = await lostCount(w);
+  await w.jobs.enqueue(q.name, { k: 'lost-by-schedule' }, { runAt: new Date(Date.now() + 3_600_000) });
+  const row = (await rowsOf(w, q.name))[0];
+  await w.db.query('delete from pgboss.job where id = $1', [row.id]); // pg-boss's retention sweep does this to a waiting row
+  assert.equal(await lostCount(w), lost0 + 1, 'the delete of a waiting row was not recorded in jobs_lost');
+  assert.deepEqual(q.giveUps, [], 'the last step ran before any sweep did');
+  const slot = `jobs:lost:test-${uid('slot')}`;
+  await w.jobs.enqueue('jobs.lost', {}, { key: slot }); // what an occurrence of the schedule does
+  await eventually('the worker to run the sweep and call giveUp for the lost entry', () => q.giveUps.length >= 1, 30_000);
+  await eventually('the sweep to drop its record once the last step has run', async () => (await lostCount(w)) === lost0, 15_000);
+  assert.deepEqual(q.giveUps, [{ k: 'lost-by-schedule' }], 'the last step runs once, given the entry\'s payload');
+  await eventually('the sweep\'s own entry to finish', async () => (await w.db.query(`select count(*)::int as n from pgboss.job where name = 'jobs.lost' and state in ('created','active','retry')`))[0].n === 0, 15_000);
+  assert.equal(q.giveUps.length, 1, 'the last step ran twice');
 });
 
 test('map rule 3: no pg-boss type or import leaves jobs/adapters; the port\'s index.ts and every other module are free of it', () => {

@@ -51,8 +51,9 @@ prints the seed and the event sequence.
 3. **An event id is spent once.** A recorded provider event id does nothing, on any later delivery, and a different
    body under it is not an event. A rolled-back transaction does not spend it.
 4. **Claim once.** `billing.claim` is true once per payment under any number of racing callers, never for a payment
-   not captured, and never together with `refundUnclaimed` (of a race, exactly one wins); `refundUnclaimed` leaves
-   `refund-owed`, a refund row `owed`, attempt 1, and the entry `rf-<paymentId>-1:decided`.
+   not captured. Refunds, `refundUnclaimed` included, are not tested here: plan Risk 11 and the scope of `p6-f02-07` and
+   `p6-f02-11` put them with `p5-05` (`p6-f09-02-duplicate-and-pending-tests` AC6 holds the claim-or-refund race and the
+   refund decision).
 5. **The record and its event are one transaction, both ways.** An event published in a `db.tx` that rolls back is
    never delivered and leaves no job and no key; a capture recorded always has its event, so an enqueue that fails
    leaves the capture unrecorded and its provider retry delivers it once. No provider call runs while a transaction is
@@ -67,15 +68,17 @@ prints the seed and the event sequence.
 8. **A failed delivery is delivered again**: the failing subscriber runs a second time, and the payment is claimable once.
 9. **A job ends through its last step or its success, never both, never neither.** A success whose attempt was moved
    (to `retry`, or to a running retry) deletes nothing and runs no `giveUp`; a deleted waiting row is recovered by the
-   sweep once, which also runs by itself on a 10-minute schedule; a re-inserted id is skipped; a failure that exhausts
+   sweep once; the sweep runs by itself: it is scheduled every 10 minutes, and an entry on `jobs.lost` (what an
+   occurrence enqueues) makes the worker run it, with no hand call; a re-inserted id is skipped; a failure that exhausts
    its tries runs `giveUp` once.
 10. **One entry per key, ever**, across racing enqueues and after the entry is done; the payload goes when the entry
     does, the key stays.
 11. **No network.** The whole payment path, pay to confirmation, calls `fetch` zero times.
 12. **A capture for another amount or currency is never confirmed** (decision a, HANDOFF §Decisions 2026-12-29): the
     payment is recorded `captured` (never `unclaimed`, `delivered` or `refund-*`), nothing is published, it cannot be
-    claimed, nothing is refunded, and one owner alert (`reason: 'capture-mismatch'`, key `alert:<provider key>:<reason>`)
-    goes out however often the event is sent again.
+    claimed, nothing is refunded (no refund on the payment, no refund row, no entry on `billing.refunds`), and one owner
+    alert (`reason: 'capture-mismatch'`, key `alert:<id>:capture-mismatch`, the id the payment's own and never empty) goes
+    out however often the event is sent again; two payments never share a key, or the owner hears of the first only.
 
 ## Output contract
 
@@ -84,8 +87,8 @@ retryDelaySecondsForTests?})` with `defineQueue(name, owner, handler, {retryLimi
 giveUp})` (refused without `retryLimit`), `start`, `stop`, `sweepLost`, `enqueue(name, payload, {runAt?, key?})`;
 `createBilling({now, jobs, catalog, provider})` and `createFakeProvider({now, onCall?})` from `billing/index.ts`, with
 `pay` → `{paymentId}` or `{refused: 'quote' | 'amount'}`, `payment(id)`, `handleProviderEvent(request) → Response`,
-`claim`, `refundUnclaimed`, `unclaimed(userId)`, event subscription; `createCatalog({now})`, `seedLocal()`, `quote`,
-`quoteById`, `setTier` (every `catalog` call awaited); `createOrders({now, catalog, accounts, billing?})` with
+`claim`, `unclaimed(userId)`, event subscription; `createCatalog({now})`, `seedLocal()`, `quote`,
+`quoteById`, `setTier` (every `catalog` call awaited); `createOrders({now, catalog, accounts, billing?, contentPolicy})` (the last is the one assumption, see §Settled interfaces) with
 `onPaymentConfirmed`, `onPaymentFailed` (which `app` registers with `billing.on`, A19), `draft(form, {userId})`, `summary(orderId) → {form, quote}`, `accept(orderId, 'money') → {paymentId, quote} | {reshow}`,
 `order`, `listFor`; modules export `setup()` where they own tables (A17); tables `billing_payments`, `orders_orders`,
 `jobs_keys`, `jobs_lost`; queue `billing.events`; `db.connect/close/tx/query/migrate`. `claim` moves `unclaimed` to
@@ -99,7 +102,7 @@ payment vendor, and `billing/index.ts` exports only the port's fake from `adapte
 
 Queue settings are read from `pgboss.queue` (columns `retry_limit`, `retry_delay`, `retry_backoff`, `retry_delay_max`,
 `expire_seconds`, `retention_seconds`, `deletion_seconds`, `heartbeat_seconds`, `dead_letter`, `partition`, `policy`;
-pg-boss 12.43.0). Not covered here, by design: refunds beyond the row `refundUnclaimed` writes, and receipts (`p5-05`);
+pg-boss 12.43.0). Not covered here, by design: every refund, `billing.refundUnclaimed` included, and receipts (`p5-05`);
 Razorpay or PayPal; the pay screen and the order page (the end-to-end walk of `p6-f02-11`); `p6-f02-11` AC5's "the
 run command starts a new worker" (no such command yet; the kill-and-resume half is `worker-kill.test.ts`);
 the provider's signature on the event route (an architecture gap for `p5-05`, carrier: a new ADR before the Razorpay
@@ -115,6 +118,7 @@ rows 5-19) that the suite follows:
 | Registering an event handler | `billing.on(eventName, handler)`; `subscribe` starts the monthly plan | `support.ts` `onBillingEvent` |
 | Who wires orders' handlers | `app`; the suite does it as the worker entry will: `billing.on('PaymentConfirmed', orders.onPaymentConfirmed)` and `PaymentFailed`, before `jobs.start()` | `support.ts` `makeOrders` |
 | `createOrders` | `createOrders({now, catalog, accounts, billing?})`; `billing` only for `accept` and the handlers | `support.ts` `makeOrders` |
+| The topic-check outcome | **Not in the map**, which leaves later cards' instances to `createOrders`' `...`. Chosen as the smallest setup the map allows (`orders` calls `content-policy`, §Allowed calls): `contentPolicy`, a `createContentPolicy({ai, now})` over `ai-text`'s fake adapter that finds every topic clear; `draft` runs the check and keeps its outcome (`p6-f02-05` AC4), so `accept` after `summary` passes a fail-closed check (`p6-f02-10` AC5). `p6-f02-05` builds the seam and should take this name; if it names it otherwise, it changes `support.ts` `makeOrders` and says so | `support.ts` `makeOrders`, `clearTopicCheck` |
 | Fake `webhook` | `webhook(providerOrderId, outcome, {eventId, amount?, currency?})`; event id in header `x-fake-event-id` | `support.ts` `deliver`; `billing-pay.test.ts` |
 | Owner alert | `createBilling({now, jobs, catalog, provider, messaging, config: {OWNER_ALERT_EMAIL}})`; `messaging.send(address, 'en', 'owner-alert', {reason, paymentId, ...}, {key})` | `support.ts` `makeStack` |
 | The sweep's schedule | queue `jobs.lost`, cron `*/10 * * * *`, keys `jobs:lost:<slot>` | `jobs.test.ts` |

@@ -5,7 +5,7 @@
 // and `billing` (A18, A19).
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { deliver, drain, eventually, eventId, failWrites, lazyWorld, pay, SEED_PRICES, setPrices, shutdown, sleep, uid } from './support.ts';
+import { deliver, drain, eventually, eventId, failWrites, lazyWorld, openProbe, pay, SEED_PRICES, setPrices, shutdown, sleep, uid } from './support.ts';
 
 // retryDelaySecondsForTests: a failed delivery is tried again after a second, so a test need not wait out ADR 0002's 60 s.
 const world = lazyWorld(['orders', 'billing', 'jobs', 'catalog', 'db'], { orders: true, jobs: { retryDelaySecondsForTests: 1 } });
@@ -209,6 +209,9 @@ test('p6-f02-11 AC4 / plan Risk 11: a second payment confirmed for an order alre
   const view = await w.orders.order(first.orderId);
   assert.equal(view.paymentId, first.paymentId, 'the first payment stays the one that accepted the order');
   const rec = await w.billing.payment(second.paymentId);
+  // p6-f02-11 stops at `unclaimed`: it builds no refund (its Out of scope; plan Risk 11), so `unclaimed` is all this test needs. `refund-owed`
+  // is let through only so that p5-05's handler, which sends the payment on to a refund, passes this test unchanged; the refund
+  // itself is tested by p6-f09-02 (AC6), not here.
   assert.ok(rec.state === 'unclaimed' || rec.state === 'refund-owed', `the second payment is ${rec.state}: it must be held unclaimed or sent for refund, never claimed`);
   if (rec.state === 'refund-owed') assert.equal(rec.refund?.state, 'owed', 'a refund with no refund row is a refund no one sweeps');
   await assertNoStrayCapture(w, [first.paymentId, second.paymentId]);
@@ -228,5 +231,35 @@ test('p6-f02-11 AC2: no payment is claimed for an order that is not accepted, an
     const p = await w.billing.payment(id);
     const view = await w.orders.order(p.ref);
     assert.equal(p.state === 'delivered', !!view, `payment ${id} (${p.state}) and order ${p.ref} (${view ? view.state : 'not accepted'}) disagree`);
+  }
+});
+
+// ---- map rule 9 through the order: accept reaches the provider through billing.pay ----
+test('map rule 9: orders.accept makes no provider call while a database transaction is open (no row lock or pooled connection held across the provider)', async () => {
+  const w = await world.get();
+  const probe = await openProbe(w.pgUrl); // its own connection: `db` joins a caller's transaction, so it cannot see one it holds
+  const open: number[] = [];
+  const calls: string[] = [];
+  const mine = await w.stack({
+    role: 'web', // enqueues only: the world's worker stays the one worker of this database
+    orders: true,
+    onProviderCall: async (what: string) => {
+      calls.push(what);
+      const rows = await probe.query(`select count(*)::int as n from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and state like 'idle in transaction%'`);
+      open.push(rows[0].n);
+    },
+  });
+  try {
+    const d = await mine.orders.draft(form(), { userId: uid() });
+    assert.ok(d && !d.refused && d.orderId, `orders.draft refused: ${JSON.stringify(d)}`);
+    await mine.orders.summary(d.orderId);
+    const calls0 = calls.length;
+    const a = await mine.orders.accept(d.orderId, 'money');
+    assert.ok(a && a.paymentId, `orders.accept did not start a payment: ${JSON.stringify(a)}`);
+    assert.ok(calls.length > calls0, 'accept never reached the provider: the payment must start through billing.pay and the provider port');
+    assert.deepEqual(open.slice(calls0).filter((n) => n > 0), [], 'accept called the provider with a transaction open (an order row lock and a pooled connection held for as long as the provider takes)');
+  } finally {
+    await mine.stop();
+    await probe.close();
   }
 });

@@ -169,9 +169,13 @@ export type StackOptions = {
 // `subscribe`, which starts the monthly plan), and `app` wires orders' handlers, which `makeOrders` does as the app's
 // worker entry will (known-issues-architecture §p6-f02-map-sync, rows 5, 6, 19). Each stays in one function.
 export const onBillingEvent = (billing: any, name: 'PaymentConfirmed' | 'PaymentFailed', handler: (e: any) => Promise<void>): void => billing.on(name, handler);
-export async function makeOrders(ordersMod: Record<string, any>, deps: { now: () => number; catalog: any; billing: any; accounts: any }): Promise<any> {
+export async function makeOrders(ordersMod: Record<string, any>, deps: { now: () => number; catalog: any; billing: any; accounts: any; contentPolicy: any }): Promise<any> {
   await ordersMod.setup();
-  const orders = await ordersMod.createOrders({ now: deps.now, catalog: deps.catalog, accounts: deps.accounts, billing: deps.billing });
+  // `contentPolicy` is the one name this suite assumes that the map does not give: the map's `createOrders({now, catalog,
+  // accounts, billing?, ...})` leaves the instances later cards add to `...`, and `orders` calls `content-policy`
+  // (map §Allowed calls). It is the topic check an order passes at `draft` (p6-f02-05), whose outcome `accept` reads
+  // (p6-f02-10 AC5: no route reaches pay unchecked). See VERIFY.md §Settled interfaces.
+  const orders = await ordersMod.createOrders({ now: deps.now, catalog: deps.catalog, accounts: deps.accounts, billing: deps.billing, contentPolicy: deps.contentPolicy });
   assert.equal(typeof orders.onPaymentConfirmed, 'function', 'orders does not export onPaymentConfirmed(event) (p6-f02-11)');
   assert.equal(typeof orders.onPaymentFailed, 'function', 'orders does not export onPaymentFailed(event) (p6-f02-11)');
   onBillingEvent(deps.billing, 'PaymentConfirmed', orders.onPaymentConfirmed);
@@ -239,7 +243,7 @@ async function makeStack(db: any, o: StackOptions): Promise<Stack> {
   if (o.orders) {
     const ordersMod = await loadMod('orders');
     const accountsMod = await loadMod('accounts');
-    orders = await makeOrders(ordersMod, { now: c.now, catalog, billing, accounts: accountsMod });
+    orders = await makeOrders(ordersMod, { now: c.now, catalog, billing, accounts: accountsMod, contentPolicy: await clearTopicCheck(c.now) });
   }
   onBillingEvent(billing, 'PaymentConfirmed', async (e: any) => {
     lateCalls.set(e.paymentId, (lateCalls.get(e.paymentId) ?? 0) + 1);
@@ -259,6 +263,19 @@ async function makeStack(db: any, o: StackOptions): Promise<Stack> {
   });
   await jobs.start(); // after the handlers are registered (A19): installs pg-boss's schema, then jobs' migration, then the worker starts
   return { db, jobs, billing, fake, catalog, orders, seen, faults, alerts, stop: async () => { await jobs.stop(); } };
+}
+
+/**
+ * The order-time topic check as `content-policy` builds it (module `p6-f02-02-topic-check`, on master), over `ai-text`'s own
+ * fake adapter: every topic is clear, with no sensitive kind, so an order passes the check and asks for no tick (f02
+ * AC13). No network, no key (the settings carry a placeholder, never read from the environment), no metering row.
+ */
+async function clearTopicCheck(now: () => number): Promise<any> {
+  const [ai, policy] = await Promise.all([import('../../src/modules/ai-text/index.ts'), import('../../src/modules/content-policy/index.ts')]);
+  await policy.setup();
+  const adapter = ai.fakeAdapter(() => ({ category: 'none', kind: 'none' }));
+  const settings = ai.settingsFromEnv({ DEEPSEEK_API_KEY: 'placeholder-never-sent' });
+  return policy.createContentPolicy({ ai: ai.createAiText({ settings, adapter, record: async () => {} }), now });
 }
 
 /** For a second process on an existing database (the worker the kill test starts): connects and builds a stack. */

@@ -10,6 +10,15 @@ import { appRoot, assertQueueSettings, deliver, drain, eventId, lazyWorld, openP
 const world = lazyWorld(['billing', 'jobs', 'catalog', 'db']);
 after(() => shutdown([world.peek()]));
 
+/** A payment that was not refunded leaves no refund row, no entry on billing.refunds and no `rf-<id>-<attempt>` key (decision a). */
+async function assertNoRefundFor(w: any, paymentId: string, what: string): Promise<void> {
+  const like = `%${paymentId}%`;
+  const table = (await w.db.query(`select to_regclass('billing_refunds') as t`))[0].t; // `p5-05` builds it; absent here is fine
+  if (table) assert.equal((await w.db.query(`select count(*)::int as n from billing_refunds r where to_jsonb(r)::text like $1`, [like]))[0].n, 0, `${what}: a refund row exists for the held payment`);
+  assert.equal((await w.db.query(`select count(*)::int as n from pgboss.job where name = 'billing.refunds' and data::text like $1`, [like]))[0].n, 0, `${what}: an entry on billing.refunds names the held payment`);
+  assert.equal((await w.db.query(`select count(*)::int as n from jobs_keys k where to_jsonb(k)::text like $1`, [`%rf-${paymentId}%`]))[0].n, 0, `${what}: a refund key rf-${paymentId}-… was enqueued`);
+}
+
 // ---- p6-f02-07 AC2: completed, failed, cancelled ----
 test('p6-f02-07 AC2: a completed checkout records the payment captured then unclaimed and publishes PaymentConfirmed once', async () => {
   const w = await world.get();
@@ -191,33 +200,9 @@ test('p6-f02-07 AC2: claim is false for a payment not captured, one that failed,
   assert.equal(await paymentState(w, open.paymentId), 'created', 'a refused claim changes nothing');
 });
 
-test('p6-f02-07 AC2: claim and refundUnclaimed each move a payment out of unclaimed only: of a race, exactly one wins', async () => {
-  const w = await world.get();
-  for (let i = 0; i < 5; i++) {
-    const p = await pay(w, await quoteFor(w));
-    await deliver(w, p.providerOrderId, 'completed');
-    const [c, r] = await Promise.all([w.billing.claim(p.paymentId), w.billing.refundUnclaimed(p.paymentId)]);
-    assert.equal([c, r].filter(Boolean).length, 1, `round ${i}: claim=${c} refundUnclaimed=${r}`);
-    assert.equal(await w.billing.claim(p.paymentId), false);
-    assert.equal(await w.billing.refundUnclaimed(p.paymentId), false);
-  }
-});
-
-test('p6-f02-07 AC2: refundUnclaimed decides the refund as billing.refund does: refund-owed, a refund row (owed, attempt 1) and its entry on billing.refunds', async () => {
-  const w = await world.get();
-  const p = await pay(w, await quoteFor(w));
-  await deliver(w, p.providerOrderId, 'completed');
-  assert.equal(await w.billing.refundUnclaimed(p.paymentId), true);
-  const rec = await w.billing.payment(p.paymentId);
-  assert.equal(rec.state, 'refund-owed', 'a bare state change with no refund behind it leaves the money with no one to return it');
-  assert.equal(rec.refund?.state, 'owed');
-  assert.equal(rec.refund?.attempt, 1);
-  // the entry that makes the refund happen: keyed rf-<paymentId>-1:decided, on billing.refunds (map `billing.refund`; the column is jobs' own)
-  const keys = await w.db.query(`select count(*)::int as n from jobs_keys k where to_jsonb(k)::text like $1`, [`%rf-${p.paymentId}-1:decided%`]);
-  assert.equal(keys[0].n, 1, 'no entry keyed rf-<paymentId>-1:decided was enqueued for the refund');
-  assert.equal(await w.billing.refundUnclaimed(p.paymentId), false, 'a second decision writes nothing');
-  assert.equal((await w.db.query(`select count(*)::int as n from jobs_keys k where to_jsonb(k)::text like $1`, [`%rf-${p.paymentId}-1:decided%`]))[0].n, 1);
-});
+// `billing.refundUnclaimed` is not tested here: plan feature-02 Risk 11 sends it to p5-05, and p6-f02-07, p6-f02-11 and this
+// card put refunds out of scope. Its two tests (a claim/refundUnclaimed race; the refund decision: `refund-owed`, a refund
+// row `owed` with attempt 1, the entry `rf-<paymentId>-1:decided`) moved to p6-f09-02-duplicate-and-pending-tests AC6.
 
 // ---- f02 AC16 and map rule 5: the amount sent is the quote's ----
 test('f02 AC16: the amount sent to the provider is the quote, not the current price, in rupees and in dollars', async () => {
@@ -321,6 +306,7 @@ test('p6-f02-07 AC2: a capture for another amount or currency is held captured, 
     ['zero', { amount: 0 }],
     ['another currency, same figure', { currency: 'USD' }],
   ];
+  const keyOf = new Map<string, string>(); // payment id -> the one key its alerts carry
   for (const [what, more] of cases) {
     const q = await quoteFor(w);
     const p = await pay(w, q);
@@ -335,6 +321,9 @@ test('p6-f02-07 AC2: a capture for another amount or currency is held captured, 
     assert.deepEqual(rec.amount, q.price, `${what}: the payment's amount is the quote's, whatever the event said`);
     assert.equal(w.seen.confirmed.get(p.paymentId), undefined, `${what}: PaymentConfirmed was published`);
     assert.equal(await w.billing.claim(p.paymentId), false, `${what}: the payment can be claimed`);
+    // never auto-refunded: no refund on the record, no refund row anywhere, nothing queued on billing.refunds, no `rf-` key
+    assert.equal(rec.refund, undefined, `${what}: the held payment carries a refund (${JSON.stringify(rec.refund)}); a refund worker would return the money unseen`);
+    await assertNoRefundFor(w, p.paymentId, what);
     const mine = w.alerts.slice(alerts0).filter((a) => JSON.stringify(a).includes(p.paymentId));
     assert.ok(mine.length >= 1, `${what}: the owner was not alerted`);
     for (const a of mine) {
@@ -342,10 +331,19 @@ test('p6-f02-07 AC2: a capture for another amount or currency is held captured, 
       assert.equal(a[2], 'owner-alert');
       assert.equal(a[3]?.reason, 'capture-mismatch', `${what}: the alert's reason`);
       assert.equal(a[3]?.paymentId, p.paymentId);
-      assert.match(String(a[4]?.key), /^alert:.*:capture-mismatch$/, 'the key is alert:<provider key>:<reason>');
+      // the key names the payment: `messaging` sends one email per key, so a key shared by two payments silences the second
+      const key = String(a[4]?.key);
+      const m = /^alert:(.+):capture-mismatch$/.exec(key); // `.+`: an empty id segment (`alert::capture-mismatch`) does not match
+      assert.ok(m, `${what}: the key ${JSON.stringify(key)} is not alert:<id>:capture-mismatch with an id`);
+      assert.ok(m[1].includes(p.paymentId), `${what}: the key ${JSON.stringify(key)} does not hold this payment's id ${p.paymentId}`);
     }
-    assert.equal(new Set(mine.map((a) => a[4]?.key)).size, 1, `${what}: the alert has one key, so a redelivery sends one email`);
+    const keys = new Set(mine.map((a) => String(a[4]?.key)));
+    assert.equal(keys.size, 1, `${what}: the alert has one key, so a redelivery sends one email`);
+    keyOf.set(p.paymentId, [...keys][0]);
   }
+  // one key per payment and reason (HANDOFF §Decisions 2026-12-29): two mismatched payments never share a key
+  assert.equal(keyOf.size, cases.length);
+  assert.equal(new Set(keyOf.values()).size, cases.length, `two mismatched payments share an alert key: ${JSON.stringify([...keyOf.values()])}`);
 });
 
 test('p6-f02-07 AC2: a capture of the right amount in the right currency raises no alert', async () => {
