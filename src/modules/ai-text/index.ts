@@ -6,7 +6,10 @@ import { AiTextError, type Adapter, type CompleteRequest, type CompleteResult, t
 
 export { settingsFromEnv } from './settings.ts';
 export type { AiSettings, Env } from './settings.ts';
-export { fakeAdapter } from './adapters/fake.ts';
+export { fakeAdapter, fakeJudge } from './adapters/fake.ts';
+export type { FakeJudgeOptions } from './adapters/fake.ts';
+export { JUDGE_CRITERIA, judgeChapterLine, judgeSchema } from './judge.ts';
+export type { JudgeAnswer, JudgeCriterion, JudgeKind } from './judge.ts';
 export { AiTextError } from './types.ts';
 export type { Adapter, AdapterRequest, CompleteRequest, CompleteResult, FailureKind, JsonSchema, Purpose, Tier, Usage } from './types.ts';
 

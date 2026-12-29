@@ -322,12 +322,13 @@ test('answers that are not JSON are invalid answers too', async () => {
 });
 
 test('a provider that fails or times out makes the report unavailable, with no key in the reason', async () => {
-  const { validator } = judgeSetup(() => {
+  const { validator, calls } = judgeSetup(() => {
     throw new Error(`503 for key ${KEY}`);
   });
   const report = await validator.judge(sampleContent('en') as never, undefined, ref);
   assert.equal(report.passed, false);
   assert.equal(report.unavailable, true);
+  assert.equal(calls.length, 1, 'only an invalid answer is asked for again');
   assert.doesNotMatch(JSON.stringify(report), /sk-test/);
 });
 
@@ -418,8 +419,9 @@ test('the report is stored beside the free checks\', naming each failing chapter
   assert.equal(judged.job_id, 'jj');
   assert.equal(judged.attempt, 1);
   assert.deepEqual(judged.report, JSON.parse(JSON.stringify(report)));
-  assert.deepEqual(judged.failures.map((f: { partRef: unknown }) => f.partRef), [chapter(1), chapter(3)]);
-  for (const f of judged.failures) {
+  const stored = judged.failures as { partRef: unknown; check: string; detail: { reason: string; scores: unknown } }[];
+  assert.deepEqual(stored.map((f) => f.partRef), [chapter(1), chapter(3)]);
+  for (const f of stored) {
     assert.equal(f.check, 'judge');
     assert.match(f.detail.reason, /^fake: chapter/);
     assert.ok(f.detail.scores);
@@ -435,7 +437,7 @@ test('a passing judge report and an unavailable one are stored too, and a costRe
   const rows = await query("select book_id, kind, passed, failures, report from validator_reports order by book_id");
   assert.deepEqual(rows.map((r) => [r.book_id, r.kind, r.passed]), [['bp', 'judge', true], ['bu', 'judge', false]]);
   assert.deepEqual(rows[0].failures, []);
-  assert.equal(rows[1].report.unavailable, true);
+  assert.equal((rows[1].report as { unavailable: boolean }).unavailable, true);
 });
 
 // AC5

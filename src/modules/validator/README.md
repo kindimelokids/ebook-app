@@ -12,3 +12,15 @@ fails a free check generation needs before delivery. Later cards add the other f
   unfilled optional place, not a failure).
 - When `ctx.costRef` names a book, the report is stored in `validator_reports` (book, job, attempt, passed, failures), made by this module's
   own migration; `setup()` creates it and start-up calls it once after `db.connect`.
+
+## The AI judge (`p6-f03-07`)
+
+`createValidator({ai}).judge(content, parts?, costRef, marks?)` scores each chapter (all, or `parts`) 1 to 5 on simplicity (for the book's language and
+reader level), accuracy, repetition and topic fit, through `ai-text`'s `judge` purpose, and lists the medical, legal or financial kinds found.
+A chapter passes only with 4 or more on each. Answers `{passed, chapters: [{partRef, scores, kinds, passed, reason}], images: [{placeRef, result}]}`.
+
+- An invalid answer is asked for once more; then, or on a provider failure, the report is `{passed: false, unavailable: true, reason, chapters: []}`.
+- `marks` is `{[placeRef]: {standIn}}`: a stand-in is `skipped: stand-in`, a real picture `not-checked` (no picture goes to a model here).
+- When `costRef.bookId` is set the report is stored in `validator_reports` with `kind: 'judge'` (the free checks' rows are `free-checks`); `failures`
+  names each failing chapter with the judge's `reason`, `report` holds the whole answer. Migration 002 adds the `kind` and `report` columns.
+- Tests drive it with `ai-text`'s `fakeJudge({fail: [{chapter, call, criterion?}], kinds?})`.

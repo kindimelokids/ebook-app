@@ -1,6 +1,8 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { AiText } from '../ai-text/index.ts';
 import { migrate, query } from '../db/index.ts';
+import { judge, type Marks, type JudgeReport } from './judge.ts';
 import { pageRange, schemaProblem, validate, type BookContent, type PartRef } from '../book-model/index.ts';
 
 /** A part a failure names: a chapter or the back cover as `book-model` names them, else a top-level part (`cover`, `copyrightPage`, `createdAt`) or `book`, the whole book. */
@@ -122,4 +124,17 @@ export async function freeChecks(content: BookContent, pageCounts: PageCounts, o
     ]);
   }
   return report;
+}
+
+export { PASS_SCORE } from './judge.ts';
+export type { ChapterJudgement, ImageJudgement, JudgeReport, Marks } from './judge.ts';
+
+export type Validator = {
+  /** Judges each chapter of `content` (or only `parts`) with the AI judge; the report is kept when `costRef` names a book. */
+  judge: (content: BookContent, parts: readonly PartRef[] | undefined, costRef: CostRef, marks?: Marks) => Promise<JudgeReport>;
+};
+
+/** The validator's checks that call a model, on the text-AI port `ai`. `freeChecks` needs none, so it stays a function of its own. */
+export function createValidator({ ai }: { ai: AiText }): Validator {
+  return { judge: (content, parts, costRef, marks) => judge(ai, content, parts, costRef, marks) };
 }
