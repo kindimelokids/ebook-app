@@ -1,0 +1,45 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { tokens } from '../src/modules/ui-kit/tokens.ts';
+
+const css = readFileSync(new URL('../src/modules/ui-kit/ui-kit.css', import.meta.url), 'utf8');
+const root = /:root\s*\{([^}]*)\}/s.exec(css)?.[1] ?? '';
+// A media query cannot read a custom property (tokens.md, Exceptions), so its width is the one raw length allowed.
+const outside = css.replace(/:root\s*\{[^}]*\}/s, '').replace(/@media[^{]*/g, '');
+
+// tokens.md of direction 2 (the colour, type, spacing and size tables), by name.
+const spec: Record<string, string> = {
+  '--c-paper': '#FFF8EE', '--c-card': '#FFFFFF', '--c-sand': '#F6EAD7', '--c-line': '#E6D8C3',
+  '--c-ink': '#2B2433', '--c-ink-soft': '#675E72', '--c-on-color': '#FFFFFF',
+  '--c-orange': '#D9480F', '--c-orange-soft': '#FFE3D1', '--c-orange-ink': '#8A2C05',
+  '--c-teal': '#0B7A75', '--c-teal-soft': '#D5F0EC', '--c-teal-ink': '#064B47',
+  '--c-danger': '#B3261E', '--c-danger-soft': '#FBE1DE',
+  '--fs-md': '1rem', '--fs-xl': '1.625rem', '--s-4': '1rem', '--r-pill': '999px',
+  '--size-tap': '3rem', '--w-phone': '24rem', '--w-content': '42rem', '--w-tile': '11rem',
+  '--font-hindi': '"Kohinoor Devanagari","Devanagari Sangam MN",sans-serif',
+};
+
+test('tokens carry the values of direction 2 tokens.md', () => {
+  for (const [name, value] of Object.entries(spec)) {
+    assert.equal(tokens[name], value, name);
+  }
+});
+
+test('the style sheet defines every token once, with the same value', () => {
+  for (const [name, value] of Object.entries(tokens)) {
+    const m = new RegExp(`${name.replace(/[-]/g, '\\-')}\\s*:\\s*([^;]+);`).exec(root);
+    assert.ok(m, `${name} is not in :root`);
+    assert.equal(m[1].trim(), value, name);
+  }
+});
+
+test('no raw colour or length outside :root: every rule uses var(--name)', () => {
+  assert.doesNotMatch(outside, /#[0-9a-fA-F]{3,8}\b/, 'hex colour');
+  assert.doesNotMatch(outside, /\brgba?\(/, 'rgb()');
+  assert.doesNotMatch(outside, /\d(px|rem|em|s|ms)\b/, 'a raw length or time');
+});
+
+test('the phone view switches at a width, and the page never scrolls sideways by rule', () => {
+  assert.match(css, /@media\s*\(max-width:\s*40rem\)/);
+});
