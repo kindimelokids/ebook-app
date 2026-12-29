@@ -2,6 +2,7 @@ import { schemaProblem } from './schema-check.ts';
 import bookSchemaFile from './book-schema.json' with { type: 'json' };
 import type { BookType, Problem, SectionList, ValidateResult } from './types.ts';
 
+export { versionTime } from './version-time.ts';
 export { schemaProblem, strictSchema, unsupportedKeyword } from './schema-check.ts';
 export type { BookContent, BookType, JsonSchema, Kind, Part, PartRef, Problem, Profile, ProfileType, SectionList, ValidateResult } from './types.ts';
 
