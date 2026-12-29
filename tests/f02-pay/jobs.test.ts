@@ -7,12 +7,11 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { appRoot, deferred, eventually, forceRetry, lazyWorld, shutdown, sleep, uid } from './support.ts';
+import { appRoot, assertQueueSettings, childExecArgv, deferred, eventually, forceRetry, lazyWorld, shutdown, sleep, uid } from './support.ts';
 
-const world = lazyWorld(['jobs', 'db', 'billing', 'catalog']);
+const world = lazyWorld(['jobs', 'db'], { jobsOnly: true }); // `jobs` alone: its tests need no billing, catalog or fake provider
 after(() => shutdown([world.peek()]));
 
-const TEN_YEARS = 315_360_000;
 const count = async (w: any, sql: string, args: unknown[] = []): Promise<number> => (await w.db.query(sql, args))[0].n;
 const lostCount = (w: any) => count(w, 'select count(*)::int as n from jobs_lost');
 const rowsOf = (w: any, queue: string) => w.db.query('select id, state, retry_count from pgboss.job where name = $1 order by created_on', [queue]);
@@ -147,10 +146,17 @@ test('p6-f02-07 AC4: jobs never calls deleteAllJobs, deleteQueue, deleteQueuedJo
   assert.deepEqual(hits, [], 'each of these can delete or end a waiting entry without a last step');
 });
 
-test('p6-f02-07 AC4: no queue in the database is partitioned, and billing.events was created', async () => {
+test('p6-f02-07 AC4: no queue in the database is partitioned', async () => {
   const w = await world.get();
+  await testQueue(w, async () => {}); // at least one queue of ours besides jobs.giveup
+  assert.ok((await count(w, 'select count(*)::int as n from pgboss.queue')) >= 2);
   assert.equal(await count(w, 'select count(*)::int as n from pgboss.queue where partition'), 0);
-  assert.ok((await count(w, `select count(*)::int as n from pgboss.queue where name = 'billing.events'`)) === 1, 'billing.events was not created');
+});
+
+test('p6-f02-07 AC4: the jobs_lost sweep runs by itself: a pg-boss schedule of jobs\' own, every 10 minutes (ADR 0002 §Queues)', async () => {
+  const w = await world.get();
+  const rows = await w.db.query(`select name, cron from pgboss.schedule where name like 'jobs.%'`);
+  assert.ok(rows.some((r: any) => r.cron === '*/10 * * * *'), `no schedule */10 * * * * under a jobs.* queue; schedules: ${JSON.stringify(rows)}`);
 });
 
 test('map rule 3: no pg-boss type or import leaves jobs/adapters; the port\'s index.ts and every other module are free of it', () => {
@@ -169,50 +175,17 @@ test('p6-f02-07 AC4: on a fresh database, jobs\' migration runs after pg-boss\'s
   await w.db.query(`create database ${fresh}`);
   const url = w.pgUrl.replace(/\/[^/]*$/, `/${fresh}`);
   const code = await new Promise<number | null>((resolve) => {
-    const child = spawn(process.execPath, [fileURLToPath(new URL('./helpers/boot-entry.ts', import.meta.url))], { env: { ...process.env, F02_PAY_DB: url }, stdio: ['ignore', 'inherit', 'inherit'] });
+    const child = spawn(process.execPath, [...childExecArgv(), fileURLToPath(new URL('./helpers/boot-entry.ts', import.meta.url))], { env: { ...process.env, F02_PAY_DB: url }, stdio: ['ignore', 'inherit', 'inherit'] });
     child.once('exit', resolve);
   });
   assert.equal(code, 0, 'starting jobs on an empty database failed or left no jobs_lost table and guard trigger on pgboss.job (the migration must run after pg-boss installs its schema, and starting twice must be harmless)');
 });
 
 // ---- p6-f02-07 AC5: each queue's settings read back from pg-boss equal ADR 0002's ----
-// Columns of pgboss.queue (pg-boss 12.43.0 dist/plans.js): retry_limit, retry_delay, retry_backoff, retry_delay_max,
-// expire_seconds, retention_seconds, deletion_seconds, heartbeat_seconds, dead_letter, partition, policy.
-type Settings = { limit: number; delay: number; backoff: boolean; cap?: number; retention: number; expire: number; deadLetter: string | null; policy?: string };
-const EVENTS: Settings = { limit: 5000, delay: 60, backoff: true, cap: 540, retention: TEN_YEARS, expire: 900, deadLetter: 'jobs.giveup' };
-const ADR_QUEUES: Record<string, Settings> = {
-  'messaging.signin': { limit: 240, delay: 15, backoff: false, retention: TEN_YEARS, expire: 60, deadLetter: 'jobs.giveup' },
-  'messaging.send': { limit: 1000, delay: 60, backoff: true, cap: 540, retention: TEN_YEARS, expire: 300, deadLetter: 'jobs.giveup' },
-  'billing.events': EVENTS, 'generation.events': EVENTS, 'messaging.events': EVENTS, 'accounts.events': EVENTS,
-  'library.remake': EVENTS, 'billing.renewals': EVENTS, 'closure.steps': EVENTS, 'billing.mandates': EVENTS,
-  'billing.refunds': { ...EVENTS, limit: 20 },
-  'generation.attempts': { limit: 2, delay: 0, backoff: false, retention: TEN_YEARS, expire: 3600, deadLetter: 'jobs.giveup' },
-  'jobs.giveup': { ...EVENTS, deadLetter: null, policy: 'standard' },
-};
-
-test('p6-f02-07 AC5: billing.events and jobs.giveup exist, and every ADR 0002 queue that exists reads back exactly the ADR\'s settings', async () => {
+// billing.events is read back in billing-pay.test.ts (its world has billing); here jobs.giveup, the queue jobs defines.
+test('p6-f02-07 AC5: jobs.giveup exists, and every ADR 0002 queue that exists reads back exactly the ADR\'s settings', async () => {
   const w = await world.get();
-  const rows: any[] = await w.db.query('select * from pgboss.queue');
-  const byName = new Map(rows.map((r) => [r.name, r]));
-  for (const must of ['billing.events', 'jobs.giveup']) assert.ok(byName.has(must), `queue ${must} was not created`);
-  const bad: string[] = [];
-  for (const [name, want] of Object.entries(ADR_QUEUES)) {
-    const got = byName.get(name);
-    if (!got) continue;
-    const eq = (field: string, a: unknown, b: unknown) => { if (a !== b) bad.push(`${name}.${field}: ${String(a)}, ADR 0002 says ${String(b)}`); };
-    eq('retry_limit', got.retry_limit, want.limit);
-    eq('retry_delay', got.retry_delay, want.delay);
-    eq('retry_backoff', got.retry_backoff, want.backoff);
-    if (want.cap !== undefined) eq('retry_delay_max', got.retry_delay_max, want.cap);
-    eq('retention_seconds', got.retention_seconds, want.retention);
-    eq('expire_seconds', got.expire_seconds, want.expire);
-    eq('heartbeat_seconds', got.heartbeat_seconds, 10);
-    eq('deletion_seconds', got.deletion_seconds, 0);
-    eq('dead_letter', got.dead_letter ?? null, want.deadLetter);
-    eq('partition', got.partition, false);
-    if (want.policy) eq('policy', got.policy, want.policy);
-  }
-  assert.deepEqual(bad, []);
+  await assertQueueSettings(w.db, ['jobs.giveup']);
 });
 
 test('p6-f02-07 AC5: defineQueue refuses a queue given no retry limit: pg-boss\'s default of 2 would end an event within minutes (P8)', async () => {
@@ -272,7 +245,7 @@ test('ADR 0002 Decision 3: the payload is deleted when an entry is done and the 
 
 test('ADR 0002 Decision 1: a web-role jobs only enqueues: nothing runs until a worker-role jobs is started', async () => {
   const w = await world.get();
-  const web = await w.stack({ role: 'web' });
+  const web = await w.stack({ role: 'web', jobsOnly: true });
   const ran: string[] = [];
   const name = `f02pay.${uid('webq')}`;
   await web.jobs.defineQueue(name, 'billing', async (p: any) => { ran.push(p.k); }, { retryLimit: 3, retryDelaySeconds: 1, giveUp: async () => {} });

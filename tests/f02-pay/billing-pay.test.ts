@@ -5,7 +5,7 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { appRoot, deliver, drain, eventId, isRefusal, lazyWorld, pay, paymentState, quoteFor, shutdown, uid } from './support.ts';
+import { appRoot, assertQueueSettings, deliver, drain, eventId, lazyWorld, openProbe, pay, paymentState, quoteFor, SEED_PRICES, setPrices, shutdown, uid } from './support.ts';
 
 const world = lazyWorld(['billing', 'jobs', 'catalog', 'db']);
 after(() => shutdown([world.peek()]));
@@ -13,7 +13,7 @@ after(() => shutdown([world.peek()]));
 // ---- p6-f02-07 AC2: completed, failed, cancelled ----
 test('p6-f02-07 AC2: a completed checkout records the payment captured then unclaimed and publishes PaymentConfirmed once', async () => {
   const w = await world.get();
-  const q = quoteFor(w);
+  const q = await quoteFor(w);
   const p = await pay(w, q);
   assert.equal(await paymentState(w, p.paymentId), 'created');
   const res = await deliver(w, p.providerOrderId, 'completed');
@@ -30,7 +30,7 @@ test('p6-f02-07 AC2: a completed checkout records the payment captured then uncl
 
 test('p6-f02-07 AC2: a failed checkout records the payment failed and publishes PaymentFailed once, never PaymentConfirmed', async () => {
   const w = await world.get();
-  const p = await pay(w, quoteFor(w));
+  const p = await pay(w, await quoteFor(w));
   assert.ok((await deliver(w, p.providerOrderId, 'failed')).ok);
   await drain(w);
   const rec = await w.billing.payment(p.paymentId);
@@ -43,7 +43,7 @@ test('p6-f02-07 AC2: a failed checkout records the payment failed and publishes 
 
 test('p6-f02-07 AC2: a cancelled checkout is a failed payment: PaymentFailed once, nothing captured, nothing claimable', async () => {
   const w = await world.get();
-  const p = await pay(w, quoteFor(w));
+  const p = await pay(w, await quoteFor(w));
   assert.ok((await deliver(w, p.providerOrderId, 'cancelled')).ok);
   await drain(w);
   assert.equal(await paymentState(w, p.paymentId), 'failed');
@@ -54,7 +54,7 @@ test('p6-f02-07 AC2: a cancelled checkout is a failed payment: PaymentFailed onc
 
 test('p6-f02-07 AC2: a capture after failed is still taken (Razorpay late authorisation): unclaimed, PaymentConfirmed once', async () => {
   const w = await world.get();
-  const p = await pay(w, quoteFor(w));
+  const p = await pay(w, await quoteFor(w));
   await deliver(w, p.providerOrderId, 'failed');
   await deliver(w, p.providerOrderId, 'completed');
   await drain(w);
@@ -66,7 +66,7 @@ test('p6-f02-07 AC2: a capture after failed is still taken (Razorpay late author
 
 test('p6-f02-07 AC2: a failure after a capture never moves the payment back: still unclaimed, no PaymentFailed', async () => {
   const w = await world.get();
-  const p = await pay(w, quoteFor(w));
+  const p = await pay(w, await quoteFor(w));
   await deliver(w, p.providerOrderId, 'completed');
   await deliver(w, p.providerOrderId, 'failed');
   await deliver(w, p.providerOrderId, 'cancelled');
@@ -79,7 +79,7 @@ test('p6-f02-07 AC2: a failure after a capture never moves the payment back: sti
 // ---- p6-f02-07 AC2: an event id already recorded does nothing ----
 test('p6-f02-07 AC2: an event id already recorded does nothing, one delivery or many, in turn or at once', async () => {
   const w = await world.get();
-  const p = await pay(w, quoteFor(w));
+  const p = await pay(w, await quoteFor(w));
   const id = eventId();
   for (let i = 0; i < 3; i++) assert.ok((await deliver(w, p.providerOrderId, 'completed', id)).ok, 'a redelivery is acknowledged, not refused: the provider would retry it for days');
   await Promise.all(Array.from({ length: 10 }, () => deliver(w, p.providerOrderId, 'completed', id)));
@@ -91,17 +91,19 @@ test('p6-f02-07 AC2: an event id already recorded does nothing, one delivery or 
 
 test('p6-f02-07 AC2: a second capture with a new event id does not move the payment forward: confirmed once, claimed once', async () => {
   const w = await world.get();
-  const p = await pay(w, quoteFor(w));
+  const p = await pay(w, await quoteFor(w));
   await deliver(w, p.providerOrderId, 'completed');
   await deliver(w, p.providerOrderId, 'completed');
   await deliver(w, p.providerOrderId, 'completed');
   await drain(w);
   assert.equal(w.seen.confirmed.get(p.paymentId), 1);
+  assert.equal(await w.billing.claim(p.paymentId), true, 'claimed once');
+  assert.equal(await w.billing.claim(p.paymentId), false);
 });
 
 test('p6-f02-07 AC2: different events racing for one payment end with one confirmation and the payment unclaimed', async () => {
   const w = await world.get();
-  const p = await pay(w, quoteFor(w));
+  const p = await pay(w, await quoteFor(w));
   await Promise.all([
     deliver(w, p.providerOrderId, 'completed'),
     deliver(w, p.providerOrderId, 'failed'),
@@ -116,8 +118,8 @@ test('p6-f02-07 AC2: different events racing for one payment end with one confir
 
 test('p6-f02-07 AC2: an event id reused for another payment is ignored: the second payment is left as it was', async () => {
   const w = await world.get();
-  const a = await pay(w, quoteFor(w));
-  const b = await pay(w, quoteFor(w));
+  const a = await pay(w, await quoteFor(w));
+  const b = await pay(w, await quoteFor(w));
   const id = eventId();
   await deliver(w, a.providerOrderId, 'completed', id);
   await deliver(w, b.providerOrderId, 'completed', id);
@@ -141,7 +143,7 @@ test('p6-f02-07 AC2: an event for a provider order the app never created changes
 
 test('p6-f02-07 AC2: a malformed event is refused and changes nothing (not JSON, empty, no event id, no order)', async () => {
   const w = await world.get();
-  const p = await pay(w, quoteFor(w));
+  const p = await pay(w, await quoteFor(w));
   const good = w.fake.webhook(p.providerOrderId, 'completed', { eventId: eventId() });
   const headersOf = (r: Request) => { const h: Record<string, string> = {}; r.headers.forEach((v, k) => (h[k] = v)); return h; };
   const bodyOf = async (r: Request) => await r.clone().text();
@@ -168,7 +170,7 @@ test('p6-f02-07 AC2: a malformed event is refused and changes nothing (not JSON,
 // ---- billing.claim: true once per payment ----
 test('p6-f02-07 AC2: billing.claim returns true once per payment, even when many callers race', async () => {
   const w = await world.get();
-  const p = await pay(w, quoteFor(w));
+  const p = await pay(w, await quoteFor(w));
   await deliver(w, p.providerOrderId, 'completed');
   const answers = await Promise.all(Array.from({ length: 12 }, () => w.billing.claim(p.paymentId)));
   assert.equal(answers.filter((a) => a === true).length, 1, `claims said ${JSON.stringify(answers)}`);
@@ -179,8 +181,8 @@ test('p6-f02-07 AC2: billing.claim returns true once per payment, even when many
 
 test('p6-f02-07 AC2: claim is false for a payment not captured, one that failed, and an id that does not exist', async () => {
   const w = await world.get();
-  const open = await pay(w, quoteFor(w));
-  const failed = await pay(w, quoteFor(w));
+  const open = await pay(w, await quoteFor(w));
+  const failed = await pay(w, await quoteFor(w));
   await deliver(w, failed.providerOrderId, 'failed');
   assert.equal(await w.billing.claim(open.paymentId), false);
   assert.equal(await w.billing.claim(failed.paymentId), false);
@@ -192,7 +194,7 @@ test('p6-f02-07 AC2: claim is false for a payment not captured, one that failed,
 test('p6-f02-07 AC2: claim and refundUnclaimed each move a payment out of unclaimed only: of a race, exactly one wins', async () => {
   const w = await world.get();
   for (let i = 0; i < 5; i++) {
-    const p = await pay(w, quoteFor(w));
+    const p = await pay(w, await quoteFor(w));
     await deliver(w, p.providerOrderId, 'completed');
     const [c, r] = await Promise.all([w.billing.claim(p.paymentId), w.billing.refundUnclaimed(p.paymentId)]);
     assert.equal([c, r].filter(Boolean).length, 1, `round ${i}: claim=${c} refundUnclaimed=${r}`);
@@ -201,39 +203,58 @@ test('p6-f02-07 AC2: claim and refundUnclaimed each move a payment out of unclai
   }
 });
 
+test('p6-f02-07 AC2: refundUnclaimed decides the refund as billing.refund does: refund-owed, a refund row (owed, attempt 1) and its entry on billing.refunds', async () => {
+  const w = await world.get();
+  const p = await pay(w, await quoteFor(w));
+  await deliver(w, p.providerOrderId, 'completed');
+  assert.equal(await w.billing.refundUnclaimed(p.paymentId), true);
+  const rec = await w.billing.payment(p.paymentId);
+  assert.equal(rec.state, 'refund-owed', 'a bare state change with no refund behind it leaves the money with no one to return it');
+  assert.equal(rec.refund?.state, 'owed');
+  assert.equal(rec.refund?.attempt, 1);
+  // the entry that makes the refund happen: keyed rf-<paymentId>-1:decided, on billing.refunds (map `billing.refund`; the column is jobs' own)
+  const keys = await w.db.query(`select count(*)::int as n from jobs_keys k where to_jsonb(k)::text like $1`, [`%rf-${p.paymentId}-1:decided%`]);
+  assert.equal(keys[0].n, 1, 'no entry keyed rf-<paymentId>-1:decided was enqueued for the refund');
+  assert.equal(await w.billing.refundUnclaimed(p.paymentId), false, 'a second decision writes nothing');
+  assert.equal((await w.db.query(`select count(*)::int as n from jobs_keys k where to_jsonb(k)::text like $1`, [`%rf-${p.paymentId}-1:decided%`]))[0].n, 1);
+});
+
 // ---- f02 AC16 and map rule 5: the amount sent is the quote's ----
 test('f02 AC16: the amount sent to the provider is the quote, not the current price, in rupees and in dollars', async () => {
   const w = await world.get();
   for (const currency of ['INR', 'USD'] as const) {
-    const q = quoteFor(w, { currency });
+    const q = await quoteFor(w, { currency });
     const seenMinor = q.price.minor;
-    // the admin changes the price after the user saw it
-    const raised = await w.catalog.setTier('basic', { maxPages: 50, prices: { INR: 3000, USD: 120 }, imageCount: 5, chapterCap: 7 }, { by: 'owner' });
-    assert.ok(raised && !raised.refused, `catalog.setTier refused the price change: ${JSON.stringify(raised)}`);
-    const p = await pay(w, q);
-    const sent = w.fake.orders().find((o: any) => o.paymentId === p.paymentId);
-    assert.deepEqual(sent.amount, { minor: seenMinor, currency }, 'the provider order carries the quote');
-    assert.equal((await w.billing.payment(p.paymentId)).amount.minor, seenMinor);
-    await deliver(w, p.providerOrderId, 'completed');
-    assert.deepEqual((await w.billing.payment(p.paymentId)).amount, { minor: seenMinor, currency }, 'a capture does not change the amount recorded');
-    // put the seed prices back for the other tests
-    await w.catalog.setTier('basic', { maxPages: 50, prices: { INR: 2300, USD: 96 }, imageCount: 5, chapterCap: 7 }, { by: 'owner' });
+    await setPrices(w, 'basic', { INR: 3000, USD: 120 }); // the admin changes the price after the user saw it
+    try {
+      const p = await pay(w, q);
+      const sent = w.fake.orders().find((o: any) => o.paymentId === p.paymentId);
+      assert.deepEqual(sent.amount, { minor: seenMinor, currency }, 'the provider order carries the quote');
+      assert.equal((await w.billing.payment(p.paymentId)).amount.minor, seenMinor);
+      await deliver(w, p.providerOrderId, 'completed');
+      assert.deepEqual((await w.billing.payment(p.paymentId)).amount, { minor: seenMinor, currency }, 'a capture does not change the amount recorded');
+    } finally {
+      await setPrices(w, 'basic', SEED_PRICES.basic);
+    }
   }
 });
 
 test('f02 AC16: a price lowered after the quote is not charged either: the quote is', async () => {
   const w = await world.get();
-  const q = quoteFor(w, { spec: { tier: 'premium', pages: 100 } });
-  await w.catalog.setTier('premium', { maxPages: 300, prices: { INR: 5000, USD: 100 }, imageCount: 10, chapterCap: 45 }, { by: 'owner' });
-  const p = await pay(w, q);
-  assert.deepEqual(w.fake.orders().find((o: any) => o.paymentId === p.paymentId).amount, { minor: 12200, currency: 'INR' });
-  await w.catalog.setTier('premium', { maxPages: 300, prices: { INR: 12200, USD: 214 }, imageCount: 10, chapterCap: 45 }, { by: 'owner' });
+  const q = await quoteFor(w, { spec: { tier: 'premium', pages: 100 } });
+  await setPrices(w, 'premium', { INR: 5000, USD: 100 });
+  try {
+    const p = await pay(w, q);
+    assert.deepEqual(w.fake.orders().find((o: any) => o.paymentId === p.paymentId).amount, { minor: 12200, currency: 'INR' });
+  } finally {
+    await setPrices(w, 'premium', SEED_PRICES.premium);
+  }
 });
 
 test('f02 AC16: the amount is whole minor units (paise and cents), never a rupee figure or a float', async () => {
   const w = await world.get();
   for (const [currency, minor] of [['INR', 2300], ['USD', 96]] as const) {
-    const p = await pay(w, quoteFor(w, { currency }));
+    const p = await pay(w, await quoteFor(w, { currency }));
     const sent = w.fake.orders().find((o: any) => o.paymentId === p.paymentId).amount;
     assert.equal(sent.minor, minor);
     assert.ok(Number.isSafeInteger(sent.minor));
@@ -241,22 +262,31 @@ test('f02 AC16: the amount is whole minor units (paise and cents), never a rupee
   }
 });
 
-test('p6-f02-07 AC2: a quote that was tampered with is refused or charged as stored, never as the caller wrote it', async () => {
+// pay charges the quote as stored (catalog.quoteById) and refuses a Quote that differs from its stored row: {refused: 'quote'} (map `billing.pay`, A21)
+test('p6-f02-07 AC2: a quote that was tampered with is refused as {refused: "quote"}: nothing is sent, nothing recorded', async () => {
   const w = await world.get();
-  const q = quoteFor(w);
-  const cheaper = { ...q, price: { minor: 1, currency: 'INR' } };
-  const r = await w.billing.pay('book', uid('order'), cheaper, { item: { topic: 't', tierId: q.tierId } });
-  const sentCheaper = w.fake.orders().filter((o: any) => o.amount.minor === 1);
-  assert.equal(sentCheaper.length, 0, 'a price the caller wrote was sent to the provider');
-  if (!isRefusal(r)) {
-    const sent = w.fake.orders().find((o: any) => o.paymentId === r.paymentId);
-    assert.deepEqual(sent.amount, q.price, 'if tampering is not refused, the stored quote is what is charged');
+  const q = await quoteFor(w);
+  const sent0 = w.fake.orders().length;
+  const rows0 = (await w.db.query('select count(*)::int as n from billing_payments'))[0].n;
+  const tampered: [string, any][] = [
+    ['a cheaper price', { ...q, price: { minor: 1, currency: 'INR' } }],
+    ['another currency', { ...q, price: { minor: q.price.minor, currency: 'USD' } }],
+    ['another user\'s quote', { ...q, userId: 'someone-else' }],
+    ['another tier', { ...q, tierId: 'premium' }],
+    ['a quote id nobody issued', { ...q, quoteId: 'quote_nobody_issued' }],
+    ['no quote id', { ...q, quoteId: undefined }],
+  ];
+  for (const [what, bad] of tampered) {
+    const r = await w.billing.pay('book', uid('order'), bad, { item: { topic: 't', tierId: q.tierId } });
+    assert.deepEqual(r, { refused: 'quote' }, `${what}: pay answered ${JSON.stringify(r)}`);
   }
+  assert.equal(w.fake.orders().length, sent0, 'a tampered quote reached the provider');
+  assert.equal((await w.db.query('select count(*)::int as n from billing_payments'))[0].n, rows0, 'a refused quote left a payment row');
 });
 
-test('p6-f02-07 AC2: an amount that is not a whole positive number of a known currency is refused and nothing is sent or recorded', async () => {
+test('p6-f02-07 AC2: a price the caller wrote that is not a whole positive number of INR or USD is refused as "quote", never sent', async () => {
   const w = await world.get();
-  const q = quoteFor(w);
+  const q = await quoteFor(w);
   const bad: [string, any][] = [
     ['zero', { minor: 0, currency: 'INR' }],
     ['negative', { minor: -2300, currency: 'INR' }],
@@ -270,24 +300,65 @@ test('p6-f02-07 AC2: an amount that is not a whole positive number of a known cu
     ['no price', undefined],
     ['null price', null],
   ];
-  const orders0 = w.fake.orders().length;
+  const sent0 = w.fake.orders().length;
   const rows0 = (await w.db.query('select count(*)::int as n from billing_payments'))[0].n;
   for (const [what, price] of bad) {
-    let r: any;
-    try {
-      r = await w.billing.pay('book', uid('order'), { ...q, price }, { item: { topic: 't', tierId: q.tierId } });
-    } catch {
-      continue; // a thrown refusal is a refusal
-    }
-    assert.ok(isRefusal(r), `${what}: pay must refuse, it answered ${JSON.stringify(r)}`);
+    const r = await w.billing.pay('book', uid('order'), { ...q, price }, { item: { topic: 't', tierId: q.tierId } });
+    assert.deepEqual(r, { refused: 'quote' }, `${what}: pay answered ${JSON.stringify(r)}`);
   }
-  assert.equal(w.fake.orders().length, orders0, 'a refused amount reached the provider');
+  assert.equal(w.fake.orders().length, sent0, 'a refused amount reached the provider');
   assert.equal((await w.db.query('select count(*)::int as n from billing_payments'))[0].n, rows0, 'a refused amount left a payment row');
 });
 
+// Decision 2026-12-29 (HANDOFF §Decisions, owner-delegated): a capture whose amount or currency is not the payment's
+// is never confirmed: billing holds the payment and alerts the owner; it neither auto-confirms nor auto-refunds.
+test('p6-f02-07 AC2: a capture for another amount or currency is held unconfirmed, the owner is alerted, and nothing is confirmed or refunded', async () => {
+  const w = await world.get();
+  const cases: [string, { amount?: number; currency?: string }][] = [
+    ['less than the payment', { amount: 1 }],
+    ['one paisa less', { amount: 2299 }],
+    ['more than the payment', { amount: 230_000 }],
+    ['zero', { amount: 0 }],
+    ['another currency, same figure', { currency: 'USD' }],
+  ];
+  for (const [what, more] of cases) {
+    const q = await quoteFor(w);
+    const p = await pay(w, q);
+    const alerts0 = w.alerts.length;
+    const id = eventId();
+    const first = await deliver(w, p.providerOrderId, 'completed', id, more);
+    assert.ok(first instanceof Response);
+    await deliver(w, p.providerOrderId, 'completed', id, more); // the provider sends it again
+    await drain(w);
+    const rec = await w.billing.payment(p.paymentId);
+    assert.ok(!['unclaimed', 'delivered', 'captured'].includes(rec.state) && !String(rec.state).startsWith('refund'), `${what}: the payment is ${rec.state}; it must stay unconfirmed and unrefunded`);
+    assert.equal(rec.capturedAt, undefined, `${what}: a capture of another amount is not recorded as the payment's capture`);
+    assert.deepEqual(rec.amount, q.price, `${what}: the payment's amount is the quote's, whatever the event said`);
+    assert.equal(w.seen.confirmed.get(p.paymentId), undefined, `${what}: PaymentConfirmed was published`);
+    assert.equal(await w.billing.claim(p.paymentId), false, `${what}: the payment can be claimed`);
+    const mine = w.alerts.slice(alerts0).filter((a) => JSON.stringify(a).includes(p.paymentId));
+    assert.ok(mine.length >= 1, `${what}: the owner was not alerted`);
+    for (const a of mine) {
+      assert.equal(a[0], 'owner@example.test', 'the alert goes to OWNER_ALERT_EMAIL');
+      assert.equal(a[2], 'owner-alert');
+    }
+    assert.equal(new Set(mine.map((a) => a[4]?.key)).size, 1, `${what}: the alert has one key, so a redelivery sends one email`);
+  }
+});
+
+test('p6-f02-07 AC2: a capture of the right amount in the right currency raises no alert', async () => {
+  const w = await world.get();
+  const alerts0 = w.alerts.length;
+  const p = await pay(w, await quoteFor(w));
+  await deliver(w, p.providerOrderId, 'completed');
+  await drain(w);
+  assert.equal(w.alerts.slice(alerts0).filter((a) => JSON.stringify(a).includes(p.paymentId)).length, 0);
+});
+
+
 test('p6-f02-07 AC2: a retry after a failed payment is a new payment on a new provider order, for the same amount', async () => {
   const w = await world.get();
-  const q = quoteFor(w);
+  const q = await quoteFor(w);
   const ref = uid('order');
   const first = await pay(w, q, ref);
   await deliver(w, first.providerOrderId, 'cancelled');
@@ -306,7 +377,7 @@ test('p6-f02-07 AC2: a retry after a failed payment is a new payment on a new pr
 test('p6-f02-07 AC2: a payment record has the shape other modules rely on, and belongs to the quote\'s user', async () => {
   const w = await world.get();
   const userId = uid();
-  const q = quoteFor(w, { userId });
+  const q = await quoteFor(w, { userId });
   const p = await pay(w, q, 'order-shape-1');
   const rec = await w.billing.payment(p.paymentId);
   assert.equal(rec.paymentId, p.paymentId);
@@ -321,22 +392,30 @@ test('p6-f02-07 AC2: a payment record has the shape other modules rely on, and b
 // ---- rule 9 (no provider call inside a db.tx) and the limits of this card ----
 test('map rule 9: no provider call is made while a database transaction is open', async () => {
   const w = await world.get();
+  const probe = await openProbe(w.pgUrl); // its own connection: `db` joins a caller's transaction, so it cannot see one it holds
   const open: number[] = [];
   const mine = await w.stack({
     role: 'web',
     onProviderCall: async () => {
-      const rows = await w.db.query(`select count(*)::int as n from pg_stat_activity where datname = current_database() and state like 'idle in transaction%'`);
+      const rows = await probe.query(`select count(*)::int as n from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and state like 'idle in transaction%'`);
       open.push(rows[0].n);
     },
   });
   try {
-    const p = await pay(mine, quoteFor(mine));
+    const p = await pay(mine, await quoteFor(mine));
     await deliver(mine, p.providerOrderId, 'completed');
     assert.ok(open.length >= 1, 'the fake was never called: pay must go through the provider port');
     assert.deepEqual(open.filter((n) => n > 0), [], 'a provider call ran with a transaction open');
   } finally {
     await mine.stop();
+    await probe.close();
   }
+});
+
+
+test('p6-f02-07 AC5: billing.events and jobs.giveup exist, and every ADR 0002 queue that exists reads back the ADR\'s settings', async () => {
+  const w = await world.get(); // this file's world sets no test-only timing: the queues are as the app defines them
+  await assertQueueSettings(w.db, ['billing.events', 'jobs.giveup']);
 });
 
 test('p6-f02-07 AC2: the whole payment path, pay to confirmation, makes no network call', async () => {
@@ -345,7 +424,7 @@ test('p6-f02-07 AC2: the whole payment path, pay to confirmation, makes no netwo
   const real = globalThis.fetch;
   globalThis.fetch = (async (input: unknown) => { calls.push(String(input)); throw new Error('no network in this suite'); }) as typeof fetch;
   try {
-    const p = await pay(w, quoteFor(w));
+    const p = await pay(w, await quoteFor(w));
     await deliver(w, p.providerOrderId, 'completed');
     await drain(w);
   } finally {
@@ -366,7 +445,7 @@ test('p6-f02-07 AC2: no vendor type or library reaches billing\'s index.ts or an
     if (!rel.startsWith('modules/billing/adapters/') && /from\s+['"](razorpay|paypal|@paypal)[^'"]*['"]/i.test(text)) offenders.push(`${rel}: imports a payment vendor library`);
   }
   const idx = readFileSync(index, 'utf8');
-  if (/from\s+['"]\.\/adapters/.test(idx)) offenders.push('modules/billing/index.ts: re-exports from adapters (adapters are never exported)');
+  if (/from\s+['"]\.\/adapters\/(?!fake\b)/.test(idx)) offenders.push('modules/billing/index.ts: re-exports a vendor adapter (only the port\'s fake is exported, A20)');
   if (/razorpay|paypal/i.test(idx.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, ''))) offenders.push('modules/billing/index.ts: names a vendor outside a comment');
   assert.deepEqual(offenders, []);
 });

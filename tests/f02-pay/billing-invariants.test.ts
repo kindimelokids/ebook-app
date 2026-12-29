@@ -17,7 +17,7 @@ test('invariant: whatever the order, repetition and overlap of events, a payment
   for (const seed of SEEDS) {
     const rnd = prng(seed);
     for (let i = 0; i < 6; i++) {
-      const q = quoteFor(w, { currency: rnd() < 0.5 ? 'INR' : 'USD', spec: { tier: rnd() < 0.5 ? 'basic' : 'premium', pages: 24 + Math.floor(rnd() * 26) } });
+      const q = await quoteFor(w, { currency: rnd() < 0.5 ? 'INR' : 'USD', spec: { tier: rnd() < 0.5 ? 'basic' : 'premium', pages: 24 + Math.floor(rnd() * 26) } });
       const p = await pay(w, q);
       const sent: Outcome[] = [];
       const n = 1 + Math.floor(rnd() * 6);
@@ -64,7 +64,7 @@ test('invariant: a payment that was captured is never reported failed afterwards
   ];
   const made: { paymentId: string; order: Outcome[] }[] = [];
   for (const order of perms) {
-    const p = await pay(w, quoteFor(w));
+    const p = await pay(w, await quoteFor(w));
     for (const o of order) await deliver(w, p.providerOrderId, o);
     made.push({ paymentId: p.paymentId, order });
   }
@@ -86,7 +86,7 @@ test('invariant: the amount sent to the provider for any seeded tier, page count
     const tier = rnd() < 0.5 ? 'basic' : 'premium';
     const pages = tier === 'basic' ? 24 + Math.floor(rnd() * 27) : 24 + Math.floor(rnd() * 277);
     const currency = rnd() < 0.5 ? 'INR' : 'USD';
-    const q = quoteFor(w, { currency, spec: { tier, pages } });
+    const q = await quoteFor(w, { currency, spec: { tier, pages } });
     const p = await pay(w, q);
     assert.deepEqual(w.fake.orders().find((o: any) => o.paymentId === p.paymentId).amount, q.price, `${tier} ${pages} pages ${currency}`);
   }

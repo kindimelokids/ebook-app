@@ -2,16 +2,18 @@
 // that transaction commits. Run: node --test tests/f02-pay/billing-events.test.ts
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { deliver, drain, eventId, lazyWorld, pay, paymentState, quoteFor, shutdown } from './support.ts';
+import { deliver, drain, eventId, eventually, failWrites, lazyWorld, pay, paymentState, quoteFor, shutdown } from './support.ts';
 
-const world = lazyWorld(['billing', 'jobs', 'db', 'catalog']);
+// Retries after one second (a test-only option), so a failed delivery is tried again within the test; the queue's real
+// settings are read back from a world that does not set it, in jobs.test.ts.
+const world = lazyWorld(['billing', 'jobs', 'db', 'catalog'], { jobs: { retryDelaySecondsForTests: 1 } });
 after(() => shutdown([world.peek()]));
 
 const eventJobs = (w: any) => w.db.query(`select count(*)::int as n from pgboss.job where name = 'billing.events'`).then((r: any) => r[0].n);
 
 test('ADR 0002 Decision 3: a PaymentConfirmed published in a db.tx that rolls back is never delivered', async () => {
   const w = await world.get();
-  const p = await pay(w, quoteFor(w));
+  const p = await pay(w, await quoteFor(w));
   const jobsBefore = await eventJobs(w);
   const id = eventId();
   await assert.rejects(
@@ -31,7 +33,7 @@ test('ADR 0002 Decision 3: a PaymentConfirmed published in a db.tx that rolls ba
 
 test('ADR 0002 Decision 3: after a rollback the same event id is not spent: its redelivery confirms once', async () => {
   const w = await world.get();
-  const p = await pay(w, quoteFor(w));
+  const p = await pay(w, await quoteFor(w));
   const id = eventId();
   await assert.rejects(
     w.db.tx(async () => {
@@ -47,7 +49,7 @@ test('ADR 0002 Decision 3: after a rollback the same event id is not spent: its 
 
 test('ADR 0002 Decision 3: a PaymentFailed in a rolled-back transaction is never delivered either', async () => {
   const w = await world.get();
-  const p = await pay(w, quoteFor(w));
+  const p = await pay(w, await quoteFor(w));
   await assert.rejects(
     w.db.tx(async () => {
       await w.billing.handleProviderEvent(w.fake.webhook(p.providerOrderId, 'failed', { eventId: eventId() }));
@@ -61,7 +63,7 @@ test('ADR 0002 Decision 3: a PaymentFailed in a rolled-back transaction is never
 
 test('ADR 0002 Decision 3: a committed confirmation is delivered, and only once, with the row it was enqueued with', async () => {
   const w = await world.get();
-  const p = await pay(w, quoteFor(w));
+  const p = await pay(w, await quoteFor(w));
   await w.db.tx(async () => {
     await w.billing.handleProviderEvent(w.fake.webhook(p.providerOrderId, 'completed', { eventId: eventId() }));
   });
@@ -69,22 +71,36 @@ test('ADR 0002 Decision 3: a committed confirmation is delivered, and only once,
   assert.equal(w.seen.confirmed.get(p.paymentId), 1);
 });
 
-test('ADR 0002 Decision 3: a handler that fails once is run again: PaymentConfirmed arrives at least once, the payment is claimable once', async () => {
+test('ADR 0002 Decision 3: an enqueue that fails when no caller holds a transaction loses nothing: the capture is not recorded, and the same event, sent again, is delivered once', async () => {
   const w = await world.get();
-  let thrown = false;
-  const mine = await w.stack({
-    jobs: { retryDelaySecondsForTests: 1 },
-    before: (b) => b.subscribe('PaymentConfirmed', async () => { if (!thrown) { thrown = true; throw new Error('subscriber fails once'); } }),
-  });
+  const p = await pay(w, await quoteFor(w));
+  const id = eventId();
+  const off = await failWrites(w.db, 'pgboss.job', "new.name = 'billing.events'", 'insert');
   try {
-    const p = await pay(mine, quoteFor(mine));
-    await deliver(mine, p.providerOrderId, 'completed');
-    await drain(mine, ['billing.events'], 3000, 60_000);
-    assert.ok(thrown, 'the failing subscriber never ran');
-    assert.ok((mine.seen.confirmed.get(p.paymentId) ?? 0) >= 1, 'the failed delivery was not tried again');
-    assert.equal(await mine.billing.claim(p.paymentId), true);
-    assert.equal(await mine.billing.claim(p.paymentId), false);
+    // no db.tx of ours: billing opens and commits its own. If the record committed and the enqueue came after, the
+    // enqueue's failure would leave a recorded capture with no event, and the provider's retry would find the id spent.
+    let answer: Response | null = null;
+    try { answer = await w.billing.handleProviderEvent(w.fake.webhook(p.providerOrderId, 'completed', { eventId: id })); } catch { /* an error is an answer too */ }
+    assert.ok(answer === null || !answer.ok, 'the event was acknowledged although its confirmation could not be enqueued: the provider will not send it again');
+    assert.equal(await paymentState(w, p.paymentId), 'created', 'the capture was recorded without its event: the record and the enqueue are not one transaction');
   } finally {
-    await mine.stop();
+    await off();
   }
+  assert.ok((await deliver(w, p.providerOrderId, 'completed', id)).ok, 'the provider\'s retry of the same event');
+  await drain(w);
+  assert.equal(w.seen.confirmed.get(p.paymentId), 1, 'the confirmation was lost');
+  assert.equal(await paymentState(w, p.paymentId), 'unclaimed');
+});
+
+test('ADR 0002 Decision 3: a handler that fails once is run again: it runs a second time, and the payment is still claimable once', async () => {
+  const w = await world.get();
+  const p = await pay(w, await quoteFor(w));
+  w.faults.failConfirmed(p.paymentId, 1);
+  await deliver(w, p.providerOrderId, 'completed');
+  await eventually('the failed delivery to be run again', () => w.faults.calls(p.paymentId) >= 2, 30_000);
+  assert.equal(w.faults.calls(p.paymentId), 2, 'the subscriber that failed once ran twice: once failed, once again');
+  await drain(w, ['billing.events'], 3000, 60_000);
+  assert.ok((w.seen.confirmed.get(p.paymentId) ?? 0) >= 1, 'the event was never delivered to the other subscriber');
+  assert.equal(await w.billing.claim(p.paymentId), true);
+  assert.equal(await w.billing.claim(p.paymentId), false);
 });
