@@ -5,8 +5,20 @@ import pg from 'pg';
 
 export type Row = Record<string, unknown>;
 
+/** One statement's answer, in `db`'s own type (no driver type leaves this file). */
+export type RawResult = { command: string; rowCount: number | null; rows: Row[] };
+
+/**
+ * Connections the pool may open. Sized from ADR 0002's queue table, not measured under load: the worker's queues have 24
+ * handler slots in all, and each slot may hold one connection for its own `db.tx` while the runner takes one more to
+ * settle or heartbeat its job (24 x 2 = 48), plus the runner's supervision. Connections open only when used, so the
+ * ceiling costs nothing at rest; Postgres's own `max_connections` (100 by default) must stay above it.
+ */
+const POOL_MAX = 50;
+
 export type PostgresDb = {
   query: (sql: string, args?: unknown[]) => Promise<Row[]>;
+  raw: (sql: string, args?: unknown[]) => Promise<RawResult[]>;
   tx: <T>(fn: () => Promise<T>) => Promise<T>;
   migrate: (moduleName: string, dir: string) => Promise<void>;
   close: () => Promise<void>;
@@ -14,7 +26,7 @@ export type PostgresDb = {
 
 // The one place a Postgres driver is imported (ADR 0006 Decision 1).
 export function openPostgres(connectionString: string): PostgresDb {
-  const pool = new pg.Pool({ connectionString });
+  const pool = new pg.Pool({ connectionString, max: POOL_MAX });
   // A pool error on an idle client must not crash the process; the next query reports the problem.
   pool.on('error', () => {});
   const current = new AsyncLocalStorage<pg.PoolClient>();
@@ -23,6 +35,13 @@ export function openPostgres(connectionString: string): PostgresDb {
     const client = current.getStore();
     const result = await (client ?? pool).query(sql, args);
     return result.rows;
+  };
+
+  // `pool.query` takes a connection of its own and, when a statement fails, closes it rather than hand the next caller
+  // a connection left inside a `begin` the text opened. Several statements come back as an array, one result each.
+  const raw = async (sql: string, args?: unknown[]): Promise<RawResult[]> => {
+    const result = await pool.query(sql, args);
+    return (Array.isArray(result) ? result : [result]).map((r) => ({ command: r.command, rowCount: r.rowCount, rows: r.rows }));
   };
 
   const tx = async <T>(fn: () => Promise<T>): Promise<T> => {
@@ -55,5 +74,5 @@ export function openPostgres(connectionString: string): PostgresDb {
     });
   };
 
-  return { query, tx, migrate, close: () => pool.end() };
+  return { query, raw, tx, migrate, close: () => pool.end() };
 }

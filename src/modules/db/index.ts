@@ -1,6 +1,6 @@
-import { openPostgres, type PostgresDb, type Row } from './adapters/postgres.ts';
+import { openPostgres, type PostgresDb, type RawResult, type Row } from './adapters/postgres.ts';
 
-export type { Row };
+export type { RawResult, Row };
 
 let open: PostgresDb | null = null;
 
@@ -24,6 +24,13 @@ export async function close(): Promise<void> {
 
 /** One statement, its arguments bound, plain rows back. Inside a `tx` it runs in that transaction. */
 export const query = (sql: string, args?: unknown[]): Promise<Row[]> => connected().query(sql, args);
+
+/**
+ * One result per statement, in order. Always on a pooled connection of its own, never in a `tx`, even when called inside
+ * one: the text may carry its own `begin` and `commit`. Without `args` the text may hold several statements. For the job
+ * runner's adapter in `jobs` only; every other caller uses `query`.
+ */
+export const raw = (sql: string, args?: unknown[]): Promise<RawResult[]> => connected().raw(sql, args);
 
 /** All or nothing. A `tx` called inside another joins it: one commit, one rollback (module map rule 9). */
 export const tx = <T>(fn: () => Promise<T>): Promise<T> => connected().tx(fn);
