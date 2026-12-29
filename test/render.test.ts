@@ -90,10 +90,10 @@ function fontFolder(names: string[] = ['Charter.ttc', 'Avenir Next.ttc']): strin
 
 type Recorded = { ref: CostRef; kind: string; units: Json; costMinor: number | null; at?: Date };
 
-async function setUp(config: Json = { pages: 3 }, options: { inTx?: () => boolean } = {}) {
+async function setUp(config: Json = { pages: 3 }, options: { inTx?: () => boolean; fonts?: string[] } = {}) {
   const standIn = makeStandIn();
   standIn.configure(config);
-  const fontDir = fontFolder();
+  const fontDir = fontFolder(options.fonts);
   const engine = await checkEngine({ binaryPath: standIn.path, fontDir }, standIn.sha256);
   const recorded: Recorded[] = [];
   const at = new Date('2026-12-30T10:00:00+05:30');
@@ -186,8 +186,10 @@ test('AC2: the same content rendered twice gives the engine the same source and 
 });
 
 test('AC3: the first rule of the document sets the book language before any content, read from the book', async () => {
+  // A Hindi book is p6-f03-05a's (D); here it only shows the language is the book's, so its font files are empty stand-ins too.
+  const fonts = ['Charter.ttc', 'Avenir Next.ttc', 'Devanagari Sangam MN.ttc', 'Kohinoor.ttc'];
   for (const lang of ['en', 'hi'] as const) {
-    const { standIn, make } = await setUp();
+    const { standIn, make } = await setUp({ pages: 3 }, { fonts });
     await make(sampleContent(lang) as unknown as BookContent, 'screen', { costRef });
     const lines = mainSource(compiles(standIn)[0]).split('\n').filter((l) => l.trim() !== '' && !l.trim().startsWith('//'));
     assert.equal(lines[0], `#set text(lang: "${lang}")`, lang);
@@ -364,7 +366,11 @@ test('real engine, AC4: the heading face is Avenir Next Heavy, every face used i
   const profiles = [...pdf.matchAll(/\/ICCBased\s+(\d+)\s+0\s+R/g)].map((m) => m[1]);
   const rgb = profiles.filter((n) => /\/N\s*3\b/.test(objectText(pdf, n)));
   assert.ok(rgb.length >= 1, 'colour is in an RGB ICC space');
-  for (const n of rgb) assert.ok(streamOf(bytes, n).toString('latin1').includes('sRGB'), `ICC profile ${n} is sRGB`);
+  // The profile's description names it, in ASCII or (an ICC v4 mluc tag) in UTF-16BE.
+  for (const n of rgb) {
+    const icc = streamOf(bytes, n).toString('latin1');
+    assert.ok(icc.includes('sRGB') || icc.includes('\0s\0R\0G\0B'), `ICC profile ${n} is sRGB`);
+  }
   for (const n of profiles) assert.doesNotMatch(objectText(pdf, n), /\/N\s*4\b/, 'no CMYK profile on a screen PDF');
   assert.match(pdf, /\/Type\s*\/Outlines/);
   for (const chapter of content.body.chapters) assert.ok(pdf.includes(`/Title(${chapter.title})`) || pdf.includes('/Title<FEFF'), `bookmark for ${chapter.title}`);
