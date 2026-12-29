@@ -3,13 +3,13 @@
 Failing tests, written before `jobs`, `billing` or the order's acceptance exist. They make `p6-f02-07` and
 `p6-f02-11` pass "unchanged" (their AC1). The interfaces are `module-map.md` rows `jobs`, `billing`, `catalog`,
 `orders` and A16-A21 (`p6-f02-map-sync`); this suite invents none of its own. What the map did not fix is listed in
-§Open interfaces, and the suite keeps each behind one helper in `support.ts`.
+§Settled interfaces; the suite keeps event registration and orders' wiring in two helpers of `support.ts`.
 
 ## INDEX
 1. Fixtures
 2. Invariants
 3. Output contract
-4. Open interfaces
+4. Settled interfaces
 5. Run
 
 ## Fixtures
@@ -73,8 +73,9 @@ prints the seed and the event sequence.
     does, the key stays.
 11. **No network.** The whole payment path, pay to confirmation, calls `fetch` zero times.
 12. **A capture for another amount or currency is never confirmed** (decision a, HANDOFF §Decisions 2026-12-29): the
-    payment stays unconfirmed (not `unclaimed`, `delivered`, `captured` or `refund-*`), nothing is published, it cannot
-    be claimed, nothing is refunded, and one owner alert goes out under one key however often the event is sent again.
+    payment is recorded `captured` (never `unclaimed`, `delivered` or `refund-*`), nothing is published, it cannot be
+    claimed, nothing is refunded, and one owner alert (`reason: 'capture-mismatch'`, key `alert:<provider key>:<reason>`)
+    goes out however often the event is sent again.
 
 ## Output contract
 
@@ -84,8 +85,8 @@ giveUp})` (refused without `retryLimit`), `start`, `stop`, `sweepLost`, `enqueue
 `createBilling({now, jobs, catalog, provider})` and `createFakeProvider({now, onCall?})` from `billing/index.ts`, with
 `pay` → `{paymentId}` or `{refused: 'quote' | 'amount'}`, `payment(id)`, `handleProviderEvent(request) → Response`,
 `claim`, `refundUnclaimed`, `unclaimed(userId)`, event subscription; `createCatalog({now})`, `seedLocal()`, `quote`,
-`quoteById`, `setTier` (every `catalog` call awaited); `createOrders({now, catalog, billing, accounts})` with
-`draft(form, {userId})`, `summary(orderId) → {form, quote}`, `accept(orderId, 'money') → {paymentId, quote} | {reshow}`,
+`quoteById`, `setTier` (every `catalog` call awaited); `createOrders({now, catalog, accounts, billing?})` with
+`onPaymentConfirmed`, `onPaymentFailed` (which `app` registers with `billing.on`, A19), `draft(form, {userId})`, `summary(orderId) → {form, quote}`, `accept(orderId, 'money') → {paymentId, quote} | {reshow}`,
 `order`, `listFor`; modules export `setup()` where they own tables (A17); tables `billing_payments`, `orders_orders`,
 `jobs_keys`, `jobs_lost`; queue `billing.events`; `db.connect/close/tx/query/migrate`. `claim` moves `unclaimed` to
 `delivered`. The fake's `webhook(providerOrderId, 'completed' | 'failed' | 'cancelled', {eventId}) → Request` and
@@ -104,20 +105,23 @@ run command starts a new worker" (no such command yet; the kill-and-resume half 
 the provider's signature on the event route (an architecture gap for `p5-05`, carrier: a new ADR before the Razorpay
 adapter, HANDOFF Known gaps).
 
-## Open interfaces
+## Settled interfaces
 
-Not in the map, or in dispute at map-sync round 1; each is behind one helper, so a ruling is a one-line change.
+Rulings of `p6-f02-map-sync` (map rows `billing`, `orders`, `jobs`, `app`; `known-issues-architecture.md` §p6-f02-map-sync,
+rows 5-19) that the suite follows:
 
-| What | Assumed here | Where it lives |
+| What | Ruling | Where it lives |
 |---|---|---|
-| Name of billing's event subscription | `billing.subscribe(eventName, handler)`, `PaymentConfirmed` / `PaymentFailed` | `support.ts` `onBillingEvent` |
-| Who registers orders' handlers, and `createOrders`'s dependencies | `createOrders({now, catalog, billing, accounts})` registers its own | `support.ts` `makeOrders` |
-| Event payload | `{paymentId, ref, ...}` | `support.ts` subscribers |
-| Fake `webhook` extra options | `{amount?, currency?}` to make a capture of another amount (decision a) | `support.ts` `deliver` |
-| Owner alert injection | `createBilling({..., messaging: {send}, config: {OWNER_ALERT_EMAIL}})`; the call `send(ownerAddress, 'en', 'owner-alert', {reason, paymentId, ...}, {key})` as the map's `billing` row has it | `support.ts` `makeStack` |
-| Header of the fake's event id | a name containing `event-id` | `billing-pay.test.ts` malformed events |
-| Retry timing in tests | `createJobs({retryDelaySecondsForTests})` (in the map), set in every process of a test that waits for a retry | files' `lazyWorld` |
-| Schedule of the sweep | a `pgboss.schedule` row named `jobs.*` with cron `*/10 * * * *` | `jobs.test.ts` |
+| Registering an event handler | `billing.on(eventName, handler)`; `subscribe` starts the monthly plan | `support.ts` `onBillingEvent` |
+| Who wires orders' handlers | `app`; the suite does it as the worker entry will: `billing.on('PaymentConfirmed', orders.onPaymentConfirmed)` and `PaymentFailed`, before `jobs.start()` | `support.ts` `makeOrders` |
+| `createOrders` | `createOrders({now, catalog, accounts, billing?})`; `billing` only for `accept` and the handlers | `support.ts` `makeOrders` |
+| Fake `webhook` | `webhook(providerOrderId, outcome, {eventId, amount?, currency?})`; event id in header `x-fake-event-id` | `support.ts` `deliver`; `billing-pay.test.ts` |
+| Owner alert | `createBilling({now, jobs, catalog, provider, messaging, config: {OWNER_ALERT_EMAIL}})`; `messaging.send(address, 'en', 'owner-alert', {reason, paymentId, ...}, {key})` | `support.ts` `makeStack` |
+| The sweep's schedule | queue `jobs.lost`, cron `*/10 * * * *`, keys `jobs:lost:<slot>` | `jobs.test.ts` |
+| Retry timing in tests | `createJobs({retryDelaySecondsForTests})`, set in every process of a test that waits for a retry | files' `lazyWorld` |
+| Setup | `billing.setup()`, `orders.setup()` after `db.connect`; `jobs.start()` keeps its own migration | `support.ts` |
+
+Still the suite's own choice, not in the map: the event payload `{paymentId, ref, ...}`.
 
 ## Run
 
@@ -126,9 +130,8 @@ cd ebook-app
 node --import ./test/helpers/tsx-register.ts --test --test-concurrency=1 'tests/f02-pay/*.test.ts'
 ```
 
-The loader is `p6-f02-01-order-form.m1-gathered` AC20's (it lets `orders/index.ts` load); `npm test` runs the whole
-suite once that card's AC19 glob is on main, and then also this one. A spawned worker carries the loader through
-`execArgv` (`support.ts` `childExecArgv`). Needs a local Postgres 17: the `embedded-postgres` package (started on a
+That is ADR 0010 Decision 4's command; `npm test` runs the whole project, this suite included. A spawned worker carries
+the hook through `execArgv` (Decision 5; `support.ts` `childExecArgv`). Needs a local Postgres 17: the `embedded-postgres` package (started on a
 free port in a temp folder) or any Postgres 17 named by `F02_PAY_DATABASE_URL`. `worker-kill.test.ts` waits out ADR
 0002's restart bound and takes a few minutes. One worker stack runs per database at a time. No key, no network, no paid
 call.

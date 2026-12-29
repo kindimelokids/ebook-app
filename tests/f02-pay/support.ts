@@ -56,9 +56,9 @@ type Mod = 'db' | 'jobs' | 'billing' | 'catalog' | 'orders' | 'accounts';
 const WHERE: Record<Mod, { file: string; card: string; what: string; factory?: string; members?: string[] }> = {
   db: { file: 'db/index.ts', card: 'p6-f02-02-topic-check', what: 'db (tx, query, migrate)', members: ['connect', 'close', 'tx', 'query', 'migrate'] },
   jobs: { file: 'jobs/index.ts', card: 'p6-f02-07', what: 'jobs (durable queues, enqueue in the caller\'s transaction)', factory: 'createJobs' },
-  billing: { file: 'billing/index.ts', card: 'p6-f02-07', what: 'billing (per-book payment on the fake provider)', factory: 'createBilling', members: ['createFakeProvider'] },
+  billing: { file: 'billing/index.ts', card: 'p6-f02-07', what: 'billing (per-book payment on the fake provider)', factory: 'createBilling', members: ['createFakeProvider', 'setup'] },
   catalog: { file: 'catalog/index.ts', card: 'p6-f02-06', what: 'catalog (quote)', factory: 'createCatalog' },
-  orders: { file: 'orders/index.ts', card: 'p6-f02-11', what: 'orders (payment accepts the order)', factory: 'createOrders' },
+  orders: { file: 'orders/index.ts', card: 'p6-f02-11', what: 'orders (payment accepts the order)', factory: 'createOrders', members: ['setup'] },
   accounts: { file: 'accounts/index.ts', card: 'p6-f02-01', what: 'accounts', members: ['session'] },
 };
 
@@ -72,7 +72,7 @@ async function loadMod(m: Mod): Promise<Record<string, any>> {
     mod = (await import(`../../src/modules/${w.file}`)) as Record<string, any>;
   } catch (e: any) {
     if (e?.code === 'ERR_UNKNOWN_FILE_EXTENSION') {
-      assert.fail(`${m} cannot be loaded by this run: src/modules/${w.file} reaches a ${String(e.message).match(/"(\.\w+)"/)?.[1] ?? 'non-Node'} file. Run the suite with the project's loader: node --import ./test/helpers/tsx-register.ts --test ... (p6-f02-01-order-form.m1-gathered AC20)`);
+      assert.fail(`${m} cannot be loaded by this run: src/modules/${w.file} reaches a ${String(e.message).match(/"(\.\w+)"/)?.[1] ?? 'non-Node'} file. Run the suite as ADR 0010 Decision 4 says: node --import ./test/helpers/tsx-register.ts --test <file> (or npm test)`);
     }
     throw e;
   }
@@ -165,12 +165,18 @@ export type StackOptions = {
   before?: (billing: any) => void;
 };
 
-// The two places the map may still change (p6-f02-map-sync round 1): the name of billing's event subscription, and who
-// registers orders' handlers and what `createOrders` takes. Every use in this suite goes through these two functions,
-// so a ruling changes one line each.
-export const onBillingEvent = (billing: any, name: 'PaymentConfirmed' | 'PaymentFailed', handler: (e: any) => Promise<void>): void => billing.subscribe(name, handler);
+// Where this suite touches the two things A19 settles: event registration is `billing.on(eventName, handler)` (not
+// `subscribe`, which starts the monthly plan), and `app` wires orders' handlers, which `makeOrders` does as the app's
+// worker entry will (known-issues-architecture §p6-f02-map-sync, rows 5, 6, 19). Each stays in one function.
+export const onBillingEvent = (billing: any, name: 'PaymentConfirmed' | 'PaymentFailed', handler: (e: any) => Promise<void>): void => billing.on(name, handler);
 export async function makeOrders(ordersMod: Record<string, any>, deps: { now: () => number; catalog: any; billing: any; accounts: any }): Promise<any> {
-  return ordersMod.createOrders({ now: deps.now, catalog: deps.catalog, billing: deps.billing, accounts: deps.accounts });
+  await ordersMod.setup();
+  const orders = await ordersMod.createOrders({ now: deps.now, catalog: deps.catalog, accounts: deps.accounts, billing: deps.billing });
+  assert.equal(typeof orders.onPaymentConfirmed, 'function', 'orders does not export onPaymentConfirmed(event) (p6-f02-11)');
+  assert.equal(typeof orders.onPaymentFailed, 'function', 'orders does not export onPaymentFailed(event) (p6-f02-11)');
+  onBillingEvent(deps.billing, 'PaymentConfirmed', orders.onPaymentConfirmed);
+  onBillingEvent(deps.billing, 'PaymentFailed', orders.onPaymentFailed);
+  return orders;
 }
 
 let pgOnce: Promise<{ pg: TestPg; db: any }> | null = null;
@@ -215,14 +221,16 @@ async function makeStack(db: any, o: StackOptions): Promise<Stack> {
   };
   const alerts: any[][] = [];
   const jobs = await jobsMod.createJobs({ now: c.now, role: o.role ?? 'worker', pollingIntervalSeconds: 0.5, ...(o.jobs ?? {}) });
-  await jobs.start(); // installs pg-boss's schema, then jobs' migration; a worker begins to work as queues are defined
-  if (o.jobsOnly) return { db, jobs, seen, faults, alerts, stop: async () => { await jobs.stop(); } };
+  if (o.jobsOnly) {
+    await jobs.start();
+    return { db, jobs, seen, faults, alerts, stop: async () => { await jobs.stop(); } };
+  }
 
   const billingMod = await loadMod('billing');
   const catalogMod = await loadMod('catalog');
   const catalog = o.catalog ?? (await catalogMod.createCatalog({ now: c.now }));
   if (!o.catalog && !o.seeded) await catalog.seedLocal(); // runs catalog's setup() first (map)
-  await billingMod.setup?.();
+  await billingMod.setup();
   const fake = await billingMod.createFakeProvider({ now: c.now, onCall: o.onProviderCall });
   const messaging = { send: async (...args: any[]) => { alerts.push(args); return 'sent'; } };
   const billing = await billingMod.createBilling({ now: c.now, jobs, catalog, provider: fake, messaging, config: { OWNER_ALERT_EMAIL: 'owner@example.test' } });
@@ -231,7 +239,6 @@ async function makeStack(db: any, o: StackOptions): Promise<Stack> {
   if (o.orders) {
     const ordersMod = await loadMod('orders');
     const accountsMod = await loadMod('accounts');
-    await ordersMod.setup?.();
     orders = await makeOrders(ordersMod, { now: c.now, catalog, billing, accounts: accountsMod });
   }
   onBillingEvent(billing, 'PaymentConfirmed', async (e: any) => {
@@ -250,6 +257,7 @@ async function makeStack(db: any, o: StackOptions): Promise<Stack> {
     seen.events.push({ name: 'PaymentFailed', ...e });
     seen.failed.set(e.paymentId, (seen.failed.get(e.paymentId) ?? 0) + 1);
   });
+  await jobs.start(); // after the handlers are registered (A19): installs pg-boss's schema, then jobs' migration, then the worker starts
   return { db, jobs, billing, fake, catalog, orders, seen, faults, alerts, stop: async () => { await jobs.stop(); } };
 }
 

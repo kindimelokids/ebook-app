@@ -153,10 +153,10 @@ test('p6-f02-07 AC4: no queue in the database is partitioned', async () => {
   assert.equal(await count(w, 'select count(*)::int as n from pgboss.queue where partition'), 0);
 });
 
-test('p6-f02-07 AC4: the jobs_lost sweep runs by itself: a pg-boss schedule of jobs\' own, every 10 minutes (ADR 0002 §Queues)', async () => {
+test('p6-f02-07 AC4: the jobs_lost sweep runs by itself: the queue jobs.lost is scheduled every 10 minutes (ADR 0002 §Queues; map `jobs`)', async () => {
   const w = await world.get();
-  const rows = await w.db.query(`select name, cron from pgboss.schedule where name like 'jobs.%'`);
-  assert.ok(rows.some((r: any) => r.cron === '*/10 * * * *'), `no schedule */10 * * * * under a jobs.* queue; schedules: ${JSON.stringify(rows)}`);
+  const rows = await w.db.query(`select name, cron from pgboss.schedule where name = 'jobs.lost'`);
+  assert.deepEqual(rows.map((r: any) => r.cron), ['*/10 * * * *'], 'no schedule jobs.lost at */10 * * * *');
 });
 
 test('map rule 3: no pg-boss type or import leaves jobs/adapters; the port\'s index.ts and every other module are free of it', () => {

@@ -151,8 +151,8 @@ test('p6-f02-07 AC2: a malformed event is refused and changes nothing (not JSON,
   const cases: [string, Request][] = [
     ['not JSON', new Request(good.url, { method: 'POST', headers: headersOf(good), body: '{not json' })],
     ['empty body', new Request(good.url, { method: 'POST', headers: headersOf(good), body: '' })],
-    ['no event id header', (() => { const h = headersOf(good); for (const k of Object.keys(h)) if (/event-id/i.test(k)) delete h[k]; return new Request(good.url, { method: 'POST', headers: h, body: goodBody }); })()],
-    ['empty event id header', (() => { const h = headersOf(good); for (const k of Object.keys(h)) if (/event-id/i.test(k)) h[k] = ''; return new Request(good.url, { method: 'POST', headers: h, body: goodBody }); })()],
+    ['no event id header', (() => { const h = headersOf(good); delete h['x-fake-event-id']; return new Request(good.url, { method: 'POST', headers: h, body: goodBody }); })()],
+    ['empty event id header', (() => { const h = headersOf(good); h['x-fake-event-id'] = ''; return new Request(good.url, { method: 'POST', headers: h, body: goodBody }); })()],
     ['JSON with no payment in it', new Request(good.url, { method: 'POST', headers: headersOf(good), body: '{}' })],
     ['unicode and a very long body', new Request(good.url, { method: 'POST', headers: headersOf(good), body: JSON.stringify({ note: 'भुगतान '.repeat(50_000) }) })],
   ];
@@ -312,7 +312,7 @@ test('p6-f02-07 AC2: a price the caller wrote that is not a whole positive numbe
 
 // Decision 2026-12-29 (HANDOFF §Decisions, owner-delegated): a capture whose amount or currency is not the payment's
 // is never confirmed: billing holds the payment and alerts the owner; it neither auto-confirms nor auto-refunds.
-test('p6-f02-07 AC2: a capture for another amount or currency is held unconfirmed, the owner is alerted, and nothing is confirmed or refunded', async () => {
+test('p6-f02-07 AC2: a capture for another amount or currency is held captured, never claimable, the owner is alerted (capture-mismatch), and nothing is confirmed or refunded', async () => {
   const w = await world.get();
   const cases: [string, { amount?: number; currency?: string }][] = [
     ['less than the payment', { amount: 1 }],
@@ -331,8 +331,7 @@ test('p6-f02-07 AC2: a capture for another amount or currency is held unconfirme
     await deliver(w, p.providerOrderId, 'completed', id, more); // the provider sends it again
     await drain(w);
     const rec = await w.billing.payment(p.paymentId);
-    assert.ok(!['unclaimed', 'delivered', 'captured'].includes(rec.state) && !String(rec.state).startsWith('refund'), `${what}: the payment is ${rec.state}; it must stay unconfirmed and unrefunded`);
-    assert.equal(rec.capturedAt, undefined, `${what}: a capture of another amount is not recorded as the payment's capture`);
+    assert.equal(rec.state, 'captured', `${what}: the payment is ${rec.state}; a held capture is recorded captured, never unclaimed, delivered or refunded (map handleProviderEvent)`);
     assert.deepEqual(rec.amount, q.price, `${what}: the payment's amount is the quote's, whatever the event said`);
     assert.equal(w.seen.confirmed.get(p.paymentId), undefined, `${what}: PaymentConfirmed was published`);
     assert.equal(await w.billing.claim(p.paymentId), false, `${what}: the payment can be claimed`);
@@ -341,6 +340,9 @@ test('p6-f02-07 AC2: a capture for another amount or currency is held unconfirme
     for (const a of mine) {
       assert.equal(a[0], 'owner@example.test', 'the alert goes to OWNER_ALERT_EMAIL');
       assert.equal(a[2], 'owner-alert');
+      assert.equal(a[3]?.reason, 'capture-mismatch', `${what}: the alert's reason`);
+      assert.equal(a[3]?.paymentId, p.paymentId);
+      assert.match(String(a[4]?.key), /^alert:.*:capture-mismatch$/, 'the key is alert:<provider key>:<reason>');
     }
     assert.equal(new Set(mine.map((a) => a[4]?.key)).size, 1, `${what}: the alert has one key, so a redelivery sends one email`);
   }
