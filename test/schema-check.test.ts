@@ -167,3 +167,91 @@ test('book-schema.json: a sample book broken in one place is refused, whichever 
   bad('line\nbreak', withDef('Text'), /must not match/);
   ok('one line', withDef('Text'));
 });
+
+/** `complete` on `schema` with a fake adapter that counts the paid calls and the metering rows. */
+function counted() {
+  const seen = { calls: 0, records: 0 };
+  const ai = createAiText({
+    settings: settingsFromEnv({ DEEPSEEK_API_KEY: 'k' }),
+    adapter: fakeAdapter(() => (seen.calls++, {})),
+    record: async () => void seen.records++,
+  });
+  const ask = (schema: Record<string, unknown>) => ai.complete({ purpose: 'write', tier: 'basic', prompt: 'p', schema, costRef: {} });
+  return { seen, ask };
+}
+
+test('AC1: a pattern that does not compile with the u flag is refused by name before any call', async () => {
+  const schema = { type: 'object', properties: { a: { type: 'string', pattern: '\\_' } } };
+  assert.match(unsupportedKeyword(schema) ?? '', /pattern "\\_".*#\/properties\/a/);
+  const { seen, ask } = counted();
+  await assert.rejects(ask(schema), (e: Error) => e.constructor === Error && /pattern "\\_"/.test(e.message));
+  assert.deepEqual(seen, { calls: 0, records: 0 });
+  assert.match(unsupportedKeyword({ pattern: '(' }) ?? '', /pattern "\("/);
+  assert.match(unsupportedKeyword({ $defs: { P: { pattern: 5 } } }) ?? '', /pattern.*#\/\$defs\/P/);
+  assert.equal(unsupportedKeyword({ pattern: '^[a-z]+\\d$' }), null);
+});
+
+test('AC2: a $ref cycle that never reaches data is refused by name before any call, with no RangeError', async () => {
+  const cycles: Record<string, Record<string, unknown>> = {
+    'self reference': { $ref: '#' },
+    'allOf self reference': { allOf: [{ $ref: '#' }] },
+    'anyOf self reference': { anyOf: [{ type: 'string' }, { $ref: '#' }] },
+    'not self reference': { not: { $ref: '#' } },
+    'if/then self reference': { if: { type: 'string' }, then: { $ref: '#' } },
+    '$defs A to B to A': { $defs: { A: { $ref: '#/$defs/B' }, B: { $ref: '#/$defs/A' } }, $ref: '#/$defs/A' },
+    '$defs cycle only reached through data': {
+      $defs: { A: { allOf: [{ $ref: '#/$defs/B' }] }, B: { oneOf: [{ $ref: '#/$defs/A' }] } },
+      type: 'object',
+      properties: { x: { type: 'array', items: { $ref: '#/$defs/A' } } },
+    },
+  };
+  for (const [name, schema] of Object.entries(cycles)) {
+    assert.match(unsupportedKeyword(schema) ?? '', /\$ref.*without reaching any data/, name);
+    const { seen, ask } = counted();
+    await assert.rejects(ask(schema), (e: Error) => e.constructor === Error && /\$ref.*without reaching any data/.test(e.message), name);
+    assert.deepEqual(seen, { calls: 0, records: 0 }, name);
+  }
+});
+
+test('AC2: a $ref that reaches data before it repeats is still allowed, and a repeated target is not a cycle', async () => {
+  const tree = {
+    $defs: { Tree: { type: 'object', properties: { kids: { type: 'array', items: { $ref: '#/$defs/Tree' } }, next: { $ref: '#/$defs/Tree' } } }, S: { type: 'string' } },
+    allOf: [{ $ref: '#/$defs/Tree' }, { $ref: '#/$defs/Tree' }],
+    anyOf: [{ $ref: '#/$defs/S' }, { $ref: '#/$defs/S' }, { type: 'object' }],
+  };
+  assert.equal(unsupportedKeyword(tree), null);
+  assert.equal(unsupportedKeyword({ $ref: '#', type: 'object', properties: { a: { $ref: '#' } } }), null);
+  ok({ kids: [{ kids: [] }], next: { next: {} } }, { ...tree, anyOf: undefined });
+});
+
+const KEYWORD = { patternProperties: {} };
+/** The ten nesting places of AC3, and the two that make the three list keywords. Each holds `KEYWORD`, which must be refused with its path. */
+const PLACES: Record<string, [Record<string, unknown>, RegExp]> = {
+  properties: [{ properties: { a: KEYWORD } }, /patternProperties.*#\/properties\/a\b/],
+  $defs: [{ $defs: { a: KEYWORD } }, /patternProperties.*#\/\$defs\/a\b/],
+  items: [{ items: KEYWORD }, /patternProperties.*#\/items\b/],
+  additionalProperties: [{ additionalProperties: KEYWORD }, /patternProperties.*#\/additionalProperties\b/],
+  contains: [{ contains: KEYWORD }, /patternProperties.*#\/contains\b/],
+  not: [{ not: KEYWORD }, /patternProperties.*#\/not\b/],
+  if: [{ if: KEYWORD }, /patternProperties.*#\/if\b/],
+  then: [{ then: KEYWORD }, /patternProperties.*#\/then\b/],
+  else: [{ else: KEYWORD }, /patternProperties.*#\/else\b/],
+  allOf: [{ allOf: [{ type: 'string' }, KEYWORD] }, /patternProperties.*#\/allOf\/1\b/],
+  anyOf: [{ anyOf: [{ type: 'string' }, KEYWORD] }, /patternProperties.*#\/anyOf\/1\b/],
+  oneOf: [{ oneOf: [{ type: 'string' }, KEYWORD] }, /patternProperties.*#\/oneOf\/1\b/],
+};
+
+test('AC3: an unsupported keyword is refused by name and path in every place a schema can nest', () => {
+  for (const [place, [schema, words]] of Object.entries(PLACES)) {
+    assert.match(unsupportedKeyword(schema) ?? '', words, place);
+    assert.match(unsupportedKeyword({ properties: { deep: { items: { allOf: [schema] } } } }) ?? '', /patternProperties/, `${place}, nested`);
+  }
+});
+
+test('AC3: the same places are refused through complete, before any call', async () => {
+  for (const [place, [schema, words]] of Object.entries(PLACES)) {
+    const { seen, ask } = counted();
+    await assert.rejects(ask(schema), words, place);
+    assert.deepEqual(seen, { calls: 0, records: 0 }, place);
+  }
+});
