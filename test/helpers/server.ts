@@ -14,6 +14,23 @@ const root = fileURLToPath(new URL('../..', import.meta.url));
  */
 export type Server = { url: string; group: number; pgDir: string; pgPort: number; stop: () => Promise<void> };
 
+/** Runs `next build` in the checkout and waits for it; its output comes with the error when it fails. */
+function build(next: string, env: NodeJS.ProcessEnv): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [next, 'build'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let log = '';
+    child.stdout.on('data', (d) => (log += d));
+    child.stderr.on('data', (d) => (log += d));
+    const patience = setTimeout(() => child.kill('SIGTERM'), 280_000);
+    child.once('error', reject);
+    child.once('exit', (code) => {
+      clearTimeout(patience);
+      if (code === 0) resolve();
+      else reject(new Error(`next build exited with ${code}:\n${log}`));
+    });
+  });
+}
+
 /**
  * Starts the app the way `npm run dev` does, in local mode, on a free port, and waits until it answers.
  * The server runs in its own process group, so that `stop` ends its worker too. A server nobody stopped does not
@@ -21,15 +38,27 @@ export type Server = { url: string; group: number; pgDir: string; pgPort: number
  * The app gets a fresh temporary `LOCAL_PG_DIR`, a free `LOCAL_PG_PORT` and an empty `DATABASE_URL`, so a `DATABASE_URL` in the
  * developer's shell or `.env.local` is never reached (Next's env loading leaves a variable that is set, even to '', alone). The
  * folder is removed by `stop()` and, for an app nobody stopped, when the run ends.
+ * With `mode` `'built'` the app is the production one: `next build` runs first (the build starts no database), then `next start`.
+ * The build makes the app of the checkout's `.next`, so a test that builds runs alone, as every suite does.
  */
-export async function startApp(env: Record<string, string> = { APP_MODE: 'local' }): Promise<Server> {
+export async function startApp(env: Record<string, string> = { APP_MODE: 'local' }, mode: 'dev' | 'built' = 'dev'): Promise<Server> {
   const port = await freePort();
   const pgPort = await freePort();
   const pgDir = mkdtempSync(join(tmpdir(), 'ebook-app-pg-'));
+  const next = fileURLToPath(new URL('../../node_modules/next/dist/bin/next', import.meta.url));
+  const childEnv = { ...process.env, LOCAL_PG_DIR: pgDir, LOCAL_PG_PORT: String(pgPort), DATABASE_URL: '', ...env, NEXT_TELEMETRY_DISABLED: '1' };
+  if (mode === 'built') {
+    try {
+      await build(next, childEnv);
+    } catch (e) {
+      rmSync(pgDir, { recursive: true, force: true, maxRetries: 5 });
+      throw e;
+    }
+  }
   const child: ChildProcess = spawn(
     process.execPath,
-    [fileURLToPath(new URL('../../node_modules/next/dist/bin/next', import.meta.url)), 'dev', '-p', String(port), '-H', '127.0.0.1'],
-    { cwd: root, env: { ...process.env, LOCAL_PG_DIR: pgDir, LOCAL_PG_PORT: String(pgPort), DATABASE_URL: '', ...env, NEXT_TELEMETRY_DISABLED: '1' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true },
+    mode === 'built' ? [next, 'start', '-p', String(port), '-H', '127.0.0.1'] : [next, 'dev', '-p', String(port), '-H', '127.0.0.1'],
+    { cwd: root, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'], detached: true },
   );
   const group = child.pid ?? 0;
   const killGroup = (signal: NodeJS.Signals) => {
