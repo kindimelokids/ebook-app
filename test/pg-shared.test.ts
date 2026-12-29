@@ -135,7 +135,7 @@ test(process.env.FIXTURE_NAME, async () => {
 `;
 
 const cleanEnv = (extra: Record<string, string>) => {
-  const env: Record<string, string | undefined> = { ...process.env, ...extra };
+  const env: NodeJS.ProcessEnv = { ...process.env, ...extra };
   delete env.EBOOK_TEST_PG_RUN;
   delete env.NODE_TEST_CONTEXT;
   return env;
