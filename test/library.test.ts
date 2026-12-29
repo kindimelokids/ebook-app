@@ -56,7 +56,7 @@ const content = (title = 'Beekeeping') => {
 };
 const pdf = (text = 'pdf-1') => ({ screenPdf: new TextEncoder().encode(text) });
 const ref = (jobId = 'job-1', attempt = 1) => ({ jobId, attempt });
-const opts = (originRef = ref(), extra: object = {}) => ({ originRef, createdAt: CREATED_AT, checkRecord: { passed: true, attempt: originRef.attempt }, ...extra });
+const opts = (originRef = ref(), extra: object = {}) => ({ originRef, createdAt: CREATED_AT, checkRecord: { passed: true as const, attempt: originRef.attempt }, ...extra });
 const newBook = async () => tx(() => library.createBook('user-1', profile()));
 const add = (bookId: string, o: { text?: string; originRef?: ReturnType<typeof ref>; origin?: 'order' | 'edit'; madeFrom?: string | null; rev?: number; body?: unknown; extra?: object } = {}) =>
   library.addVersion(bookId, (o.body ?? content()) as never, pdf(o.text), o.origin ?? 'order', o.madeFrom ?? null, o.rev ?? 0, opts(o.originRef ?? ref(), o.extra));
