@@ -1,0 +1,219 @@
+// p6-f02-08 AC1-AC5, written first: `orders.draft` refuses an incomplete form or an out-of-range page count with the field or the range
+// named, before the topic check; the draft carries the type's default reader level; a stored draft is found as entered.
+import { test, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { connect, close, query } from '../src/modules/db/index.ts';
+import { setup, createOrders } from '../src/modules/orders/index.ts';
+import type { FormState } from '../src/modules/orders/form-model.ts';
+import { startTestPg, type TestPg } from './helpers/pg.ts';
+
+let testPg: TestPg;
+before(async () => {
+  testPg = await startTestPg();
+  connect(testPg.url);
+});
+after(async () => {
+  await close();
+  await testPg.stop();
+});
+beforeEach(async () => {
+  await query('drop schema public cascade');
+  await query('create schema public');
+  await setup();
+});
+
+const form = (o: Partial<FormState> = {}): FormState => ({
+  topic: 'Beekeeping for beginners', sensitive: false, type: 'course', language: 'en', tier: 'basic', pages: '30', level: null, extras: [], ...o,
+});
+const now = () => Date.UTC(2026, 11, 30, 9, 0, 0);
+const catalog = { tier: async (id: string) => (id === 'basic' ? { maxPages: 50 } : id === 'premium' ? { maxPages: 300 } : { refused: 'not-for-sale' as const }) };
+const accounts = { isClosing: async () => false };
+
+function makeOrders() {
+  const asked: string[] = [];
+  const contentPolicy = {
+    checkTopic: async (topic: string) => {
+      asked.push(topic);
+      return { refused: false as const };
+    },
+  };
+  return { orders: createOrders({ now, catalog, accounts, contentPolicy }), asked };
+}
+type Refusal = { refused: 'incomplete'; problems: { field: string; reason: string; tier?: string | null; range?: number[] | null }[]; orderId: string };
+const rows = () => query('select * from orders_orders order by created_at, order_id');
+
+test('AC1: an empty topic, or no type, language, tier or page count, is refused with the field named; the check is not run', async () => {
+  const cases: [Partial<FormState>, string][] = [
+    [{ topic: '' }, 'topic'],
+    [{ topic: '   ' }, 'topic'],
+    [{ type: null }, 'type'],
+    [{ language: null }, 'language'],
+    [{ tier: null }, 'tier'],
+    [{ pages: '' }, 'pages'],
+  ];
+  for (const [change, field] of cases) {
+    const { orders, asked } = makeOrders();
+    const answer = (await orders.draft(form(change), { userId: 'u1' })) as unknown as Refusal;
+    assert.equal(answer.refused, 'incomplete', field);
+    assert.deepEqual(answer.problems, [{ field, reason: 'missing' }], field);
+    assert.equal(typeof answer.orderId, 'string');
+    assert.deepEqual(asked, [], `${field}: the topic check ran`);
+  }
+});
+
+test('AC1: every missing field is named in one answer, in form order, and nothing is run or charged', async () => {
+  const { orders, asked } = makeOrders();
+  const answer = (await orders.draft(form({ topic: '', type: null, language: null, tier: null, pages: '' }), { userId: 'u1' })) as unknown as Refusal;
+  assert.deepEqual(answer.problems.map((p) => p.field), ['topic', 'type', 'language', 'tier', 'pages']);
+  assert.deepEqual(asked, []);
+  const [row] = await rows();
+  assert.equal(row.topic_check, null, 'an outcome was kept for a check that never ran');
+});
+
+test('AC1: a refused form is kept as entered, as the user\'s open order; the next try on that order goes on once it is complete', async () => {
+  const { orders, asked } = makeOrders();
+  const entered = form({ topic: 'Half a form', tier: null });
+  const a = (await orders.draft(entered, { userId: 'u1' })) as unknown as Refusal;
+  const [row] = await rows();
+  assert.equal(row.order_id, a.orderId);
+  assert.deepEqual(row.form, entered);
+  assert.equal(row.state, 'open');
+  const b = await orders.draft(form({ topic: 'Half a form' }), { userId: 'u1', orderId: a.orderId });
+  assert.deepEqual(b, { orderId: a.orderId });
+  assert.equal((await rows()).length, 1);
+  assert.deepEqual(asked, ['Half a form']);
+});
+
+test('AC1: a book language the core does not offer, sent by a crafted request, is refused with the language named; the check is not run', async () => {
+  for (const language of ['fr', 'mr', 'ur', 'EN', '']) {
+    const { orders, asked } = makeOrders();
+    const answer = (await orders.draft(form({ language: language as never }), { userId: 'u1' })) as unknown as Refusal;
+    assert.equal(answer.refused, 'incomplete', language);
+    assert.deepEqual(answer.problems.map((p) => p.field), ['language'], language);
+    assert.deepEqual(asked, [], language);
+  }
+});
+
+test('AC1: without a content-policy the refusals are the same (the topic check is the last step either way)', async () => {
+  const orders = createOrders({ now, catalog, accounts });
+  const answer = (await orders.draft(form({ topic: '' }), { userId: 'u1' })) as unknown as Refusal;
+  assert.equal(answer.refused, 'incomplete');
+});
+
+test('AC1: an order that is not the user\'s open one is not-found, not a refusal of its form', async () => {
+  const { orders } = makeOrders();
+  const a = (await orders.draft(form(), { userId: 'u1' })) as { orderId: string };
+  assert.deepEqual(await orders.draft(form({ topic: '' }), { userId: 'u2', orderId: a.orderId }), { refused: 'not-found' });
+});
+
+test('AC2: 24 up to the tier\'s maximum is accepted', async () => {
+  for (const [tier, pages] of [['basic', '24'], ['basic', '50'], ['premium', '24'], ['premium', '300']] as const) {
+    const { orders } = makeOrders();
+    const answer = await orders.draft(form({ tier, pages }), { userId: 'u1' });
+    assert.deepEqual(Object.keys(answer), ['orderId'], `${tier} ${pages}`);
+  }
+});
+
+test('AC2: below 24 or above the maximum is refused with the range, and the check is not run', async () => {
+  const { orders, asked } = makeOrders();
+  const low = (await orders.draft(form({ pages: '23' }), { userId: 'u1' })) as unknown as Refusal;
+  assert.deepEqual(low.problems, [{ field: 'pages', reason: 'too-few', tier: 'basic', range: [24, 50] }]);
+  const high = (await orders.draft(form({ pages: '51' }), { userId: 'u1' })) as unknown as Refusal;
+  assert.deepEqual(high.problems, [{ field: 'pages', reason: 'too-many', tier: 'basic', range: [24, 50] }]);
+  assert.deepEqual(asked, []);
+});
+
+test('AC2: the range is the one catalog gives now: a changed maximum is the new range', async () => {
+  let max = 50;
+  const orders = createOrders({ now, catalog: { tier: async () => ({ maxPages: max }) }, accounts });
+  assert.equal(Object.keys(await orders.draft(form({ pages: '60' }), { userId: 'u1' }))[0], 'refused');
+  max = 80;
+  assert.deepEqual(Object.keys(await orders.draft(form({ pages: '60' }), { userId: 'u1' })), ['orderId']);
+});
+
+test('AC2: a change to a tier whose maximum is below the count is refused on the same order, and back to one that holds it is accepted', async () => {
+  const { orders } = makeOrders();
+  const a = (await orders.draft(form({ tier: 'premium', pages: '120' }), { userId: 'u1' })) as { orderId: string };
+  const down = (await orders.draft(form({ tier: 'basic', pages: '120' }), { userId: 'u1', orderId: a.orderId })) as unknown as Refusal;
+  assert.deepEqual(down.problems, [{ field: 'pages', reason: 'too-many', tier: 'basic', range: [24, 50] }]);
+  assert.deepEqual(await orders.draft(form({ tier: 'premium', pages: '120' }), { userId: 'u1', orderId: a.orderId }), { orderId: a.orderId });
+});
+
+test('AC2/AC5: Standard is not for sale while catalog has no terms for it: a crafted form naming it is refused, the tier named', async () => {
+  const { orders, asked } = makeOrders();
+  const answer = (await orders.draft(form({ tier: 'standard' }), { userId: 'u1' })) as unknown as Refusal;
+  assert.deepEqual(answer.problems, [{ field: 'tier', reason: 'not-for-sale' }]);
+  assert.deepEqual(asked, []);
+});
+
+test('AC3: a count that is not a whole number is refused as that, with the range', async () => {
+  for (const pages of ['30.5', 'abc', '3 0']) {
+    const { orders } = makeOrders();
+    const answer = (await orders.draft(form({ pages }), { userId: 'u1' })) as unknown as Refusal;
+    assert.deepEqual(answer.problems, [{ field: 'pages', reason: 'not-whole', tier: 'basic', range: [24, 50] }], pages);
+  }
+});
+
+test('AC3: a whole number in a script\'s own digits is read as that number, checked against the range, and kept in 0-9', async () => {
+  const { orders } = makeOrders();
+  const ok = (await orders.draft(form({ pages: '३०' }), { userId: 'u1' })) as { orderId: string };
+  assert.deepEqual(Object.keys(ok), ['orderId']);
+  const [row] = await rows();
+  assert.equal(row.form.pages, '30');
+  const bad = (await orders.draft(form({ pages: '५१' }), { userId: 'u1' })) as unknown as Refusal;
+  assert.deepEqual(bad.problems, [{ field: 'pages', reason: 'too-many', tier: 'basic', range: [24, 50] }]);
+  assert.equal((await rows()).find((r) => r.order_id === bad.orderId)?.form.pages, '51', 'a refused count was kept in a script\'s own digits');
+});
+
+test('AC4: with no reader level chosen the draft carries the type\'s default; a chosen one stays; every extra is kept', async () => {
+  const cases: [Partial<FormState>, string][] = [
+    [{ type: 'picture' }, 'child'],
+    [{ type: 'reference' }, 'expert'],
+    [{ type: 'course' }, 'adult'],
+    [{ type: 'howto' }, 'adult'],
+    [{ type: 'course', level: 'teen' }, 'teen'],
+  ];
+  for (const [change, level] of cases) {
+    const { orders } = makeOrders();
+    const extras = ['mcq', 'qna', 'tips', 'worksheets'] as FormState['extras'];
+    const a = (await orders.draft(form({ ...change, extras }), { userId: 'u1' })) as { orderId: string };
+    const row = (await rows()).find((r) => r.order_id === a.orderId);
+    assert.equal(row?.level, level, JSON.stringify(change));
+    assert.deepEqual(row?.form.extras, extras);
+    assert.equal(row?.form.level ?? null, change.level ?? null, 'the form was not kept as entered');
+  }
+});
+
+test('AC4: the default follows a change of type on the same order, and a form with no type carries none', async () => {
+  const { orders } = makeOrders();
+  const a = (await orders.draft(form({ type: 'course' }), { userId: 'u1' })) as { orderId: string };
+  await orders.draft(form({ type: 'picture' }), { userId: 'u1', orderId: a.orderId });
+  assert.equal((await rows())[0].level, 'child');
+  await orders.draft(form({ type: null }), { userId: 'u1', orderId: a.orderId });
+  assert.equal((await rows())[0].level, null);
+});
+
+test('AC5: a stored draft is found as entered, by its user; another user and an unknown id find none', async () => {
+  const { orders } = makeOrders();
+  const entered = form({ topic: '  A topic as typed  ', type: 'howto', language: 'hi', tier: 'premium', pages: '120', level: 'teen', extras: ['mcq', 'tips'], sensitive: true });
+  const a = (await orders.draft(entered, { userId: 'u1' })) as { orderId: string };
+  assert.deepEqual(await orders.draftOf(a.orderId, { userId: 'u1' }), { orderId: a.orderId, form: entered, level: 'teen' });
+  assert.equal(await orders.draftOf(a.orderId, { userId: 'u2' }), null);
+  assert.equal(await orders.draftOf('no-such-order', { userId: 'u1' }), null);
+  const half = (await orders.draft(form({ tier: null, pages: '' }), { userId: 'u1' })) as unknown as Refusal;
+  assert.deepEqual((await orders.draftOf(half.orderId, { userId: 'u1' }))?.form, form({ tier: null, pages: '' }));
+});
+
+test('AC5: an order that is no longer open is not found as a draft', async () => {
+  const { orders } = makeOrders();
+  const a = (await orders.draft(form(), { userId: 'u1' })) as { orderId: string };
+  await query("update orders_orders set state = 'accepted' where order_id = $1", [a.orderId]);
+  assert.equal(await orders.draftOf(a.orderId, { userId: 'u1' }), null);
+});
+
+test('AC5: the tiers offered are those catalog sells, each with its maximum; Standard is not while it is not for sale', async () => {
+  const { orders } = makeOrders();
+  assert.deepEqual(await orders.tiers(), { basic: 50, premium: 300 });
+  const withStandard = createOrders({ now, catalog: { tier: async (id: string) => ({ maxPages: id === 'standard' ? 120 : 50 }) }, accounts });
+  assert.deepEqual(await withStandard.tiers(), { basic: 50, standard: 120, premium: 50 });
+});

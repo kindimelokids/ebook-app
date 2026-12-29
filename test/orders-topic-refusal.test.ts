@@ -76,11 +76,14 @@ async function openForm(base: string, { width = 1280, lang = 'en' }: { width?: n
   return page;
 }
 
-/** Fills the topic and the book language, goes to the last step and asks to go on to the price. */
+/** Fills the topic and every field a complete order needs (a course, the language, Basic, 30 pages), goes to the last step and asks to go on to the price. */
 async function askToGoOn(page: Page, topic: string, language: string) {
   await type(page, 'textarea[name=topic]', topic);
   await go(page, 'shape');
+  await click(page, 'input[name=type][value=course]');
   await choose(page, 'select[name=language]', language);
+  await click(page, 'input[name=tier][value=basic]');
+  await type(page, 'input[name=pages]', '30');
   await go(page, 'extras');
   await click(page, '[data-go-on]');
 }
@@ -312,9 +315,11 @@ test('parseForm: accepts a form as the order form builds it, and nothing else', 
   const ok = { topic: 't', sensitive: false, type: 'course', language: 'en', tier: 'basic', pages: '30', level: 'adult', extras: ['mcq'] };
   assert.deepEqual(parseForm(ok), ok);
   assert.deepEqual(parseForm({ ...ok, type: null, language: null, tier: null, level: null, extras: [] })?.extras, []);
-  for (const bad of [null, 'x', 7, [], {}, { ...ok, topic: 5 }, { ...ok, sensitive: 'no' }, { ...ok, type: 'novel' }, { ...ok, language: 'fr' }, { ...ok, tier: 'gold' }, { ...ok, pages: 30 }, { ...ok, level: 'baby' }, { ...ok, extras: ['mcq', 'poem'] }, { ...ok, extras: 'mcq' }]) {
+  for (const bad of [null, 'x', 7, [], {}, { ...ok, topic: 5 }, { ...ok, sensitive: 'no' }, { ...ok, type: 'novel' }, { ...ok, tier: 'gold' }, { ...ok, pages: 30 }, { ...ok, level: 'baby' }, { ...ok, extras: ['mcq', 'poem'] }, { ...ok, extras: 'mcq' }]) {
     assert.equal(parseForm(bad), null, JSON.stringify(bad));
   }
+  assert.equal(parseForm({ ...ok, language: 'fr' })?.language, 'fr', 'a language the core does not offer is passed on for `draft` to refuse by name');
+  assert.equal(parseForm({ ...ok, language: 7 }), null);
   assert.deepEqual(Object.keys(parseForm({ ...ok, extra: 1 }) ?? {}).sort(), Object.keys(ok).sort(), 'a field the form does not have is kept');
 });
 

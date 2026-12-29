@@ -1,6 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, type Server } from './helpers/server.ts';
+import pg from 'pg';
 import { launchChrome, type Browser, type Page } from './helpers/chrome.ts';
 
 let app: Server;
@@ -31,8 +32,10 @@ test('AC1: a signed-in user sees topic, type, language, tier and pages, no uploa
   assert.ok(form, 'no form on the page');
   assert.match(form, /<textarea[^>]*name="topic"/);
   assert.deepEqual(valuesOf(form, 'type'), ['course', 'reference', 'howto', 'picture']);
-  assert.deepEqual(valuesOf(form, 'tier'), ['basic', 'standard', 'premium']);
-  assert.match(form, /<input[^>]*name="pages"[^>]*type="number"|<input[^>]*type="number"[^>]*name="pages"/);
+  assert.deepEqual(valuesOf(form, 'tier'), ['basic', 'premium'], 'Standard is offered while catalog does not sell it');
+  const pagesBox = /<input[^>]*name="pages"[^>]*>/.exec(form)?.[0] ?? '';
+  assert.match(pagesBox, /type="text"/, 'a number box cannot hold "abc" or a script\'s own digits');
+  assert.match(pagesBox, /inputMode="numeric"|inputmode="numeric"/i);
   const select = /<select[^>]*name="language"[\s\S]*?<\/select>/.exec(form)?.[0] ?? '';
   const options = [...select.matchAll(/<option[^>]*value="([^"]*)"/g)].map((m) => m[1]).filter(Boolean);
   assert.deepEqual(options, ['en', 'hi'], 'book language is English and Hindi only');
@@ -158,4 +161,189 @@ test('AC5: the phone view follows direction 2: only the current step is named on
   assert.deepEqual(await labels(phone), [true, false, false, false]);
   const wide = await openForm({ width: 1280 });
   assert.deepEqual(await labels(wide), [true, true, true, true]);
+});
+
+// p6-f02-08: the form is told of a missing field or a page count out of range, and finds the draft as entered.
+const rowsOf = async (sql: string, args: unknown[] = []): Promise<Record<string, any>[]> => {
+  const c = new pg.Client({ connectionString: `postgres://postgres:postgres@localhost:${app.pgPort}/ebook` });
+  await c.connect();
+  try {
+    return (await c.query(sql, args)).rows;
+  } finally {
+    await c.end();
+  }
+};
+const exists = (page: Page, sel: string) => page.eval<boolean>(`Boolean(document.querySelector(${JSON.stringify(sel)}))`);
+const textOf = (page: Page, sel: string) => page.eval<string>(`document.querySelector(${JSON.stringify(sel)})?.textContent ?? ''`);
+const type = (page: Page, sel: string, value: string) =>
+  page.eval(`(() => { const el = document.querySelector(${JSON.stringify(sel)});
+    const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, ${JSON.stringify(value)});
+    el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+const choose = (page: Page, sel: string, value: string) =>
+  page.eval(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); el.value = ${JSON.stringify(value)};
+    el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+const answered = (page: Page) =>
+  page.waitFor(`document.querySelector('[data-notice=form-incomplete], [data-notice=topic-refused], [data-notice=check-unavailable], form[data-order-id]')`, 30_000);
+const ready = async (page: Page) => {
+  await page.waitFor(`document.querySelector('form[data-ready]')`);
+  await page.waitFor(`[...document.forms].every((f) => Object.keys(f).some((k) => k.startsWith('__reactFiber')))`);
+};
+async function open(path: string, acceptLanguage = 'en'): Promise<Page> {
+  const page = await chrome.page({ width: 1280, acceptLanguage });
+  await page.open(`${app.url}${path}`);
+  await ready(page);
+  return page;
+}
+const goOnFromTheLastStep = async (page: Page) => {
+  await go(page, 'shape');
+  await go(page, 'extras');
+  await click(page, '[data-go-on]');
+};
+
+test('AC1: asking for the price with nothing filled in names every field, runs no check and stores nothing priced', { timeout: 120_000 }, async () => {
+  const used = (await rowsOf('select count(*)::int as n from metering_usage'))[0].n;
+  const page = await open('/new');
+  await goOnFromTheLastStep(page);
+  await answered(page);
+  assert.ok(await exists(page, '[data-notice=form-incomplete]'), 'no refusal on the form');
+  assert.equal(await exists(page, 'form[data-order-id]'), false, 'the order went on');
+  const notice = await textOf(page, '[data-notice=form-incomplete]');
+  for (const words of [/what the book is about/i, /kind of book/i, /language/i, /how big/i, /number of pages/i]) assert.match(notice, words);
+  for (const field of ['topic', 'type', 'language', 'tier', 'pages']) assert.ok(await exists(page, `[data-error=${field}]`), `no message at the ${field}`);
+  assert.equal((await rowsOf('select count(*)::int as n from metering_usage'))[0].n, used, 'a check was metered');
+});
+
+test('AC1: with only the topic missing, only the topic is named; typing it and asking again goes on with the same order', { timeout: 120_000 }, async () => {
+  const page = await open('/new');
+  await go(page, 'shape');
+  await click(page, 'input[name=type][value=course]');
+  await choose(page, 'select[name=language]', 'en');
+  await click(page, 'input[name=tier][value=basic]');
+  await type(page, 'input[name=pages]', '30');
+  await go(page, 'extras');
+  await click(page, '[data-go-on]');
+  await answered(page);
+  assert.deepEqual(await page.eval<string[]>(`[...document.querySelectorAll('[data-error]')].map((e) => e.dataset.error)`), ['topic']);
+  await go(page, 'shape');
+  await go(page, 'topic');
+  await type(page, 'textarea[name=topic]', 'beekeeping for beginners');
+  assert.equal(await exists(page, '[data-error=topic]'), false, 'a message of the old form stays after the field changed');
+  await go(page, 'shape');
+  await go(page, 'extras');
+  await click(page, '[data-go-on]');
+  await page.waitFor(`document.querySelector('form[data-order-id]')`, 30_000);
+  assert.equal((await rowsOf('select count(*)::int as n from orders_orders where form ->> $1 = $2', ['topic', 'beekeeping for beginners']))[0].n, 1);
+});
+
+test('AC2: the range is shown at the pages as soon as the count is out of it, and goes when the count or the tier fits', { timeout: 120_000 }, async () => {
+  const page = await open('/new');
+  await go(page, 'shape');
+  await click(page, 'input[name=tier][value=basic]');
+  await type(page, 'input[name=pages]', '60');
+  assert.match(await textOf(page, '[data-error=pages]'), /Basic: 24 to 50 pages/);
+  await type(page, 'input[name=pages]', '23');
+  assert.match(await textOf(page, '[data-error=pages]'), /Basic: 24 to 50 pages/);
+  await type(page, 'input[name=pages]', '50');
+  assert.equal(await exists(page, '[data-error=pages]'), false);
+  await click(page, 'input[name=tier][value=premium]');
+  await type(page, 'input[name=pages]', '300');
+  assert.equal(await exists(page, '[data-error=pages]'), false);
+  await click(page, 'input[name=tier][value=basic]');
+  assert.match(await textOf(page, '[data-error=pages]'), /Basic: 24 to 50 pages/, 'a change to a tier whose maximum is below the count');
+  await click(page, 'input[name=tier][value=premium]');
+  assert.equal(await exists(page, '[data-error=pages]'), false);
+  assert.equal(await page.eval<number>(`document.querySelectorAll('input[name=tier]').length`), 2, 'a tier that is not for sale is offered');
+});
+
+test('AC2: an out-of-range count stops the form at go-on: no price is offered and nothing is checked', { timeout: 120_000 }, async () => {
+  const used = (await rowsOf('select count(*)::int as n from metering_usage'))[0].n;
+  const page = await open('/new');
+  await type(page, 'textarea[name=topic]', 'beekeeping for beginners');
+  await go(page, 'shape');
+  await click(page, 'input[name=type][value=course]');
+  await choose(page, 'select[name=language]', 'en');
+  await click(page, 'input[name=tier][value=basic]');
+  await type(page, 'input[name=pages]', '60');
+  await go(page, 'extras');
+  await click(page, '[data-go-on]');
+  await answered(page);
+  assert.ok(await exists(page, '[data-notice=form-incomplete]'));
+  assert.match(await textOf(page, '[data-notice=form-incomplete]'), /Basic: 24 to 50 pages/);
+  assert.equal(await exists(page, 'form[data-order-id]'), false);
+  assert.equal((await rowsOf('select count(*)::int as n from metering_usage'))[0].n, used);
+});
+
+test('AC3: "30.5" and "abc" are refused as not whole numbers, with the range', { timeout: 120_000 }, async () => {
+  const page = await open('/new');
+  await go(page, 'shape');
+  await click(page, 'input[name=tier][value=basic]');
+  for (const pages of ['30.5', 'abc']) {
+    await type(page, 'input[name=pages]', pages);
+    const message = await textOf(page, '[data-error=pages]');
+    assert.match(message, /whole number/i, pages);
+    assert.match(message, /Basic: 24 to 50 pages/, pages);
+  }
+});
+
+test('AC3: a count typed in a script\'s own digits is read as that number and shown back in 0-9, on a Hindi page, with no English word', { timeout: 120_000 }, async () => {
+  const page = await open('/new', 'hi');
+  await go(page, 'shape');
+  await click(page, 'input[name=tier][value=basic]');
+  await type(page, 'input[name=pages]', '३०');
+  assert.equal(await page.eval<string>(`document.querySelector('input[name=pages]').value`), '30');
+  assert.equal(await exists(page, '[data-error=pages]'), false);
+  await type(page, 'input[name=pages]', '६०');
+  assert.equal(await page.eval<string>(`document.querySelector('input[name=pages]').value`), '60');
+  const message = await textOf(page, '[data-error=pages]');
+  assert.match(message, /24/);
+  assert.match(message, /50/);
+  assert.match(message, /बेसिक/);
+  assert.doesNotMatch(message, /\p{Script=Latin}|[\u0966-\u096F]/u, 'an English word or a Devanagari digit in the message');
+  await type(page, 'input[name=pages]', 'क');
+  assert.doesNotMatch(await textOf(page, '[data-error=pages]'), /\p{Script=Latin}/u);
+});
+
+test('AC4 + AC5: a draft is found as entered when the order is opened again; the address names the order', { timeout: 180_000 }, async () => {
+  const page = await open('/new');
+  await type(page, 'textarea[name=topic]', 'growing vegetables on a balcony');
+  await click(page, 'input[name=sensitive]');
+  await go(page, 'shape');
+  await click(page, 'input[name=type][value=reference]');
+  await choose(page, 'select[name=language]', 'hi');
+  await click(page, 'input[name=tier][value=premium]');
+  await type(page, 'input[name=pages]', '120');
+  await go(page, 'extras');
+  await click(page, 'input[name=extras][value=mcq]');
+  await click(page, 'input[name=extras][value=tips]');
+  await click(page, '[data-go-on]');
+  await answered(page);
+  const id = await page.eval<string>(`document.querySelector('form').dataset.orderId`);
+  assert.ok(id, 'the order did not go on');
+  assert.match(await page.eval<string>('location.search'), new RegExp(`order=${id}`));
+  const [row] = await rowsOf('select form, level from orders_orders where order_id = $1', [id]);
+  assert.equal(row.level, 'expert', 'the type\'s default reader level');
+  assert.equal(row.form.level, null);
+
+  const again = await open(`/new?order=${id}`);
+  const value = (sel: string) => again.eval<string>(`document.querySelector(${JSON.stringify(sel)})?.value ?? null`);
+  assert.equal(await value('textarea[name=topic]'), 'growing vegetables on a balcony');
+  assert.equal(await again.eval<boolean>(`document.querySelector('input[name=sensitive]').checked`), true);
+  assert.equal(await value('input[name=type]:checked'), 'reference');
+  assert.equal(await value('select[name=language]'), 'hi');
+  assert.equal(await value('input[name=tier]:checked'), 'premium');
+  assert.equal(await value('input[name=pages]'), '120');
+  assert.equal(await exists(again, 'input[name=level]:checked'), false, 'a level nobody chose is shown as chosen');
+  assert.deepEqual(await again.eval<string[]>(`[...document.querySelectorAll('input[name=extras]:checked')].map((e) => e.value)`), ['mcq', 'tips']);
+  await go(again, 'shape');
+  await go(again, 'extras');
+  await click(again, '[data-go-on]');
+  await again.waitFor(`document.querySelector('form[data-order-id]')`, 30_000);
+  assert.equal(await again.eval<string>(`document.querySelector('form').dataset.orderId`), id, 'asking again made another order');
+});
+
+test('AC5: an address naming an order that is no one\'s, or unknown, opens an empty form', { timeout: 120_000 }, async () => {
+  const page = await open('/new?order=no-such-order');
+  assert.equal(await page.eval<string>(`document.querySelector('textarea[name=topic]').value`), '');
+  assert.equal(await exists(page, 'input[name=type]:checked'), false);
 });

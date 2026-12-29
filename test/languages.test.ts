@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LANGS, OFFERED, dir, pickLang, t } from '../src/modules/languages/index.ts';
+import { LANGS, OFFERED, dir, digitsToAscii, pickLang, t } from '../src/modules/languages/index.ts';
 
 test('knows nine languages and offers English and Hindi only in the core', () => {
   assert.equal(LANGS.length, 9);
@@ -71,4 +71,15 @@ test('the Hindi entries are Hindi: each holds a Devanagari letter', async () => 
   for (const [k, v] of Object.entries(hi)) {
     assert.match(v, /[\u0900-\u097F]/, `${k} has no Devanagari`);
   }
+});
+
+test('AC3 (p6-f02-08): digitsToAscii turns every script digit of the nine languages into 0-9 and leaves the rest as it is', () => {
+  const ten = (zero: number) => Array.from({ length: 10 }, (_, i) => String.fromCodePoint(zero + i)).join('');
+  for (const [script, zero] of [['Devanagari', 0x966], ['Bengali', 0x9e6], ['Tamil', 0xbe6], ['Telugu', 0xc66], ['Kannada', 0xce6], ['Malayalam', 0xd66], ['Arabic-Indic', 0x660], ['Urdu', 0x6f0]] as const) {
+    assert.equal(digitsToAscii(ten(zero)), '0123456789', script);
+  }
+  assert.equal(digitsToAscii('३०'), '30');
+  assert.equal(digitsToAscii(' 30.5 abc क'), ' 30.5 abc क');
+  assert.equal(digitsToAscii('p३ ५'), 'p3 5');
+  assert.equal(digitsToAscii(''), '');
 });
