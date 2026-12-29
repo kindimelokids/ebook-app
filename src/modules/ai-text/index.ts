@@ -1,6 +1,6 @@
 import { record as meteringRecord, type CostRef } from '../metering/index.ts';
 import { openAiAdapter } from './adapters/openai.ts';
-import { schemaProblem } from './schema-check.ts';
+import { schemaProblem, unsupportedKeyword } from './schema-check.ts';
 import type { AiSettings } from './settings.ts';
 import { AiTextError, type Adapter, type CompleteRequest, type CompleteResult, type Route, type Usage } from './types.ts';
 
@@ -36,6 +36,9 @@ export function createAiText(options: AiTextOptions): AiText {
   const record = options.record ?? meteringRecord;
 
   const complete = async (request: CompleteRequest): Promise<CompleteResult> => {
+    // A keyword the check cannot enforce is the caller's bug: found before any paid call, never as a silently unchecked answer.
+    const unsupported = unsupportedKeyword(request.schema);
+    if (unsupported) throw new Error(`ai-text ${request.purpose}: ${unsupported}.`);
     const route = settings.routeFor(request.purpose, request.tier);
     const signal = AbortSignal.timeout(timeoutMs);
     const scrub = (text: string) => text.replaceAll(route.apiKey, '***');

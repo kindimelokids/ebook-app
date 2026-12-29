@@ -1,5 +1,8 @@
 import type { JsonSchema } from './types.ts';
 
+type Schema = boolean | Record<string, unknown>;
+type Node = Record<string, any>;
+
 const TYPES: Record<string, (v: unknown) => boolean> = {
   object: (v) => v !== null && typeof v === 'object' && !Array.isArray(v),
   array: Array.isArray,
@@ -7,50 +10,203 @@ const TYPES: Record<string, (v: unknown) => boolean> = {
   integer: Number.isInteger,
   number: (v) => typeof v === 'number' && Number.isFinite(v),
   boolean: (v) => typeof v === 'boolean',
+  null: (v) => v === null,
 };
 
-/** The first way `value` breaks `schema`, or null. Covers the keywords the app's schemas use, including those strict mode drops. */
-export function schemaProblem(value: unknown, schema: JsonSchema, path = 'the answer'): string | null {
-  const s = schema as {
-    type?: string; enum?: unknown[]; items?: JsonSchema; properties?: Record<string, JsonSchema>; required?: string[];
-    additionalProperties?: boolean; anyOf?: JsonSchema[]; allOf?: JsonSchema[]; minLength?: number; maxLength?: number;
-    minItems?: number; maxItems?: number;
-  };
-  if (s.type && TYPES[s.type] && !TYPES[s.type](value)) return `${path} is not of type ${s.type}`;
-  if (s.enum && !s.enum.includes(value)) return `${path} is not one of ${s.enum.join(', ')}`;
-  if (s.anyOf && !s.anyOf.some((sub) => schemaProblem(value, sub, path) === null)) return `${path} matches none of the allowed shapes`;
-  for (const sub of s.allOf ?? []) {
-    const p = schemaProblem(value, sub, path);
-    if (p) return p;
+/** Keywords that only describe, so a value is never judged by them. */
+const NOTES = new Set(['$schema', '$id', '$comment', '$defs', 'title', 'description', 'default', 'examples']);
+/** Keywords this check enforces. */
+const ENFORCED = new Set([
+  '$ref', 'type', 'enum', 'const', 'allOf', 'anyOf', 'oneOf', 'not', 'if', 'then', 'else',
+  'properties', 'required', 'additionalProperties', 'minProperties', 'maxProperties',
+  'items', 'minItems', 'maxItems', 'uniqueItems', 'contains', 'minContains', 'maxContains',
+  'minLength', 'maxLength', 'pattern', 'format', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf',
+]);
+const FORMATS = new Set(['date-time']);
+
+/** Where a keyword holds a schema (`one`), a list of schemas (`list`) or a map of them (`map`). */
+const ONE = ['items', 'additionalProperties', 'contains', 'not', 'if', 'then', 'else'];
+const LIST = ['allOf', 'anyOf', 'oneOf'];
+const MAP = ['properties', '$defs'];
+
+const isObject = TYPES.object;
+
+/** The part of `root` a local reference (`#/$defs/Name`) points at, or undefined. */
+function resolve(root: Schema, ref: string): Schema | undefined {
+  if (ref === '#') return root;
+  if (!ref.startsWith('#/')) return undefined;
+  let node: unknown = root;
+  for (const part of ref.slice(2).split('/')) {
+    const key = decodeURIComponent(part).replaceAll('~1', '/').replaceAll('~0', '~');
+    if (node === null || typeof node !== 'object' || !Object.hasOwn(node, key)) return undefined;
+    node = (node as Record<string, unknown>)[key];
   }
-  if (typeof value === 'string') {
-    if (s.minLength !== undefined && value.length < s.minLength) return `${path} is shorter than ${s.minLength}`;
-    if (s.maxLength !== undefined && value.length > s.maxLength) return `${path} is longer than ${s.maxLength}`;
-  }
-  if (Array.isArray(value)) {
-    if (s.minItems !== undefined && value.length < s.minItems) return `${path} has fewer than ${s.minItems} items`;
-    if (s.maxItems !== undefined && value.length > s.maxItems) return `${path} has more than ${s.maxItems} items`;
-    if (s.items) {
-      for (let i = 0; i < value.length; i++) {
-        const p = schemaProblem(value[i], s.items, `${path}[${i}]`);
+  return typeof node === 'boolean' || isObject(node) ? (node as Schema) : undefined;
+}
+
+/**
+ * The first thing in `schema` this check cannot enforce, named with where it is, or null. A keyword that is neither enforced nor
+ * a note, a `format` other than `date-time`, a type name that does not exist, a tuple `items` and a `$ref` that does not
+ * resolve inside the schema all count: the check refuses them rather than let a value pass unchecked.
+ */
+export function unsupportedKeyword(schema: JsonSchema): string | null {
+  const root = schema as Schema;
+  const walk = (node: unknown, at: string): string | null => {
+    if (typeof node === 'boolean') return null;
+    if (!isObject(node)) return `${at} is not a schema`;
+    const s = node as Node;
+    for (const key of Object.keys(s)) {
+      if (!ENFORCED.has(key) && !NOTES.has(key)) return `the schema keyword "${key}" at ${at} is not supported`;
+    }
+    if (s.format !== undefined && !FORMATS.has(s.format)) return `the schema keyword format "${s.format}" at ${at} is not supported`;
+    for (const t of [s.type ?? []].flat()) if (!TYPES[t]) return `the schema keyword type "${t}" at ${at} is not supported`;
+    if (s.$ref !== undefined && (typeof s.$ref !== 'string' || resolve(root, s.$ref) === undefined)) {
+      return `the schema keyword $ref "${s.$ref}" at ${at} does not point inside the schema`;
+    }
+    if (Array.isArray(s.items)) return `the schema keyword items at ${at} must be one schema, not a list`;
+    for (const key of ONE) {
+      if (s[key] === undefined) continue;
+      const p = walk(s[key], `${at}/${key}`);
+      if (p) return p;
+    }
+    for (const key of LIST) {
+      if (s[key] === undefined) continue;
+      if (!Array.isArray(s[key])) return `the schema keyword ${key} at ${at} must be a list`;
+      for (const [i, sub] of (s[key] as unknown[]).entries()) {
+        const p = walk(sub, `${at}/${key}/${i}`);
         if (p) return p;
       }
     }
-  }
-  if (s.type === 'object' && TYPES.object(value)) {
-    const object = value as Record<string, unknown>;
-    const props = s.properties ?? {};
-    for (const key of s.required ?? []) if (!(key in object)) return `${path} is missing ${key}`;
-    for (const [key, v] of Object.entries(object)) {
-      if (!(key in props)) {
-        if (s.additionalProperties === false) return `${path} has an unexpected ${key}`;
-        continue;
+    for (const key of MAP) {
+      if (s[key] === undefined) continue;
+      if (!isObject(s[key])) return `the schema keyword ${key} at ${at} must be a map`;
+      for (const [name, sub] of Object.entries(s[key] as Node)) {
+        const p = walk(sub, `${at}/${key}/${name}`);
+        if (p) return p;
       }
-      const p = schemaProblem(v, props[key], `${path}.${key}`);
+    }
+    return null;
+  };
+  return walk(root, '#');
+}
+
+/** Same JSON value, whatever the order of an object's keys. */
+function same(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((x, i) => same(x, b[i]));
+  if (isObject(a)) {
+    if (!isObject(b)) return false;
+    const [x, y] = [a as Node, b as Node];
+    const keys = Object.keys(x);
+    return keys.length === Object.keys(y).length && keys.every((k) => Object.hasOwn(y, k) && same(x[k], y[k]));
+  }
+  return a === b;
+}
+
+/** RFC 3339 date-time, and a date that exists. */
+function isDateTime(value: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:[Zz]|[+-](\d{2}):(\d{2}))$/.exec(value);
+  if (!m) return false;
+  const [year, month, day, hour, minute, second, offHour, offMinute] = m.slice(1).map((x) => Number(x ?? 0));
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth && hour <= 23 && minute <= 59 && second <= 60 && offHour <= 23 && offMinute <= 59;
+}
+
+const regexes = new Map<string, RegExp>();
+const regex = (pattern: string): RegExp => {
+  let r = regexes.get(pattern);
+  if (!r) regexes.set(pattern, (r = new RegExp(pattern, 'u')));
+  return r;
+};
+
+const show = (v: unknown) => JSON.stringify(v);
+
+/**
+ * The first way `value` breaks `schema`, or null. Enforces every keyword `unsupportedKeyword` lets through, those strict mode drops
+ * included (`pattern`, `format`, `minimum`, `oneOf`, `$ref`, ...). `schema` is the whole schema: `$ref` is read from it.
+ */
+export function schemaProblem(value: unknown, schema: JsonSchema): string | null {
+  const root = schema as Schema;
+  const check = (v: unknown, node: Schema, path: string): string | null => {
+    if (node === true) return null;
+    if (node === false) return `${path} is not allowed here`;
+    const s = node as Node;
+    if (s.$ref !== undefined) {
+      const p = check(v, resolve(root, s.$ref) as Schema, path);
       if (p) return p;
     }
-  }
-  return null;
+    if (s.type !== undefined) {
+      const types: string[] = [s.type].flat();
+      if (!types.some((t) => TYPES[t]?.(v))) return `${path} is not of type ${types.join(' or ')}`;
+    }
+    if (s.enum && !s.enum.some((e: unknown) => same(e, v))) return `${path} is not one of ${s.enum.map(show).join(', ')}`;
+    if (s.const !== undefined && !same(s.const, v)) return `${path} must be ${show(s.const)}`;
+    for (const sub of s.allOf ?? []) {
+      const p = check(v, sub, path);
+      if (p) return p;
+    }
+    if (s.anyOf && !s.anyOf.some((sub: Schema) => check(v, sub, path) === null)) return `${path} matches none of the allowed shapes`;
+    if (s.oneOf) {
+      const matches = s.oneOf.filter((sub: Schema) => check(v, sub, path) === null).length;
+      if (matches === 0) return `${path} matches none of the allowed shapes`;
+      if (matches > 1) return `${path} matches more than one of the shapes, which must be exclusive`;
+    }
+    if (s.not !== undefined && check(v, s.not, path) === null) return `${path} matches a shape it must not match`;
+    if (s.if !== undefined) {
+      const branch = check(v, s.if, path) === null ? s.then : s.else;
+      if (branch !== undefined) {
+        const p = check(v, branch, path);
+        if (p) return p;
+      }
+    }
+    if (typeof v === 'string') {
+      const length = [...v].length;
+      if (s.minLength !== undefined && length < s.minLength) return `${path} is shorter than ${s.minLength}`;
+      if (s.maxLength !== undefined && length > s.maxLength) return `${path} is longer than ${s.maxLength}`;
+      if (s.pattern !== undefined && !regex(s.pattern).test(v)) return `${path} does not match the pattern ${s.pattern}`;
+      if (s.format === 'date-time' && !isDateTime(v)) return `${path} is not a date-time`;
+    }
+    if (typeof v === 'number') {
+      if (s.minimum !== undefined && v < s.minimum) return `${path} is below the minimum: it must be at least ${s.minimum}`;
+      if (s.maximum !== undefined && v > s.maximum) return `${path} is above the maximum: it must be at most ${s.maximum}`;
+      if (s.exclusiveMinimum !== undefined && v <= s.exclusiveMinimum) return `${path} must be above ${s.exclusiveMinimum}`;
+      if (s.exclusiveMaximum !== undefined && v >= s.exclusiveMaximum) return `${path} must be below ${s.exclusiveMaximum}`;
+      if (s.multipleOf !== undefined && !Number.isInteger(v / s.multipleOf)) return `${path} is not a multiple of ${s.multipleOf}`;
+    }
+    if (Array.isArray(v)) {
+      if (s.minItems !== undefined && v.length < s.minItems) return `${path} has fewer than ${s.minItems} items`;
+      if (s.maxItems !== undefined && v.length > s.maxItems) return `${path} has more than ${s.maxItems} items`;
+      if (s.uniqueItems === true && v.some((x, i) => v.findIndex((y) => same(x, y)) !== i)) return `${path} repeats an item`;
+      if (s.items !== undefined) {
+        for (let i = 0; i < v.length; i++) {
+          const p = check(v[i], s.items, `${path}[${i}]`);
+          if (p) return p;
+        }
+      }
+      if (s.contains !== undefined) {
+        const found = v.filter((x) => check(x, s.contains, path) === null).length;
+        const least = s.minContains ?? 1;
+        if (found < least) return `${path} must contain at least ${least} matching item${least === 1 ? '' : 's'}, it has ${found}`;
+        if (s.maxContains !== undefined && found > s.maxContains) return `${path} may contain at most ${s.maxContains} matching items, it has ${found}`;
+      }
+    }
+    if (isObject(v)) {
+      const object = v as Node;
+      const keys = Object.keys(object);
+      if (s.minProperties !== undefined && keys.length < s.minProperties) return `${path} must have at least ${s.minProperties} properties`;
+      if (s.maxProperties !== undefined && keys.length > s.maxProperties) return `${path} must have at most ${s.maxProperties} properties`;
+      for (const key of s.required ?? []) if (!Object.hasOwn(object, key)) return `${path} is missing ${key}`;
+      const props: Node = s.properties ?? {};
+      for (const key of keys) {
+        const sub: Schema | undefined = Object.hasOwn(props, key) ? props[key] : s.additionalProperties;
+        if (sub === undefined) continue;
+        if (!Object.hasOwn(props, key) && sub === false) return `${path} has an unexpected ${key}`;
+        const p = check(object[key], sub, `${path}.${key}`);
+        if (p) return p;
+      }
+    }
+    return null;
+  };
+  return check(value, root, 'the answer');
 }
 
 // The keywords DeepSeek strict mode accepts (https://api-docs.deepseek.com/guides/tool_calls, read 2026-12-29).
