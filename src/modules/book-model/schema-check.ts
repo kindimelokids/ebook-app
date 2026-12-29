@@ -299,13 +299,31 @@ export function schemaProblem(value: unknown, schema: JsonSchema): string | null
 // The keywords DeepSeek strict mode accepts (https://api-docs.deepseek.com/guides/tool_calls, read 2026-12-29).
 const STRICT_KEYS = new Set(['type', 'enum', 'items', 'properties', 'required', 'additionalProperties', 'anyOf', 'description']);
 
-/** The schema cut to what strict mode accepts: unknown keywords dropped, `oneOf` as `anyOf`, every property required, no extras. */
+/**
+ * The schema cut to what strict mode accepts: unknown keywords dropped, `oneOf` as `anyOf`, a `const` as a one-value `enum`, a `$ref`
+ * replaced by the shape it points to (strict mode reads neither `$ref` nor `$defs` as the book schema writes them), every property
+ * required, no extras. A `$ref` that leads back to itself cannot be sent this way and is refused by name.
+ */
 export function strictSchema(schema: JsonSchema): JsonSchema {
+  const following: string[] = [];
   const walk = (node: unknown): unknown => {
     if (Array.isArray(node)) return node.map(walk);
     if (node === null || typeof node !== 'object') return node;
     const source = { ...(node as Record<string, unknown>) };
+    if (typeof source.$ref === 'string') {
+      const ref = source.$ref;
+      if (following.includes(ref)) throw new Error(`strict mode cannot send a recursive schema ($ref ${ref}).`);
+      const target = resolve(schema as Schema, ref);
+      delete source.$ref;
+      following.push(ref);
+      try {
+        return walk({ ...(isObject(target) ? (target as Record<string, unknown>) : {}), ...source });
+      } finally {
+        following.pop();
+      }
+    }
     if (source.oneOf && !source.anyOf) source.anyOf = source.oneOf;
+    if (source.const !== undefined && !source.enum) source.enum = [source.const];
     const out: Record<string, unknown> = {};
     for (const [key, v] of Object.entries(source)) {
       if (!STRICT_KEYS.has(key)) continue;

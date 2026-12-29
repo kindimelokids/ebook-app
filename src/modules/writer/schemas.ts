@@ -1,0 +1,75 @@
+import { bookSchema, type Profile } from '../book-model/index.ts';
+
+type Json = Record<string, any>;
+
+const EXTRAS = ['tips', 'worksheet', 'mcqs', 'qna', 'checklist'] as const;
+
+/** `node` with only the `$defs` it reaches, so a prompt carries the shape asked for and not the whole book's. */
+const withDefs = (node: Json, defs: Json): Json => {
+  const needed = new Set<string>();
+  const scan = (value: unknown) => {
+    for (const [, name] of JSON.stringify(value).matchAll(/"\$ref":"#\/\$defs\/([^"]+)"/g)) {
+      if (!needed.has(name)) {
+        needed.add(name);
+        scan(defs[name]);
+      }
+    }
+  };
+  scan(node);
+  return { ...node, $defs: Object.fromEntries([...needed].map((name) => [name, defs[name]])) };
+};
+
+const text = { $ref: '#/$defs/Text' };
+
+/** `{title, chapters: [{title}]}`: the book's title and its chapters' titles. */
+export const outlineSchema = (): Json =>
+  withDefs(
+    {
+      type: 'object',
+      additionalProperties: false,
+      required: ['title', 'chapters'],
+      properties: {
+        title: text,
+        chapters: { type: 'array', minItems: 1, items: { type: 'object', additionalProperties: false, required: ['title'], properties: { title: text } } },
+      },
+    },
+    bookSchema.$defs,
+  );
+
+/**
+ * One Course chapter as the book schema holds it, less what the writer does not write: its opener picture and its sections' pictures
+ * (`images` makes them), with `intro` required (schema 1.1) and `extras` holding the extras ordered and no other. A multiple-choice
+ * answer must be marked: only a user's edit may leave `null`. Taken from the book schema, so the schema stays the one source.
+ */
+export const chapterSchema = (profile: Profile): Json => {
+  const defs = structuredClone(bookSchema.$defs) as Json;
+  defs.Mcq.properties.answer = { type: 'integer', minimum: 0, maximum: 3, description: defs.Mcq.properties.answer.description };
+  const chapter = structuredClone(defs.CourseBody.properties.chapters.items) as Json;
+  chapter.required = [...chapter.required.filter((k: string) => k !== 'openerImage'), 'intro'];
+  delete chapter.properties.openerImage;
+  const section = chapter.properties.sections.items;
+  section.required = section.required.filter((k: string) => k !== 'figure');
+  delete section.properties.figure;
+  const ordered = EXTRAS.filter((name) => profile.extrasOrdered[name]);
+  chapter.properties.extras = {
+    type: 'object',
+    additionalProperties: false,
+    required: ordered,
+    properties: Object.fromEntries(ordered.map((name) => [name, defs.Extras.properties[name]])),
+  };
+  return withDefs(chapter, defs);
+};
+
+/** `{description: [3 or 4 paragraphs]}` (feature-05 AC6). */
+export const backCoverSchema = (): Json =>
+  withDefs(
+    {
+      type: 'object',
+      additionalProperties: false,
+      required: ['description'],
+      properties: { description: { type: 'array', minItems: 3, maxItems: 4, items: text } },
+    },
+    bookSchema.$defs,
+  );
+
+export const extrasOrdered = (profile: Profile): string[] => EXTRAS.filter((name) => profile.extrasOrdered[name]);

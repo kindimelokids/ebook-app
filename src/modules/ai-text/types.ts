@@ -1,8 +1,9 @@
+import type { JsonSchema } from '../book-model/index.ts';
 import type { CostRef } from '../metering/index.ts';
 
 export type Purpose = 'outline' | 'write' | 'rewrite' | 'judge' | 'topic-check';
 export type Tier = 'basic' | 'standard' | 'premium';
-export type JsonSchema = Record<string, unknown>;
+export type { JsonSchema };
 
 /** What a call used, the same for every provider. `model` is the id the provider says it served, '' when it says none. */
 export type Usage = { input: { cacheHit: number; cacheMiss: number }; output: number; reasoning: number; model: string };
