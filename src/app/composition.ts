@@ -34,7 +34,7 @@ export async function libraryStore(): Promise<void> {
   if (process.env.APP_MODE !== 'local') throw new Error('The local file folder is used in local mode only.');
   connectDatabase();
   if (filesConnected) return;
-  blobs.connect(blobs.localFolder(resolve(process.env.LOCAL_BLOB_DIR || DEFAULT_BLOB_DIR)));
+  blobs.connect(blobs.localFolder(resolve(/* turbopackIgnore: true */ process.env.LOCAL_BLOB_DIR || DEFAULT_BLOB_DIR)));
   filesConnected = true;
 }
 
