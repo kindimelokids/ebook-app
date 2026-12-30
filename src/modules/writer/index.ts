@@ -169,17 +169,25 @@ export function createWriter({ ai }: { ai: AiText }): Writer {
     if (!Number.isInteger(chapter) || chapter < 0 || chapter >= book.chapters.length) throw new WriterError('unsupported', `the outline has no chapter ${chapter}`);
   };
 
-  /** Case `index` of a chapter, or one more case for it; its seven parts come back in the heading set's order. */
+  /**
+   * Case `index` of a chapter, or one more case for it (`index` equal to its case count); its seven parts come back in the heading set's
+   * order. An existing case comes back with its outline title, whatever title the answer gives: the outline judge already held that
+   * title to the book's language and to no other case's, so the answer's is set to it, not asked for again. One more case is titled
+   * anew, refused if its title is any title in the outline. The outline is the book's written titles: once one more case is written,
+   * `generation` adds `{title}` (the title written) to its chapter's `cases` in `spec.outline` before writing the next part (`p6-f05-09`),
+   * and from then on it is an existing case, held to that title.
+   */
   const writeCase = async (spec: WriterSpec, book: CaseOutline, chapter: number, index: number, targetWords?: number): Promise<Written> => {
     const set = spec.profile.caseHeadingSet as CaseHeadingSet;
     const { cases } = book.chapters[chapter];
     if (!Number.isInteger(index) || index < 0 || index > cases.length) throw new WriterError('unsupported', `chapter ${chapter} has no case ${index}`);
     const slots = casePartsOf(set);
-    const taken = new Set(book.chapters.flatMap((c, i) => c.cases.filter((_, j) => i !== chapter || j !== index).map((x) => titleKey(x.title))));
-    const asPart = (json: Record<string, any>) => ({ title: json.title as string, parts: slots.map((slot) => json[slot]) });
+    const own = index < cases.length ? cases[index].title : undefined;
+    const taken = new Set(book.chapters.flatMap((c) => c.cases.map((x) => titleKey(x.title))));
+    const asPart = (json: Record<string, any>) => ({ title: own ?? (json.title as string), parts: slots.map((slot) => json[slot]) });
     const json = await ask<Record<string, any>>(spec, 'write', casePrompt(spec.profile, set, book, chapter, index, targetWords), caseSchema(set), (answer) => {
       if (!String(answer.photoDescription).trim()) return { problem: 'the photo description is empty: write one sentence that says what the photo shows' };
-      if (taken.has(titleKey(answer.title))) return { problem: `the title ${JSON.stringify(answer.title)} is already another case's; give this case a title of its own` };
+      if (own === undefined && taken.has(titleKey(answer.title))) return { problem: `the title ${JSON.stringify(answer.title)} is already another case's; give this case a title of its own` };
       const part = asPart(answer);
       const problem = languageProblem(spec.profile, caseGroups(part));
       if (problem) return { problem };
