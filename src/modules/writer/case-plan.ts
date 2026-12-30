@@ -8,8 +8,12 @@ import { extrasOrdered } from './schemas.ts';
  * lines, so 0.03 a line.
  */
 const EXTRA_HUNDREDTHS: Record<string, number> = { tips: 17, worksheet: 46, mcqs: 47, qna: 25, checklist: 14 };
-/** The answer key a chapter, by the extras it answers (page-fit `ac1_key_by_kind.csv`): MCQs only 0.07, QnA only 0.12, both 0.14. */
-const keyHundredthsPerChapter = (mcqs: boolean, qna: boolean): number => (mcqs && qna ? 14 : mcqs ? 7 : qna ? 12 : 0);
+/**
+ * The answer key a chapter, by the extras it answers, as the app prints it (each MCQ's letter and its explanation, each QnA's model
+ * answer): page-fit `ac1_key_by_kind.csv`, the smallest hundredth at or above the key measured at 6, 25 and 38 chapters. MCQs only 0.20,
+ * QnA only 0.13, both 0.27 (page-fit's first 0.14 for both was the design sample's key, which prints no explanation).
+ */
+const keyHundredthsPerChapter = (mcqs: boolean, qna: boolean): number => (mcqs && qna ? 27 : mcqs ? 20 : qna ? 13 : 0);
 const CONTENTS_HUNDREDTHS_PER_LINE = 3;
 /** Front cover, title page, copyright page and back cover. */
 const FIXED_PAGES = 4;
