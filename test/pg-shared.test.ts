@@ -247,6 +247,8 @@ const { startTestPg, testPgRunDir } = await import(process.env.FIXTURE_HELPER);
 // 'dying': the run is keyed by a process of its own, which this child ends as soon as the helper has started an owner.
 const runner = process.env.CHILD_MODE === 'dying' ? spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }) : null;
 if (runner) process.env.EBOOK_TEST_PG_RUN = 'p' + runner.pid;
+// 'peer': a caller of a run that another process started, keyed by the process the test names.
+if (process.env.PEER_RUN) process.env.EBOOK_TEST_PG_RUN = process.env.PEER_RUN;
 const runDir = testPgRunDir();
 const say = (o) => console.log(JSON.stringify({ runDir, ...o }));
 const owners = new Set();
@@ -290,7 +292,7 @@ if (process.env.CHILD_MODE === 'serve') setInterval(() => {}, 1000);
 type Said = { runDir: string; url?: string; owner?: number; error?: string; left?: boolean; owners?: number; ms?: number; staleGoneMs?: number };
 
 /** A bare `node` process (its own run, keyed by its own pid) that does what `mode` says and prints one line. */
-async function child(mode: 'fail' | 'stale' | 'serve' | 'dying', extraEnv: Record<string, string> = {}) {
+async function child(mode: 'fail' | 'stale' | 'serve' | 'dying' | 'peer', extraEnv: Record<string, string> = {}) {
   const proc = spawn(process.execPath, ['--input-type=module', '-e', CHILD], {
     stdio: ['ignore', 'pipe', 'inherit'],
     env: cleanEnv({ FIXTURE_HELPER: pathToFileURL(PG_HELPER).href, CHILD_MODE: mode, ...extraEnv }),
@@ -398,6 +400,80 @@ test('Medium 2 (flake): a start that fails says why even when the owner is slow 
   assert.match(said.error ?? '', /could not start/, `the call answered: ${said.error ?? said.url}`);
   assert.equal(said.left, false, 'the run folder was left after the failed start');
   assert.ok(!existsSync(said.runDir));
+});
+
+/**
+ * Two preloads that stage a peer waiter's bad luck. The owner's rename of its error into `lock/error` waits for a gate
+ * file. The waiter's first read of `lock/error` opens the gate, waits until the owner has written the error and exited,
+ * and then answers "not there", which is what a read made just before the owner's write saw: the waiter was preempted
+ * between that read and its next look at the owner. Loaded into the waiter through NODE_OPTIONS.
+ */
+const peerRace = () => {
+  const dir = freshRunDir();
+  const gate = join(dir, 'gate');
+  const owner = join(dir, 'owner.cjs');
+  const waiter = join(dir, 'waiter.cjs');
+  const sleep = `const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);`;
+  writeFileSync(
+    owner,
+    `const fs = require('node:fs');
+const { syncBuiltinESMExports } = require('node:module');
+${sleep}
+const real = fs.renameSync;
+fs.renameSync = (from, to) => {
+  if (String(to).endsWith('/lock/error')) for (let i = 0; i < 1500 && !fs.existsSync(${JSON.stringify(gate)}); i++) sleep(20);
+  return real(from, to);
+};
+syncBuiltinESMExports();`,
+  );
+  writeFileSync(
+    waiter,
+    `const fs = require('node:fs');
+const path = require('node:path');
+const { syncBuiltinESMExports } = require('node:module');
+${sleep}
+const real = fs.readFileSync;
+let done = false;
+fs.readFileSync = (file, options) => {
+  const lock = path.dirname(String(file));
+  if (!done && String(file).endsWith('/lock/error') && fs.existsSync(path.join(lock, 'pid'))) {
+    done = true;
+    fs.writeFileSync(${JSON.stringify(gate)}, '');
+    const owner = Number(real(path.join(lock, 'pid'), 'utf8'));
+    for (let i = 0; i < 1500; i++) {
+      let gone = false;
+      try { process.kill(owner, 0); } catch { gone = true; }
+      if (gone && fs.existsSync(String(file))) break;
+      sleep(20);
+    }
+    throw Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' });
+  }
+  return real(file, options);
+};
+syncBuiltinESMExports();`,
+  );
+  return { owner, waiter };
+};
+
+test('Low 1 (flake): a peer that read no error just before the owner wrote it and exited still gets the start\'s error', { timeout: 120000 }, async () => {
+  // Before: the waiter read `lock/error` (not there yet), then found the owner dead, took the folder for a dead run's and
+  // removed it, error and `data` file with it; a second owner then started in a folder with nothing wrong and succeeded.
+  const runner = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  started.push(runner);
+  const runDir = join(tmpdir(), `ebook-pg-run-p${runner.pid}`);
+  made.push(runDir);
+  mkdirSync(runDir, { recursive: true });
+  writeFileSync(join(runDir, 'data'), 'a file where the data folder goes');
+  const spies = peerRace();
+  const { proc, exited } = ownerOf(runDir, runner.pid!, { preload: spies.owner, log: '' });
+  writeFileSync(join(runDir, 'lock', 'pid'), String(proc.pid));
+  const peer = await child('peer', { PEER_RUN: `p${runner.pid}`, NODE_OPTIONS: `--require=${spies.waiter}` });
+  await peer.exited;
+  await exited;
+  runner.kill('SIGTERM');
+  assert.match(peer.said.error ?? '', /could not start/, `the call answered: ${peer.said.error ?? peer.said.url}`);
+  assert.equal(peer.said.left, false, 'the run folder was left after the failed start');
+  await gone(runDir);
 });
 
 test('Medium 2: an error file left by an earlier run does not fail a new one', { timeout: 120000 }, async () => {
