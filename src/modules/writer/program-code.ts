@@ -82,23 +82,45 @@ const holdsFunctionWord = (body: string): boolean => {
 };
 
 /**
- * A strong mark of code in a head's body: a comparison or `%` (`>`, `<`, `==`, `!=`), an arithmetic operator between spaces or
- * beside a digit (`n + 1`, `n-1`, not `well-known` or `and/or`), a call or an index (`range(`, `items[`), `_`, a dotted name, a
- * CamelCase name (`ValueError`), or `True`, `False`, `None`. A digit alone is not a mark: `if marks are more than 33` is English.
+ * An expression in a head's body: operands (names, numbers, `True`/`False`/`None`) joined by comparison, logical or arithmetic
+ * operators (`marks >= 33`, `i % 2 == 0`, `total - spent`). `-` and `/` join only with spaces, so `well-known`, `and/or` and
+ * `class-10` are words.
  */
-const STRONG_MARK =
-  /[<>=!%]|\s[-+*/]\s|[\w)][-+*/]\d|\d[-+*/][\w(]|[\w)][+*][\w(]|[A-Za-z_]\w*[([]|_|[A-Za-z]\.[A-Za-z]|\b[A-Z][a-z0-9]*[A-Z]\w*|\b(?:True|False|None)\b/u;
+const EXPRESSION =
+  /[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*(?:(?:\s*(?:===|!==|==|!=|<=|>=|<|>|&&|\|\||\?\?|\*\*|\/\/|[+*%])\s*|\s+[-/]\s+)[\w$.]+)+|\d[\w.]*(?:(?:\s*(?:===|!==|==|!=|<=|>=|<|>|&&|\|\||\?\?|\*\*|\/\/|[+*%])\s*|\s+[-/]\s+)[\w$.]+)+/gu;
+
+/** A name that is code by its shape: with `_` or a digit in it (`is_ready`, `x1`), or a value (`True`, `False`, `None`). */
+const CODE_NAME = /\b(?:[A-Za-z]\w*[_\d]\w*|_\w*|True|False|None)\b/gu;
+
+/** The words a head's body may keep and still be code: a one-letter name and Python's word operators (`if x is not None`). */
+const isCodeWord = (word: string): boolean => word.length === 1 || ['is', 'not', 'in', 'and', 'or'].includes(word);
+
+/**
+ * What is left of a head's body once its code tokens are gone: string literals, calls and indexes, expressions, dotted names and
+ * names that are code by their shape. `marks >= 33, print pass` leaves `, print pass`; `x > 5` leaves nothing.
+ */
+const residueOf = (body: string): string => {
+  let rest = body.replace(LITERAL, ' 0 '); // a literal is an operand: `word == "the"`
+  for (let before = ''; before !== rest; ) {
+    before = rest;
+    rest = rest.replace(CALL, ' ').replace(new RegExp(`(?<![\\w$.])${DOTTED}\\[[^\\[\\]]*\\]`, 'gu'), ' ');
+  }
+  return rest
+    .replace(EXPRESSION, ' ')
+    .replace(DOTTED_NAME, (dotted) => (isJoinedSentences(dotted) ? dotted : ' '))
+    .replace(CODE_NAME, ' ');
+};
 
 /** A Python name in a shape: one token, and not a keyword (`for students in class` is English: `class` cannot be a name). */
 const IDENT = '(?!(?:and|as|class|def|del|elif|else|except|for|from|if|import|in|is|not|or|pass|return|try|while|with)\\b)[A-Za-z_]\\w*';
 
-/** Python's own exception names: `except ValueError`, `except Exception`, `except KeyboardInterrupt`. */
-const EXCEPTION = '(?:[A-Z]\\w*(?:Error|Exception|Warning)|Exception|KeyboardInterrupt|StopIteration|SystemExit|GeneratorExit)';
+/** Python's exception names, and a CamelCase class name after `except`: `except ValueError`, `except Exception`, `except ParseFailure`. */
+const EXCEPTION = '(?:[A-Z]\\w*(?:Error|Exception|Warning)|Exception|KeyboardInterrupt|StopIteration|SystemExit|GeneratorExit|[A-Z][a-z0-9]*[A-Z]\\w*)';
 
 /**
- * The Python shapes of a head with no strong mark, by its keyword: `for x in xs`, `for k, v in pairs`, `if x in xs`,
- * `except Exception`, `except KeyError as error`, `class Student`. A `with` head is code only by a strong mark
- * (`with open("f") as f`): `with friends as partners` is English.
+ * The Python shapes of a head whose body is words, by its keyword: `for x in xs`, `for k, v in pairs`, `if x in xs`,
+ * `except Exception`, `except KeyError as error`, `class Student`. A `with` head is code only when what stands before its `as` is
+ * all code tokens (`with open("f") as f`, `with self.lock as held`): `with friends as partners` is English.
  */
 const HEADER_SHAPES: Record<string, RegExp> = {
   for: new RegExp(`^${IDENT}(?:\\s*,\\s*${IDENT})?\\s+in\\s+${IDENT}$`, 'u'),
@@ -110,16 +132,22 @@ const HEADER_SHAPES: Record<string, RegExp> = {
 };
 
 /**
- * A head is code when its body is empty (`else:`, `try:`), or holds no English function word and either has a strong mark
- * (`if x > 5`, `while True`, `except ValueError`) or is one of the Python shapes (`for item in items`). `else`, `try` and `finally`
- * take no body, so with one they are English. Otherwise the whole head is English and counted: `if the number is not in the list:`,
- * `while it is True, keep going:`, `try again later:`, `else, go back to step 2:`.
+ * A head is code, keyword and all, when its body is empty (`else:`, `try:`); or, with no English function word in it
+ * (`if a number > 5` is English), when it is one of the Python shapes (`for item in items`) or leaves no word but a one-letter
+ * name or a word operator once its code tokens are gone (`if x > 5`, `while True`, `if x is not None`, `for i in range(5)`).
+ * `else`, `try` and `finally` take no body, so with one they are English. Otherwise the head is English: it stays, and the line
+ * drops only its code tokens (calls, comparisons, assignments, dotted names), so `if marks >= 33, print pass:` keeps
+ * `if , print pass` counted and `with YouTube videos:` keeps every word.
  */
 const isCodeHeader = (keyword: string, body: string): boolean => {
   const bare = body.replace(LITERAL, ' "" ').trim();
   if (bare === '' || ['else', 'try', 'finally'].includes(keyword)) return bare === '';
   if (holdsFunctionWord(bare)) return false;
-  return STRONG_MARK.test(bare) || (HEADER_SHAPES[keyword]?.test(bare) ?? false);
+  if (HEADER_SHAPES[keyword]?.test(bare)) return true;
+  const owner = keyword === 'with' ? bare.replace(new RegExp(`\\s+as\\s+${IDENT}$`, 'u'), '') : bare;
+  const words = residueOf(owner).match(/[A-Za-z]+/gu) ?? [];
+  const removed = words.join(' ') !== (owner.match(/[A-Za-z]+/gu) ?? []).join(' ');
+  return words.every(isCodeWord) && (removed || words.some((word) => word.length === 1)); // `if and/or:` is English
 };
 
 /** JavaScript and Python globals: a dotted name from one of these is code whatever its case (`Math.PI`, `JSON.Parse`). */
