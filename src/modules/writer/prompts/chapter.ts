@@ -1,6 +1,6 @@
 import type { Profile } from '../../book-model/index.ts';
 import { extrasOrdered } from '../schemas.ts';
-import { marksCode } from '../marked-code.ts';
+import { markingRule, marksCode } from '../marked-code.ts';
 import { asData, bookFacts, languageName } from './shared.ts';
 
 type Outline = { title: string; chapters: { title: string }[] };
@@ -13,9 +13,9 @@ const EXTRA_WORDS: Record<string, string> = {
   checklist: 'checklist: exactly 4 statements the reader ticks to show how much they learned',
 };
 
-/** For a book that marks its code (`marked-code.ts`): what goes in backticks, and that nothing else does. */
+/** For a book that marks its code (`marked-code.ts`): what goes between ⟦ and ⟧, and that nothing else does. */
 const markingLine = (profile: Profile): string =>
-  `Put every piece of code in single backticks, as in \`print(x)\` or \`=SUM(A1:A5)\`: code inside a sentence, and a whole line of code as a worksheet item or an MCQ option. The backticks are the one mark allowed; only code goes in them, and every other word is in ${languageName(profile)}.`;
+  `Mark code: ${markingRule(languageName(profile))}. Mark code inside a sentence, and a whole line of code as a worksheet item or an MCQ option, as in ⟦print(x)⟧ or ⟦=SUM(A1:A5)⟧. Inside the marks write the code exactly, backticks and quotes included. ⟦ and ⟧ are the one markup allowed, and only code goes between them.`;
 
 export const chapterPrompt = (profile: Profile, outline: Outline, chapter: number, targetWords?: number): string => {
   const extras = extrasOrdered(profile);

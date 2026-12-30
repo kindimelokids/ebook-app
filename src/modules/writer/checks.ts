@@ -1,6 +1,6 @@
 import type { Profile } from '../book-model/index.ts';
 import { CODE_WORDS } from './code-words.ts';
-import { MARKING_RULE, withoutMarked } from './marked-code.ts';
+import { markingRule, withoutMarked } from './marked-code.ts';
 import { languageName } from './prompts/shared.ts';
 
 /** How far from a target word count a part may be and still count as met, as a share of the target. */
@@ -117,7 +117,7 @@ const writtenLetters = (written: string[]): string[] => {
 /**
  * The letters of a worksheet or MCQs: every letter outside the marked code, as written, with no other rule (`marked-code.ts`). A text
  * wholly marked counts whole where prose goes, a title, instructions, a question or an explanation, and so does a group with nothing
- * outside its marks: English in backticks there is still English.
+ * outside its marks: marked English there is still English.
  */
 const placedLetters = (placed: Placed[]): string[] => {
   const asWritten = (text: string): string => text;
@@ -137,7 +137,7 @@ const placedLetters = (placed: Placed[]): string[] => {
  * (`=VLOOKUP(...)`, `#N/A`, a function name or key such as `IFERROR` or `CTRL`; ALL-CAPS English is counted). A group with no counted letters at all is counted again
  * with its function names and keys (`namesCounted`), so a title of only such names is judged as English. A group written in English is not allowed. Each group is judged alone, so English extras are not hidden by a Hindi body.
  * A worksheet and MCQs are counted otherwise: only the code the model marked is left out, and every other letter counts
- * (`placedLetters`); their re-ask names the marking rule, which a model can follow.
+ * (`placedLetters`); their re-ask names the marking rule, which a model can follow, and not how the check reads the marks.
  */
 export function languageProblem(profile: Profile, groups: Record<string, Group>): string | null {
   const pattern = SCRIPT_PATTERNS[profile.language.script];
@@ -147,8 +147,9 @@ export function languageProblem(profile: Profile, groups: Record<string, Group>)
     const letters = marked ? placedLetters(group.placed) : writtenLetters(group);
     const inScript = letters.filter((c) => pattern.test(c)).length;
     if (letters.length > 0 && inScript / letters.length < 0.5) {
-      const rule = `write all of it in the ${SCRIPT_NAMES[profile.language.script]} script${marked ? `, ${MARKING_RULE}` : ''}`;
-      return `the ${name} is not in ${languageName(profile)}: ${rule}`;
+      const language = languageName(profile);
+      const rule = marked ? markingRule(language) : `write all of it in the ${SCRIPT_NAMES[profile.language.script]} script`;
+      return `the ${name} is not in ${language}: ${rule}`;
     }
   }
   return null;
