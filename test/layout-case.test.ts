@@ -9,7 +9,7 @@ import { compose, imagePlaces, type Colour, type Part, type RenderInput, type Ru
 import { validate, type BookContent } from '../src/modules/book-model/index.ts';
 import { t, type Key } from '../src/modules/languages/index.ts';
 import { course } from '../src/modules/layout/themes/course.ts';
-import { asGeneral, caseSample, CASE_CREATED_AT, withExtras } from './helpers/case-book.ts';
+import { asGeneral, caseSample, CASE_CREATED_AT, withExtras, withShortTables } from './helpers/case-book.ts';
 
 type Json = Record<string, any>;
 
@@ -37,7 +37,7 @@ const GENERAL_KEYS = ['situation', 'whatItIs', 'howToCheck', 'whatToDo', 'advice
 const BOOKS = () => [caseSample('en'), caseSample('hi'), asGeneral(caseSample('en')), asGeneral(caseSample('hi'))];
 
 test('the fixtures are valid case content under schema 1.1', () => {
-  for (const content of [...BOOKS(), withExtras(caseSample('en'), ['tips', 'checklist']), withExtras(caseSample('hi'), [])]) {
+  for (const content of [...BOOKS(), withShortTables(caseSample('en')), withExtras(caseSample('en'), ['tips', 'checklist']), withExtras(caseSample('hi'), [])]) {
     assert.deepEqual(validate(content, CASE_CREATED_AT), { valid: true });
   }
 });

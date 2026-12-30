@@ -1,3 +1,5 @@
+import type { PartRef } from '../book-model/index.ts';
+
 /**
  * The engine-neutral `RenderInput` (ADR 0003 Decision 2): what `render` draws, with every theme value resolved. Nothing here
  * names an engine: no engine string, type or file name. Text is plain, as the book holds it; whoever draws it escapes it.
@@ -21,6 +23,10 @@ export type TextStyle = {
   colour: Colour;
   /** Set when the text is reversed out of a coloured ground (a cover): no ink on the text itself (owner G8). */
   reversedOn?: Colour;
+  /** Set in capitals, as CSS's `text-transform: uppercase` (a script without capitals is unchanged). */
+  upper?: true;
+  /** Letter spacing as a multiple of the size (CSS's `letter-spacing` in em). */
+  trackingEm?: number;
 };
 
 export type StyleName =
@@ -35,9 +41,15 @@ export type StyleName =
   /** The numbers the sample sets in a weight of their own: an opener list's, a tip's disc, a quiz question's, a model answer's. */
   | 'openerNumber' | 'tipNumber' | 'quizNumber' | 'answerKeyNumber'
   | 'runningHead' | 'folio'
-  | 'backCoverTitle' | 'backCoverText' | 'backCoverAuthor';
+  | 'backCoverTitle' | 'backCoverText' | 'backCoverAuthor'
+  /** A case book's: the band on a chapter's later case pages and on its extras, a case's number, title and part headings. */
+  | 'bandKicker' | 'bandTitle' | 'caseNumber' | 'caseTitle' | 'casePartHeading';
 
 export type ColourName = 'ink' | 'paper' | 'accent' | 'accentTint' | 'key' | 'keyTint' | 'write' | 'rule';
+/** A colour only some types' themes carry: a case book's alert, the complications part's rule. */
+export type TypeColourName = 'alert';
+/** A theme's colours: every type's, and those of its own type. */
+export type Colours = Record<ColourName, Colour> & Partial<Record<TypeColourName, Colour>>;
 
 /** A font file the styles' families are drawn from, by absolute path (ADR 0003 Decision 3: fonts come only from the theme). */
 export type FontFile = { family: string; path: string };
@@ -46,7 +58,7 @@ export type FontFile = { family: string; path: string };
 export type Run = { text: string; style: StyleName; lang: string; dir: 'ltr' | 'rtl' };
 
 /** A template's image place, as `imagePlaces` names it. */
-export type PlaceRef = 'cover' | 'chapter-opener' | 'section-figure';
+export type PlaceRef = 'cover' | 'chapter-opener' | 'section-figure' | 'case-photo';
 
 /** A picture in its place. `bytes` is null for a picture not given yet: the place is drawn as an empty frame of its size. */
 export type ImageElement = {
@@ -82,13 +94,18 @@ export type WorksheetItem =
  * an `id` (unique in the book) that the contents' extras row can point at, and its note for the side column (style-spec §Parts,
  * Extras: one short instruction note per extra); a worksheet's note holds its instructions.
  */
-export type Extra = { id: string; note: Callout } & (
+export type Extra = { id: string; note: Callout } & ExtraBody;
+
+/** A case book's extra: the same, with a note only where the case sample sets one, the worksheet's line of use (style-spec §Page templates, Extras page 1). */
+export type CaseExtra = { id: string; note: Callout | null } & ExtraBody;
+
+/** What an extra holds, by its kind. */
+export type ExtraBody =
   | { kind: 'tips'; heading: Run; tips: { heading: Run | null; text: Run }[] }
   | { kind: 'worksheet'; heading: Run; title: Run | null; items: WorksheetItem[] }
   | { kind: 'mcqs'; heading: Run; questions: { number: number; question: Run; options: { label: Run; text: Run }[] }[] }
   | { kind: 'qna'; heading: Run; questions: { number: number; question: Run }[] }
-  | { kind: 'checklist'; heading: Run; columns: Run[]; statements: Run[] }
-);
+  | { kind: 'checklist'; heading: Run; columns: Run[]; statements: Run[] };
 
 /** A disclaimer wording on the disclaimer page: its kind's heading, then its paragraphs (feature-04 AC26). */
 export type DisclaimerWording = { kind: 'medical' | 'legal' | 'financial'; heading: Run; paragraphs: Run[] };
@@ -102,8 +119,33 @@ export type ContentsEntry =
   | { level: 'chapter'; number: string; text: Run; target: string; extras: { text: Run; target: string } | null }
   | { level: 'section' | 'answer-key'; number: string | null; text: Run; target: string };
 
-/** Running heads: odd pages and even pages (style-spec §Running heads). */
-export type RunningHead = { odd: Run; even: Run };
+/**
+ * Running heads: on odd pages and even pages, on the outer side (the course style-spec §Running heads); or the same on every page, one
+ * at the left and one at the right (the case style-spec §Running heads).
+ */
+export type RunningHead = { odd: Run; even: Run } | { left: Run; right: Run };
+
+/** A block of a case's part, as the content holds it: a paragraph, a bulleted list, or a table such as doses. */
+export type CaseBlock =
+  | { kind: 'paragraph'; text: Run }
+  | { kind: 'list'; items: Run[] }
+  | { kind: 'table'; columns: Run[]; rows: Run[][] };
+
+/** One of a case's seven parts: its heading in the book's set and language, and its blocks. `alert` sets it on the alert ground. */
+export type CaseSection = { heading: Run; blocks: CaseBlock[]; alert: boolean };
+
+/**
+ * One case, on one page (feature-05 AC12): its number and title, its photo, its seven parts. `partRef` is the place in the book an
+ * overflow of its title or of a part names (ADR 0003 Decision 5).
+ */
+export type Case = { id: string; partRef: PartRef; number: Run; title: Run; photo: ImageElement; parts: CaseSection[] };
+
+/**
+ * A case page's fixed boxes, the same on every case page (the case style-spec §Case page): the band's height, the part headings'
+ * column, the box the case's number and title are set in, and the seven rows' heights as shares of what the band, title and photo
+ * leave (`--case-rows`).
+ */
+export type CaseFrame = { bandMm: number; labelMm: number; titleMm: number; rowShares: number[] };
 
 /**
  * One part of the book, in book order. Each starts on a new page (feature-05 AC3); `folio` says whether its pages show a page
@@ -124,6 +166,15 @@ export type Part =
       /** The last row of the opener's list, naming the extras by their short names; null when the chapter has none. */
       openerExtras: Run | null;
     }
+  /**
+   * A case book's chapter (feature-05 AC11): no opener page; its kicker and title in a bar on its first case page, the `band` in the
+   * same place on its later case pages and `extrasBand` over its extras, then its cases, a page each, then its extras.
+   */
+  | {
+      kind: 'case-chapter'; folio: true; id: string; number: number; kicker: Run; title: Run;
+      band: { kicker: Run; title: Run }; extrasBand: { kicker: Run; title: Run };
+      runningHead: RunningHead; frame: CaseFrame; cases: Case[]; extras: CaseExtra[];
+    }
   | {
       kind: 'answer-key'; folio: true; id: string; title: Run; runningHead: RunningHead;
       /** The line under the title: one sentence for each kind of answer the key holds, quiz letters and model answers. */
@@ -139,6 +190,10 @@ export type Page = {
   margins: { topMm: number; bottomMm: number; innerMm: number; outerMm: number };
   /** The running head's and the folio's distance from the page edge. */
   headFromEdgeMm: number;
+  /** The folio's own distance from the page edge, when it is not the running head's. */
+  folioFromEdgeMm?: number;
+  /** Where the folio stands: centred under the text, or by default on the outer side. */
+  folioAt?: 'centre';
   columns: { mainMm: number; sideMm: number; gapMm: number };
 };
 
@@ -147,7 +202,7 @@ export type RenderInput = {
   /** The book's language and direction, for the whole document (known-issues-adr §ADR 0003 round 2, finding 1). */
   language: { code: string; dir: 'ltr' | 'rtl' };
   page: Page;
-  colours: Record<ColourName, Colour>;
+  colours: Colours;
   styles: Record<StyleName, TextStyle>;
   fonts: FontFile[];
   spacingMm: { steps: readonly number[]; radius: number; ruleHair: number; rule: number; ruleBar: number; writeLine: number };

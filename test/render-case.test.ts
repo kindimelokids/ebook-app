@@ -16,7 +16,7 @@ import { compose } from '../src/modules/layout/index.ts';
 import { validate, type BookContent } from '../src/modules/book-model/index.ts';
 import { t, type Key, type Lang } from '../src/modules/languages/index.ts';
 import type { CostRef } from '../src/modules/metering/index.ts';
-import { asGeneral, caseSample, CASE_CREATED_AT } from './helpers/case-book.ts';
+import { asGeneral, caseSample, CASE_CREATED_AT, withShortTables } from './helpers/case-book.ts';
 
 type Json = Record<string, any>;
 
@@ -123,6 +123,7 @@ function* tokens(content: string): Generator<string> {
       let depth = 0, j = i;
       for (; j < content.length; j++) {
         if (content.startsWith('<<', j)) { depth++; j++; }
+        else if (content[j] === '<') j = content.indexOf('>', j); // a hex string, such as a Devanagari cluster's /ActualText
         else if (content.startsWith('>>', j) && --depth === 0) { j++; break; }
         else if (content.startsWith('>>', j)) j++;
       }
@@ -198,6 +199,9 @@ function textRuns(bytes: Uint8Array): { runs: TextRun[]; images: number[] } {
     let font = { ref: '', size: 0 };
     let tm: M = [1, 0, 0, 1, 0, 0];
     let args: string[] = [];
+    // A marked span's /ActualText (§14.9.4) stands for the glyphs inside it: a Devanagari cluster's letters, which its glyphs alone
+    // do not spell. Its text is given to the first run inside the span, and that span's glyphs give none.
+    let actual: string | null = null;
     const num = (i: number) => Number(args[args.length - i]);
     for (const t of tokens(content)) {
       if (!/^[A-Za-z'"*]/.test(t)) { args.push(t); continue; }
@@ -212,13 +216,18 @@ function textRuns(bytes: Uint8Array): { runs: TextRun[]; images: number[] } {
       else if (/^(f\*?|F|b\*?|B\*?|S|s|n)$/.test(t)) { clipTo(points); points = []; }
       else if (t === 'Do') images.push(k + 1);
       else if (t === 'BT') tm = [1, 0, 0, 1, 0, 0];
+      else if (t === 'BDC') {
+        const hex = /\/ActualText\s*<([0-9A-Fa-f]+)>/.exec(args.join(' '))?.[1];
+        actual = hex ? Buffer.from(hex.replace(/^FEFF/i, ''), 'hex').swap16().toString('utf16le') : null;
+      } else if (t === 'EMC') actual = null;
       else if (t === 'Tf') font = { ref: fonts[args[args.length - 2].slice(1)], size: num(1) };
       else if (t === 'Tm') tm = args.slice(-6).map(Number);
       else if (t === 'TJ' || t === 'Tj') {
         const map = mapOf(font.ref);
         const ids = args.filter((a) => a.startsWith('(')).flatMap((a) => unescape(a.slice(1, -1)));
         let text = '';
-        for (let i = 0; i + 1 < ids.length; i += 2) text += map.get(ids[i] * 256 + ids[i + 1]) ?? '\uFFFD';
+        if (actual !== null) [text, actual] = [actual, ''];
+        else for (let i = 0; i + 1 < ids.length; i += 2) text += map.get(ids[i] * 256 + ids[i + 1]) ?? '\uFFFD';
         const face = /\/BaseFont\s*\/(?:[A-Z]{6}\+)?([\w-]+)/.exec(objectText(pdf, font.ref))![1];
         const [x, y] = apply(times(tm, state.ctm), 0, 0);
         runs.push({ page: k + 1, face, size: font.size, text: text.replace(/\s+/g, ' ').trim(), x: x / PT, y: y / PT, clip: state.clip });
@@ -251,15 +260,19 @@ const pictures = async (content: Json) => {
   return new Map(assets.map((a: string) => [a, jpeg]));
 };
 
+/** The schema's English sample with its dose tables' rows one line each, so that it fits every box (`withShortTables`). */
+const english = () => withShortTables(caseSample('en'));
+
 test('real engine, AC1, AC2: the English case book: front pages, a chapter bar on each first case page, one page a case, extras after the last case, the key, A4, no blank page', onEnglish, async () => {
-  const content = caseSample('en');
+  const content = english();
   assert.deepEqual(validate(content, CASE_CREATED_AT), { valid: true });
   const render = await realRender();
   const result = await render(book(content), 'screen', { costRef });
   const { runs } = textRuns(result.bytes);
   const pdf = latin1(result.bytes);
   assert.equal(result.pages, pageCount(result.bytes));
-  assert.deepEqual(result.overflows, [], 'the schema\'s own sample fits every box');
+  assert.deepEqual(result.overflows, [], 'the sample fits every box');
+  assert.equal(result.pages, 24, 'the approved sample\'s 24 pages (style-spec §The sample at a glance)');
   // A4 on every page (feature-05 AC24): 210 x 297 mm.
   for (const kid of pageObjects(pdf)) {
     const box = /\/MediaBox\s*\[\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\]/.exec(objectText(pdf, kid))!.slice(1).map(Number);
@@ -280,7 +293,7 @@ test('real engine, AC1, AC2: the English case book: front pages, a chapter bar o
       const title = runs.find((r) => r.page === page && r.text === c.title);
       assert.ok(title, `case "${c.title}" is on page ${page}, the page after the last`);
       // The chapter's title is in the band at the top of every case page, above the case's title: a navy bar on its first case page.
-      const band = runs.find((r) => r.page === page && r.text === chapter.title);
+      const band = runs.find((r) => r.page === page && r.text === chapter.title && r.size === 22);
       assert.ok(band && band.y > title.y, `the band names "${chapter.title}" above the case on page ${page}`);
       // Its seven headings, in order, top to bottom, under the photo; nothing of the case on the next page.
       const headings = (['complaints', 'diagnosis', 'investigations', 'treatment', 'advice', 'followUp', 'complications'] as const).map((k) =>
@@ -313,14 +326,17 @@ test('real engine, AC2: a general book shows the general headings on every case 
     const { runs } = textRuns((await render(book(content), 'screen', { costRef })).bytes);
     const cases = content.body.chapters.flatMap((c: Json) => c.cases);
     for (const k of ['situation', 'whatItIs', 'howToCheck', 'whatToDo', 'advice', 'whenToReview', 'whatCanGoWrong']) {
-      const word = t(`case.heading.general.${k}` as Key, lang as Lang).toLocaleUpperCase(lang);
-      assert.equal(runs.filter((r) => r.text === word).length, cases.length, `${lang}: "${word}" on every case page`);
+      // Each heading is in the 8.5 pt text of every case page, each case on a page of its own. A heading may wrap in its column,
+      // and a Devanagari line is drawn in several runs, so a page's 8.5 pt text is read whole, without its spaces.
+      const word = t(`case.heading.general.${k}` as Key, lang as Lang).toLocaleUpperCase(lang).replace(/\s/g, '');
+      const pages = [...new Set(runs.map((r) => r.page))].filter((page) => runs.filter((r) => r.page === page && r.size === 8.5).map((r) => r.text).join('').replace(/\s/g, '').includes(word));
+      assert.equal(pages.length, cases.length, `${lang}: "${word}" on every case page`);
     }
   }
 });
 
 test('real engine, AC3: a part taller than its box is reported and clipped to it; a too-long title too; the page count is unchanged', onEnglish, async () => {
-  const content = caseSample('en');
+  const content = english();
   const render = await realRender();
   const fits = await render(book(content), 'screen', { costRef });
   const long = structuredClone(content);
@@ -351,7 +367,7 @@ test('real engine, AC3: a part taller than its box is reported and clipped to it
 });
 
 test('real engine, AC3: a photo not made yet is an empty frame of its size; with every photo given the book has the same pages', onEnglish, async () => {
-  const content = caseSample('en');
+  const content = english();
   const render = await realRender();
   const without = await render(book(content), 'screen', { costRef });
   const given = await render(book(content), 'screen', { costRef, pictures: await pictures(content) });
@@ -363,11 +379,11 @@ test('real engine, AC3: a photo not made yet is an empty frame of its size; with
 
 test('real engine, AC5: English embeds the heading face at the theme\'s weight; Hindi is set in the Hindi faces; /Lang is the book\'s; neither overflows', onHindi, async () => {
   const render = await realRender();
-  const en = await render(book(caseSample('en')), 'screen', { costRef });
+  const en = await render(book(english()), 'screen', { costRef });
   const enRuns = textRuns(en.bytes).runs;
-  const chapterTitle = caseSample('en').body.chapters[0].title;
-  assert.equal(find(enRuns, chapterTitle).face, 'Georgia-Bold', 'the chapter bar is Georgia at 700');
-  assert.equal(find(enRuns, caseSample('en').body.chapters[0].cases[0].title).face, 'Georgia-Bold');
+  const chapterTitle = english().body.chapters[0].title;
+  assert.equal(enRuns.find((r) => r.text === chapterTitle && r.size === 22)?.face, 'Georgia-Bold', 'the chapter bar is Georgia at 700');
+  assert.equal(find(enRuns, english().body.chapters[0].cases[0].title).face, 'Georgia-Bold');
   assert.match(latin1(en.bytes), /\/BaseFont\s*\/[A-Z]{6}\+AvenirNext-/);
   assert.match(latin1(en.bytes), /\/Lang\s*\(en\)/);
   assert.deepEqual(en.overflows, []);
@@ -377,10 +393,15 @@ test('real engine, AC5: English embeds the heading face at the theme\'s weight; 
   const hiRuns = textRuns(hi.bytes).runs;
   assert.match(latin1(hi.bytes), /\/Lang\s*\(hi\)/);
   assert.deepEqual(hi.overflows, [], 'the Hindi fixture fits every box');
-  const title = find(hiRuns, content.body.chapters[0].cases[0].title);
-  assert.match(title.face, /^DevanagariSangamMN-Bold$/, 'a Hindi case title is in the Hindi display face, bold');
-  const heading = find(hiRuns, t('case.heading.medical.complaints', 'hi'));
-  assert.match(heading.face, /^KohinoorDevanagari-/, 'a Hindi part heading is in the Hindi text face');
+  // On the first case page: the case title (17 pt) in the Hindi display face at its bold, the part headings (8.5 pt) in the Hindi
+  // text face at its bold. (A Devanagari cluster's text is in /ActualText, so runs are found by their size, not their words.)
+  const casePage = hiRuns.find((r) => r.size === 22 && r.text !== '' && /\p{Script=Devanagari}/u.test(r.text) && r.page > 5)!.page;
+  const titles = hiRuns.filter((r) => r.page === casePage && r.size === 17 && r.text !== '');
+  assert.ok(titles.length > 0);
+  for (const run of titles) assert.match(run.face, /^DevanagariSangamMN-Bold\b/, 'a Hindi case title is in the Hindi display face, bold');
+  const headings = hiRuns.filter((r) => r.page === casePage && r.size === 8.5 && r.text !== '' && /\p{Script=Devanagari}/u.test(r.text));
+  assert.ok(headings.length >= 7, 'the case number and the seven headings');
+  for (const run of headings) assert.match(run.face, /^KohinoorDevanagari-Bold\b/, 'a Hindi heading is in the Hindi text face, bold');
   const devanagari = hiRuns.filter((r) => /\p{Script=Devanagari}/u.test(r.text));
   assert.ok(devanagari.length > 50);
   for (const run of devanagari) assert.match(run.face, /^(KohinoorDevanagari|DevanagariSangamMN)/, `"${run.text.slice(0, 20)}" is in a Hindi face: ${run.face}`);

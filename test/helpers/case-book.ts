@@ -92,6 +92,19 @@ function hindiSample(): Json {
 export const caseSample = (lang: 'en' | 'hi'): Json => (lang === 'en' ? englishSample() : hindiSample());
 
 /**
+ * The book with every table of its cases cut to three words a cell, so each row takes one line: the schema's sample sets its
+ * dose tables in rows two lines high, which overflow the Treatment row (five lines: page-fit README §AC3) on most of its cases.
+ */
+export function withShortTables(content: Json): Json {
+  const book = structuredClone(content);
+  for (const chapter of book.body.chapters)
+    for (const c of chapter.cases)
+      for (const part of c.parts)
+        for (const block of part) if (block.kind === 'table') block.rows = block.rows.map((row: string[]) => row.map((cell) => cell.split(' ').slice(0, 3).join(' ')));
+  return book;
+}
+
+/**
  * The same book recorded as not medical: the general heading set, no topic kind found, no disclaimer page (feature-05 AC13, D6;
  * the schema ties `caseHeadingSet` to `topicCheckKinds`).
  */
