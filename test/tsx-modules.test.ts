@@ -22,10 +22,10 @@ test('AC20: the screen that was loaded draws, in the language it is given', asyn
 
 /**
  * Runs `script` (an ES module) in a child Node under the hook, in the repo, and returns what it printed as JSON. The child is given
- * the hook by `--import`, as `npm test` gives it, and turns any deprecation warning into an error.
+ * the hook by `--import`, as `npm test` gives it, and by default turns any deprecation warning into an error.
  */
-function underHook(script: string) {
-  const run = spawnSync(process.execPath, ['--throw-deprecation', '--import', './test/helpers/tsx-register.ts', '--input-type=module', '-e', script], {
+function underHook(script: string, flags = ['--throw-deprecation']) {
+  const run = spawnSync(process.execPath, [...flags, '--import', './test/helpers/tsx-register.ts', '--input-type=module', '-e', script], {
     cwd: root,
     encoding: 'utf8',
     env: { ...process.env, NODE_TEST_CONTEXT: undefined },
@@ -52,4 +52,13 @@ test('Low 6 (p6-f02-01 m2): TypeScript is loaded only once a .tsx file is, not i
     await import('./src/modules/orders/index.ts');
     console.log(JSON.stringify({ before, after: has() }));`);
   assert.deepEqual(r, { before: false, after: true });
+});
+
+test('AC4 (p6-f02-01 m2): a .tsx file asked for with a query (a second copy of a module, `…?runtime=pdf`) loads too, also behind a module.register hook', () => {
+  const r = underHook(`import { register } from 'node:module';
+    register('data:text/javascript,' + encodeURIComponent('export async function load(url, context, next) { return next(url, context); }'));
+    const a = await import('./src/modules/orders/order-form-screen.tsx?runtime=a');
+    const b = await import('./src/modules/orders/order-form-screen.tsx?runtime=b');
+    console.log(JSON.stringify({ loaded: typeof a.OrderFormScreen, copies: a.OrderFormScreen !== b.OrderFormScreen }));`, []);
+  assert.deepEqual(r, { loaded: 'function', copies: true });
 });
