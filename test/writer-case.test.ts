@@ -439,6 +439,31 @@ test('m2 AC1: an existing case answered with a new title comes back with its out
   assert.deepEqual(written, same);
 });
 
+// ---- p6-f05-01-write-case-book.m4-length-check-title-test: the length check counts the outline's title, not the answer's
+
+test('m4 AC1: an existing case\'s length is checked with its outline title\'s words, not the title the answer gave', async () => {
+  const profile = caseProfile('en', 'medical');
+  const outline = outlineAnswerFor('en', [2, 2]) as Outline;
+  const ref = { kind: 'case', chapter: 1, case: 0 } as const;
+  const longTitle = Array.from({ length: 60 }, (_, i) => `word${i}`).join(' '); // 60 words against the outline's 2
+  const answered = (request: AdapterRequest) => caseAnswer('en', request, longTitle);
+  const outlineCount = (await setup(answered).writer.writePart(specOf(profile, 7, outline), ref)).words;
+  const answerCount = outlineCount - 2 + 60; // the same answer, counted with its own title
+  assert.ok(Math.abs(answerCount - outlineCount) / outlineCount > 0.2 && outlineCount > 0, 'the two counts fall on opposite sides of the tolerance');
+
+  // Target at the outline title's count: accepted at once. A length check on the answer's title would see it too long and ask again.
+  const fits = setup(answered);
+  const first = await fits.writer.writePart(specOf(profile, 7, outline), { ...ref }, { targetWords: outlineCount });
+  assert.equal(fits.calls.length, 1);
+  assert.equal(first.words, outlineCount);
+
+  // Target at the answer title's count: the outline title's count is too short, so it is asked again (with its words counted).
+  const misses = setup(answered);
+  await misses.writer.writePart(specOf(profile, 7, outline), { ...ref }, { targetWords: answerCount });
+  assert.ok(misses.calls.length > 1, 'asked again');
+  assert.match(misses.calls[1].prompt, new RegExp(`it has ${outlineCount} words and about ${answerCount} are wanted`));
+});
+
 test('m2 AC1: a Hindi case answered with an English title comes back with its Hindi outline title, not refused', async () => {
   const profile = caseProfile('hi', 'medical');
   const outline = outlineAnswerFor('hi', [2]) as Outline;
