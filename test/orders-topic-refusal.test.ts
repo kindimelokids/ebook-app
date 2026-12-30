@@ -3,6 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { createServer, type Server as Http } from 'node:http';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -103,6 +104,9 @@ test('AC1: a refused topic stops the form with the reason and a link to the publ
   const reasons = (await rows(app.pgPort, 'select reason_en from policy_refused_topics')).map((r) => r.reason_en as string);
   assert.ok(reasons.some((r) => notice.includes(r)), `the reason is not in the notice: ${notice}`);
   assert.equal(await page.eval<string>(`document.querySelector('[data-notice=topic-refused] a').getAttribute('href')`), '/refused-topics');
+  // m1 AC3 (round 1 Medium 6): a final refusal is drawn as an error with the soft button; "could not run" stays a warning (design A07 `#s-recov`).
+  assert.equal(await page.eval<string>(`document.querySelector('[data-notice=topic-refused]').className`), 'notice err');
+  assert.equal(await page.eval<string>(`document.querySelector('[data-notice=topic-refused] a').className`), 'btn soft sm');
   assert.equal(await exists(page, 'form[data-order-id]'), false, 'the order went on');
   assert.equal(await page.eval<string>(`document.querySelector('textarea[name=topic]').value`), `a book of ${LOCAL_WORDS.refuse}`);
   assert.equal(await page.eval<string>(`document.querySelector('select[name=language]').value`), 'en');
@@ -136,6 +140,7 @@ test('AC1 + AC3: a check that could not run says so and keeps the fields; the ne
   await answered(page);
   assert.ok(await exists(page, '[data-notice=check-unavailable]'), 'no "could not run" on the form');
   assert.match(await text(page, '[data-notice=check-unavailable]'), /try again/i);
+  assert.equal(await page.eval<string>(`document.querySelector('[data-notice=check-unavailable]').className`), 'notice warn', 'the retryable message looks as final as the refusal');
   assert.equal(await exists(page, 'form[data-order-id]'), false, 'the order went on');
   assert.equal(await page.eval<string>(`document.querySelector('textarea[name=topic]').value`), `a book of ${LOCAL_WORDS.unavailable}`);
   const [draft] = await rows(app.pgPort, 'select order_id, topic_check from orders_orders order by created_at desc limit 1');
@@ -314,6 +319,70 @@ test('round 1 Medium 4: a shell AI_LIVE=on and a shell key never reach a test ap
   }
   assert.equal(trapped, before, 'a shell AI_LIVE=on reached a test app: a request reached the provider address');
 });
+
+/** Runs `script` (an ES module body) in a process of its own, on the app's start-up database, with no AI setting at all. */
+function inFreshProcess(script: string, env: Record<string, string>) {
+  const run = spawnSync(process.execPath, ['--import', './test/helpers/tsx-register.ts', '--input-type=module', '-e', script], {
+    cwd: root,
+    encoding: 'utf8',
+    timeout: 90_000,
+    env: { ...process.env, APP_MODE: '', AI_LIVE: '', AI_API_KEY: '', DEEPSEEK_API_KEY: '', ANTHROPIC_API_KEY: '', OPENAI_API_KEY: '', AI_BASE_URL: '', ...env },
+  });
+  assert.equal(run.status, 0, `the child failed: ${run.stderr}`);
+  return JSON.parse(run.stdout.trim().split('\n').at(-1) ?? '');
+}
+
+// m1 AC1 (round 1 Medium 3): a composition that fails to build is tried again with the same error, and the refused-topics list needs the database alone.
+test('m1 AC1: with no AI setting, composition() three times names the same setting each time; the refused-topics list still reads from the database', { timeout: 120_000 }, () => {
+  const composition = new URL('../src/app/composition.ts', import.meta.url).href;
+  const out = inFreshProcess(
+    `const { composition, refusedTopicsIn } = await import(${JSON.stringify(composition)});
+     const tries = [];
+     for (let i = 0; i < 3; i++) tries.push(await composition().then(() => 'composed', (e) => e.message));
+     const list = await refusedTopicsIn('en').then((l) => l.map((x) => x.category), (e) => 'list failed: ' + e.message);
+     const again = await composition().then(() => 'composed', (e) => e.message);
+     console.log(JSON.stringify({ tries, list, again }));
+     process.exit(0);`,
+    { DATABASE_URL: urlOf(app.pgPort) },
+  );
+  assert.equal(new Set(out.tries).size, 1, `the three tries differ: ${JSON.stringify(out.tries)}`);
+  assert.match(out.tries[0], /DEEPSEEK_API_KEY|AI_API_KEY/, 'the error does not name the setting');
+  assert.doesNotMatch(out.tries[0], /already connected/);
+  assert.equal(out.again, out.tries[0], 'a try after the list read differs');
+  assert.ok(Array.isArray(out.list) && out.list.length >= 4, `the list needs more than the database: ${JSON.stringify(out.list)}`);
+});
+
+// m1 AC4 (round 2 Medium 1): the refused category is gone from the list between `draft` and the lookup. It is stored refused, but the form must not show a
+// reason of the book's language: it shows "could not run" in the page's language and keeps the fields.
+for (const [pageLang, bookLang] of [['hi', 'en'], ['en', 'hi']] as const) {
+  test(`m1 AC4: a refused category missing from the list gives "try again" in the ${pageLang} page's language, never the ${bookLang} book's reason`, { timeout: 120_000 }, async () => {
+    await rows(app.pgPort, 'create table policy_refused_copy as select * from policy_refused_topics');
+    await rows(app.pgPort, `create function m1_drop_policy() returns trigger language plpgsql as $$ begin delete from policy_refused_topics; return null; end $$`);
+    await rows(
+      app.pgPort,
+      `create trigger m1_drop_policy after insert or update on orders_orders for each row when (new.topic_check->>'refused' = 'true') execute function m1_drop_policy()`,
+    );
+    try {
+      const page = await openForm(app.url, { lang: pageLang });
+      await askToGoOn(page, `a book of ${LOCAL_WORDS.refuse}`, bookLang);
+      await answered(page);
+      assert.equal((await rows(app.pgPort, 'select count(*)::int as n from policy_refused_topics'))[0].n, 0, 'the lookup did not miss');
+      assert.equal(await exists(page, '[data-notice=topic-refused]'), false, 'a refusal with a reason of some language was shown');
+      assert.ok(await exists(page, '[data-notice=check-unavailable]'), 'no "could not run" on the form');
+      const notice = await text(page, '[data-notice=check-unavailable]');
+      if (pageLang === 'hi') assert.doesNotMatch(notice, /\p{Script=Latin}/u);
+      else assert.match(notice, /try again/i);
+      assert.equal(await page.eval<string>(`document.querySelector('textarea[name=topic]').value`), `a book of ${LOCAL_WORDS.refuse}`);
+      assert.equal(await page.eval<string>(`document.querySelector('select[name=language]').value`), bookLang);
+    } finally {
+      await rows(app.pgPort, 'drop trigger m1_drop_policy on orders_orders');
+      await rows(app.pgPort, 'drop function m1_drop_policy()');
+      await rows(app.pgPort, 'delete from policy_refused_topics');
+      await rows(app.pgPort, 'insert into policy_refused_topics select * from policy_refused_copy');
+      await rows(app.pgPort, 'drop table policy_refused_copy');
+    }
+  });
+}
 
 test('parseForm: accepts a form as the order form builds it, and nothing else', () => {
   const ok = { topic: 't', author: 'a', sensitive: false, type: 'course', language: 'en', tier: 'basic', pages: '30', level: 'adult', extras: ['mcq'] };
