@@ -822,11 +822,13 @@ test('m1 AC5: composition.ts loaded again (a dev hot reload) stops the jobs inst
   type Loaded = { composition: () => Promise<{ stop: () => Promise<void> }> };
   let last: Loaded | null = null;
   try {
-    const first = (await import('../src/app/composition.ts?reload=1')) as Loaded;
+    // A query on the address makes a second copy of the file, as a dev reload does; a variable keeps `tsc` from resolving it as a path.
+    const load = (n: number) => import(`../src/app/composition.ts?reload=${n}` as string) as Promise<Loaded>;
+    const first = await load(1);
     await first.composition();
     const withOne = await sessions();
     for (const n of [2, 3]) {
-      last = (await import(`../src/app/composition.ts?reload=${n}`)) as Loaded;
+      last = await load(n);
       await last.composition();
     }
     const until = Date.now() + 30_000;

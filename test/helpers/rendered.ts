@@ -26,12 +26,13 @@ export type Seen = { where: string; text: string };
  *
  * One thing is left out: a name the reader types as it is, a setting or a file (`AI_LIVE=on`, `.env.local`), which no language
  * translates. It is an element marked `translate="no"` (HTML's own mark for text not to be translated) that holds one text and
- * nothing else, one run with no space, holding a character that is no letter or digit: so no word, and no phrase, passes as one.
+ * nothing else, one run with no space, shaped as a setting or a path (it holds `=`, `_` or `/`) or a dotfile (a dot, then letters, digits or
+ * `_`): so no word, no phrase and no hyphenated or dotted word (`e-book`, `e.book`) passes as one.
  * Its text is emptied while the page is read and put back in the same turn, before the page can draw again.
  */
 export const COLLECT_SEEN = `(() => {
   const names = [...document.querySelectorAll('[translate=no]')]
-    .filter((el) => el.childNodes.length === 1 && el.firstChild.nodeType === Node.TEXT_NODE && /^\\S*[^\\p{L}\\p{N}\\s]\\S*$/u.test(el.firstChild.data))
+    .filter((el) => el.childNodes.length === 1 && el.firstChild.nodeType === Node.TEXT_NODE && /^(?:\\S*[=_\/]\\S*|\\.[\\p{L}\\p{N}_]+(?:\\.[\\p{L}\\p{N}_]+)*)$/u.test(el.firstChild.data))
     .map((el) => [el.firstChild, el.firstChild.data]);
   for (const [node] of names) node.data = '';
   try {
