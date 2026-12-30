@@ -226,14 +226,108 @@ for (const lang of ['en', 'hi'] as const) {
   }
 }
 
-test('AC1: an English case for a Hindi book is refused naming its running text, and asked again', async () => {
+test('AC1: an English case for a Hindi book is refused naming its first part, and asked again', async () => {
   const profile = caseProfile('hi', 'medical');
   const outline = outlineAnswerFor('hi', [2]) as Outline;
   const t = setup((request, n) => (n === 0 ? caseAnswer('en', request, 'मामला 1.1') : caseAnswer('hi', request)));
   const { part } = await t.writer.writePart(specOf(profile, 7, outline), { kind: 'case', chapter: 0, case: 0 });
   assert.equal(t.calls.length, 2);
-  assert.match(t.calls[1].prompt, /running text is not in Hindi/);
+  assert.match(t.calls[1].prompt, /the complaints part is not in Hindi/);
   assert.ok(deva((part as Json).parts[0][0].text) > 10);
+});
+
+// ---- p6-f05-01-write-case-book.m3-per-part-language: each of a case's seven parts is language-checked on its own
+
+/** A Hindi case answer with one slot's blocks replaced. */
+const hindiCaseWith = (request: AdapterRequest, slot: string, blocks: Json[]): Json => ({ ...caseAnswer('hi', request), [slot]: blocks });
+
+/** One short Hindi part, about 19 words. */
+const shortHindi = (slot: string): Json[] => [
+  { kind: 'paragraph', text: `${HINDI_LABEL[slot]}: रोगी को रात में सूखी खाँसी और साँस फूलने की तकलीफ़ होती है।` },
+  { kind: 'list', items: ['धूल से दूर रहें'] },
+];
+
+/** The reviewer's Treatment part: an English dose table of about 40 words. */
+const ENGLISH_DOSES: Json[] = [
+  {
+    kind: 'table',
+    columns: ['Drug', 'Dose', 'When'],
+    rows: [
+      ['Salbutamol inhaler', 'two puffs of 100 mcg', 'when breathless, up to four times a day'],
+      ['Budesonide inhaler', 'one puff of 200 mcg', 'every morning and every evening'],
+      ['Prednisolone tablets', '40 mg once daily', 'for five days after food'],
+    ],
+  },
+];
+
+/** A Hindi Treatment part whose dose table names its drugs in Latin: bracketed after Hindi, a code-like `B12`, and one bare name. */
+const HINDI_DOSES: Json[] = [
+  { kind: 'paragraph', text: 'इलाज: इन्हेलर सही तरीके से लेना सिखाएँ और हर बार के बाद मुँह धुलवाएँ।' },
+  {
+    kind: 'table',
+    columns: ['दवा', 'खुराक', 'कब लें'],
+    rows: [
+      ['सालबुटामोल (Salbutamol)', '100 mcg के दो पफ़', 'साँस फूलने पर, दिन में चार बार तक'],
+      ['बुडेसोनाइड (Budesonide)', '200 mcg का एक पफ़', 'हर सुबह और हर शाम'],
+      ['Montelukast गोली', '10 mg की एक गोली', 'रात को सोने से पहले'],
+      ['विटामिन B12', 'एक गोली', 'रोज़ खाने के बाद'],
+    ],
+  },
+];
+
+for (const set of ['medical', 'general'] as const) {
+  test(`m3 AC1: a Hindi ${set} case with any one part wholly in English is refused naming that part by its slot, and asked again`, async () => {
+    const profile = caseProfile('hi', set);
+    const slots = set === 'medical' ? MEDICAL : GENERAL;
+    for (const [k, slot] of slots.entries()) {
+      const t = setup((request, n) => (n === 0 ? hindiCaseWith(request, slot, blocksFor('en', slot)) : caseAnswer('hi', request)));
+      const { part } = await t.writer.writePart(specOf(profile, 7, outlineAnswerFor('hi', [1]) as Outline), { kind: 'case', chapter: 0, case: 0 });
+      assert.equal(t.calls.length, 2, slot);
+      assert.match(t.calls[1].prompt, new RegExp(`the ${slot} part is not in Hindi: write all of it in the Devanagari script`), slot);
+      assert.ok(deva((part as Json).parts[k][0].text) > 10, `${slot}: the kept answer's part is Hindi`);
+    }
+  });
+}
+
+test('m3 AC1: a case\'s title is still judged on its own: one more case titled in English is refused naming its title', async () => {
+  const profile = caseProfile('hi', 'medical');
+  const t = setup((request, n) => (n === 0 ? caseAnswer('hi', request, 'Night cough') : caseAnswer('hi', request)));
+  await t.writer.writePart(specOf(profile, 7, outlineAnswerFor('hi', [1]) as Outline), { kind: 'case', chapter: 0, case: 1 });
+  assert.equal(t.calls.length, 2);
+  assert.match(t.calls[1].prompt, /the title is not in Hindi/);
+});
+
+test('m3 AC2: the reviewer\'s case, a Hindi medical case whose Treatment is an English dose table (about 40 of 150 words), is refused and asked again', async () => {
+  const profile = caseProfile('hi', 'medical');
+  const reviewers = (request: AdapterRequest): Json => {
+    const answer = caseAnswer('hi', request);
+    for (const slot of MEDICAL) answer[slot] = slot === 'treatment' ? ENGLISH_DOSES : shortHindi(slot);
+    return answer;
+  };
+  // It is the reviewer's case: about 40 of 150 words English (27%), and the case as one group is still over half Devanagari letters.
+  const sample = reviewers({ prompt: '', schema: { properties: Object.fromEntries(MEDICAL.map((s) => [s, {}])) } } as unknown as AdapterRequest);
+  const words = (value: unknown) => textsOf(value).join(' ').split(/\s+/).filter(Boolean).length;
+  const all = words(MEDICAL.map((s) => sample[s]));
+  const english = words(sample.treatment);
+  assert.ok(english >= 38 && english <= 44, `English words ${english}`);
+  assert.ok(all >= 140 && all <= 160, `case words ${all}`);
+  assert.ok(english / all > 0.24 && english / all < 0.3, `English share ${english / all}`);
+  const texts = textsOf(MEDICAL.map((s) => sample[s])).join(' ');
+  assert.ok(deva(texts) / letters(texts) >= 0.5, 'judged as one group it would pass');
+
+  const t = setup((request, n) => (n === 0 ? reviewers(request) : caseAnswer('hi', request)));
+  const { part } = await t.writer.writePart(specOf(profile, 7, outlineAnswerFor('hi', [1]) as Outline), { kind: 'case', chapter: 0, case: 0 });
+  assert.equal(t.calls.length, 2);
+  assert.match(t.calls[1].prompt, /the treatment part is not in Hindi/);
+  assert.ok(deva((part as Json).parts[MEDICAL.indexOf('treatment')][0].text) > 10, 'the kept Treatment is Hindi');
+});
+
+test('m3 AC2: a Hindi Treatment whose dose table names its drugs in Latin among Hindi text is accepted in one call', async () => {
+  const profile = caseProfile('hi', 'medical');
+  const t = setup((request) => hindiCaseWith(request, 'treatment', HINDI_DOSES));
+  const { part } = await t.writer.writePart(specOf(profile, 7, outlineAnswerFor('hi', [1]) as Outline), { kind: 'case', chapter: 0, case: 0 });
+  assert.equal(t.calls.length, 1);
+  assert.deepEqual((part as Json).parts[MEDICAL.indexOf('treatment')], HINDI_DOSES);
 });
 
 test('AC1: a case title in English for a Hindi book is refused, and an English outline too', async () => {
