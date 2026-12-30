@@ -4,11 +4,13 @@
 // stub's sha256; only the no-Typst start (AC2) runs `src/worker/index.ts` itself.
 // p6-f03-17: the worker defines `generation.attempts` and runs an order's one attempt to a kept version or a failure record, on a
 // fake text AI behind `fetch` (no paid call) and the placeholder pictures.
+// p6-f03-17a.m1-gathered: the tests of the entry's remaining claims (settings read before the database, the runner's SIGINT, the exit
+// hook's SIGTERM, the immediate refusal of a probe error, the realpath side of the other-checkout check), at the end of the file.
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer, type Socket } from 'node:net';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -539,7 +541,7 @@ test('p6-f03-17 AC4: with no render given, the worker hands generation its own T
 });
 
 /** Runs `runBoth` from dev.ts in a child, with stand-in web and worker scripts, and returns what it printed and how it ended. */
-function runDev(dir: string, web: string | null, worker: string, signalAfterMs?: number) {
+function runDev(dir: string, web: string | null, worker: string, signalAfter?: number | string[], signal: NodeJS.Signals = 'SIGTERM') {
   if (web !== null) writeFileSync(join(dir, 'web.mjs'), web);
   writeFileSync(join(dir, 'worker.mjs'), worker);
   const webCommand = web === null ? `[${JSON.stringify(join(dir, 'no-such-command'))}, []]` : `[process.execPath, ['web.mjs']]`;
@@ -548,11 +550,23 @@ function runDev(dir: string, web: string | null, worker: string, signalAfterMs?:
   let output = '';
   child.stdout.on('data', (d) => (output += d));
   child.stderr.on('data', (d) => (output += d));
-  if (signalAfterMs !== undefined) setTimeout(() => child.kill('SIGTERM'), signalAfterMs);
+  // A number is a fixed wait; a list of file names is the stand-ins' own "I am up" files: signal once all exist (the runner has installed
+  // its handlers by then, in the tick after it spawned them), or after 15 s at the latest, which the test then fails on.
+  const signalTimers: NodeJS.Timeout[] = [];
+  if (typeof signalAfter === 'number') signalTimers.push(setTimeout(() => child.kill(signal), signalAfter));
+  else if (signalAfter !== undefined) {
+    const until = Date.now() + 15_000;
+    const poll = () => {
+      if (signalAfter.every((f) => existsSync(join(dir, f))) || Date.now() > until) child.kill(signal);
+      else signalTimers.push(setTimeout(poll, 25));
+    };
+    poll();
+  }
   const killer = setTimeout(() => child.kill('SIGKILL'), 20_000);
   return new Promise<{ code: number | null; output: string }>((resolve) =>
     child.on('exit', (c) => {
       clearTimeout(killer);
+      signalTimers.forEach(clearTimeout);
       resolve({ code: c, output });
     }),
   );
@@ -614,5 +628,136 @@ setInterval(() => {}, 1000);
     if (existsSync(join(dir, 'worker-up'))) assert.equal(existsSync(join(dir, 'worker-stopped')), true, `the worker was left running:\n${run.output}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('p6-f03-17a.m1-gathered AC1: with a setting missing (IMAGE_PROVIDER), a worker in local mode with no web running refuses naming it at once, without waiting for or opening any connection to the database', { timeout: 60_000 }, async () => {
+  const listening = await failingServer('57P03');
+  const pgDir = join(folder(), 'pg');
+  const cwd = folder();
+  const worker = spawnWorker(cwd, { APP_MODE: 'local', LOCAL_PG_DIR: pgDir, LOCAL_PG_PORT: String(listening.port) });
+  try {
+    // The wait for the database is 120 s; a refusal that comes after it, or after a probe, is the failure.
+    const end = await Promise.race([worker.exited, new Promise<null>((r) => setTimeout(() => r(null), 15_000))]);
+    assert.notEqual(end, null, `the worker waited for the database before it read IMAGE_PROVIDER (${listening.connections()} connection(s) made):\n${worker.output()}`);
+    assert.equal(end?.code, 1, worker.output());
+    assert.match(worker.output(), /IMAGE_PROVIDER is not set/);
+    assert.doesNotMatch(worker.output(), /LOCAL_PG_PORT/);
+    assert.equal(listening.connections(), 0, 'the worker opened a connection to the database port before it read its settings');
+  } finally {
+    if (!worker.gone()) await worker.stop();
+    await listening.close();
+    rmSync(join(pgDir, '..'), { recursive: true, force: true });
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test('p6-f03-17a.m1-gathered AC2: SIGINT sent to the dev runner alone (not its process group) stops the web process and the worker, and the runner ends', { timeout: 60_000 }, async () => {
+  const dir = folder();
+  try {
+    // Each stand-in ends itself after 15 s, so a runner that does not stop them leaves nothing behind for long.
+    const web = `import { writeFileSync } from 'node:fs';
+process.on('SIGTERM', () => { writeFileSync('web-stopped', 'yes'); process.exit(0); });
+writeFileSync('web-up', 'yes');
+setTimeout(() => process.exit(9), 15000);
+setInterval(() => {}, 1000);
+`;
+    const worker = `import { writeFileSync } from 'node:fs';
+process.on('SIGTERM', () => { writeFileSync('worker-stopped', 'yes'); process.exit(0); });
+writeFileSync('worker-up', 'yes');
+setTimeout(() => process.exit(9), 15000);
+setInterval(() => {}, 1000);
+`;
+    const run = await runDev(dir, web, worker, ['web-up', 'worker-up'], 'SIGINT');
+    assert.equal(run.code, 0, `the runner did not end by itself after SIGINT:\n${run.output}`);
+    assert.equal(existsSync(join(dir, 'web-stopped')), true, `the web process was not stopped:\n${run.output}`);
+    assert.equal(existsSync(join(dir, 'worker-stopped')), true, `the worker was not stopped:\n${run.output}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('p6-f03-17a.m1-gathered AC3: embedded-postgres\'s exit hook turns SIGTERM into exit 143 in any process that imported it, one with its own SIGTERM handler too; the comment at its import says so', { timeout: 60_000 }, async () => {
+  const code = `await import('embedded-postgres'); process.once('SIGTERM', () => console.log('own handler')); console.log('imported'); setInterval(() => {}, 1000);`;
+  const child = spawn(process.execPath, ['--input-type=module', '-e', code], { cwd: root, env: bare({}), stdio: ['ignore', 'pipe', 'pipe'] });
+  let output = '';
+  child.stdout.on('data', (d) => (output += d));
+  child.stderr.on('data', (d) => (output += d));
+  const exited = new Promise<number | null>((resolve) => child.on('exit', (c) => resolve(c)));
+  let gone = false;
+  void exited.then(() => (gone = true));
+  const killer = setTimeout(() => child.kill('SIGKILL'), 30_000);
+  try {
+    const until = Date.now() + 20_000;
+    while (!/imported/.test(output)) {
+      assert.equal(gone, false, `the child ended before it imported embedded-postgres:\n${output}`);
+      assert.ok(Date.now() < until, `the child did not import embedded-postgres within 20 s:\n${output}`);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    child.kill('SIGTERM');
+    assert.equal(await exited, 143, output);
+  } finally {
+    clearTimeout(killer);
+    if (child.exitCode === null) child.kill('SIGKILL');
+  }
+  const source = readFileSync(join(root, 'src', 'instrumentation.ts'), 'utf8');
+  const comment = /^\s*\/\/ Imported only to start one:.*(?:\n\s*\/\/ .*)*(?=\n[^\n]*import\([^\n]*'embedded-postgres'\))/m.exec(source)?.[0] ?? '';
+  assert.match(comment, /143/, 'the comment at the embedded-postgres import does not say the exit code is 143');
+  assert.match(comment, /ready worker/, 'the comment does not name the ready worker');
+  assert.doesNotMatch(comment, /a waiting worker handles itself/, 'the comment still says the waiting worker handles the SIGTERM itself');
+});
+
+/** A server that accepts a connection and closes it at once: what a port held by something that is not Postgres may do. */
+async function closingServer(): Promise<{ port: number; connections: () => number; close: () => Promise<void> }> {
+  let count = 0;
+  const server = createServer((socket) => {
+    count++;
+    socket.destroy();
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('no port');
+  return { port: address.port, connections: () => count, close: () => new Promise<void>((r) => server.close(() => r())) };
+}
+
+test('p6-f03-17a.m1-gathered AC4: a probe error that is neither "nothing listens" nor 57P03 (a server that is not Postgres; a Postgres refusing the password) is refused at once, naming LOCAL_PG_PORT', { timeout: 120_000 }, async () => {
+  const refusingPassword = await failingServer('28P01');
+  const notPostgres = await closingServer();
+  const pgDir = join(folder(), 'pg');
+  try {
+    for (const server of [refusingPassword, notPostgres]) {
+      const began = Date.now();
+      await assert.rejects(databaseUrl({ APP_MODE: 'local', LOCAL_PG_DIR: pgDir, LOCAL_PG_PORT: String(server.port) }, { waitMs: 20_000 }), (e: Error) => {
+        assert.match(e.message, new RegExp(`^LOCAL_PG_PORT ${server.port} is answered by a server that is not this checkout's Postgres \\(`));
+        assert.doesNotMatch(e.message, /No database answered/);
+        return true;
+      });
+      assert.ok(Date.now() - began < 10_000, `it waited ${Date.now() - began} ms instead of refusing at once`);
+      assert.equal(server.connections(), 1, 'it asked again instead of refusing at the first answer');
+    }
+    assert.equal(existsSync(join(pgDir, 'PG_VERSION')), false, 'a Postgres was started while refusing');
+  } finally {
+    await refusingPassword.close();
+    await notPostgres.close();
+    rmSync(join(pgDir, '..'), { recursive: true, force: true });
+  }
+});
+
+test('p6-f03-17a.m1-gathered AC5: the waiting worker accepts this checkout\'s own Postgres reached through another spelling of LOCAL_PG_DIR: a symlink on the worker\'s side, and a symlink on the web\'s side', { timeout: 180_000 }, async () => {
+  for (const side of ['worker', 'web'] as const) {
+    const base = folder();
+    const real = join(base, 'real');
+    const link = join(base, 'link');
+    mkdirSync(real);
+    symlinkSync(real, link);
+    const port = String(await freePort());
+    const [started, waiting] = side === 'worker' ? [real, link] : [link, real];
+    try {
+      const url = await databaseUrl({ APP_MODE: 'local', LOCAL_PG_DIR: started, LOCAL_PG_PORT: port });
+      assert.equal(await databaseUrl({ APP_MODE: 'local', LOCAL_PG_DIR: waiting, LOCAL_PG_PORT: port }, { waitMs: 20_000 }), url, `the symlink on the ${side}'s side was refused`);
+    } finally {
+      await stopLocalPg(real);
+      rmSync(base, { recursive: true, force: true });
+    }
   }
 });
