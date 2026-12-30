@@ -23,6 +23,7 @@ import { checkEngine, createRender, settingsFromEnv as renderSettings } from '..
 import { validate, versionTime } from '../src/modules/book-model/index.ts';
 import * as generation from '../src/modules/generation/index.ts';
 import { wordsPerPage, wordTargets } from '../src/modules/generation/fit.ts';
+import { createAttempt } from '../src/modules/generation/attempt.ts';
 import { startTestPg, type TestPg } from './helpers/pg.ts';
 import { backCoverAnswer, chapterAnswer, outlineAnswer, profileOf } from './helpers/course-book.ts';
 
@@ -165,7 +166,10 @@ async function world(o: Options = {}) {
   };
   // The fakes answer as the modules do, typed loosely; the real modules' types are checked by the last AC5 test.
   const at = o.concurrency === undefined ? {} : { concurrency: o.concurrency };
-  const gen = await generation.createGeneration({ now: () => NOW, writer: o.writer ?? writer, images: imgs, layout, render, ...UNREACHED, ...at } as unknown as generation.GenerationDeps);
+  const deps = { now: () => NOW, writer: o.writer ?? writer, images: imgs, layout, render, ...UNREACHED, ...at } as unknown as generation.GenerationDeps;
+  const gen = await generation.createGeneration(deps);
+  /** The attempt with the checks the queue's handler gives it (`Verify`), for a test of a check round's rewrites. */
+  const checked = createAttempt(deps);
   const job = (attempt = 1, jobId: string = randomUUID()) => ({
     jobId,
     attempt,
@@ -182,7 +186,7 @@ async function world(o: Options = {}) {
     },
   });
   const of = (step: Call['step']) => calls.filter((c) => c.step === step);
-  return { gen, calls, of, job };
+  return { gen, checked, calls, of, job };
 }
 
 const placesOf = (w: Awaited<ReturnType<typeof world>>) => w.of('image').map((c) => c.request.placeRef);
@@ -1130,13 +1134,15 @@ function held(ms: (call: Call) => number, gate = 0) {
 }
 
 /**
- * A stage of `calls` calls of DELAY ms each, in `waves` (ceil(calls/k) when k at a time): at least waves x DELAY, and at most 2 x DELAY
- * more (the margin: the steps' database work).
+ * A stage of `calls` calls of DELAY ms each, in `waves` (ceil(calls/k) when k at a time): at least waves x DELAY, and at most 4 x DELAY
+ * more (the margin: the steps' database work between waves, on a loaded machine; round 1 measured 457-500 ms for 3 waves at load 12).
+ * Each test's calls are enough more than waves + 4 that one after another does not fit the margin.
  */
 const DELAY = 150;
 function inWaves(wall: number, calls: number, waves: number, what: string) {
+  assert.ok(calls > waves + 4, `${what}: ${calls} calls one after another must take longer than the margin allows`);
   assert.ok(wall >= waves * DELAY - 5, `${what}: ${Math.round(wall)} ms, under ${waves} x ${DELAY}: too many at once`);
-  assert.ok(wall <= (waves + 2) * DELAY, `${what}: ${Math.round(wall)} ms, over (${waves} + 2) x ${DELAY}; one after another takes ${calls * DELAY}`);
+  assert.ok(wall <= (waves + 4) * DELAY, `${what}: ${Math.round(wall)} ms, over (${waves} + 4) x ${DELAY}; one after another takes ${calls * DELAY}`);
 }
 
 const firstWrites = (w: Awaited<ReturnType<typeof world>>) => w.of('part').filter((c) => c.n === 1);
@@ -1168,6 +1174,40 @@ test("m3 AC1: a fit change writes its first chapter alone, to learn the writer's
   assert.ok(h.atOnce(again) <= 4 && h.atOnce(again) > 1, `${h.atOnce(again)} at once`);
   inWaves(h.wall(again), 8, 1 + Math.ceil(7 / 4), 'the fit change');
   assert.deepEqual(made.regenerations, Object.fromEntries(again.map((c) => [`chapter:${c.ref.chapter}`, 1])));
+});
+
+test("m3 AC1: a check round's rewrites run 4 at a time, after the first alone, each kept in its place; then the book is checked again", async () => {
+  const h = held(() => DELAY);
+  const w = await world({ chapters: 8, imageCount: 9, chapterCap: 8, pagesOf: () => 24, concurrency: 4, hook: h.hook });
+  const rounds: number[] = [];
+  const failure = { stage: 'checking' as const, kind: 'check' as const, reason: 'test: the judge failed it' };
+  const made = await w.checked(w.job(), async (_made, round) => {
+    rounds.push(round);
+    if (round > 0) return { checkRecord: { round } } as any;
+    return { failure, rewrite: Array.from({ length: 8 }, (_, chapter) => ({ partRef: { kind: 'chapter' as const, chapter }, failure })) };
+  });
+  assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
+  if (!made.ok) return;
+  assert.deepEqual(rounds, [0, 1], 'checked again after the rewrites');
+  const again = regenerationsOf(w);
+  assert.deepEqual(again.map((c) => c.ref.chapter).sort(), [0, 1, 2, 3, 4, 5, 6, 7], 'each chapter the check failed written again once');
+  assert.ok(again.slice(1).every((c) => h.spans.find((s) => s.call === c)!.start >= h.spans.find((s) => s.call === again[0])!.end), 'the first alone');
+  assert.ok(h.atOnce(again) <= 4 && h.atOnce(again) > 1, `${h.atOnce(again)} at once`);
+  inWaves(h.wall(again), 8, 1 + Math.ceil(7 / 4), "the check round's rewrites");
+  const c = made.content as Json;
+  assert.deepEqual(c.body.chapters.map((ch: Json) => ch.sections[0].heading), Array.from({ length: 8 }, (_, i) => `Heading ${i + 1}.1 v2`), 'each chapter its rewrite, in its place');
+});
+
+test('m3 AC1: at concurrency 4 the style guide is asked once, by the first picture, and shared by the pictures under way beside it', async () => {
+  const h = held(() => 30, 4);
+  // the guide answers slowly, so the pictures begun beside the first are under way before it answers
+  const hook = async (call: Call) => (call.step === 'guide' ? sleep(100) : h.hook(call));
+  const w = await world({ chapters: 6, imageCount: 8, chapterCap: 6, pagesOf: () => 24, concurrency: 4, hook });
+  const made = await w.gen.attempt(w.job());
+  assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
+  assert.equal(h.most.image, 4, 'the pictures 4 at a time');
+  assert.equal(w.of('guide').length, 1, 'one style guide');
+  assert.ok(w.of('image').every((c) => c.guide.guideId === 'guide-book-1'));
 });
 
 test('m3 AC2: whatever order the calls finish in, the chapters are kept in chapter order and each picture in its place, as at concurrency 1', async () => {
@@ -1282,6 +1322,28 @@ test("m3 AC3: a write that fails fails only itself: the writes under way finish 
   assert.equal(w.of('image').length, 0);
 });
 
+test('m3 AC3: when two writes fail, the attempt names the first in book order, even when a later one fails first', async () => {
+  // the 3 begin together; chapter 2 fails at once, chapter 0 only after chapter 1 has answered
+  const h = held((call) => (call.step !== 'part' ? 0 : call.ref.chapter === 2 ? 0 : call.ref.chapter === 0 ? 120 : 40), 3);
+  const w = await world({
+    chapters: 6,
+    chapterCap: 6,
+    concurrency: 3,
+    hook: h.hook,
+    writeError: (ref) => (ref.kind === 'chapter' && (ref.chapter === 0 || ref.chapter === 2) ? new WriterError('invalid-answer', `no valid answer for ${ref.chapter}`) : undefined),
+  });
+  const job = w.job();
+  const made = await w.gen.attempt(job);
+  assert.equal(made.ok, false);
+  if (made.ok) return;
+  const ended = h.spans.filter((s) => s.call.step === 'part').sort((a, b) => a.end - b.end).map((s) => s.call.ref.chapter);
+  assert.deepEqual(ended, [2, 1, 0], 'chapter 2 failed first in time');
+  assert.deepEqual(made.failure.partRef, { kind: 'chapter', chapter: 0 });
+  assert.match(made.failure.reason, /no valid answer for 0/);
+  const kept = await query(`select name from generation_steps where job_id = $1 and name like 'chapter:%'`, [job.jobId]);
+  assert.deepEqual(kept.map((r) => r.name), ['chapter:1:0'], 'the write that answered is kept');
+});
+
 test('m3 AC3: a picture that fails fails only itself: its tries are its own, the pictures under way are kept, the attempt fails naming its place', async () => {
   const h = held(() => 30, 3);
   const w = await world({ chapters: 6, chapterCap: 6, imageCount: 7, pagesOf: () => 24, concurrency: 3, hook: h.hook, image: (placeRef) => (placeRef === 'chapter-opener:2' ? 'fail' : undefined) });
@@ -1304,7 +1366,7 @@ test('m3 AC4: GENERATION_CONCURRENCY is read and checked at start-up: a whole nu
   assert.deepEqual(generation.settingsFromEnv({ GENERATION_CONCURRENCY: '  ' }), { concurrency: 6 }, 'blank is not set');
   assert.deepEqual(generation.settingsFromEnv({ GENERATION_CONCURRENCY: '1' }), { concurrency: 1 });
   assert.deepEqual(generation.settingsFromEnv({ GENERATION_CONCURRENCY: '12' }), { concurrency: 12 });
-  for (const bad of ['0', '-2', '2.5', 'six', '1e3x', '3 4']) {
+  for (const bad of ['0', '-2', '2.5', 'six', '1e3x', '3 4', '1e3', '0x10']) {
     assert.throws(() => generation.settingsFromEnv({ GENERATION_CONCURRENCY: bad }), /GENERATION_CONCURRENCY must be a whole number, 1 or more/, bad);
   }
   let defined = 0;
