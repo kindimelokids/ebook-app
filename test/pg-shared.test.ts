@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import pg from 'pg';
 import { startTestPg, testPgRunDir, type TestPg } from './helpers/pg.ts';
+import * as helper from './helpers/pg.ts';
 
 // p6-f02-shared-test-postgres: one embedded Postgres cluster per run, one database per `startTestPg` call.
 
@@ -383,9 +384,12 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
 // ---- round 2 of the review: a runner that dies mid-call, a signal while starting, three cleanup branches -------------------
 
 /** The owner process, run by hand on a run folder of its own, watching `watch`. */
-function ownerOf(runDir: string, watch: number) {
+function ownerOf(runDir: string, watch: number, spy?: { preload: string; log: string }) {
   mkdirSync(join(runDir, 'lock'), { recursive: true });
-  const proc = spawn(process.execPath, [PG_HELPER, '--run-owner', runDir, String(watch)], { stdio: 'ignore', env: cleanEnv({}) });
+  const proc = spawn(process.execPath, [...(spy ? ['--require', spy.preload] : []), PG_HELPER, '--run-owner', runDir, String(watch)], {
+    stdio: 'ignore',
+    env: cleanEnv(spy ? { RM_LOG: spy.log } : {}),
+  });
   started.push(proc);
   const exited = new Promise<number | null>((resolve) => proc.on('exit', (code) => resolve(code)));
   return { proc, exited };
@@ -469,33 +473,85 @@ test('Low 2: SIGTERM to the owner while it starts does not fail the caller', { t
   await gone(runDir);
 });
 
-test('Low 2: while an owner deletes its run folder, the lock stays until nothing else is left in it', { timeout: 120000 }, async () => {
+/** A copy of fs.rmSync that notes each path it is asked to remove, loaded into an owner with `--require`. */
+const rmSpy = () => {
+  const dir = freshRunDir();
+  const preload = join(dir, 'spy.cjs');
+  writeFileSync(
+    preload,
+    `const fs = require('node:fs');
+const { syncBuiltinESMExports } = require('node:module');
+const real = fs.rmSync;
+fs.rmSync = (path, options) => { fs.appendFileSync(process.env.RM_LOG, path + '\\n'); return real(path, options); };
+syncBuiltinESMExports();`,
+  );
+  return { preload, log: join(dir, 'rm.log') };
+};
+const removed = (log: string, runDir: string) =>
+  (existsSync(log) ? readFileSync(log, 'utf8').split('\n') : []).filter((p) => p === runDir || p.startsWith(runDir + '/'));
+
+/** A run folder as an owner leaves it: its lock, cluster.json and a data folder with files in it. */
+const builtRunDir = () => {
   const runDir = freshRunDir();
-  const { proc, exited } = ownerOf(runDir, process.pid);
-  await waitFor('the owner to serve', () => existsSync(join(runDir, 'cluster.json')), 60000);
-  // Roughly 6000 files more to delete, so that the deletion is slow enough to be sampled many times.
-  const pad = join(runDir, 'data', 'pad');
-  mkdirSync(pad);
-  for (let i = 0; i < 6000; i++) writeFileSync(join(pad, `f${i}`), 'x');
-  let done = false;
-  void exited.then(() => (done = true));
-  proc.kill('SIGTERM');
-  // What a waiter sees: no `lock` while anything else is in the folder means that it may start another owner.
-  let samples = 0;
-  const unlocked: string[][] = [];
-  while (!done || existsSync(runDir)) {
-    try {
-      const names = readdirSync(runDir);
-      samples++;
-      if (names.length > 0 && !names.includes('lock')) unlocked.push(names);
-    } catch {
-      /* the folder is gone */
+  mkdirSync(join(runDir, 'lock'));
+  writeFileSync(join(runDir, 'lock', 'pid'), '1');
+  writeFileSync(join(runDir, 'cluster.json'), '{}');
+  mkdirSync(join(runDir, 'data', 'base'), { recursive: true });
+  for (let i = 0; i < 20; i++) writeFileSync(join(runDir, 'data', 'base', `f${i}`), 'x');
+  return runDir;
+};
+
+test('Low 2 (AC1): removeOwnedRunDir removes `lock` last, when everything else in the folder is already gone', { timeout: 20000 }, () => {
+  assert.equal(typeof helper.removeOwnedRunDir, 'function', 'the helper does not export removeOwnedRunDir');
+  const runDir = builtRunDir();
+  const lock = join(runDir, 'lock');
+  const calls: { path: string; othersLeft: string[] }[] = [];
+  helper.removeOwnedRunDir(runDir, (path) => {
+    calls.push({ path, othersLeft: readdirSync(runDir).filter((n) => join(runDir, n) !== lock && join(runDir, n) !== path) });
+    rmSync(path, { recursive: true, force: true });
+  });
+  const lockCalls = calls.filter((c) => c.path === lock);
+  assert.equal(lockCalls.length, 1, `lock was removed by ${lockCalls.length} calls: ${calls.map((c) => c.path)}`);
+  assert.equal(calls[calls.length - 1].path, lock, 'lock was not the last thing removed');
+  assert.deepEqual(lockCalls[0].othersLeft, [], 'something else was still in the folder when lock was removed');
+  assert.ok(!existsSync(runDir), 'the folder was left');
+});
+
+test('Low 2 (AC1): removeOwnedRunDir leaves a lock that a waiter made in the folder after its own was removed', { timeout: 20000 }, () => {
+  assert.equal(typeof helper.removeOwnedRunDir, 'function', 'the helper does not export removeOwnedRunDir');
+  const runDir = builtRunDir();
+  const lock = join(runDir, 'lock');
+  helper.removeOwnedRunDir(runDir, (path) => {
+    rmSync(path, { recursive: true, force: true });
+    if (path === lock) {
+      mkdirSync(lock);
+      writeFileSync(join(lock, 'pid'), '2');
     }
-    await new Promise((r) => setImmediate(r));
-  }
-  assert.ok(samples > 0, 'the folder was never seen');
-  assert.deepEqual(unlocked[0], undefined, `the folder was seen without its lock, with ${unlocked.length} sample(s) still holding ${unlocked[0]}`);
+  });
+  assert.equal(readFileSync(join(lock, 'pid'), 'utf8'), '2', 'the new owner\'s lock was removed with the folder');
+});
+
+test('Low 2 (AC1): an owner whose runner is gone removes its folder through removeOwnedRunDir, not in one call', { timeout: 60000 }, async () => {
+  const runDir = freshRunDir();
+  const spy = rmSpy();
+  const { exited } = ownerOf(runDir, await deadPid(), spy);
   assert.equal(await exited, 0);
+  assert.deepEqual(removed(spy.log, runDir), [join(runDir, 'lock')]);
+  assert.ok(!existsSync(runDir));
+});
+
+test('Low 2 (AC1): an owner that exits on SIGTERM removes its folder through removeOwnedRunDir, with `lock` last', { timeout: 120000 }, async () => {
+  const runDir = freshRunDir();
+  const spy = rmSpy();
+  const { proc, exited } = ownerOf(runDir, process.pid, spy);
+  await waitFor('the owner to serve', () => existsSync(join(runDir, 'cluster.json')), 60000);
+  proc.kill('SIGTERM');
+  assert.equal(await exited, 0);
+  const calls = removed(spy.log, runDir);
+  assert.ok(!calls.includes(runDir), 'the folder was removed in one call');
+  assert.ok(calls.includes(join(runDir, 'cluster.json')), `cluster.json was not removed by the helper: ${calls}`);
+  assert.equal(calls[calls.length - 1], join(runDir, 'lock'), `lock was not the last thing removed: ${calls}`);
+  assert.ok(!existsSync(runDir));
 });
 
 test('Low 3 (the owner\'s runner check): an owner whose runner is gone starts no cluster and removes its folder', { timeout: 120000 }, async () => {
