@@ -696,3 +696,58 @@ test('AC1: function names and keys in a row are code, not English: real Excel ti
     await acceptedTitle(title);
   }
 });
+
+// ---- f1-all-caps-code-only: a text made only of function names and keys has no Hindi to protect, so it is counted whole
+
+const allCodeWords = [
+  'SORT AND FILTER',
+  'FIND AND REPLACE',
+  'DATE AND TIME',
+  'ROWS AND COLUMNS',
+  'INDEX AND MATCH',
+  'INSERT AND DELETE',
+  'TRUE OR FALSE',
+  'COUNT, SUM AND AVERAGE',
+  'LEFT, RIGHT AND MID',
+  'HOME',
+];
+
+test('AC1: a title made only of function names and keys is English: refused as a chapter title and as the book title', async () => {
+  for (const title of allCodeWords) {
+    await refusedChapterTitle(title);
+    await refusedTitle(title);
+  }
+});
+
+test('AC1: an outline whose chapter titles are all function names and keys is refused, naming its chapter titles', async () => {
+  const t = setup((request, n) =>
+    n === 0 ? hindiOutline({ chapters: ['ROWS AND COLUMNS', 'SORT AND FILTER', 'FIND AND REPLACE', 'DATE AND TIME'] }) : outlineAnswer('hi', 3),
+  );
+  await t.writer.outline(specOf('hi'));
+  assert.equal(t.calls.length, 2);
+  assert.match(t.calls[1].prompt, /the chapter titles is not in Hindi/);
+});
+
+test('AC1: function names and keys wholly in quotes are counted whole too', async () => {
+  await refusedChapterTitle('“SORT AND FILTER”');
+  await refusedTitle('“ROWS AND COLUMNS”');
+});
+
+test('AC2: a lone function name with Hindi in the same text is still left out of the count', async () => {
+  for (const title of ['VLOOKUP फ़ंक्शन', 'VLOOKUP: “खोजो और लाओ”', 'IF AND OR फ़ंक्शन', 'SUM AVERAGE COUNT MAX MIN: पाँच ज़रूरी फ़ंक्शन', 'ऐरे फ़ॉर्मूला CTRL SHIFT ENTER से', 'प्रश्नपत्र VLOOKUP IFERROR']) {
+    await acceptedChapterTitle(title);
+    await acceptedTitle(title);
+  }
+});
+
+test('AC2: a formula alone, an error value alone or a code-shaped token alone is code, not English: it counts for nothing', async () => {
+  for (const text of ['=VLOOKUP(A2,B:C,2,FALSE)', '=SUM(A1:A10)', '#N/A', '#VALUE!', 'A1', 'F4', 'STDEV.S', 'LOG10', 'SUM(A1:A10)']) {
+    await acceptedChapterTitle(text);
+  }
+  const chapter = chapterAnswer('hi', 0);
+  chapter.sections[0].heading = '=SUM(A1:A10)';
+  chapter.sections[1].heading = '#N/A';
+  const t = setup((request, n) => (n === 0 ? chapter : chapterAnswer('hi', 0)));
+  await t.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
+  assert.equal(t.calls.length, 1, 'section headings with a formula and an error value among Hindi headings are accepted');
+});
