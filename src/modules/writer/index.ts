@@ -219,7 +219,7 @@ export function createWriter({ ai }: { ai: AiText }): Writer {
     type Page = { text: string; pictureDescription: string };
     const json = await ask<{ pages: Page[] }>(spec, 'write', storyPartPrompt(profile, book, part, pages), storyPartSchema(pages), (answer) => {
       for (const [i, page] of answer.pages.entries()) {
-        const n = sentencesIn(page.text);
+        const n = sentencesIn(page.text, profile.language.script);
         if (n < 1 || n > 3) return { problem: `page ${i + 1} has ${n} sentences: a page holds 1 to 3 short sentences` };
         if (!page.pictureDescription.trim()) return { problem: `page ${i + 1}'s picture description is empty: write one sentence that says what its picture shows` };
       }
