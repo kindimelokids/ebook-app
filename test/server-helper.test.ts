@@ -1,6 +1,6 @@
 import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,6 +15,19 @@ const alive = (pid: number) => {
     return false;
   }
 };
+
+/**
+ * Whether a process of `group` is running. One that has ended but that its parent has not yet reaped (a zombie: the server, while the
+ * exit hook holds its parent's event loop) is not, though `process.kill(-group, 0)` still finds it on Linux.
+ */
+function running(group: number): boolean {
+  return execFileSync('ps', ['-A', '-o', 'pgid=,stat='], { encoding: 'utf8' })
+    .split('\n')
+    .some((line) => {
+      const [pgid, stat] = line.trim().split(/\s+/);
+      return Number(pgid) === group && stat !== undefined && !stat.startsWith('Z');
+    });
+}
 
 test('AC1: stop() leaves no next process behind, the server and its worker both', { timeout: 150_000 }, async () => {
   const app = await startApp();
@@ -37,17 +50,11 @@ test('p6-f02-05a.m1 AC3: stop() ends the group gracefully first, and sends no SI
   const app = await startApp();
   const real = process.kill.bind(process);
   const sent: { signal: string; alive: boolean }[] = [];
-  // Every signal to the group is recorded with whether the group was alive; a SIGKILL is never delivered, a SIGINT (Postgres's fast
-  // shutdown) goes in its place, so even a helper that kills at once leaks no shared-memory segment here.
+  // Every signal to the group is recorded with whether a process of it was running; a SIGKILL is never delivered, a SIGINT (Postgres's
+  // fast shutdown) goes in its place, so even a helper that kills at once leaks no shared-memory segment here.
   const spy = mock.method(process, 'kill', (pid: number, signal?: string | number) => {
     if (pid !== -app.group || signal === 0) return real(pid, signal);
-    let alive = true;
-    try {
-      real(-app.group, 0);
-    } catch {
-      alive = false;
-    }
-    sent.push({ signal: String(signal), alive });
+    sent.push({ signal: String(signal), alive: running(app.group) });
     return real(pid, signal === 'SIGKILL' ? 'SIGINT' : signal);
   });
   try {
@@ -67,13 +74,13 @@ test('p6-f02-05a.m1 AC3: a server nobody stopped is ended gracefully first when 
   const server = new URL('./helpers/server.ts', import.meta.url).href;
   // The same spy as above, in a process that starts the app and ends without stopping it: the exit hook is what signals the group.
   const code = `
+    import { execFileSync } from 'node:child_process';
     import { appendFileSync } from 'node:fs';
+    ${running.toString()}
     const real = process.kill.bind(process);
     process.kill = (pid, signal) => {
       if (pid >= 0 || signal === 0) return real(pid, signal);
-      let alive = true;
-      try { real(pid, 0); } catch { alive = false; }
-      appendFileSync(${JSON.stringify(record)}, signal + ' ' + alive + '\\n');
+      appendFileSync(${JSON.stringify(record)}, signal + ' ' + running(-pid) + '\\n');
       return real(pid, signal === 'SIGKILL' ? 'SIGINT' : signal);
     };
     const { startApp } = await import(${JSON.stringify(server)});
