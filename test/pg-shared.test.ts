@@ -290,10 +290,10 @@ if (process.env.CHILD_MODE === 'serve') setInterval(() => {}, 1000);
 type Said = { runDir: string; url?: string; owner?: number; error?: string; left?: boolean; owners?: number; ms?: number; staleGoneMs?: number };
 
 /** A bare `node` process (its own run, keyed by its own pid) that does what `mode` says and prints one line. */
-async function child(mode: 'fail' | 'stale' | 'serve' | 'dying') {
+async function child(mode: 'fail' | 'stale' | 'serve' | 'dying', extraEnv: Record<string, string> = {}) {
   const proc = spawn(process.execPath, ['--input-type=module', '-e', CHILD], {
     stdio: ['ignore', 'pipe', 'inherit'],
-    env: cleanEnv({ FIXTURE_HELPER: pathToFileURL(PG_HELPER).href, CHILD_MODE: mode }),
+    env: cleanEnv({ FIXTURE_HELPER: pathToFileURL(PG_HELPER).href, CHILD_MODE: mode, ...extraEnv }),
   });
   started.push(proc);
   let text = '';
@@ -356,6 +356,46 @@ test('Medium 2: a start that fails removes the run folder and its data, and says
   const { exited, said } = await child('fail');
   await exited;
   assert.match(said.error ?? '', /could not start/);
+  assert.equal(said.left, false, 'the run folder was left after the failed start');
+  assert.ok(!existsSync(said.runDir));
+});
+
+/**
+ * A preload that makes a slow machine of every machine: a write straight to `lock/error` creates the file empty, then
+ * takes 1.5 s to put its text in, the way an owner preempted between open and write does, and notes in `<dir>/removed`
+ * if the empty file was removed meanwhile. A write to any other path, and a rename, are untouched. Loaded through
+ * NODE_OPTIONS, so the owner the helper spawns has it too.
+ */
+const slowErrorWrite = () => {
+  const dir = freshRunDir();
+  const preload = join(dir, 'slow-error.cjs');
+  writeFileSync(
+    preload,
+    `const fs = require('node:fs');
+const { syncBuiltinESMExports } = require('node:module');
+const real = fs.writeFileSync;
+fs.writeFileSync = (path, data, options) => {
+  if (String(path).endsWith('/lock/error')) {
+    real(path, '');
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500);
+    if (!fs.existsSync(path)) real(${JSON.stringify(join(dir, 'removed'))}, path);
+  }
+  return real(path, data, options);
+};
+syncBuiltinESMExports();`,
+  );
+  return { preload, removed: join(dir, 'removed') };
+};
+
+test('Medium 2 (flake): a start that fails says why even when the owner is slow to write its error', { timeout: 120000 }, async () => {
+  // Before: the owner made `lock/error` empty and then filled it; a waiter that looked in between read an unreadable file,
+  // took it for an old one and removed the folder under the owner, which then wrote into a folder that was gone, or into
+  // a second owner's. The caller got the second owner's database, or an error that was not the start's.
+  const slow = slowErrorWrite();
+  const { exited, said } = await child('fail', { NODE_OPTIONS: `--require=${slow.preload}` });
+  await exited;
+  assert.ok(!existsSync(slow.removed), `the waiter removed an error file the owner was still writing: ${existsSync(slow.removed) ? readFileSync(slow.removed, 'utf8') : ''}`);
+  assert.match(said.error ?? '', /could not start/, `the call answered: ${said.error ?? said.url}`);
   assert.equal(said.left, false, 'the run folder was left after the failed start');
   assert.ok(!existsSync(said.runDir));
 });
