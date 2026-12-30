@@ -67,11 +67,16 @@ const DISCLAIMER_ORDER: readonly DisclaimerWording['kind'][] = ['medical', 'lega
 
 /**
  * The styles `render` reads for a part without a run of the part naming them, so its type's theme must carry them: the page
- * number on every page of a part with a folio, and on a chapter its opener's list and the contents' extras line
- * (`contentsSection`) and its extras' callouts (`calloutLabel`, `calloutText`). `runningHead`, read on every page, is a front style.
+ * number on every page of a part with a folio; on a chapter its opener's list (`contentsSection`, its numbers `openerNumber`),
+ * its extras' callouts (`calloutLabel`, `calloutText`), the numbers in its tips' discs (`tipNumber`) and before its quiz
+ * questions (`quizNumber`); on the answer key the numbers of its answers (`answerKeyNumber`). `runningHead`, read on every page,
+ * is a front style.
  */
 const FOLIO_STYLES: readonly StyleName[] = ['folio'];
-const KIND_STYLES: Partial<Record<Part['kind'], readonly StyleName[]>> = { chapter: ['contentsSection', 'calloutLabel', 'calloutText'] };
+const KIND_STYLES: Partial<Record<Part['kind'], readonly StyleName[]>> = {
+  chapter: ['contentsSection', 'calloutLabel', 'calloutText', 'openerNumber', 'tipNumber', 'quizNumber'],
+  'answer-key': ['answerKeyNumber'],
+};
 
 /** Throws, naming the style, when a part needs a style `render` reads that the theme does not carry. */
 function checkStyles(parts: readonly Part[], styles: Partial<Record<StyleName, TextStyle>>): void {

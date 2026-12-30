@@ -21,6 +21,25 @@ const en = {
   'book.option.2': 'B',
   'book.option.3': 'C',
   'book.option.4': 'D',
+  // Each extra's note in the side column, and the answer key's opening line: one sentence for each kind of extra the book has.
+  'book.note.tips.label': 'How to use these',
+  'book.note.tips': 'Pick one tip and try it this week. Come back to the others next week.',
+  'book.note.worksheet': 'Write straight onto the page, or copy it into a notebook.',
+  'book.note.mcqs.label': 'Answers',
+  'book.note.mcqs': 'Check your answers in the answer key at the back of the book.',
+  'book.note.qna.label': 'Your own words',
+  'book.note.qna': 'Write two or three sentences for each. A model answer is in the answer key.',
+  'book.note.checklist.label': 'Next step',
+  'book.note.checklist': 'Any \u201cNot yet\u201d? Read that section again before you move on.',
+  'book.answerKey.note.mcqs': 'Quiz answers are letters.',
+  'book.answerKey.note.qna': 'The questions and answers section shows a model answer; your own words may differ.',
+  // The extras' short names, for the line that lists a chapter's extras: in the contents with commas, on its opener with "and".
+  'book.extras.short.tips': 'tips',
+  'book.extras.short.worksheet': 'worksheet',
+  'book.extras.short.mcqs': 'quiz',
+  'book.extras.short.qna': 'questions',
+  'book.extras.short.checklist': 'self check',
+  'book.list.and': '{first} and {last}',
 } as const;
 
 export default en;
