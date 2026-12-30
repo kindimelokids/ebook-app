@@ -17,6 +17,7 @@ import * as library from '../src/modules/library/index.ts';
 import * as validator from '../src/modules/validator/index.ts';
 import * as generationModule from '../src/modules/generation/index.ts';
 import { createCatalog } from '../src/modules/catalog/index.ts';
+import * as jobsModule from '../src/modules/jobs/index.ts';
 import { createJobs, type Jobs } from '../src/modules/jobs/index.ts';
 import { createOrders, setup as setupOrders, OrderScreen, OrderFormScreen, type OrderView } from '../src/modules/orders/index.ts';
 import type { FormState } from '../src/modules/orders/form-model.ts';
@@ -768,12 +769,18 @@ test('m1 AC1: the order page asks for the order as its user\'s, and compares not
 });
 
 /**
- * How long a runner of the queue has to take an entry up: three of the `jobs` adapter's polls (`pollingIntervalSeconds ?? 2`, the web's
- * composition passes none), so a runner that polls takes it up within the wait, as the worker below shows on the same entry.
+ * How long a runner of the queue has to take an entry up: three of the `jobs` adapter's polls (its default interval, which `jobs`
+ * exports; the web's composition passes none). The wait follows the adapter's default, so one that polled less often could not
+ * hide a runner in the web behind a wait too short to reach its next poll (m2 review, finding 1).
  */
-const RUNNER_WAIT_MS = 3 * 2_000;
+const pollMs = (): number => {
+  assert.equal(typeof jobsModule.DEFAULT_POLLING_SECONDS, 'number', 'jobs does not export the default polling interval the wait is made from');
+  return jobsModule.DEFAULT_POLLING_SECONDS * 1000;
+};
+const runnerWaitMs = (): number => 3 * pollMs();
 
-test('m1 AC2, m2 AC2: the web\'s composition hands out start and status of generation only, and no web process runs an attempt in the time a runner takes one up', { timeout: 120_000 }, async () => {
+test('m1 AC2, m2 AC2, m3 AC1: the web\'s composition hands out start and status of generation only, and no web process runs an attempt in the time a runner takes one up (three polls of the adapter\'s default interval)', { timeout: 120_000 }, async () => {
+  const RUNNER_WAIT_MS = runnerWaitMs();
   const { composeFor } = await import('../src/app/composition.ts');
   const web = await composeFor({ APP_MODE: 'local' });
   /**
@@ -793,7 +800,7 @@ test('m1 AC2, m2 AC2: the web\'s composition hands out start and status of gener
     assert.deepEqual(await entryStates(), ['created'], 'the web took up the queue entry: it ran an attempt');
     // The wait is long enough: a runner that does run the queue (the worker, on the same throwing parts) takes the entry up within it.
     worker = createJobs({ now: Date.now, role: 'worker' });
-    await generationModule.createGeneration({
+    const workerGeneration = await generationModule.createGeneration({
       now: Date.now,
       jobs: worker,
       writer: { outline: noAttempt, writePart: noAttempt },
@@ -808,6 +815,18 @@ test('m1 AC2, m2 AC2: the web\'s composition hands out start and status of gener
     const untouched = async () => JSON.stringify(await entryStates()) === '["created"]';
     while ((await untouched()) && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
     assert.ok(!(await untouched()), `a worker did not take the entry up within ${RUNNER_WAIT_MS} ms: the wait above proves nothing`);
+    // The worker's first fetch took the first entry as it started. An entry sent after that is taken at a later poll only: this is
+    // what shows that the wait covers polling, not only the runner's start.
+    const waiting = async () => (await entryStates()).filter((state) => state === 'created').length;
+    assert.equal(await waiting(), 0, 'an entry was still waiting when the worker half\'s second entry was to be sent');
+    await workerGeneration.start(
+      { owner: 'orders', ownerRef: 'o-2', userId: USER, bookId: 'b-2', profile: {} as generationModule.JobSpec['profile'], imageCount: 5, chapterCap: 7, presetId: null, author: 'Maya Rao' },
+      { maxAttempts: 1, lateAt: new Date(Date.now() + 30 * MINUTE), endAt: new Date(Date.now() + 24 * 60 * MINUTE) },
+    );
+    assert.equal(await waiting(), 1, 'the second entry was taken up at once, so it shows nothing about polling');
+    const secondUntil = Date.now() + RUNNER_WAIT_MS;
+    while ((await waiting()) > 0 && Date.now() < secondUntil) await new Promise((r) => setTimeout(r, 100));
+    assert.equal(await waiting(), 0, `a worker did not take an entry sent after it started within ${RUNNER_WAIT_MS} ms (three polls)`);
   } finally {
     await worker?.stop();
     await web.stop();
@@ -968,6 +987,55 @@ test('m2 AC1: a second live copy of composition.ts on a db of its own (the PDF r
     for (const [k, v] of [['DATABASE_URL', saved.url], ['APP_MODE', saved.mode], ['AI_LIVE', saved.live]] as const) {
       if (v === undefined) delete process.env[k];
       else process.env[k] = v;
+    }
+  }
+});
+
+test('m3 AC2: in dev a copy of composition.ts on a db of its own (an .env edit reloads every module, db included) stops the composition of the copy it replaces, and a replaced copy asked again composes anew', { timeout: 120_000 }, async () => {
+  const env = process.env as Record<string, string | undefined>;
+  const saved = { url: env.DATABASE_URL, mode: env.APP_MODE, live: env.AI_LIVE, node: env.NODE_ENV };
+  env.DATABASE_URL = testPg.url;
+  env.APP_MODE = 'local';
+  env.NODE_ENV = 'development';
+  delete env.AI_LIVE;
+  type Composed = { stop: () => Promise<void>; generation: { status: (id: string) => Promise<unknown> } };
+  type Loaded = { composition: () => Promise<Composed> };
+  const spies: { real: () => Promise<void>; stops: number }[] = [];
+  /** Composes the copy of composition.ts at `runtime`, with a counting spy on the `stop` a later copy would call. */
+  const compose = async (runtime: string) => {
+    const loaded = (await import(`../src/app/composition.ts?runtime=${runtime}` as string)) as Loaded;
+    const c = await loaded.composition();
+    assert.equal(typeof c.stop, 'function', `the copy at ${runtime} composed nothing`);
+    const spy = { real: c.stop, stops: 0 };
+    c.stop = () => {
+      spy.stops++;
+      return spy.real();
+    };
+    spies.push(spy);
+    return { c, spy, loaded };
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 300));
+  try {
+    const before = await compose('dev-before');
+    await settle();
+    const after = await compose('dev-after');
+    await settle();
+    assert.equal(before.spy.stops, 1, 'a dev reload that loaded db again left the old composition (its web jobs, its timers) running');
+    assert.equal(after.spy.stops, 0, 'the reloaded copy stopped its own composition');
+    // A stopped copy that a request still reaches does not hand out a stopped composition: it composes anew.
+    const again = await before.loaded.composition();
+    spies.push({ real: again.stop, stops: 0 });
+    assert.notEqual(again, before.c, 'a copy whose composition another copy stopped handed it out again');
+    assert.equal(await again.generation.status('00000000-0000-4000-8000-000000000000'), null);
+  } finally {
+    for (const spy of spies) await spy.real().catch(() => {});
+    for (const runtime of ['dev-before', 'dev-after']) {
+      const db = (await import(`../src/modules/db/index.ts?runtime=${runtime}` as string)) as { close: () => Promise<void> };
+      await db.close().catch(() => {});
+    }
+    for (const [k, v] of [['DATABASE_URL', saved.url], ['APP_MODE', saved.mode], ['AI_LIVE', saved.live], ['NODE_ENV', saved.node]] as const) {
+      if (v === undefined) delete env[k];
+      else env[k] = v;
     }
   }
 });
