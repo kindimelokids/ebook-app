@@ -199,10 +199,13 @@ export const howToGroups = (chapter: Json): Record<string, Group> => ({
 export const numberedStep = (title: string): boolean =>
   /^\s*(?:(?:step|चरण)\s*\p{Nd}+|\p{Nd}+\s*[.):](?!\p{Nd})|\p{Nd}+\s*[-–]\s+(?![\s\p{Nd}]))/iu.test(title);
 
-/** A case's texts: its title, and its seven parts as one running text (a table's cells and a list's lines included). */
-export const caseGroups = (written: { title: string; parts: unknown[] }): Record<string, string[]> => ({
+/**
+ * A case's texts: its title, and each of its seven parts on its own as `<slot> part` (a table's cells and a list's lines included), so
+ * one part in English is not outweighed by the Hindi of the other six. `slots` names the parts in `parts`' order (`casePartsOf(set)`).
+ */
+export const caseGroups = (written: { title: string; parts: unknown[] }, slots: readonly string[]): Record<string, string[]> => ({
   title: [written.title],
-  'running text': prose(written.parts),
+  ...Object.fromEntries(slots.map((slot, i) => [`${slot} part`, prose(written.parts[i])])),
 });
 
 /** A case book's outline: its title, its chapter titles and its case titles. */
