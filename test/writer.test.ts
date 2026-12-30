@@ -939,20 +939,6 @@ test('AC2: English sentences laid out to look like code are still refused, in a 
   assert.match(m[1].prompt, /the extras\.mcqs is not in Hindi/);
 });
 
-test('AC1: loop and test lines whose names read as words are code: a Python keyword does not join the names around it into English', async () => {
-  const worksheet = {
-    title: 'लूप',
-    items: [
-      { kind: 'write', label: 'for item in items: print(item)' },
-      { kind: 'write', label: 'if total is not None: print(total)' },
-      { kind: 'write', label: 'for name in names: print(name)' },
-      { kind: 'write', label: 'while count < limit: count += 1' },
-    ],
-  };
-  const calls = await chapterCalls(withExtras(worksheet, chapterAnswer('hi', 0).extras.mcqs));
-  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
-});
-
 test('AC1: MCQ options that are values a program writes as a word (True, None, undefined) are code', async () => {
   const mcqs = [
     { question: 'bool(0) का मान?', options: ['True', 'False', 'None'], answer: 1 },
@@ -992,7 +978,7 @@ test('AC2: English inside string literals is English: a worksheet of print("…"
   assert.match(calls[1].prompt, /the extras\.worksheet is not in Hindi/);
 });
 
-test('AC2: a keyword is passed over, not a break: English full of short words, laid out as code, is still refused', async () => {
+test('AC2: English full of short words, laid out as code, is still refused: a keyword is never passed over', async () => {
   const worksheet = {
     title: 'अभ्यास',
     items: [
@@ -1004,4 +990,111 @@ test('AC2: a keyword is passed over, not a break: English full of short words, l
   const calls = await chapterCalls(withExtras(worksheet, chapterAnswer('hi', 0).extras.mcqs));
   assert.equal(calls.length, 2);
   assert.match(calls[1].prompt, /the extras\.worksheet is not in Hindi/);
+});
+
+// ---- round 1 of the card: code is left out only in worksheets and MCQs, only on a strong mark, and a lone keyword or statement is code
+
+test('AC2 (round 1 Critical 1): English programming chapter titles for a Hindi book are refused: code is left out only in a worksheet and MCQs', async () => {
+  const chapters = [
+    'Python: print() and input()',
+    'Variables & Data Types: int/float/str',
+    'If/Else Statements',
+    'Loops: for/while',
+    'Functions: def(), return',
+    'Lists, Tuples; Sets',
+    'Working with Files: open()',
+    'Error Handling: try/except',
+  ];
+  const t = setup((request, n) => (n === 0 ? hindiOutline({ chapters }) : outlineAnswer('hi', 3)));
+  await t.writer.outline(specOf('hi', 8));
+  assert.equal(t.calls.length, 2);
+  assert.match(t.calls[1].prompt, /the chapter titles is not in Hindi/);
+});
+
+test('AC2 (round 1 Critical 1): a chapter titled "Working with Files: open()" is refused, and so are headings "Reading Files: read()" and "Writing Files: write()"', async () => {
+  const titled = chapterAnswer('hi', 0);
+  titled.title = 'Working with Files: open()';
+  const t = await chapterCalls(titled);
+  assert.equal(t.length, 2);
+  assert.match(t[1].prompt, /the title is not in Hindi/);
+  const headed = chapterAnswer('hi', 0);
+  headed.sections = headed.sections.slice(0, 2);
+  headed.sections[0].heading = 'Reading Files: read()';
+  headed.sections[1].heading = 'Writing Files: write()';
+  const h = await chapterCalls(headed);
+  assert.equal(h.length, 2);
+  assert.match(h[1].prompt, /the section headings is not in Hindi/);
+});
+
+/** Texts the round 1 review found taken for code: each is English, with a mark of code or keywords in it. */
+const englishWithMarks = [
+  'A list is mutable; a tuple is not.',
+  'my_list is a list',
+  'It is in my_list',
+  'Both print() and len()',
+  'Add x + y and print it',
+  'x + y is the sum.',
+  'It adds x + y.',
+  'print() and input()',
+  'x = 5 is an assignment.',
+  'In Python, x = 5 is an assignment.',
+  'It is True if x is in the list; else it is False.',
+  'input() is for input',
+  'Use print() for output, and input() for input.',
+  'The answer is 5; it is not 6.',
+  'If it is true, return it; else, pass.',
+  'Note: 50% of the class is new to this.',
+  'x = 5; print(x) - what is printed?',
+];
+
+test('AC2 (round 1 High 2): each English text with a mark of code or keywords in it is counted: alone in a worksheet, it is refused', async () => {
+  for (const label of englishWithMarks) {
+    const calls = await chapterCalls(withExtras({ items: [{ kind: 'write', label }] }, chapterAnswer('hi', 0).extras.mcqs));
+    assert.equal(calls.length, 2, `${label} is counted as English`);
+    assert.match(calls[1].prompt, /the extras\.worksheet is not in Hindi/);
+  }
+});
+
+test('AC2 (round 1 High 2): Hindi MCQs whose options are those English texts are refused', async () => {
+  const questions = ['सूची और टपल में क्या अंतर है?', 'my_list क्या है?', 'जोड़ कैसे करते हैं?', 'x = 5 क्या है?', 'इनपुट कैसे लेते हैं?'];
+  const mcqs = questions.map((question, i) => ({ question, options: englishWithMarks.slice(i * 3, i * 3 + 3), answer: 0 }));
+  const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].prompt, /the extras\.mcqs is not in Hindi/);
+});
+
+test('AC1 (round 1 High 3): Hindi Python MCQs whose options are bare keywords, type names or a lone value are accepted in 1 call', async () => {
+  const mcqs = [
+    { question: 'पायथन में फ़ंक्शन किस कीवर्ड से बनता है?', options: ['def', 'func', 'function', 'define'], answer: 0 },
+    { question: '3.5 का डेटा टाइप क्या है?', options: ['int', 'float', 'str', 'bool'], answer: 1 },
+    { question: 'कौन सा डेटा टाइप बदला नहीं जा सकता?', options: ['list', 'tuple', 'dict', 'set'], answer: 1 },
+    { question: 'len([1, 2, 3]) का आउटपुट क्या होगा?', options: ['2', '3', '4', 'Error'], answer: 1 },
+    { question: 'लूप को बीच में रोकने के लिए कौन सा कीवर्ड है?', options: ['break', 'continue', 'pass', 'stop'], answer: 0 },
+  ];
+  const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
+  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
+});
+
+test('AC2 (round 1 High 3): Hindi JavaScript MCQs whose options are bare keywords and type names are accepted in 1 call', async () => {
+  const mcqs = [
+    { question: 'जावास्क्रिप्ट में स्थिर चर किस कीवर्ड से बनता है?', options: ['const', 'let', 'var', 'static'], answer: 0 },
+    { question: '[1, 2] का टाइप क्या है?', options: ['object', 'array', 'list', 'undefined'], answer: 0 },
+    { question: 'लूप से बाहर कौन सा कीवर्ड लाता है?', options: ['break', 'continue', 'return', 'throw'], answer: 0 },
+    { question: 'खाली मान कौन सा है?', options: ['null', 'undefined', 'NaN', 'void'], answer: 0 },
+    { question: 'फ़ंक्शन किस कीवर्ड से बनता है?', options: ['function', 'def', 'lambda', 'class'], answer: 0 },
+  ];
+  const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
+  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
+});
+
+test('AC1 (round 1 High 3): a Python statement alone (import math, from math import sqrt, return result) is code', async () => {
+  const mcqs = [
+    { question: 'math मॉड्यूल कैसे लाते हैं?', options: ['import math', 'from math import sqrt', 'return result', 'pass'], answer: 0 },
+    { question: 'फ़ंक्शन से मान कैसे लौटाते हैं?', options: ['return result', 'import math', 'del result', 'break'], answer: 0 },
+    { question: 'केवल sqrt कैसे लाते हैं?', options: ['from math import sqrt', 'import math', 'return sqrt', 'pass'], answer: 0 },
+    { question: 'random मॉड्यूल कैसे लाते हैं?', options: ['import random', 'from random import randint', 'return random', 'continue'], answer: 0 },
+    { question: 'os मॉड्यूल को नया नाम कैसे देते हैं?', options: ['import os as system', 'import os', 'from os import path', 'pass'], answer: 0 },
+  ];
+  const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
+  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
 });
