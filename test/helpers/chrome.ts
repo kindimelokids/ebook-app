@@ -67,8 +67,9 @@ export async function removeProfile(
     try {
       rm(profile);
       return;
-    } catch {
+    } catch (e) {
       if (i < attempts - 1) await new Promise((r) => setTimeout(r, delayMs));
+      else console.warn(`chrome helper: left the profile ${profile} behind (${(e as NodeJS.ErrnoException).code ?? 'unknown error'})`);
     }
   }
 }
@@ -87,7 +88,7 @@ export type Browser = {
 };
 
 /** Drives headless Chrome over its DevTools socket with Node's own WebSocket: no package. */
-export async function launchChrome({ exists }: { exists?: (path: string) => boolean } = {}): Promise<Browser> {
+export async function launchChrome({ exists, rm }: { exists?: (path: string) => boolean; rm?: (path: string) => void } = {}): Promise<Browser> {
   const chrome = findChrome(process.env, exists);
   const profile = mkdtempSync(join(tmpdir(), 'ebook-chrome-'));
   const proc: ChildProcess = spawn(
@@ -179,7 +180,7 @@ export async function launchChrome({ exists }: { exists?: (path: string) => bool
       // Chrome's own helper processes can hold this pipe open after Chrome has gone; it must not keep the test process alive.
       proc.stderr?.destroy();
       proc.unref();
-      await removeProfile(profile);
+      await removeProfile(profile, rm);
     },
   };
 }
