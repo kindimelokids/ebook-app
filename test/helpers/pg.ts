@@ -50,8 +50,8 @@ const readCluster = (runDir: string): Cluster | null => {
     return null;
   }
 };
-/** The owner's account of a start that failed; anything else in `lock/error` is a leftover of an earlier run. */
-const readFailure = (runDir: string): { at: number; message: string } | null => {
+/** The owner's account of a start that failed (`owner`: its pid); anything else in `lock/error` is an earlier run's leftover. */
+const readFailure = (runDir: string): { at: number; message: string; owner?: number } | null => {
   try {
     const failure = JSON.parse(readFileSync(join(runDir, 'lock', 'error'), 'utf8'));
     return typeof failure.at === 'number' && typeof failure.message === 'string' ? failure : null;
@@ -79,6 +79,10 @@ async function ensureCluster(): Promise<number> {
   const watch = Number(runKey().slice(1));
   const startedAt = Date.now();
   const deadline = startedAt + 90_000;
+  // The owners this call saw running, or started. An error one of them wrote is this call's, whatever its `at`: the owner
+  // was still there after the call began. Its `at` alone cannot say so: an owner can fail, and stamp `at`, before the
+  // call begins, and still be there, writing the error, when the call first looks.
+  const seen = new Set<number>();
   for (;;) {
     // Every round, not once: a runner that dies while this call waits would otherwise leave each new owner to find it
     // gone, remove the folder and exit, and this loop to start another until the deadline.
@@ -90,11 +94,14 @@ async function ensureCluster(): Promise<number> {
     // error file exists is seen before its text is read, so a file that is there but unreadable is an old one's.
     const starter = readPid(join(runDir, 'lock', 'pid'));
     const starterGone = starter !== null && !alive(starter);
+    // Only an owner seen alive while no error was there yet: an error already there when its pid is seen alive is from
+    // before that process (a pid reused after the owner that wrote it died), not one this call saw being written.
+    if (starter !== null && !starterGone && modified(join(runDir, 'lock', 'error')) === 0) seen.add(starter);
     const cluster = readCluster(runDir);
     if (cluster && alive(cluster.owner)) return cluster.port;
     const errorSeen = modified(join(runDir, 'lock', 'error')) > 0;
     const failure = readFailure(runDir);
-    if (failure && failure.at >= startedAt) {
+    if (failure && (failure.at >= startedAt || (failure.owner !== undefined && seen.has(failure.owner)))) {
       rmSync(runDir, { recursive: true, force: true });
       throw new Error(`The shared test Postgres could not start: ${failure.message}`);
     }
@@ -113,6 +120,7 @@ async function ensureCluster(): Promise<number> {
         stdio: 'ignore',
       });
       owner.unref();
+      if (owner.pid !== undefined) seen.add(owner.pid);
       writeFileSync(join(runDir, 'lock', 'pid'), String(owner.pid));
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
@@ -228,7 +236,8 @@ async function ownRun(runDir: string, watch: number): Promise<void> {
     rmSync(join(runDir, 'data'), { recursive: true, force: true });
     // Written whole, then renamed into place (as cluster.json is): a waiter that read `lock/error` between the file's
     // creation and its text would take it for an old one and remove the folder under this process.
-    writeFileSync(join(runDir, 'lock', 'error.tmp'), JSON.stringify({ at: Date.now(), message: String((e as Error).message ?? e) }));
+    const failure = { at: Date.now(), owner: process.pid, message: String((e as Error).message ?? e) };
+    writeFileSync(join(runDir, 'lock', 'error.tmp'), JSON.stringify(failure));
     renameSync(join(runDir, 'lock', 'error.tmp'), join(runDir, 'lock', 'error'));
     process.exit(1);
   }
