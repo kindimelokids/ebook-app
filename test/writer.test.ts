@@ -1126,3 +1126,64 @@ test("AC1: Python's type names as type() prints them (<class 'float'>) are code:
   const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
   assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
 });
+
+// ---- p6-f03-01-write-course-book.m1-gathered.f2-code-in-extras.f1-colon-lines-and-property-reads: Python lines with their colon, JS property reads and comparisons
+
+test('AC1: Hindi Python MCQs whose options are lines with their colon (else:, while True:, except ValueError:, for item in items:, if x > 5:) are accepted in 1 call', async () => {
+  const mcqs = [
+    { question: 'शर्त गलत हो तो कौन सा भाग चलता है?', options: ['else:', 'elif:', 'if:', 'try:'], answer: 0 },
+    { question: 'हमेशा चलने वाला लूप कौन सा है?', options: ['while True:', 'while False:', 'if True:', 'for i in range(0):'], answer: 0 },
+    { question: 'गलत संख्या की त्रुटि कैसे पकड़ते हैं?', options: ['except ValueError:', 'except KeyError:', 'except TypeError:', 'finally:'], answer: 0 },
+    { question: 'सूची की हर चीज़ पर कौन सा लूप चलता है?', options: ['for item in items:', 'while item in items:', 'if item in items:', 'with item as items:'], answer: 0 },
+    { question: 'x पाँच से बड़ा है, यह कैसे जाँचते हैं?', options: ['if x > 5:', 'if x < 5:', 'if x == 5:', 'elif x != 5:'], answer: 0 },
+  ];
+  const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
+  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
+});
+
+/** The review's Python worksheet, one line of code per item: a text may hold no line break (the book schema refuses one first). */
+const pythonBlocks = [
+  ['x = 7', 'if x > 5:', '    print("बड़ा")', 'else:', '    print("छोटा")'],
+  ['n = 0', 'while n < 3:', '    n += 1', 'print(n)'],
+  ['for i in range(5):', '    if i % 2 == 0:', '        continue', '    print(i)'],
+  ['try:', '    x = int("abc")', 'except ValueError:', '    print("गलत संख्या")'],
+];
+
+test('AC1: a Hindi Python worksheet of if/else, while, for/continue and try/except lines is accepted in 1 call', async () => {
+  const worksheet = {
+    title: 'पायथन अभ्यास',
+    instructions: 'हर कोड का आउटपुट लिखें।',
+    items: [
+      ...pythonBlocks.flat().map((label) => ({ kind: 'write', label })),
+      { kind: 'table', columns: ['कोड', 'आउटपुट'], rows: [['print(10 // 3)', ''], ['print(2 ** 3)', '']] },
+    ],
+  };
+  const calls = await chapterCalls(withExtras(worksheet, chapterAnswer('hi', 0).extras.mcqs));
+  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
+});
+
+test('AC1: Hindi JavaScript MCQs whose options are property reads and comparisons (arr.length, Math.PI, a === b, a && b) are accepted in 1 call', async () => {
+  const mcqs = [
+    { question: 'सूची की लंबाई कैसे पढ़ते हैं?', options: ['arr.length', 'arr.size', 'arr.count', 'arr.len'], answer: 0 },
+    { question: 'पाई का मान कहाँ मिलता है?', options: ['Math.PI', 'Math.pi', 'Number.PI', 'Math.E'], answer: 0 },
+    { question: 'सख़्त बराबरी कैसे जाँचते हैं?', options: ['a === b', 'a == b', 'a !== b', 'a != b'], answer: 0 },
+    { question: 'दोनों शर्तें सही हों, यह कैसे लिखते हैं?', options: ['a && b', 'a || b', '!a', 'a ?? b'], answer: 0 },
+    { question: 'कौन सा सबसे बड़ा होने की जाँच है?', options: ['x > y', 'x < y', 'x >= y', 'x <= y'], answer: 0 },
+  ];
+  const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
+  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
+});
+
+test('AC2: English around a colon line, a dotted name or a comparison is still counted: alone in a worksheet, each is refused', async () => {
+  for (const label of [
+    'if you are not sure, write it in the box:',
+    'for each answer you give, explain why:',
+    'The arr.length value is the number of items in the list',
+    'Read Math.PI and write down what it means here',
+    'When a === b is true, the two values are the same',
+    'Use a && b when both of the checks must pass',
+  ]) {
+    const calls = await worksheetCalls([label]);
+    assert.equal(calls.length, 2, `${label} is counted as English`);
+  }
+});
