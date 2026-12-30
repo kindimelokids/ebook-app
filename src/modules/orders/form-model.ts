@@ -109,11 +109,23 @@ export function checkForm(form: FormState, limits: Limits): Problem[] {
   return out;
 }
 
-/** The form as a draft keeps it: the author name trimmed at both ends, a page count typed in a script's own digits in 0-9; the rest as entered. */
-export const asKept = (form: FormState): FormState => {
-  const pages = readPages(form.pages);
-  return { ...form, author: form.author.trim(), pages: pages === null ? form.pages : String(pages) };
+/**
+ * A whole-number page count as the digits entered: in 0-9, without a sign on nothing or the zeros in front. The digits are kept as they
+ * are, not read through `Number`, which would make a count of 309 digits "Infinity" and round one of 17 or more. The check is the linear
+ * one of `readPages`, and the zeros are stripped by a loop: a pattern with `0*` before `\d+` backtracks in quadratic time on raw input.
+ */
+const wholeDigits = (text: string): string | null => {
+  const typed = digitsToAscii(text.trim());
+  if (!/^-?\d+$/.test(typed)) return null;
+  const negative = typed.startsWith('-');
+  let at = negative ? 1 : 0;
+  while (at < typed.length - 1 && typed[at] === '0') at++;
+  const digits = typed.slice(at);
+  return negative && digits !== '0' ? `-${digits}` : digits;
 };
+
+/** The form as a draft keeps it: the author name trimmed at both ends, a page count typed in a script's own digits in 0-9 (every digit kept); the rest as entered. */
+export const asKept = (form: FormState): FormState => ({ ...form, author: form.author.trim(), pages: wholeDigits(form.pages) ?? form.pages });
 
 /** A form as a draft stored it: one stored before the author name was asked (`p6-f02-18`) has an empty one. */
 export const fromStored = (stored: Omit<FormState, 'author'> & { author?: unknown }): FormState => ({

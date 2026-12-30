@@ -289,7 +289,7 @@ test('AC6: a keyword value of the wrong shape is refused by name and path, never
     await assert.rejects(ask({ properties: { a: schema } }), words, JSON.stringify(schema));
     assert.deepEqual(seen, { calls: 0, records: 0 }, JSON.stringify(schema));
   }
-  assert.equal(unsupportedKeyword({ enum: [], required: [], minimum: 0, exclusiveMaximum: 2.5, multipleOf: 0.5, minLength: 0, uniqueItems: false, type: ['string', 'null'] }), null);
+  assert.equal(unsupportedKeyword({ enum: [null], required: [], minimum: 0, exclusiveMaximum: 2.5, multipleOf: 0.5, minLength: 0, uniqueItems: false, type: ['string', 'null'] }), null);
 });
 
 test('AC6: a $ref must point at a place walked as a schema', () => {
@@ -331,4 +331,70 @@ test('AC7: a leap second is accepted only at 23:59:60 UTC', () => {
   ok('2026-12-31T18:59:60-05:00', { format: 'date-time' });
   bad('2026-12-29T10:00:61Z', { format: 'date-time' }, /date-time/);
   ok('2026-12-29T10:00:59Z', { format: 'date-time' });
+});
+
+test('m3 AC1: a cycle through if or through else is refused by name before any call, and a mutant that drops either from SAME_VALUE fails here', async () => {
+  const cycles: Record<string, Record<string, unknown>> = {
+    'if self reference': { if: { $ref: '#' } },
+    'else self reference': { if: { type: 'string' }, else: { $ref: '#' } },
+    'if through $defs': { $defs: { A: { if: { $ref: '#/$defs/A' } } }, $ref: '#/$defs/A' },
+  };
+  for (const [name, schema] of Object.entries(cycles)) {
+    assert.match(unsupportedKeyword(schema) ?? '', /\$ref.*without reaching any data/, name);
+    const { seen, ask } = counted();
+    await assert.rejects(ask(schema), (e: Error) => e.constructor === Error && /\$ref.*without reaching any data/.test(e.message), name);
+    assert.deepEqual(seen, { calls: 0, records: 0 }, name);
+  }
+});
+
+test('m3 AC1: legal recursion that reaches data directly through items, additionalProperties and contains is accepted', () => {
+  const again = { anyOf: [{ type: 'string' }, { $ref: '#' }] };
+  const legal: Record<string, Record<string, unknown>> = {
+    items: { type: 'array', items: again },
+    additionalProperties: { type: 'object', additionalProperties: again },
+    contains: { type: 'array', contains: again },
+  };
+  for (const [name, schema] of Object.entries(legal)) assert.equal(unsupportedKeyword(schema), null, name);
+  ok(['a', ['b', ['c']]], legal.items);
+  bad(['a', [1]], legal.items, /matches none of the allowed/);
+  ok({ k: 'a', j: { m: 'b' } }, legal.additionalProperties);
+  ok([1, ['x']], legal.contains);
+});
+
+test('m3 AC2: enum, type, anyOf and oneOf that no value can satisfy are refused by name before any call, and type null is not read as "null"', async () => {
+  const wrong: [Record<string, unknown>, RegExp][] = [
+    [{ enum: [] }, /enum.*at least one value/],
+    [{ type: [] }, /type.*type name/],
+    [{ anyOf: [] }, /anyOf.*at least one schema/],
+    [{ oneOf: [] }, /oneOf.*at least one schema/],
+    [{ type: null }, /type.*type name/],
+    [{ type: [null] }, /type.*type name/],
+    [{ type: [3] }, /type.*type name/],
+    [{ type: ['string', null] }, /type.*type name/],
+    [{ allOf: [] }, /allOf.*at least one schema/],
+  ];
+  for (const [schema, words] of wrong) {
+    const full = { type: 'object', properties: { k: schema }, required: ['k'] };
+    const refused = unsupportedKeyword(full) ?? '';
+    assert.match(refused, words, JSON.stringify(schema));
+    assert.ok(refused.includes('#/properties/k'), refused);
+    const { seen, ask } = counted();
+    await assert.rejects(ask(full), words, JSON.stringify(schema));
+    assert.deepEqual(seen, { calls: 0, records: 0 }, JSON.stringify(schema));
+  }
+  for (const schema of [{ enum: [null] }, { type: ['null'] }, { type: 'null' }, { anyOf: [true] }, { oneOf: [{ type: 'string' }] }, { required: [] }]) {
+    assert.equal(unsupportedKeyword({ properties: { k: schema } }), null, JSON.stringify(schema));
+  }
+});
+
+test('m3 AC3: 20 chained $defs that each point twice at the next finish at once, so the loopFree memo is needed', () => {
+  const $defs: Record<string, unknown> = {};
+  for (let i = 0; i < 20; i++) $defs[`D${i}`] = i === 19 ? { type: 'string' } : { allOf: [{ $ref: `#/$defs/D${i + 1}` }, { $ref: `#/$defs/D${i + 1}` }] };
+  const schema = { $defs, $ref: '#/$defs/D0' };
+  const start = performance.now();
+  const refused = unsupportedKeyword(schema);
+  const ms = performance.now() - start;
+  assert.equal(refused, null);
+  // With the memo this takes about 2 ms; without it the walk doubles with each level (15.8 s at 20), so 3 s fails it on any host.
+  assert.ok(ms < 3000, `the check took ${Math.round(ms)} ms`);
 });

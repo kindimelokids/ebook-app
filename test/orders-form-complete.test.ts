@@ -4,7 +4,7 @@ import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { connect, close, query } from '../src/modules/db/index.ts';
 import { setup, createOrders } from '../src/modules/orders/index.ts';
-import type { FormState } from '../src/modules/orders/form-model.ts';
+import { asKept, readPages, type FormState } from '../src/modules/orders/form-model.ts';
 import { startTestPg, type TestPg } from './helpers/pg.ts';
 
 let testPg: TestPg;
@@ -165,6 +165,43 @@ test('AC3: a whole number in a script\'s own digits is read as that number, chec
   const bad = (await orders.draft(form({ pages: '५१' }), { userId: 'u1' })) as unknown as Refusal;
   assert.deepEqual(bad.problems, [{ field: 'pages', reason: 'too-many', tier: 'basic', range: [24, 50] }]);
   assert.equal((await rows()).find((r) => r.order_id === bad.orderId)?.form.pages, '51', 'a refused count was kept in a script\'s own digits');
+});
+
+test('m1 AC1: a count too long for a number is kept as the digits entered, not as "Infinity" or a rounded number', async () => {
+  const { orders } = makeOrders();
+  const cases: [string, string][] = [
+    ['9'.repeat(400), '9'.repeat(400)],
+    ['\u096F'.repeat(400), '9'.repeat(400)],
+    ['12345678901234567890', '12345678901234567890'],
+    [' 0012345678901234567890 ', '12345678901234567890'],
+  ];
+  for (const [typed, kept] of cases) {
+    const answer = (await orders.draft(form({ pages: typed }), { userId: 'u1' })) as unknown as Refusal;
+    assert.deepEqual(answer.problems, [{ field: 'pages', reason: 'too-many', tier: 'basic', range: [24, 50] }]);
+    const stored = (await rows()).find((r) => r.order_id === answer.orderId)?.form.pages;
+    assert.equal(stored, kept, `${typed.slice(0, 30)}: kept as ${String(stored).slice(0, 30)}`);
+    assert.equal((await orders.draftOf(answer.orderId, { userId: 'u1' }))?.form.pages, kept);
+  }
+  const zero = (await orders.draft(form({ pages: '-0' }), { userId: 'u1' })) as unknown as Refusal;
+  assert.equal((await rows()).find((r) => r.order_id === zero.orderId)?.form.pages, '0', 'a count of nothing');
+});
+
+test('m1 round 1 High: keeping a page count takes linear time on a long run of zeros, and reads as readPages does', () => {
+  for (const typed of ['0'.repeat(200_000) + 'x', '-' + '0'.repeat(200_000) + '5.', '0'.repeat(200_000) + '\u0967x']) {
+    const started = performance.now();
+    const kept = asKept(form({ pages: typed })).pages;
+    assert.ok(performance.now() - started < 100, `${typed.slice(0, 5)}...: took ${Math.round(performance.now() - started)} ms`);
+    assert.equal(readPages(typed), null);
+    assert.equal(kept, typed, 'what is not a whole number is kept as entered');
+  }
+  const started = performance.now();
+  assert.equal(asKept(form({ pages: '0'.repeat(200_000) + '30' })).pages, '30');
+  assert.equal(asKept(form({ pages: '-' + '0'.repeat(200_000) + '30' })).pages, '-30');
+  assert.ok(performance.now() - started < 100, 'a long count of zeros then digits');
+  for (const [typed, kept] of [['-0', '0'], ['-007', '-7'], ['000', '0'], ['0', '0'], ['\u0966\u0967\u0968', '12'], [' 30 ', '30'], ['30.5', '30.5'], ['', '']]) {
+    assert.equal(asKept(form({ pages: typed })).pages, kept, JSON.stringify(typed));
+    assert.ok(readPages(asKept(form({ pages: typed })).pages) === readPages(typed), `${JSON.stringify(typed)} reads differently once kept`);
+  }
 });
 
 test('AC4: with no reader level chosen the draft carries the type\'s default; a chosen one stays; every extra is kept', async () => {
