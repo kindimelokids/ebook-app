@@ -1187,3 +1187,53 @@ test('AC2: English around a colon line, a dotted name or a comparison is still c
     assert.equal(calls.length, 2, `${label} is counted as English`);
   }
 });
+
+/** Five Hindi MCQs of short questions, with the given options for each. */
+const shortMcqs = (options: string[][]) => options.map((o, i) => ({ question: `प्रश्न ${i + 1}: सही कोड चुनें`, options: o, answer: 0 }));
+
+test('AC1: property reads are code: MCQs whose options are all dotted names are accepted in 1 call', async () => {
+  const mcqs = shortMcqs([
+    ['arr.length', 'arr.size', 'arr.count', 'arr.len'],
+    ['Math.PI', 'Math.pi', 'Number.PI', 'Math.E'],
+    ['str.length', 'str.size', 'str.chars', 'str.len'],
+    ['document.title', 'document.name', 'window.title', 'page.title'],
+    ['user.name', 'user.title', 'person.name', 'user.id'],
+  ]);
+  const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
+  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
+});
+
+test('AC1: comparisons and logical expressions are code: MCQs whose options are all of them are accepted in 1 call', async () => {
+  const mcqs = shortMcqs([
+    ['total === limit', 'total == limit', 'total !== limit', 'total != limit'],
+    ['count >= limit', 'count <= limit', 'count > limit', 'count < limit'],
+    ['ready && valid', 'ready || valid', 'ready ?? valid', 'valid && ready'],
+    ['name === "राम"', 'name == "राम"', 'name !== "राम"', 'name != "राम"'],
+    ['score > 50 && score < 90', 'score >= 50', 'score <= 90', 'score == 70'],
+  ]);
+  const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
+  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
+});
+
+test('AC1: a header keyword is passed over only inside the header: MCQs of for/while headers with word names are accepted in 1 call', async () => {
+  const mcqs = shortMcqs([
+    ['for item in items:', 'for name in names:', 'for row in rows:', 'for word in words:'],
+    ['while item in items:', 'while name in names:', 'while row in rows:', 'while word in words:'],
+    ['for item in items:', 'while item in items:', 'if item in items:', 'with item as items:'],
+    ['for name in names:', 'while name in names:', 'if name in names:', 'with name as names:'],
+    ['for row in rows:', 'while row in rows:', 'if row in rows:', 'with row as rows:'],
+  ]);
+  const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
+  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
+});
+
+test('AC2: a string literal stays as written: a dotted file name inside one is not a property read, and its English is counted', async () => {
+  const calls = await worksheetCalls(['open("notes.txt")', 'open("report.csv")', 'open("summary.doc")']);
+  assert.equal(calls.length, 2);
+});
+
+test('AC1: Hindi in a string literal inside a comparison still counts', async () => {
+  const worksheet = { title: 'Quiz', items: [{ kind: 'write', label: 'name === "राम"' }, { kind: 'write', label: 'city !== "दिल्ली"' }] };
+  const calls = await chapterCalls(withExtras(worksheet, chapterAnswer('hi', 0).extras.mcqs));
+  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
+});
