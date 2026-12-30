@@ -177,7 +177,7 @@ test('AC15: every conditional that draws words is reached, and its words were se
    * as is). Searched part by part, in order, in one pass, so a key never seen that starts with a `{name}` (p6-f02-17's "{total} of {done}"
    * order) does not make a pattern of lazy wildcards backtrack for hours.
    */
-  const partsOf = (key: Key) => t(key, 'hi').split(/\{\w+\}/).filter(Boolean);
+  const partsOf = (key: Key) => t(key, 'hi').split(/\{\w+\}/).map((p) => p.trim()).filter(Boolean);
   const inOrder = (text: string, parts: string[]) => {
     let at = 0;
     for (const part of parts) {
@@ -187,10 +187,11 @@ test('AC15: every conditional that draws words is reached, and its words were se
     }
     return true;
   };
-  /** How often the key's words stand on one line of the page's own text: its parts in order, a filled-in value between them. */
-  const timesOnPage = (key: Key, text: string) => {
+  /** How often the key's words stand on a page: its parts in order, on one line, a filled-in value between them, in the text shown and in the text of a step not shown. */
+  const timesOnPage = (key: Key, seen: Seen[]) => {
     const parts = partsOf(key).map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-    return [...text.matchAll(new RegExp(parts.join('[^\\n]*?'), 'g'))].length;
+    const words = new RegExp(parts.join('[^\\n]*?'), 'g');
+    return seen.filter((s) => s.where === 'text' || s.where === 'not shown').reduce((n, s) => n + [...s.text.matchAll(words)].length, 0);
   };
   /**
    * Whether a key's Hindi words were seen on one reading of one page (a drive's reading is one state of one page, not the words of every
@@ -200,7 +201,7 @@ test('AC15: every conditional that draws words is reached, and its words were se
     readings.some((x) =>
       READS_AS_ALWAYS_DRAWN[key] === undefined
         ? inOrder(x.seen.map((s) => s.text).join('\n'), partsOf(key))
-        : x.seen.filter((s) => s.where === 'text').some((s) => timesOnPage(key, s.text) > 1),
+        : timesOnPage(key, x.seen) > 1,
     );
   const unseen = entries.filter((e) => !wasSeen(e.key)).map((e) => `${e.where} shows "${e.key}", never seen`);
   assert.deepEqual([...new Set(unseen)], [], 'a conditional the drive does not reach: drive it, or fix test/helpers/explore.ts');
