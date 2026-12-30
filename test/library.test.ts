@@ -406,3 +406,117 @@ test('p6-f08-12 AC4: the owner\'s version whose file is gone from storage answer
 test('p6-f08-12 AC1: library\'s index exports screenPdf', () => {
   assert.equal(typeof (library as Record<string, unknown>).screenPdf, 'function');
 });
+
+// p6-f03-02.m1-gathered AC1-AC4, written first: the races against dropUnmade, the cleanup that fails, version 1's profile, the insert that fails.
+test('m1 AC1: a save queued on the book\'s lock while dropUnmade removes the book answers sealed, and removes the file it put', async () => {
+  const bookId = await newBook();
+  let entered!: () => void;
+  const inside = new Promise<void>((r) => (entered = r));
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const dropping = tx(async () => {
+    const answer = await library.dropUnmade(bookId);
+    entered();
+    await gate;
+    return answer;
+  });
+  await inside;
+  const saving = add(bookId);
+  await waitForLockWaiter();
+  assert.equal(puts.length, 1, 'the save found the book open, put its file and now waits for the lock');
+  release();
+  assert.equal(await dropping, 'dropped');
+  assert.deepEqual(await saving, { sealed: true });
+  assert.equal((await rows('library_versions')).length, 0);
+  assert.equal(filesOnDisk(), 0);
+});
+
+test('m1 AC1: dropUnmade takes the book\'s row lock: it waits for a save in flight and then answers has-version, never deleting a book a version is joining', async () => {
+  const bookId = await newBook();
+  await probe.query('begin');
+  await probe.query('select 1 from library_books where book_id = $1 for update', [bookId]);
+  const dropping = tx(() => library.dropUnmade(bookId));
+  await waitForLockWaiter();
+  await probe.query(
+    `insert into library_versions (version_id, book_id, number, content, check_record, origin, made_from, created_at, origin_job, origin_attempt)
+     values ('v-just-kept', $1, 1, '{}'::jsonb, null, 'order', null, $2, 'job-1', 1)`,
+    [bookId, CREATED_AT],
+  );
+  await probe.query('commit');
+  assert.equal(await dropping, 'has-version');
+  assert.equal((await rows('library_books')).length, 1);
+  assert.equal((await rows('library_versions')).length, 1);
+});
+
+/** Connects the store again with a `remove` that always fails. */
+const failingRemove = () => {
+  blobs.close();
+  const inner = blobs.localFolder(dir);
+  blobs.connect({
+    ...inner,
+    async remove() {
+      throw new Error('the store refused the removal');
+    },
+  });
+};
+
+test('m1 AC2: a cleanup removal that fails leaves a record of the file, and the answer is still the one the save earned', async () => {
+  const bookId = await newBook();
+  failingRemove();
+  assert.deepEqual(await add(bookId, { rev: 1 }), { refused: true, rule: 'disclaimer' });
+  assert.equal(filesOnDisk(), 1, 'the file the store would not remove is still there');
+  const strays = await rows('library_stray_files');
+  assert.equal(strays.length, 1);
+  assert.equal(strays[0].blob_key, puts[0].key);
+  assert.match(String(strays[0].reason), /the store refused the removal/);
+});
+
+test('m1 AC2: a failed cleanup never turns a kept version into an error: the run that lost the race still answers the version kept', async () => {
+  const bookId = await newBook();
+  await probe.query('begin');
+  await probe.query('select 1 from library_books where book_id = $1 for update', [bookId]);
+  const runs = [add(bookId, { text: 'a' }), add(bookId, { text: 'b' })];
+  try {
+    await waitForLockWaiters(2);
+    failingRemove();
+  } finally {
+    await probe.query('commit');
+  }
+  const answers = await Promise.all(runs);
+  assert.ok('versionId' in answers[0]);
+  assert.deepEqual(answers[0], answers[1]);
+  assert.equal((await rows('library_versions')).length, 1);
+  assert.equal((await rows('library_stray_files')).length, 1, 'the loser\'s file is recorded');
+  assert.equal(filesOnDisk(), 2);
+});
+
+test('m1 AC2: a cleanup that works records nothing', async () => {
+  const bookId = await newBook();
+  await add(bookId, { rev: 1 });
+  assert.equal(filesOnDisk(), 0);
+  assert.equal((await rows('library_stray_files')).length, 0);
+});
+
+test('m1 AC3: a version 1 whose profile is not the profile stored on the book is refused naming the rule, and keeps nothing', async () => {
+  const bookId = await newBook();
+  const other = sampleContent('en');
+  other.profile = { ...other.profile, topic: 'A different topic' };
+  assert.deepEqual(await add(bookId, { body: other }), { refused: true, rule: 'profile' });
+  assert.equal((await rows('library_versions')).length, 0);
+  assert.equal(filesOnDisk(), 0, 'the file it put is removed');
+  const reordered = sampleContent('en');
+  reordered.profile = Object.fromEntries(Object.entries(reordered.profile).reverse());
+  const ok = await add(bookId, { originRef: ref('job-2'), body: reordered });
+  assert.ok('number' in ok && ok.number === 1, 'the same profile with its keys in another order is the same profile');
+});
+
+test('m1 AC4: a file put by a save whose locked step throws after the put is removed, and no version is kept', async () => {
+  const bookId = await newBook();
+  await query(`create function library_test_fail() returns trigger language plpgsql as $$ begin raise exception 'the connection dropped'; end $$`);
+  await query('create trigger library_test_fail before insert on library_files for each row execute function library_test_fail()');
+  await assert.rejects(() => add(bookId), /the connection dropped/);
+  assert.equal(puts.length, 1, 'the file was put before the failure');
+  assert.equal(filesOnDisk(), 0, 'and removed after it');
+  assert.equal((await rows('library_versions')).length, 0);
+  assert.equal((await rows('library_stray_files')).length, 0);
+});
