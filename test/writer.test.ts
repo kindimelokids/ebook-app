@@ -1237,3 +1237,84 @@ test('AC1: Hindi in a string literal inside a comparison still counts', async ()
   const calls = await chapterCalls(withExtras(worksheet, chapterAnswer('hi', 0).extras.mcqs));
   assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
 });
+
+// ---- round 1 of the card: a header is code only when its body is empty, has a strong mark with no English function word, or is a Python shape
+
+test('AC2 (round 1 High 1): a worksheet of English pseudocode headers for a Hindi book is refused', async () => {
+  const worksheet = {
+    title: 'छद्म कोड अभ्यास',
+    instructions: 'हर पंक्ति को पायथन में लिखें।',
+    items: ['for each number in the list:', 'if the number is not in the set:', 'if the value is not a number:', 'else:', 'while the list is not empty:', 'for each object in this array:'].map((label) => ({ kind: 'write', label })),
+  };
+  const calls = await chapterCalls(withExtras(worksheet, chapterAnswer('hi', 0).extras.mcqs));
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].prompt, /the extras\.worksheet is not in Hindi/);
+});
+
+test('AC2 (round 1 High 1): Hindi MCQs whose options are English pseudocode headers are refused', async () => {
+  const mcqs = [
+    { question: 'खाली सूची की जाँच कैसे लिखें?', options: ['if the list is empty:', 'if the list is full:'], answer: 0 },
+    { question: 'सूची में संख्या न हो तो?', options: ['if the number is not in the list:', 'if the number is in the list:'], answer: 0 },
+    { question: 'कौन सा लूप सही है?', options: ['while the string is not a number:', 'while the string is a number:'], answer: 0 },
+    { question: 'नई स्ट्रिंग के साथ क्या करें?', options: ['with the new string:', 'with the old string:'], answer: 0 },
+    { question: 'हर नई वस्तु के लिए?', options: ['for each new object:', 'for each old object:'], answer: 0 },
+  ];
+  const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].prompt, /the extras\.mcqs is not in Hindi/);
+});
+
+/** English clauses that start with a Python keyword and end in a colon: the review found each dropped whole. */
+const englishHeaders = [
+  'if the number is not in the list:',
+  'for each new object in this array:',
+  'if the string is not a number:',
+  'while the range is not set:',
+  'with a friend, discuss this:',
+  'if you can, try it yourself:',
+  'else if nothing matches:',
+  'if a and b are equal:',
+  'try again later:',
+  'for each number in the list:',
+  'if the number is not in the set:',
+  'if the value is not a number:',
+  'while the list is not empty:',
+  'for each object in this array:',
+  'if the list is empty:',
+  'while the string is not a number:',
+  'with the new string:',
+  'for each new object:',
+  'if the score is above 50:',
+  'if you have 2 minutes, read it again:',
+  'for every list, check the first item:',
+  'while it is True, keep going:',
+];
+
+test('AC2 (round 1 High 1): each English header is counted: alone in a worksheet, it is refused', async () => {
+  for (const label of englishHeaders) {
+    const calls = await chapterCalls(withExtras({ items: [{ kind: 'write', label }] }, chapterAnswer('hi', 0).extras.mcqs));
+    assert.equal(calls.length, 2, `${label} is counted as English`);
+  }
+});
+
+test('AC1 (round 1 High 1): Python headers with a strong mark or in a Python shape are still code: alone in a worksheet, each is accepted', async () => {
+  for (const label of [
+    'else:', 'try:', 'finally:', 'if x > 5:', 'while n < 3:', 'if i % 2 == 0:', 'for i in range(5):', 'while True:', 'if x is not None:',
+    'except ValueError:', 'except ValueError as error:', 'except Exception:', 'for item in items:', 'for key, value in pairs:', 'with open("डेटा") as f:',
+    'with lock as held:', 'if item in items:', 'while item in items:', 'if a > b:', 'elif score >= 50:', 'def greet(name):', 'class Student:',
+  ]) {
+    const calls = await chapterCalls(withExtras({ title: 'अभ्यास', items: [{ kind: 'write', label }] }, chapterAnswer('hi', 0).extras.mcqs));
+    assert.equal(calls.length, 1, `${label} is code`);
+  }
+});
+
+test('AC2 (round 1 Low 2): sentences joined by a full stop with no space are English, not property reads; a known global is still code', async () => {
+  for (const label of ['Hello.World', 'Done.Next.Finish', 'I.e.Explain.Why', 'Step one.Step two']) {
+    const calls = await chapterCalls(withExtras({ items: [{ kind: 'write', label }] }, chapterAnswer('hi', 0).extras.mcqs));
+    assert.equal(calls.length, 2, `${label} is counted as English`);
+  }
+  for (const label of ['Math.PI', 'Math.E', 'JSON.Parse', 'Object.Keys', 'console.log', 'os.path', 'sys.argv', 'Number.MAX_VALUE']) {
+    const calls = await chapterCalls(withExtras({ title: 'अभ्यास', items: [{ kind: 'write', label }] }, chapterAnswer('hi', 0).extras.mcqs));
+    assert.equal(calls.length, 1, `${label} is code`);
+  }
+});
