@@ -4,7 +4,7 @@ import type { CaseHeadingSet, Problem, SectionList, SectionsType, ValidateResult
 
 export { versionTime } from './version-time.ts';
 export { schemaProblem, schemaProblems, strictSchema, unsupportedKeyword } from './schema-check.ts';
-export type { BookContent, BookType, CaseHeadingSet, SectionsType, JsonSchema, Kind, Part, PartRef, Problem, Profile, ProfileType, SectionList, ValidateResult } from './types.ts';
+export type { BookContent, BookType, CaseHeadingSet, SectionsType, JsonSchema, Kind, Part, PartRef, Problem, Profile, ProfileType, SectionList, StoryRef, ValidateResult } from './types.ts';
 
 type Json = Record<string, any>;
 
@@ -18,15 +18,20 @@ const contentSchema: Json = { $ref: '#/$defs/BookContent', $defs: bookSchema.$de
  * A chapter's parts in the order the book shows them: a Course chapter's (feature-05 §B: opener, sections, summary, extras), a case
  * book's (§C, AC11: its title in a bar on the first case page, its cases, then its extras), and a how-to's (§D, AC14: its title, what you
  * will achieve, what you need, the numbered steps, common mistakes, how to check it worked, then its extras). `HowToBody`'s chapters hold
- * these keys, in this order.
+ * these keys, in this order. A picture book has no chapters: its body is its story parts, then "Let's talk and play" (§E, AC15-AC17), which
+ * is `null` when no extras were ordered.
  */
 const SECTIONS: Record<SectionsType, SectionList> = {
   course: ['title', 'intro', 'openerImage', 'sections', 'summary', 'extras'],
   'reference-case-book': ['titleBar', 'cases', 'extras'],
   'how-to-guide': ['title', 'achieve', 'needs', 'steps', 'mistakes', 'check', 'extras'],
+  'picture-book': ['parts', 'letsTalkAndPlay'],
 };
 
 export const sectionsOf = (type: SectionsType): SectionList => SECTIONS[type];
+
+/** A picture book's story part in the order the book shows it (feature-05 AC15): its title, on its first page, then its pages. */
+export const storyPartSectionsOf = (): SectionList => ['title', 'pages'];
 
 /**
  * A case's seven parts, by its book's heading set, in the order the case page shows them (feature-05 AC13): medical Complaints, Diagnosis,
