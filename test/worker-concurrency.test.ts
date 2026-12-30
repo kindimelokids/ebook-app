@@ -20,8 +20,10 @@ type Env = Record<string, string | undefined>;
 const KEY = 'sk-test-not-a-real-key';
 /** Chapters in the fake outline: with the back cover, 8 parts written, more than either concurrency tested. */
 const CHAPTERS = 7;
-/** How long the fake AI takes to write a part, so the parts under way overlap. */
+/** How long a part the fake AI writes stays under way once the barrier lets it go, so a part begun beyond the concurrency is seen. */
 const WRITE_MS = 150;
+/** The most a part waits at the barrier for the others: a concurrency below the one expected shows as a lower peak, not a hang. */
+const BARRIER_MS = 5_000;
 
 const folders: string[] = [];
 const folder = (files: Record<string, string> = {}): string => {
@@ -45,9 +47,11 @@ after(async () => {
 
 /**
  * A text AI provider answering as the writer and the judge expect (`worker-entry.test.ts`'s `fakeProvider`), with an outline of
- * `CHAPTERS` chapters. Each chapter and the back cover take `WRITE_MS`; `peak` is the most of them under way at once.
+ * `CHAPTERS` chapters. `peak` is the most chapters and back covers under way at once. A barrier holds each of them until `expected`
+ * are under way (or `BARRIER_MS` has passed), so parts that reach the AI one after another, each after its own database step, still
+ * meet; then each takes `WRITE_MS` more, in which a part begun beyond the concurrency would raise the peak above `expected`.
  */
-function fakeProvider() {
+function fakeProvider(expected: number) {
   let writing = 0;
   const seen = { peak: 0 };
   const fetch = (async (_url: unknown, init: { body: string }) => {
@@ -64,6 +68,8 @@ function fakeProvider() {
           : backCoverAnswer('en');
     if (!judge && !outline) {
       seen.peak = Math.max(seen.peak, ++writing);
+      const until = Date.now() + BARRIER_MS;
+      while (seen.peak < expected && Date.now() < until) await new Promise((r) => setTimeout(r, 10));
       await new Promise((r) => setTimeout(r, WRITE_MS));
       writing--;
     }
@@ -73,9 +79,12 @@ function fakeProvider() {
   return { fetch, seen };
 }
 
-/** Starts a worker on the test's database with `settings` added, runs one order job to its end, and answers the most parts written at once. */
-async function peakWrites(settings: Env): Promise<number> {
-  const ai = fakeProvider();
+/**
+ * Starts a worker on the test's database with `settings` added, runs one order job to its end, and answers the most parts written at
+ * once, the fake AI's barrier waiting for `expected` of them.
+ */
+async function peakWrites(settings: Env, expected: number): Promise<number> {
+  const ai = fakeProvider(expected);
   // The stub Typst draws 2 pages; this render answers N pages, so the book fits at once.
   const render = async (content: Record<string, any>) => ({ bytes: new TextEncoder().encode('%PDF-1.7 fake'), pages: content.profile.pagesOrdered, overflows: [] });
   const worker = await startWorker(
@@ -103,11 +112,11 @@ async function peakWrites(settings: Env): Promise<number> {
 }
 
 test('m6 AC1: with GENERATION_CONCURRENCY=3 the worker\'s generation writes 3 parts at a time', { timeout: 180_000 }, async () => {
-  assert.equal(await peakWrites({ GENERATION_CONCURRENCY: '3' }), 3);
+  assert.equal(await peakWrites({ GENERATION_CONCURRENCY: '3' }, 3), 3);
 });
 
 test('m6 AC1: with no GENERATION_CONCURRENCY the worker\'s generation writes 6 parts at a time', { timeout: 180_000 }, async () => {
-  assert.equal(await peakWrites({}), 6);
+  assert.equal(await peakWrites({}, 6), 6);
 });
 
 /** A TCP server standing for the database: it counts the connections made to it and answers none. */
@@ -130,18 +139,25 @@ async function countingServer(): Promise<{ url: string; connections: () => numbe
   };
 }
 
+/** How long a start-up may take to refuse a bad setting: one that does not refuse hangs on the server above, which answers nothing. */
+const REFUSAL_MS = 5_000;
+
 for (const bad of ['0', '-1', '2.5', 'six']) {
-  test(`m6 AC2: GENERATION_CONCURRENCY=${bad} stops the worker at start-up, naming the setting, before the database is connected`, { timeout: 30_000 }, async () => {
+  test(`m6 AC2: GENERATION_CONCURRENCY=${bad} stops the worker at start-up, naming the setting, before the database is connected`, { timeout: 20_000 }, async () => {
     const server = await countingServer();
+    let timer: NodeJS.Timeout | undefined;
     try {
-      await assert.rejects(
-        startWorker({ APP_MODE: 'local', ...stubRender(), DATABASE_URL: server.url, IMAGE_PROVIDER: 'placeholder', LOCAL_BLOB_DIR: folder(), GENERATION_CONCURRENCY: bad }, { engineSha256: stubTypstSha256() }),
-        (e: Error) => /GENERATION_CONCURRENCY/.test(e.message) && e.message.includes(`"${bad}"`),
-      );
+      const start = startWorker({ APP_MODE: 'local', ...stubRender(), DATABASE_URL: server.url, IMAGE_PROVIDER: 'placeholder', LOCAL_BLOB_DIR: folder(), GENERATION_CONCURRENCY: bad }, { engineSha256: stubTypstSha256() });
+      const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(`the worker did not refuse within ${REFUSAL_MS} ms`)), REFUSAL_MS)));
+      await assert.rejects(Promise.race([start, late]), (e: Error) => /GENERATION_CONCURRENCY/.test(e.message) && e.message.includes(`"${bad}"`));
       assert.throws(() => db.inTx(), /not connected/, 'the worker connected the database before it read GENERATION_CONCURRENCY');
       assert.equal(server.connections(), 0, 'the worker opened a connection to the database before it read GENERATION_CONCURRENCY');
     } finally {
+      clearTimeout(timer);
+      // A start that did not refuse is still connected, hanging on the server: the server drops its connections first, so the pool's
+      // pending ones fail and it closes, and the next case starts on no database.
       await server.close();
+      await db.close();
     }
   });
 }
