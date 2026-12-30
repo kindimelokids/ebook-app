@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { get, put, remove } from '../blob-store/index.ts';
 import { schemaProblem, type BookContent, type Profile } from '../book-model/index.ts';
-import { migrate, query, tx } from '../db/index.ts';
+import { inTx, migrate, query, tx } from '../db/index.ts';
 
 // Not `new URL('./migrations', import.meta.url)`: the bundler reads that as an asset to resolve, and a folder is none.
 const migrations = join(dirname(fileURLToPath(import.meta.url)), 'migrations');
@@ -66,7 +66,8 @@ const keptFor = async (bookId: string, { jobId, attempt }: OriginRef): Promise<{
  * the file is put first, outside any lock, under a key no file has had; then one short `db.tx` takes the book's row lock and, in
  * statements of its own after the lock is granted, reads the seals, the versions and the revision, so what committed while it waited counts.
  * Repeated with the same `originRef` it answers the version kept and puts nothing; a sealed job keeps nothing. A file this call put and
- * did not keep is removed.
+ * did not keep is removed; one the store will not remove is recorded with the book's user, read before the put, so the user's erasure
+ * finds it even after the book is dropped.
  */
 export async function addVersion(
   bookId: string,
@@ -83,10 +84,11 @@ export async function addVersion(
   const already = await keptFor(bookId, originRef);
   if (already) return already;
   const [open] = await query(
-    'select (select count(*) from library_books where book_id = $1) as books, (select count(*) from library_seals where book_id = $1 and job_id = $2) as seals',
+    'select (select user_id from library_books where book_id = $1) as user_id, (select count(*) from library_seals where book_id = $1 and job_id = $2) as seals',
     [bookId, originRef.jobId],
   );
-  if (Number(open.books) === 0 || Number(open.seals) > 0) return { sealed: true };
+  if (open.user_id === null || Number(open.seals) > 0) return { sealed: true };
+  const userId = String(open.user_id);
 
   const key = `${bookId}/${randomUUID()}.pdf`;
   if ((await put(PREFIX, key, files.screenPdf, { cacheMaxAge: CACHE_MAX_AGE })) !== 'created') throw new Error(`The key ${key} was already used, which no key may be.`);
@@ -117,21 +119,22 @@ export async function addVersion(
     });
     return answer;
   } finally {
-    if (!kept) await removeOrRecord(key);
+    if (!kept) await removeOrRecord(key, userId);
   }
 }
 
 /**
- * Removes a file this save put and did not keep. If the store will not, the key goes into `library_stray_files` and the save still
+ * Removes a file this save put and did not keep. If the store will not, the key and the book's user go into `library_stray_files`
+ * (the user, because the book may be dropped before erasure: `eraseStrayFiles`) and the save still
  * answers what it earned: a failed cleanup never turns a kept version (a repeat's, or the winner's of a race) into an error. If the
  * record cannot be written either, the key and both errors go to the log, the last place left.
  */
-async function removeOrRecord(key: string): Promise<void> {
+async function removeOrRecord(key: string, userId: string): Promise<void> {
   try {
     await remove(PREFIX, key);
   } catch (removal) {
     try {
-      await query('insert into library_stray_files (blob_key, reason) values ($1, $2) on conflict do nothing', [key, String(removal instanceof Error ? removal.message : removal)]);
+      await query('insert into library_stray_files (blob_key, reason, user_id) values ($1, $2, $3) on conflict do nothing', [key, String(removal instanceof Error ? removal.message : removal), userId]);
     } catch (recording) {
       console.error(`library: the file ${key} was put and not kept, and neither its removal nor a record of it succeeded:`, removal, recording);
     }
@@ -152,6 +155,31 @@ export async function seal(bookId: string, jobId: string): Promise<{ kept: strin
     await query('insert into library_seals (book_id, job_id) values ($1, $2) on conflict do nothing', [bookId, jobId]);
     return { sealed: true } as const;
   });
+}
+
+/**
+ * For the erasure of `userId`: removes every file `library_stray_files` records for the user's books, dropped books included, and each
+ * row once its file is gone. Outside any `db.tx` (rule 9), as it calls the store. A row whose file the store still will not remove is kept,
+ * the one record of that file, and the call fails after trying every row, so the erasure step runs it again.
+ */
+export async function eraseStrayFiles(userId: string): Promise<{ removed: number }> {
+  if (inTx()) throw new Error('eraseStrayFiles runs outside any db.tx (module map rule 9): it removes files from the store.');
+  const strays = await query('select blob_key from library_stray_files where user_id = $1 order by blob_key', [userId]);
+  let removed = 0;
+  const failures: string[] = [];
+  for (const { blob_key } of strays) {
+    const key = String(blob_key);
+    try {
+      await remove(PREFIX, key);
+    } catch (error) {
+      failures.push(`${key}: ${error instanceof Error ? error.message : String(error)}`);
+      continue;
+    }
+    await query('delete from library_stray_files where blob_key = $1', [key]);
+    removed += 1;
+  }
+  if (failures.length) throw new Error(`library: ${failures.length} stray file(s) of the user could not be removed and are still recorded: ${failures.join('; ')}`);
+  return { removed };
 }
 
 /** In the caller's `db.tx`: removes a book with no version, with its seals. Answers rather than fails, so the caller's refund still commits. */
