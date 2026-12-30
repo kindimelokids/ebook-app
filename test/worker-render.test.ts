@@ -6,7 +6,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -216,6 +216,7 @@ test('AC2 (17c.m1 Low 3): the started worker\'s render runs the Typst at RENDER_
   try {
     const made = await worker.render(english(), 'screen', { costRef: { bookId: 'book-recording', jobId: 'job-1', attempt: 1 } });
     assert.equal(made.pages, 2);
+    assert.ok(existsSync(log), 'the binary at RENDER_TYPST_PATH was never run: render is not the Typst adapter');
     const calls = readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as string[]);
     for (const verb of ['compile', 'eval']) {
       const call = calls.find((args) => args[0] === verb);
