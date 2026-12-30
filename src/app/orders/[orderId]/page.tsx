@@ -23,9 +23,9 @@ export default async function OrderPage({ params }: { params: Promise<{ orderId:
   const { user, lang } = await pageContext();
   if (!user) redirect(`/sign-in?next=${encodeURIComponent(`/orders/${orderId}`)}`);
   const { orders } = await composition();
-  const view = await orders.order(orderId);
-  if (view === null || view.userId !== user.userId) {
-    if (view === null && (await orders.draftOf(orderId, { userId: user.userId }))) redirect(`/new?order=${encodeURIComponent(orderId)}`);
+  const view = await orders.order(orderId, { userId: user.userId });
+  if (view === null) {
+    if (await orders.draftOf(orderId, { userId: user.userId })) redirect(`/new?order=${encodeURIComponent(orderId)}`);
     notFound();
   }
   return (

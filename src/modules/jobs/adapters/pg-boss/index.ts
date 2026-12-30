@@ -83,6 +83,12 @@ export function createPgBossJobs({ now, role, pollingIntervalSeconds, retryDelay
     const have = await boss.getQueue(name);
     const same = have !== null && Object.entries(want).every(([k, v]) => ((have as unknown as Record<string, unknown>)[k] ?? null) === v);
     if (!same) await boss.updateQueue(name, want);
+    // pg-boss copies the queue's dead letter onto an entry when it is inserted, so an entry already waiting keeps the old one
+    // and would end `failed` with no copy and no last step. Entries that have not ended follow the queue.
+    await query(
+      `update pgboss.job set dead_letter = $2 where name = $1 and state in ('created', 'retry', 'active') and dead_letter is distinct from $2`,
+      [name, want.deadLetter],
+    );
   }
 
   /** Tells the owner, once per key in this process, through the alert the caller gave; with none, the log is the only trace. A failing alert never stops the retries. */

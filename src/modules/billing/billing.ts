@@ -186,6 +186,15 @@ export async function createBilling({ now, jobs, catalog, provider, messaging, c
     return reply(200, 'failed');
   }
 
+  /** `db.inTx` throws when no pool is open; with none open there is no transaction of the caller's either. */
+  function inCallersTx(): boolean {
+    try {
+      return inTx();
+    } catch {
+      return false;
+    }
+  }
+
   /**
    * 2xx for an event handled or already recorded; 400 for one malformed or not the provider's; 500 when it must be sent
    * again, with nothing of it recorded. Never throws, except inside the caller's own `db.tx`: there a 500 would leave the
@@ -197,7 +206,7 @@ export async function createBilling({ now, jobs, catalog, provider, messaging, c
       if (!event) return reply(400, 'not an event of this provider');
       return await tx(() => apply(event));
     } catch (e) {
-      if (inTx()) throw e;
+      if (inCallersTx()) throw e;
       console.error('billing: a provider event could not be recorded; the provider will send it again:', e);
       return reply(500, 'the event could not be recorded; send it again');
     }

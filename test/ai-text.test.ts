@@ -236,6 +236,8 @@ test('the judge purpose is its own purpose, and its schema asks for four scores 
   for (const bad of [{ ...answer, simplicity: 0 }, { ...answer, accuracy: 6 }, { ...answer, repetition: 2.5 }, { ...answer, kinds: ['dental'] }, { ...answer, reason: '' }, { ...answer, extra: 1 }]) {
     assert.notEqual(schemaProblem(bad, judgeSchema), null, JSON.stringify(bad));
   }
+  assert.notEqual(schemaProblem({ ...answer, kinds: ['medical', 'medical'] }, judgeSchema), null, 'a kind named twice is refused');
+  assert.equal(schemaProblem({ ...answer, kinds: ['medical', 'legal', 'financial'] }, judgeSchema), null);
 });
 
 test('the judge fake answers every chapter with top scores and no kind, and an answer the judge schema accepts', async () => {

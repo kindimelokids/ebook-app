@@ -20,7 +20,7 @@ Needs Node 22 or later and Google Chrome. Nothing to install.
 
 ### Choosing the AI
 
-Set these in `ebook-app/.env.local`; a variable set in the shell wins. Only `src/ai-config.js` holds the presets.
+Set these in `ebook-app/.env.local`; a variable set in the shell wins. A `# comment` after a value (a space, then `#`) is ignored. Only `src/ai-config.js` holds the presets.
 
 | Variable | Means | Default |
 |---|---|---|
@@ -94,9 +94,16 @@ Not fixed here: damping the correction, or measuring the writer's miss on "more"
 - **One more render** then prints the page numbers in the contents, which are known only after layout. It fails the book if the
   count moves. So a book takes 2 or 3 Chrome runs.
 - **A miss is shown** on the page and in the record; the command line exits with 2.
+- **A failed book still costs, and is recorded.** When one chapter fails, no further call starts, the calls already running
+  are waited for, and only then is the record written, so its tokens and cost cover every call that was billed.
+- **A reload keeps the book.** The page asks the server for the latest book (`GET /books`) and follows it again: still being
+  made, or ready to download. A server restart forgets the books; the PDFs stay in `demo/out/`.
+- **Added sections may repeat a topic.** When a chapter is grown to fit, the new sections are asked to cover what the chapter
+  does not, but nothing checks that they do: in the 120-page proof book chapter 4 has "Opening, middle, close" and later
+  "Opening with clarity". The repeated text counts towards the pages, as the 120-page overshoot above already shows.
 
 Measured 2026-12-27 on a MacBook Air with sample text (`npm run calibrate 2`): **30 of 30 books in N to N+2**, over the 3 sizes, a writer that
-misses every chapter by −25, −15, 0, +15 or +25%, ±15% noise on top, and 2 seeds. How far Claude really misses is unknown until the proof books run.
+misses every chapter by −25, −15, 0, +15 or +25%, ±15% noise on top, and 2 seeds. How far a real writer misses is in the proof-book table above (DeepSeek's first drafts ran at about 0.6 of the target); Claude's miss has not been measured.
 
 ## Where this differs from the card
 

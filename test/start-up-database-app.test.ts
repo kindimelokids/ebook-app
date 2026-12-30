@@ -1,8 +1,8 @@
 // p6-f02-05a AC4-AC5, written first: the running app gets its database at start-up, and the test helper leaves none behind.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -58,6 +58,8 @@ test('AC5: a DATABASE_URL in the developer\'s shell is never reached: the app wr
  * The app makes its folder in `tmpdir()`, which is shared with every other session on the machine, so the attempt runs with `TMPDIR`
  * pointing at a folder only this call uses: what it holds afterwards is what this app left, whatever other sessions create or remove
  * in the shared one. `during` runs while the app tries to start.
+ * The check is only worth anything if the app's folder was made in `own`: a poll sees it there while the app is starting, so a helper
+ * that read `tmpdir()` before `TMPDIR` was set, or ignored it, fails here instead of leaving `own` empty for the wrong reason.
  */
 async function assertRefusedAndClean(during: () => void = () => {}): Promise<void> {
   const other = await startTestPg();
@@ -66,9 +68,18 @@ async function assertRefusedAndClean(during: () => void = () => {}): Promise<voi
   try {
     const port = Number(new URL(other.url).port);
     process.env.TMPDIR = own;
+    let madeInOwn = false;
+    const watch = setInterval(() => {
+      if (readdirSync(own).some((name) => name.startsWith('ebook-app-pg-'))) madeInOwn = true;
+    }, 5);
     const attempt = startApp({ APP_MODE: 'local', LOCAL_PG_PORT: String(port) });
     during();
-    await assert.rejects(attempt, /app exited with \d+[\s\S]*LOCAL_PG_PORT/);
+    try {
+      await assert.rejects(attempt, /app exited with \d+[\s\S]*LOCAL_PG_PORT/);
+    } finally {
+      clearInterval(watch);
+    }
+    assert.ok(madeInOwn, 'the app\'s temporary folder was never made inside the folder the run gave it: the check below proves nothing');
     assert.deepEqual(await tables(other.url), []);
     assert.deepEqual(readdirSync(own), [], 'the app that did not start left its temporary folder');
   } finally {
@@ -83,12 +94,49 @@ test('AC4: a server on LOCAL_PG_PORT with another folder\'s data stops the app f
   await assertRefusedAndClean();
 });
 
-test('p6-f02-05a AC1: another session\'s ebook-app-pg-* folders appearing meanwhile do not fail the check', { timeout: 150_000 }, async () => {
-  const foreign = join(tmpdir(), `ebook-app-pg-foreign-${process.pid}`);
+/**
+ * A second process that calls the real `startApp` over and over in the machine's shared temporary folder, as another session's test
+ * run does: each call makes an `ebook-app-pg-*` folder there and removes it again. Its app is made to fail at once (a missing
+ * `--require`, so it never reaches Next's one-server-per-checkout lock and cannot disturb the app the test starts). It prints `cycle`
+ * after each start-up. `stop()` lets the current one finish and ends the process.
+ */
+function neighbour(): { cycles: () => number; stop: () => Promise<void> } {
+  const server = new URL('./helpers/server.ts', import.meta.url).href;
+  const code = `
+    import { startApp } from ${JSON.stringify(server)};
+    let ended = false;
+    process.stdin.on('end', () => (ended = true)).resume();
+    while (!ended) {
+      await startApp({ APP_MODE: 'local', NODE_OPTIONS: '--require=/nonexistent/ebook-neighbour.cjs' }).then((a) => a.stop(), () => {});
+      console.log('cycle');
+    }
+  `;
+  const env = { ...process.env };
+  const child = spawn(process.execPath, ['--input-type=module', '-e', code], { env, stdio: ['pipe', 'pipe', 'inherit'] });
+  let seen = 0;
+  child.stdout.on('data', (d) => (seen += String(d).split('cycle').length - 1));
+  const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
+  return {
+    cycles: () => seen,
+    stop: async () => {
+      child.stdin.end();
+      const patience = setTimeout(() => child.kill('SIGTERM'), 30_000);
+      await exited;
+      clearTimeout(patience);
+    },
+  };
+}
+
+test('p6-f02-05a AC1: a second process starting and stopping apps in the shared temporary folder meanwhile does not fail the check', { timeout: 250_000 }, async () => {
+  const other = neighbour();
   try {
-    await assertRefusedAndClean(() => mkdirSync(foreign));
+    let before = 0;
+    await assertRefusedAndClean(() => (before = other.cycles()));
+    // On a loaded machine the refused start can end before the second process prints its first cycle: give it up to 30 s.
+    for (let waited = 0; waited < 30_000 && other.cycles() - before < 1; waited += 100) await new Promise((r) => setTimeout(r, 100));
+    assert.ok(other.cycles() - before >= 1, 'no start-up of the second process ran (its folder made and removed) while the check ran');
   } finally {
-    rmSync(foreign, { recursive: true, force: true });
+    await other.stop();
   }
 });
 

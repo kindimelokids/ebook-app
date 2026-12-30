@@ -5,25 +5,48 @@ import * as blobs from '../modules/blob-store/index.ts';
 import { createCatalog } from '../modules/catalog/index.ts';
 import { createContentPolicy, refusedTopics } from '../modules/content-policy/index.ts';
 import { connect } from '../modules/db/index.ts';
-import { createGeneration } from '../modules/generation/index.ts';
+import { createGeneration, type Generation } from '../modules/generation/index.ts';
 import { createJobs } from '../modules/jobs/index.ts';
 import type { Lang } from '../modules/languages/index.ts';
 import * as library from '../modules/library/index.ts';
 import { createOrders } from '../modules/orders/index.ts';
 import { makeAi, textAiOf } from './ai.ts';
 
-type Composition = { orders: ReturnType<typeof createOrders>; stop: () => Promise<void> };
+type Composition = {
+  orders: ReturnType<typeof createOrders>;
+  /** All the web has of `generation`: it starts a job and reads its status; every attempt runs in the worker. */
+  generation: Pick<Generation, 'start' | 'status'>;
+  stop: () => Promise<void>;
+};
 
 let composed: Promise<Composition> | undefined;
 let databaseConnected = false;
 let filesConnected = false;
+
+/**
+ * The composition this process last built, kept where a later copy of this file can find it. Under `npm run dev` a change to a file this
+ * one imports loads this file again, with variables of its own: its `composition()` would start another `jobs` instance, with a pool of
+ * its own, and nothing would stop the old one, so connections pile up until the server restarts. A copy that loads while an earlier
+ * one's composition is kept therefore stops it first. One copy of this file is live at a time (the app's routes share it).
+ */
+const KEY = Symbol.for('ebook-app.composition');
+const globals = globalThis as typeof globalThis & { [KEY]?: { kept?: Promise<Composition> } };
+const slot = (globals[KEY] ??= {});
+const replaced = slot.kept;
+slot.kept = undefined;
+void replaced?.then((c) => c.stop()).catch(() => {});
 
 /** Connects the database from `DATABASE_URL` once per process (start-up made its tables and left its address in the environment). */
 function connectDatabase(): void {
   if (databaseConnected) return;
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error('DATABASE_URL is not set: start-up leaves the address of the database there.');
-  connect(url);
+  try {
+    connect(url);
+  } catch (e) {
+    // A copy of this file loaded again by a dev reload finds `db` still connected by the copy before it: that connection is the one to use.
+    if (!(e instanceof Error) || e.message !== 'The database is already connected.') throw e;
+  }
   databaseConnected = true;
 }
 
@@ -75,8 +98,9 @@ export async function composeFor(env: Env, { fetch }: Pick<AiTextOptions, 'fetch
     await jobs.stop().catch(() => {});
     throw e;
   }
-  const orders = createOrders({ now: Date.now, catalog, accounts, contentPolicy, library, generation, textAi: textAiOf(env) });
-  return { orders, stop: () => jobs.stop() };
+  const webGeneration = { start: generation.start, status: generation.status };
+  const orders = createOrders({ now: Date.now, catalog, accounts, contentPolicy, library, generation: webGeneration, textAi: textAiOf(env) });
+  return { orders, generation: webGeneration, stop: () => jobs.stop() };
 }
 
 /**
@@ -90,8 +114,10 @@ export function composition(): Promise<Composition> {
     return composeFor(process.env);
   })().catch((e) => {
     composed = undefined;
+    slot.kept = undefined;
     throw e;
   });
+  slot.kept = composed;
   return composed;
 }
 

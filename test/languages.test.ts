@@ -107,3 +107,9 @@ test('AC3 (p6-f02-08): digitsToAscii turns every script digit of the nine langua
   assert.equal(digitsToAscii('p३ ५'), 'p3 5');
   assert.equal(digitsToAscii(''), '');
 });
+
+test('p6-f02-16.m1 AC1: the Hindi "not offered yet" note says nothing was priced (कीमत), not that nothing was decided (तय)', () => {
+  assert.match(t('form.notYet.note', 'hi'), /कीमत/);
+  assert.doesNotMatch(t('form.notYet.note', 'hi'), /तय/);
+  assert.match(t('form.notYet.note', 'en'), /priced/);
+});

@@ -14,6 +14,9 @@ after(() => shutdown([world.peek()]));
 
 const count = async (w: any, sql: string, args: unknown[] = []): Promise<number> => (await w.db.query(sql, args))[0].n;
 const lostCount = (w: any) => count(w, 'select count(*)::int as n from jobs_lost');
+// Keys of one test's own queue only. The table also takes `jobs:lost:<slot>` keys from the sweep's schedule every 10 minutes
+// (map `jobs`), so a count of the whole table can change between two reads of a correct `jobs`.
+const keysOf = (w: any, queue: string) => count(w, 'select count(*)::int as n from jobs_keys where key like $1', [`${queue}:%`]);
 const rowsOf = (w: any, queue: string) => w.db.query('select id, state, retry_count from pgboss.job where name = $1 order by created_on', [queue]);
 
 /** A queue of this test's own, with a recorded last step (`giveUp`). */
@@ -180,6 +183,32 @@ test('p6-f02-07 AC4: an entry on jobs.lost, as its schedule enqueues it, makes t
   assert.equal(q.giveUps.length, 1, 'the last step ran twice');
 });
 
+// The test above feeds `jobs.lost` by hand, so it would pass with a scheduler that never sends: the schedule row is written
+// whatever the runner is told about scheduling, and the worker sweeps any entry it is given. This one lets the schedule do
+// the sending. The 10-minute cron is brought to every minute for the test (its row in `pgboss.schedule`, restored in
+// `finally`), so an occurrence is due within about 90 seconds, and nothing here enqueues on `jobs.lost` or calls `sweepLost()`.
+test('p6-f02-07 AC4: the schedule itself sends an occurrence: a lost entry\'s last step runs once with no enqueue on jobs.lost and no call to sweepLost', async () => {
+  const w = await world.get();
+  const q = await testQueue(w, async () => { throw new Error('must not run'); });
+  const lost0 = await lostCount(w);
+  const [sched] = await w.db.query(`select cron from pgboss.schedule where name = 'jobs.lost'`);
+  assert.equal(sched?.cron, '*/10 * * * *', 'no schedule jobs.lost at */10 * * * *');
+  await w.jobs.enqueue(q.name, { k: 'lost-to-the-cron' }, { runAt: new Date(Date.now() + 3_600_000) });
+  const row = (await rowsOf(w, q.name))[0];
+  await w.db.query('delete from pgboss.job where id = $1', [row.id]); // pg-boss's retention sweep does this to a waiting row
+  assert.equal(await lostCount(w), lost0 + 1, 'the delete of a waiting row was not recorded in jobs_lost');
+  try {
+    await w.db.query(`update pgboss.schedule set cron = '* * * * *' where name = 'jobs.lost'`);
+    await eventually('the schedule to send an occurrence and the worker to call giveUp for the lost entry', () => q.giveUps.length >= 1, 150_000, 500);
+  } finally {
+    await w.db.query(`update pgboss.schedule set cron = $1 where name = 'jobs.lost'`, [sched.cron]);
+  }
+  await eventually('the sweep to drop its record once the last step has run', async () => (await lostCount(w)) === lost0, 15_000);
+  assert.deepEqual(q.giveUps, [{ k: 'lost-to-the-cron' }], 'the last step runs once, given the entry\'s payload');
+  await eventually('the occurrence\'s own entry to finish', async () => (await w.db.query(`select count(*)::int as n from pgboss.job where name = 'jobs.lost' and state in ('created','active','retry')`))[0].n === 0, 15_000);
+  assert.equal(q.giveUps.length, 1, 'the last step ran twice');
+});
+
 test('map rule 3: no pg-boss type or import leaves jobs/adapters; the port\'s index.ts and every other module are free of it', () => {
   adapterFiles(); // fails with the missing-behaviour message while jobs does not exist
   const src = join(appRoot, 'src');
@@ -219,10 +248,10 @@ test('ADR 0002 Decision 3: an enqueue in a transaction that rolls back leaves no
   const w = await world.get();
   const ran: string[] = [];
   const q = await testQueue(w, async (p) => { ran.push(p.k); });
-  const keys0 = await count(w, 'select count(*)::int as n from jobs_keys');
+  const keys0 = await keysOf(w, q.name);
   await assert.rejects(w.db.tx(async () => { await w.jobs.enqueue(q.name, { k: 'rolled-back' }, { key: `${q.name}:rb` }); throw new Error('rollback'); }));
   assert.equal((await rowsOf(w, q.name)).length, 0);
-  assert.equal(await count(w, 'select count(*)::int as n from jobs_keys'), keys0, 'the key of a rolled-back enqueue was kept: the entry could never be enqueued again');
+  assert.equal(await keysOf(w, q.name), keys0, 'the key of a rolled-back enqueue was kept: the entry could never be enqueued again');
   await w.db.tx(async () => { await w.jobs.enqueue(q.name, { k: 'committed' }, { key: `${q.name}:rb` }); });
   await eventually('the committed entry to run', () => ran.includes('committed'));
   assert.deepEqual(ran, ['committed']);
@@ -235,12 +264,12 @@ test('ADR 0002 Decision 3: one entry per key, ever: a key already used (even aft
   const key = `${q.name}:k1`;
   await w.jobs.enqueue(q.name, { k: 'first' }, { key });
   await eventually('the first entry to finish and be deleted', async () => ran.length === 1 && (await rowsOf(w, q.name)).length === 0);
-  const keys1 = await count(w, 'select count(*)::int as n from jobs_keys');
+  const keys1 = await keysOf(w, q.name);
   await w.jobs.enqueue(q.name, { k: 'second' }, { key });
   await Promise.all(Array.from({ length: 5 }, () => w.jobs.enqueue(q.name, { k: 'racing' }, { key })));
   await sleep(2500);
   assert.deepEqual(ran, ['first'], 'a key enqueued twice ran twice');
-  assert.equal(await count(w, 'select count(*)::int as n from jobs_keys'), keys1, 'the key row was deleted or duplicated');
+  assert.equal(await keysOf(w, q.name), keys1, 'the key row was deleted or duplicated');
   await w.jobs.enqueue(q.name, { k: 'other-key' }, { key: `${q.name}:k2` });
   await eventually('another key to run', () => ran.includes('other-key'));
 });
@@ -257,10 +286,10 @@ test('ADR 0002 Decision 3: racing enqueues of one new key make exactly one entry
 test('ADR 0002 Decision 3: the payload is deleted when an entry is done and the key is kept (P2)', async () => {
   const w = await world.get();
   const q = await testQueue(w, async () => {});
-  const keys0 = await count(w, 'select count(*)::int as n from jobs_keys');
+  const keys0 = await keysOf(w, q.name);
   await w.jobs.enqueue(q.name, { secret: 'a-contact@example.com' }, { key: `${q.name}:payload` });
   await eventually('the entry to finish and its row to go', async () => (await rowsOf(w, q.name)).length === 0);
-  assert.equal(await count(w, 'select count(*)::int as n from jobs_keys'), keys0 + 1, 'the key must outlive the entry');
+  assert.equal(await keysOf(w, q.name), keys0 + 1, 'the key must outlive the entry');
   assert.equal(await count(w, `select count(*)::int as n from pgboss.job where name = $1 or data::text like '%a-contact@example.com%'`, [q.name]), 0, 'a finished entry\'s payload is still in the database');
 });
 
