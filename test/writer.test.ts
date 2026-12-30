@@ -1400,3 +1400,67 @@ test('risk-006 AC2: a head made only of code tokens is still code, keyword and a
     assert.equal(calls.length, 1, `${label} is code`);
   }
 });
+
+// ---- risk-006 round 1: Python heads whose operands are calls, indexes or dotted names are code, whatever the length of their names
+
+/** Python heads with calls, indexes or dotted names beside names of two letters or more: the review found each counted as English. */
+const operandHeads = [
+  'for index, value in enumerate(items):',
+  'for word in text.split():',
+  'for key, value in data.items():',
+  'for i, ch in enumerate(word):',
+  'for row in range(rows):',
+  'for name, marks in zip(names, scores):',
+  'for item in cart.items:',
+  'while count < len(nums):',
+  'if arr[mid] == target:',
+  'if total > max(values):',
+  'while head is not None:',
+  'for student in students[:3]:',
+  'while low <= high:',
+  'if len(name) > limit:',
+  'elif score >= 75:',
+];
+
+test('risk-006 round 1: each Python head with a call, an index or a dotted name is code: alone in a worksheet, it counts for nothing', async () => {
+  for (const label of operandHeads) {
+    const calls = await chapterCalls(withExtras({ items: [{ kind: 'write', label }] }, chapterAnswer('hi', 0).extras.mcqs));
+    assert.equal(calls.length, 1, `${label} is code`);
+  }
+});
+
+test('risk-006 round 1: the review\'s two Hindi worksheets of loops and a binary search are accepted in 1 call', async () => {
+  const loops = {
+    title: 'लूप का अभ्यास',
+    instructions: 'हर पंक्ति का आउटपुट लिखें।',
+    items: ['for index, value in enumerate(items):', 'for word in text.split():', 'for key, value in data.items():', 'for i, ch in enumerate(word):', 'for student in students[:3]:', 'while count < len(nums):'].map((label) => ({ kind: 'write', label })),
+  };
+  const search = {
+    title: 'खोज',
+    instructions: 'हर पंक्ति समझाइए।',
+    items: ['if arr[mid] == target:', 'while low <= high:', 'if len(name) > limit:', 'if total > max(values):', 'elif score >= 75:', 'else:'].map((label) => ({ kind: 'write', label })),
+  };
+  for (const worksheet of [loops, search]) {
+    const calls = await chapterCalls(withExtras(worksheet, chapterAnswer('hi', 0).extras.mcqs));
+    assert.equal(calls.length, 1, `${worksheet.title}: ${calls[1]?.prompt.split('\n').at(-1)}`);
+  }
+});
+
+test('risk-006 round 1: the review\'s Hindi MCQs of Python loop heads are accepted in 1 call', async () => {
+  const mcqs = [
+    { question: 'अक्षर और स्थान?', options: ['for i, ch in enumerate(word):', 'for ch in word:'], answer: 0 },
+    { question: 'कुंजी और मान?', options: ['for key, value in data.items():', 'for key in data:'], answer: 0 },
+    { question: 'हर शब्द?', options: ['for word in text.split():', 'for word in text:'], answer: 0 },
+    { question: 'सूची का अंत?', options: ['while head is not None:', 'while head:'], answer: 0 },
+    { question: 'हर पंक्ति?', options: ['for row in range(rows):', 'for row in rows:'], answer: 0 },
+  ];
+  const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
+  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
+});
+
+test('risk-006 round 1: word operators alone between bare words do not make code: English heads stay counted', async () => {
+  for (const label of ['if PowerPoint is open:', 'if A is true:', 'if the light is on and the door is shut:', 'if rain or snow:', 'while people are in line:']) {
+    const calls = await chapterCalls(withExtras({ items: [{ kind: 'write', label }] }, chapterAnswer('hi', 0).extras.mcqs));
+    assert.equal(calls.length, 2, `${label} is counted as English`);
+  }
+});
