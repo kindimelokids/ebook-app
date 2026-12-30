@@ -272,6 +272,20 @@ test('AC1: the photo description is not book text: an English one is kept for a 
   assert.deepEqual(Object.keys(written.part).sort(), ['parts', 'title']);
 });
 
+test('AC1 (round 1 Low 4): an empty or blank photo description is refused and asked again: images needs one for the case photo', async () => {
+  const profile = caseProfile('en', 'medical');
+  for (const blank of ['', '   ']) {
+    const t = setup((request, n) => ({ ...caseAnswer('en', request), ...(n === 0 ? { photoDescription: blank } : {}) }));
+    const written = await t.writer.writePart(specOf(profile, 7, outlineAnswerFor('en', [1]) as Outline), { kind: 'case', chapter: 0, case: 0 });
+    assert.equal(t.calls.length, 2, JSON.stringify(blank));
+    assert.match(t.calls[1].prompt, /photo description is empty/);
+    assert.match(written.photoDescription ?? '', /doctor/);
+  }
+  const never = setup((request) => ({ ...caseAnswer('en', request), photoDescription: '' }));
+  await assert.rejects(never.writer.writePart(specOf(profile, 7, outlineAnswerFor('en', [1]) as Outline), { kind: 'case', chapter: 0, case: 0 }), (e: WriterError) => e instanceof WriterError && e.kind === 'invalid-answer');
+  assert.equal(never.calls.length, 3);
+});
+
 test('AC1: a case profile without its heading set, and a case book asked for a Course chapter, are refused before any call', async () => {
   const t = setup(() => ({}));
   const profile = caseProfile('en', 'medical');
