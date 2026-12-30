@@ -147,6 +147,8 @@ export type World = {
 const CHAPTERS = 3;
 export const IMAGES = 5; // the tier's count T; with 3 chapters m = max(5, 1 + 3) = 5 pictures
 export const CHAPTER_CAP = 7;
+/** The order's author name every job carries (`jobSpec.author`, plan §Generation interface; `p6-f03-17` AC1); `startJob`'s `author` overrides it. */
+export const AUTHOR = 'Meera Iyer';
 
 /** A connection of its own, outside `db`: `application_name` lets the open-transaction count leave the test's own lock holders out. */
 export async function openProbe(url: string, applicationName = 'f03-probe'): Promise<pg.Client> {
@@ -157,15 +159,34 @@ export async function openProbe(url: string, applicationName = 'f03-probe'): Pro
 
 export type WorldOptions = { retryDelaySecondsForTests?: number };
 
+/**
+ * Builds the world; a build that fails part-way (a `generation` that exists but lacks a call) lets go of what it had opened, the
+ * test Postgres and the connections, so the file's tests fail on that message instead of the file never ending.
+ */
 async function build(behaviour: string, o: WorldOptions): Promise<World> {
+  const undo: (() => unknown)[] = [];
+  try {
+    return await buildWorld(behaviour, o, undo);
+  } catch (e) {
+    for (const step of undo.reverse()) await Promise.resolve().then(step).catch(() => {});
+    throw e;
+  }
+}
+
+async function buildWorld(behaviour: string, o: WorldOptions, undo: (() => unknown)[]): Promise<World> {
   const mod = await loadGeneration(behaviour);
   const testPg = await startTestPg();
+  undo.push(() => testPg.stop());
   db.connect(testPg.url);
+  undo.push(() => db.close());
   const probe = await openProbe(testPg.url);
+  undo.push(() => probe.end());
   const blobDir = mkdtempSync(join(tmpdir(), 'ebook-f03gen-'));
+  undo.push(() => rmSync(blobDir, { recursive: true, force: true }));
   const inner = blobs.localFolder(blobDir);
   const puts: World['puts'] = [];
   blobs.close();
+  undo.push(() => blobs.close());
   blobs.connect({ ...inner, async put(prefix, key, bytes, options) { puts.push({ openTx: await openTxCount(probe) }); await w.script.beforePut?.(); return inner.put(prefix, key, bytes, options); } });
   await library.setup();
   await validator.setup();
@@ -261,6 +282,7 @@ async function build(behaviour: string, o: WorldOptions): Promise<World> {
   };
 
   const jobs = createJobs({ now: clock.now, role: 'worker', pollingIntervalSeconds: 0.5, ...(o.retryDelaySecondsForTests ? { retryDelaySecondsForTests: o.retryDelaySecondsForTests } : {}) });
+  undo.push(() => jobs.stop());
   // The one call this suite assumes that the map does not give (VERIFY.md §Settled interfaces, 1): `createGeneration` takes `now`, the
   // `jobs` instance, the instances `generation` calls that are not plain functions and `freeChecks`, the plain function (D4). `db`, `library`, `blob-store`, `metering` and `book-model` are
   // the modules' own functions, joined to the caller's `db.tx` as A12 says.
@@ -391,7 +413,7 @@ export const makeBook = async (lang: 'en' | 'hi' = 'en', userId = uid('user')): 
  */
 export async function startJob(
   w: Pick<World, 'gen'>,
-  o: { policy?: Policy; lang?: 'en' | 'hi'; book?: { bookId: string; userId: string; profile: any }; rollback?: boolean; imageCount?: number; chapterCap?: number } = {},
+  o: { policy?: Policy; lang?: 'en' | 'hi'; book?: { bookId: string; userId: string; profile: any }; rollback?: boolean; imageCount?: number; chapterCap?: number; author?: string } = {},
 ): Promise<Job> {
   const policy = o.policy ?? (await farPolicy());
   const orderId = uid('order');
@@ -402,7 +424,7 @@ export async function startJob(
   const jobId = await db.tx(async () => {
     if (!bookId) bookId = await library.createBook(userId, profile as never);
     bookOfTopic.set(profile.topic, bookId);
-    spec = { owner: 'orders', ownerRef: orderId, userId, bookId, profile, imageCount: o.imageCount ?? IMAGES, chapterCap: o.chapterCap ?? CHAPTER_CAP, presetId: 'preset-test' };
+    spec = { owner: 'orders', ownerRef: orderId, userId, bookId, profile, imageCount: o.imageCount ?? IMAGES, chapterCap: o.chapterCap ?? CHAPTER_CAP, presetId: 'preset-test', author: o.author ?? AUTHOR };
     const id = await w.gen.start(spec, policy);
     if (o.rollback) throw new Error('the caller rolls back');
     return id as string;
