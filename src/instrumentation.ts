@@ -88,7 +88,8 @@ export async function databaseUrl(env: Env = process.env, { waitMs }: { waitMs?:
     if (answering !== null) {
       if (real(answering) !== real(dir)) throw taken(`its data is in ${answering}, not ${dir}`);
     } else {
-      // Imported only to start one: its exit hook ends the process on SIGTERM, which a waiting worker handles itself.
+      // Imported only to start one: its exit hook turns any SIGTERM of a process that imported it into exit 143, the ready worker's included
+      // (not only a waiting one's), whatever handler that process installs itself.
       const { default: EmbeddedPostgres } = await import(/* turbopackIgnore: true */ /* webpackIgnore: true */ 'embedded-postgres');
       const server = new EmbeddedPostgres({ databaseDir: dir, port, user: 'postgres', password: 'postgres', persistent: true, onLog: () => {} });
       try {
