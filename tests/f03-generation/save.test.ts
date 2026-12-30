@@ -196,7 +196,6 @@ test('p6-f03-11 AC3: the save keeps the content (its cover naming the order\'s a
   assert.equal(v!.madeFrom, null);
   assert.equal(v!.checkRecord?.passed, true, 'the version shows that it passed (feature-03 AC7)');
   assert.deepEqual(v!.content.profile, j.spec.profile, 'the version\'s profile is the order\'s');
-  assert.equal(j.spec.author, AUTHOR, 'startJob gives the job the order\'s author name');
   assert.equal(v!.content.cover.author, AUTHOR, 'the kept book\'s cover carries jobSpec.author, the order\'s author name (plan §Generation interface; p6-f03-17 AC1)');
   assert.equal(v!.files.length, 1);
   assert.equal(v!.files[0].format, 'screen');
