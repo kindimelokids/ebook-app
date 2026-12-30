@@ -272,6 +272,26 @@ test('AC1 (round 1 High 2): a Hindi chapter with Hindi titles and list but Engli
   assert.ok(deva((part as Json).achieve[0]) > 10 && deva((part as Json).check[0]) > 10);
 });
 
+test('AC1 (m1-step-guards AC1): a Hindi chapter whose step texts alone are English is refused naming its running text, and asked again', async () => {
+  const english = howToSample().body.chapters[0];
+  let first: Json = {};
+  const t = setup((request, n) => {
+    const answer = answerTo('hi', request);
+    if (n === 0) {
+      answer.steps.forEach((s: Json, i: number) => (s.text = english.steps[i % english.steps.length].text));
+      first = answer;
+    }
+    return answer;
+  });
+  const { part } = await t.writer.writePart(specOf(howToProfile('hi'), 7, outlineOf('hi', 3)), { kind: 'howto-chapter', chapter: 0 });
+  const hindi = [first.title, ...first.achieve, ...first.needs, ...first.mistakes, ...first.check, ...first.steps.map((s: Json) => s.title)];
+  assert.ok(hindi.every((text: string) => deva(text) > 3), 'all but the step texts is Hindi');
+  assert.ok(first.steps.every((s: Json) => deva(s.text.join(' ')) === 0), 'the step texts are English');
+  assert.equal(t.calls.length, 2, 'the English step texts are refused');
+  assert.match(t.calls[1].prompt, /the running text is not in Hindi/);
+  assert.ok((part as Json).steps.every((s: Json) => deva(s.text[0]) > 10));
+});
+
 test('AC1 (round 1 Medium 4): an English "What you need" list in a Hindi chapter is refused naming it, though the rest is Hindi', async () => {
   const t = setup((request, n) => {
     const answer = answerTo('hi', request);
@@ -284,18 +304,21 @@ test('AC1 (round 1 Medium 4): an English "What you need" list in a Hindi chapter
   assert.ok(deva((part as Json).needs[0]) > 3);
 });
 
-test('AC1 (round 1 Medium 5): a step title that starts with a quantity is not a numbered step; "1)", "2:" and "Step 4" are', async () => {
+test('AC1 (round 1 Medium 5, m1-step-guards AC2-3): a step title that starts with a quantity or a range is not a numbered step; "1)", "2:", "1- " and "Step 4" are', async () => {
   const profile = howToProfile('en');
-  const quantities = ['10-minute soak', '24-hour cure', '1.5 litres of water', '3-way valve: open it'];
-  const kept = setup((request) => {
-    const answer = answerTo('en', request);
-    answer.steps.forEach((s: Json, i: number) => (s.title = quantities[i % quantities.length]));
-    return answer;
-  });
-  const { part } = await kept.writer.writePart(specOf(profile, 7, outlineOf('en', 3)), { kind: 'howto-chapter', chapter: 0 });
-  assert.equal(kept.calls.length, 1, 'no re-ask for a quantity');
-  assert.deepEqual((part as Json).steps.map((s: Json) => s.title), (part as Json).steps.map((_: Json, i: number) => quantities[i % quantities.length]));
-  for (const numbered of ['1) Turn the bike over', '2: Let the brake go', 'Step 4 Slide it out', '1 - Turn the bike over']) {
+  // Each title is put on the first step, which every chapter keeps, so each one reaches `numberedStep` (m1-step-guards AC2, AC3).
+  const quantities = ['10-minute soak', '24-hour cure', '1.5 litres of water', '3-way valve: open it', '5 - 10 minute rest', '1 – 2 minutes rest', '10 – 15 cm cut'];
+  for (const quantity of quantities) {
+    const kept = setup((request) => {
+      const answer = answerTo('en', request);
+      answer.steps[0].title = quantity;
+      return answer;
+    });
+    const { part } = await kept.writer.writePart(specOf(profile, 7, outlineOf('en', 3)), { kind: 'howto-chapter', chapter: 0 });
+    assert.equal(kept.calls.length, 1, `no re-ask for a quantity: ${quantity}`);
+    assert.equal((part as Json).steps[0].title, quantity);
+  }
+  for (const numbered of ['1) Turn the bike over', '2: Let the brake go', 'Step 4 Slide it out', '1 - Turn the bike over', '1- Turn the bike over', '1 – Turn the bike over']) {
     const t = setup((request, n) => {
       const answer = answerTo('en', request);
       if (n === 0) answer.steps[0].title = numbered;
