@@ -1007,3 +1007,18 @@ test('m2 AC3: a request that read the order before another kept the live outcome
   assert.equal(await count('library_books'), 1);
   assert.equal(await count('generation_jobs'), 1);
 });
+
+test('m2 AC4: the page check skips a marked text only as a setting, a path or a dotfile; a marked word with "/" or "_" in it is read', async () => {
+  // The order form marks `AI_LIVE=on` and `.env.local` translate="no" (order-form.tsx); the rule is helpers/rendered.ts's, used in the page.
+  const rendered = (await import('./helpers/rendered.ts')) as Record<string, unknown>;
+  const isTypedName = rendered.isTypedName as ((text: string) => boolean) | undefined;
+  const rule = rendered.TYPED_NAME as RegExp | undefined;
+  assert.equal(typeof isTypedName, 'function', 'helpers/rendered.ts names no rule for a typed name');
+  assert.ok(rule instanceof RegExp && String(rendered.COLLECT_SEEN).includes(rule.source), 'the page check does not use the rule');
+  for (const name of ['AI_LIVE=on', 'AI_LIVE=', '.env.local', '.env', '/sign-in', './file.txt', '../up', '~/notes', 'DATABASE_URL']) {
+    assert.ok(isTypedName!(name), `${name} is a name to type, but would be read as words`);
+  }
+  for (const word of ['and/or', 'yes/no', 'either_or', 'Un_marked', 'snake_Case', 'e-book', 'e.book', 'book.', 'Plain', 'Two words', 'a=b c', '_', '']) {
+    assert.ok(!isTypedName!(word), `"${word}" is words, but would be skipped by the "no English" check`);
+  }
+});
