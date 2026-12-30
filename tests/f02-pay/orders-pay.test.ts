@@ -11,7 +11,7 @@ import { deliver, drain, eventually, eventId, failWrites, lazyWorld, openProbe, 
 const world = lazyWorld(['orders', 'billing', 'jobs', 'catalog', 'db'], { orders: true, jobs: { retryDelaySecondsForTests: 1 } });
 after(() => shutdown([world.peek()]));
 
-const form = (o: Record<string, unknown> = {}) => ({ topic: 'Beekeeping for beginners', sensitive: false, type: 'course', language: 'en', tier: 'basic', pages: '30', level: 'adult', extras: [], ...o });
+const form = (o: Record<string, unknown> = {}) => ({ topic: 'Beekeeping for beginners', author: 'A. Writer', sensitive: false, type: 'course', language: 'en', tier: 'basic', pages: '30', level: 'adult', extras: [], ...o });
 
 /** A priced, checked order whose payment has been started on the fake provider: draft, then the summary shows the price, then accept. */
 async function startedOrder(w: any, o: { userId?: string; form?: Record<string, unknown> } = {}) {

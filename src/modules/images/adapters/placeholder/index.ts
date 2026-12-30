@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { checkRequest } from '../../request.ts';
 import type { Adapter } from '../../types.ts';
-import { drawPicture } from './draw.ts';
+import { drawPicture, undrawable } from './draw.ts';
 
 export const MODEL = 'placeholder-1';
 
@@ -27,6 +27,8 @@ export function fakeAdapter(options: FakeOptions = {}): Adapter {
       if (failOn.some((f) => f.placeRef === request.placeRef && f.attempt === request.attempt)) {
         return { ok: false, failure: { kind: 'failed', placeRef: request.placeRef, attempt: request.attempt, reason: 'the test fake was told to fail this place on this attempt' } };
       }
+      const why = undrawable(request);
+      if (why) return { ok: false, failure: { kind: 'failed', placeRef: request.placeRef, attempt: request.attempt, reason: why } };
       return { ok: true, bytes: await drawPicture({ preset, request }), standIn: true };
     },
   };

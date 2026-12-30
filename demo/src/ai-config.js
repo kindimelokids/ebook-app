@@ -26,7 +26,10 @@ export function parseEnv(text) {
   const out = {};
   for (const line of text.split('\n')) {
     const m = line.match(/^\s*(?:export\s+)?([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/i);
-    if (m) out[m[1]] = m[2].replace(/^(["'])(.*)\1$/, '$2');
+    if (!m) continue;
+    // A quoted value ends at its closing quote; an unquoted one ends at a # that follows a space.
+    const quoted = m[2].match(/^(["'])(.*?)\1\s*(?:#.*)?$/);
+    out[m[1]] = quoted ? quoted[2] : m[2].replace(/(^|\s+)#.*$/, '');
   }
   return out;
 }
