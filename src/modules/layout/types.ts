@@ -32,6 +32,8 @@ export type StyleName =
   | 'sectionHeading' | 'body' | 'caption' | 'calloutLabel' | 'calloutText' | 'summaryLabel'
   | 'extrasHeading' | 'question' | 'option' | 'optionLetter' | 'tableText' | 'tableHeader' | 'fieldLabel' | 'checkStatement'
   | 'answerKeyTitle' | 'answerKeyHeading' | 'answerKey'
+  /** The numbers the sample sets in a weight of their own: an opener list's, a tip's disc, a quiz question's, a model answer's. */
+  | 'openerNumber' | 'tipNumber' | 'quizNumber' | 'answerKeyNumber'
   | 'runningHead' | 'folio'
   | 'backCoverTitle' | 'backCoverText' | 'backCoverAuthor';
 
@@ -77,11 +79,12 @@ export type WorksheetItem =
 
 /**
  * A chapter's extras, in feature-05 AC18's order, only those ordered. No answer is printed with its question (AC20). Each carries
- * an `id` (unique in the book) that the contents' extras row can point at.
+ * an `id` (unique in the book) that the contents' extras row can point at, and its note for the side column (style-spec §Parts,
+ * Extras: one short instruction note per extra); a worksheet's note holds its instructions.
  */
-export type Extra = { id: string } & (
+export type Extra = { id: string; note: Callout } & (
   | { kind: 'tips'; heading: Run; tips: { heading: Run | null; text: Run }[] }
-  | { kind: 'worksheet'; heading: Run; title: Run | null; instructions: Run | null; items: WorksheetItem[] }
+  | { kind: 'worksheet'; heading: Run; title: Run | null; items: WorksheetItem[] }
   | { kind: 'mcqs'; heading: Run; questions: { number: number; question: Run; options: { label: Run; text: Run }[] }[] }
   | { kind: 'qna'; heading: Run; questions: { number: number; question: Run }[] }
   | { kind: 'checklist'; heading: Run; columns: Run[]; statements: Run[] }
@@ -92,7 +95,8 @@ export type DisclaimerWording = { kind: 'medical' | 'legal' | 'financial'; headi
 
 /**
  * A row of the contents. A chapter's entry carries its extras row when the chapter has extras (style-spec §Parts, Contents): the
- * row is drawn after that chapter's sections, names the extras' headings in the book's language, and points at the first extra's id.
+ * row is drawn after that chapter's sections, names the extras by their short names in the book's language, and points at the
+ * first extra's id.
  */
 export type ContentsEntry =
   | { level: 'chapter'; number: string; text: Run; target: string; extras: { text: Run; target: string } | null }
@@ -117,9 +121,13 @@ export type Part =
       /** The opener's numeral alone ("1") and its kicker ("Chapter 1"), two pieces of the template (`theme.css` `.opener-num`, `.opener-kicker`). */
       numeral: Run; kicker: Run; title: Run; intro: Run | null; image: ImageElement;
       runningHead: RunningHead; sections: Section[]; summary: { label: Run; paragraphs: Run[] }; extras: Extra[];
+      /** The last row of the opener's list, naming the extras by their short names; null when the chapter has none. */
+      openerExtras: Run | null;
     }
   | {
       kind: 'answer-key'; folio: true; id: string; title: Run; runningHead: RunningHead;
+      /** The line under the title: one sentence for each kind of answer the key holds, quiz letters and model answers. */
+      note: Run;
       chapters: { title: Run; mcqs: { number: number; answer: Run | null; explanation: Run | null }[]; qna: { number: number; modelAnswer: Run }[] }[];
     }
   | { kind: 'back-cover'; folio: false; title: Run; description: Run[]; author: Run };
