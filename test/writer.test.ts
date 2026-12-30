@@ -252,12 +252,71 @@ test('AC1: a Hindi heading with one quoted English menu name is still accepted, 
   await acceptedTitle('मेनू में “Format Cells and Number Formatting” चुनें');
 });
 
-test('AC1: each text is masked alone: a “ in one chapter title and a ” in a later one do not hide the titles between them', async () => {
+test('AC1: English chapter titles quoted from a “ in the first to a ” in the last, with nothing outside, are refused', async () => {
   const chapters = ['“Getting Started', 'Formulas and Functions', 'Charts”'];
   const t = setup((request, n) => (n === 0 ? hindiOutline({ chapters }) : outlineAnswer('hi', 3)));
   await t.writer.outline(specOf('hi'));
   assert.equal(t.calls.length, 2);
   assert.match(t.calls[1].prompt, /the chapter titles is not in Hindi/);
+});
+
+// ---- p6-f03-01-write-course-book.m1-gathered.f3-masking-test: masking per text, where joining the texts would hide English
+
+/** Three texts whose English lies between a “ in the first and a ” in the last, with Hindi outside: joined, only the Hindi is left. */
+const acrossTexts = (texts: string[]): string[] => texts.map((text, i) => (i === 0 ? `किताब “${text}` : i === texts.length - 1 ? `${text}” किताब` : text));
+
+test('AC1: a “ in one chapter title and a ” in a later one, with Hindi outside, do not hide the English titles: refused and asked again', async () => {
+  const chapters = ['किताब “Getting Started', 'Formulas and Functions', 'Charts” किताब'];
+  assert.deepEqual(acrossTexts(['Getting Started', 'Formulas and Functions', 'Charts']), chapters);
+  const t = setup((request, n) => (n === 0 ? hindiOutline({ chapters }) : outlineAnswer('hi', 3)));
+  const outline = await t.writer.outline(specOf('hi'));
+  assert.equal(t.calls.length, 2);
+  assert.match(t.calls[1].prompt, /the chapter titles is not in Hindi/);
+  assert.deepEqual(outline, outlineAnswer('hi', 3));
+});
+
+/** A Hindi chapter whose `place` holds English, opened by a “ in its first text and closed by a ” in its last. */
+const quotedAcross = (place: string): Record<string, any> => {
+  const chapter = chapterAnswer('hi', 0);
+  const english = chapterAnswer('en', 0);
+  if (place === 'section headings') {
+    const headings = acrossTexts(english.sections.map((s: any) => s.heading));
+    for (const [i, s] of chapter.sections.entries()) s.heading = headings[i];
+  } else if (place === 'running text') {
+    const texts = acrossTexts([english.intro, ...english.sections.flatMap((s: any) => [...s.paragraphs, ...s.callouts.map((c: any) => c.text)]), ...english.summary]);
+    chapter.intro = texts.shift();
+    const headings = chapter.sections.map((s: any) => s.heading);
+    chapter.sections = english.sections.map((s: any, i: number) => ({
+      ...s,
+      heading: headings[i % headings.length],
+      paragraphs: s.paragraphs.map(() => texts.shift()),
+      callouts: s.callouts.map((c: any) => ({ ...c, text: texts.shift() })),
+    }));
+    chapter.summary = english.summary.map(() => texts.shift());
+  } else {
+    const tips = acrossTexts(english.extras.tips.map((tip: any) => tip.text));
+    chapter.extras.tips = tips.map((text) => ({ text }));
+  }
+  return chapter;
+};
+
+for (const [place, named] of [['section headings', 'section headings'], ['running text', 'running text'], ['tips', 'extras.tips']]) {
+  test(`AC2: in a chapter's ${place}, a “ in the first text and a ” in the last do not hide the English between: refused naming it, and asked again`, async () => {
+    const t = setup((request, n) => (n === 0 ? quotedAcross(place) : chapterAnswer('hi', 0)));
+    const { part } = await t.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
+    assert.equal(t.calls.length, 2);
+    assert.match(t.calls[1].prompt, new RegExp(`the ${named} is not in Hindi`));
+    assert.deepEqual(part, chapterAnswer('hi', 0));
+  });
+}
+
+test('AC2: a back cover whose English paragraphs lie between a “ in the first and a ” in the last is refused, and asked again', async () => {
+  const cover = { description: acrossTexts(backCoverAnswer('en').description) };
+  const t = setup((request, n) => (n === 0 ? cover : backCoverAnswer('hi')));
+  const { part } = await t.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'back-cover' });
+  assert.equal(t.calls.length, 2);
+  assert.match(t.calls[1].prompt, /the back cover is not in Hindi/);
+  assert.deepEqual(part, backCoverAnswer('hi'));
 });
 
 test('AC1: an opener with no closer in its own text masks nothing: the English after it is counted', async () => {
