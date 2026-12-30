@@ -3,7 +3,7 @@ import { addVersion } from '../library/index.ts';
 import type { FreeChecksReport, JudgeReport } from '../validator/index.ts';
 import { partName } from './attempt.ts';
 import { end, jobOf, succeed } from './job.ts';
-import { advance, latest, step } from './store.ts';
+import { advance, fail, latest, step } from './store.ts';
 import type { AttemptFailure, AttemptJob, AttemptResult, GenerationDeps, JobSpec, Made, Rewrite, Verdict, Verify } from './types.ts';
 
 /** The queue every attempt runs on (map row `generation`). */
@@ -108,7 +108,10 @@ export function createRun({ now, validator, freeChecks }: GenerationDeps, attemp
     if ('versionId' in saved) return succeed(key, saved.versionId, now());
     // Sealed: the job ended while this run went on (its last step ran), and that end stands
     if ('sealed' in saved) return;
-    return end(key, { stage: 'files', kind: 'save', reason: `the library refused the book by its ${saved.rule} rule` }, now());
+    // Recorded on the attempt first, so a last step after an `end` that crashes still names the save, not a crash
+    const refused: AttemptFailure = { stage: 'files', kind: 'save', reason: `the library refused the book by its ${saved.rule} rule` };
+    await fail(key, refused);
+    return end(key, refused, now());
   }
 
   /** The last step, once the last crash retry is used: the failure the attempt recorded, or a crash at the stage it reached. */

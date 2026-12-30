@@ -551,3 +551,153 @@ for (const kind of ['medical', 'legal', 'financial']) {
     assert.match(status!.failure!.reason, new RegExp(kind));
   });
 }
+
+// ---- p6-f03-17.m1-gathered ------------------------------------------------------------------------------------------------------
+
+const lineBreaks: [string, string][] = [
+  ['LF', 'Asha\nRao'],
+  ['CR', 'Asha\rRao'],
+  ['VT', 'Asha\u000bRao'],
+  ['FF', 'Asha\u000cRao'],
+  ['NEL', 'Asha\u0085Rao'],
+  ['U+2028', 'Asha\u2028Rao'],
+  ['U+2029', 'Asha\u2029Rao'],
+];
+for (const [what, author] of lineBreaks) {
+  test(`m1 AC1: start refuses, recording and enqueueing nothing, an author with a ${what} line break, which the book schema refuses`, async () => {
+    const w = await world();
+    await assert.rejects(w.startJob({ author }), /author/);
+    assert.equal(await count('generation_jobs'), 0);
+    assert.equal(await count('generation_attempts'), 0);
+    assert.equal(w.enqueued.length, 0);
+  });
+}
+
+/** Makes every update that ends a job fail, as a database blip in `end` would. */
+async function blockEnd() {
+  await query("create function block_end() returns trigger language plpgsql as $$ begin raise exception 'test: end crashed'; end $$");
+  await query("create trigger block_end before update on generation_jobs for each row when (new.state = 'ended') execute function block_end()");
+}
+const allowEnd = () => query('drop trigger block_end on generation_jobs');
+
+test('m1 AC2: end crashing on every run: the last step still names the check that failed, not a crash', async () => {
+  const overflow = { partRef: { kind: 'chapter', chapter: 1 }, neededPt: 120, boxPt: 80 };
+  const w = await world({ overflows: [overflow] });
+  const { jobId } = await w.startJob();
+  await blockEnd();
+  for (let n = 0; n < 3; n++) {
+    await assert.rejects(w.run(jobId), /end crashed/);
+    const running = await w.gen.status(jobId);
+    assert.equal(running?.state, 'running');
+    assert.equal(running?.failure, undefined, 'a failure shown while the job still runs');
+  }
+  const [recorded] = await query('select failure from generation_attempts where job_id = $1', [jobId]);
+  assert.equal((recorded.failure as Json).check, 'overflow', 'the attempt kept its check failure before end ran');
+  await allowEnd();
+  await w.giveUp(jobId);
+  const s = await w.gen.status(jobId);
+  assert.equal(s?.state, 'ended');
+  assert.equal(s?.failure?.kind, 'check');
+  assert.equal(s?.failure?.check, 'overflow');
+  assert.match(s!.failure!.reason, /overflow/);
+});
+
+test('m1 AC2: a save the library refused is kept on the attempt before the job ends, so a crashing end still gives the save failure', async () => {
+  const w = await world();
+  const { jobId, bookId } = await w.startJob();
+  await query('update library_books set disclaimer_rev = 1 where book_id = $1', [bookId]);
+  await blockEnd();
+  await assert.rejects(w.run(jobId), /end crashed/);
+  const [recorded] = await query('select failure from generation_attempts where job_id = $1', [jobId]);
+  assert.equal((recorded.failure as Json).kind, 'save', 'the attempt kept the save failure before end ran');
+  await allowEnd();
+  await w.giveUp(jobId);
+  const s = await w.gen.status(jobId);
+  assert.equal(s?.state, 'ended');
+  assert.equal(s?.failure?.kind, 'save');
+  assert.match(s!.failure!.reason, /disclaimer/);
+});
+
+test('m1 AC3: status shows the failure only once the job has ended, and none for a job that succeeded', async () => {
+  const w = await world({ failPlace: 'cover' });
+  const { jobId } = await w.startJob();
+  await blockEnd();
+  await assert.rejects(w.run(jobId), /end crashed/);
+  const running = await w.gen.status(jobId);
+  assert.equal(running?.state, 'running');
+  assert.equal(running?.failure, undefined, 'the attempt has failed, but the job has not ended');
+  await allowEnd();
+  await w.giveUp(jobId);
+  const done = await w.gen.status(jobId);
+  assert.equal(done?.state, 'ended');
+  assert.equal(done?.failure?.kind, 'picture');
+  const ok = await ended({});
+  assert.equal(ok.status?.state, 'succeeded');
+  assert.equal(ok.status?.failure, undefined);
+});
+
+test('m1 AC5: eraseUser removes every job, attempt and step of the user, and no row holds their id, author or content; another user\'s jobs stay', async () => {
+  const w = await world();
+  const mine = await w.startJob({ author: 'Erase Me Author', userId: 'user-erase', ownerRef: 'order-erase' });
+  const mine2 = await w.startJob({ author: 'Erase Me Author', userId: 'user-erase', ownerRef: 'order-erase-2' });
+  const other = await w.startJob({ author: 'Keep Me Author', userId: 'user-keep', ownerRef: 'order-keep' });
+  for (const j of [mine, mine2, other]) await w.run(j.jobId);
+  const tables = ['generation_jobs', 'generation_attempts', 'generation_steps'];
+  assert.ok((await count('generation_steps')) > 0);
+  const keptRows = async (jobId: string) =>
+    Number(
+      (
+        await query(
+          'select (select count(*) from generation_jobs where job_id = $1) + (select count(*) from generation_attempts where job_id = $1) + (select count(*) from generation_steps where job_id = $1) as n',
+          [jobId],
+        )
+      )[0].n,
+    );
+  const keptBefore = await keptRows(other.jobId);
+  assert.ok(keptBefore > 2);
+
+  const erased = [mine.jobId, mine2.jobId];
+  const erasedBooks = [mine.bookId, mine2.bookId];
+  const rowsOf = async (table: string) => Number((await query(`select count(*)::int as n from ${table} where job_id = any($1::uuid[])`, [erased]))[0].n);
+  for (const t of ['generation_jobs', 'generation_attempts', 'generation_steps']) assert.ok((await rowsOf(t)) >= 2, `${t}: the erased jobs have rows before the erase`);
+
+  await generation.eraseUser('user-erase', erasedBooks);
+
+  for (const t of ['generation_jobs', 'generation_attempts', 'generation_steps']) assert.equal(await rowsOf(t), 0, `${t} still holds a row of an erased job`);
+  assert.equal(Number((await query('select count(*)::int as n from generation_jobs where user_id = $1 or book_id = any($2::text[])', ['user-erase', erasedBooks]))[0].n), 0);
+  assert.equal(Number((await query('select count(*)::int as n from generation_attempts where job_id not in (select job_id from generation_jobs)'))[0].n), 0, 'an attempt outlived its job');
+  assert.equal(Number((await query('select count(*)::int as n from generation_steps where job_id not in (select job_id from generation_jobs)'))[0].n), 0, 'a step outlived its job');
+  for (const bookId of erasedBooks) {
+    for (const t of ['generation_attempts', 'generation_steps']) {
+      const left = await query(`select 1 from ${t} t where t.job_id in (select job_id from generation_jobs where book_id = $1) or to_jsonb(t)::text like '%' || $1 || '%'`, [bookId]);
+      assert.equal(left.length, 0, `${t} still names the erased book ${bookId}`);
+    }
+  }
+
+  for (const t of tables) {
+    const rows = await query(`select to_jsonb(t)::text as row from ${t} t`);
+    for (const r of rows) assert.doesNotMatch(String(r.row), /user-erase|Erase Me Author|order-erase/, `${t} still holds the user's data`);
+  }
+  assert.deepEqual(await query('select job_id::text from generation_jobs where job_id = any($1::uuid[])', [[mine.jobId, mine2.jobId]]), []);
+  assert.equal(await count('generation_jobs'), 1);
+  assert.equal(await keptRows(other.jobId), keptBefore, "another user's job changed");
+  assert.equal(await w.gen.status(mine.jobId), null);
+  assert.equal((await w.gen.status(other.jobId))?.state, 'succeeded');
+  await generation.eraseUser('user-erase', []);
+  assert.equal(await keptRows(other.jobId), keptBefore);
+});
+
+test('m1 AC8: a verdict that names one chapter twice cannot take its regenerations below none: the attempt still fails', async () => {
+  let calls = 0;
+  const twice = (content: Json): Json => {
+    if (++calls > 12) throw new Error('test: the rewrite loop did not stop');
+    const failing = { passed: false, reason: 'too hard', scores: { simplicity: 2, accuracy: 5, repetition: 5, topicFit: 5 } };
+    const report = passingReport(content, (chapter) => (chapter === 0 ? failing : {}));
+    // The first verdict names chapter 1 once (one regeneration left), the later ones twice: a bound of exactly 0 is stepped over
+    return calls === 1 ? report : { ...report, chapters: [report.chapters[0], report.chapters[0], ...report.chapters.slice(1)] };
+  };
+  const { status } = await ended({ judge: twice });
+  assert.equal(status?.state, 'ended');
+  assert.equal(status?.failure?.kind, 'check');
+  assert.equal(status?.failure?.check, 'judge');
+});

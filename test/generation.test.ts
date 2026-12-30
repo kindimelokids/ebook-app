@@ -658,12 +658,12 @@ test('AC4: as each step runs, status gives its stage and counts: chapters k of n
   assert.deepEqual(await gen.status(jobId), { ...running, attempt: 2, stage: 'checking', chapters: { done: 3, total: 3 }, images: { done: 5, total: 5 } });
 });
 
-test('AC4: a failed attempt keeps its stage and counts, and status names what failed', async () => {
+test('AC4: a failed attempt keeps its stage and counts and its failure; status shows no failure while the job still runs (p6-f03-17.m1 AC3)', async () => {
   const w = await world({ image: (placeRef) => (placeRef === 'chapter-opener:1' ? 'fail' : undefined) });
   const job = w.job(1, await w.gen.start(w.job().spec, POLICY));
   await w.gen.attempt(job);
   const s = await w.gen.status(job.jobId);
-  assert.deepEqual({ ...s, failure: { ...s!.failure, reason: '' } }, {
+  assert.deepEqual(s, {
     state: 'running',
     maxAttempts: 4,
     late: false,
@@ -671,8 +671,9 @@ test('AC4: a failed attempt keeps its stage and counts, and status names what fa
     stage: 'images',
     chapters: { done: 3, total: 3 },
     images: { done: 1, total: 5 },
-    failure: { stage: 'images', kind: 'picture', placeRef: 'chapter-opener:1', reason: '' },
   });
+  const [row] = await query('select failure from generation_attempts where job_id = $1', [job.jobId]);
+  assert.deepEqual({ ...(row.failure as Json), reason: '' }, { stage: 'images', kind: 'picture', placeRef: 'chapter-opener:1', reason: '' }, 'the attempt row keeps the failure');
   const again = await w.gen.attempt(job);
   assert.equal(again.ok, false, 'a failed attempt run again answers its failure');
   assert.equal(w.of('image').filter((c) => c.request.placeRef === 'chapter-opener:1').length, 3, 'and runs nothing');

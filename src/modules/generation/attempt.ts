@@ -180,7 +180,7 @@ export function createAttempt({ now, writer, images, layout, render }: Generatio
     /** Writes each failing part again, unless the verdict has none to write or one has no regeneration left: then the attempt fails. */
     const rewrite = async (verdict: Exclude<Verdict, { checkRecord: unknown }>): Promise<void> => {
       if (!verdict.rewrite.length) throw new AttemptFailed(verdict.failure);
-      const spent = verdict.rewrite.find(({ partRef }) => leftOf(partRef) === 0);
+      const spent = verdict.rewrite.find(({ partRef }) => leftOf(partRef) <= 0);
       if (spent) throw new AttemptFailed({ ...spent.failure, reason: `${spent.failure.reason}; ${partName(spent.partRef)} has no regeneration left` });
       for (const { partRef } of verdict.rewrite) {
         if (partRef.kind === 'back-cover') {
@@ -200,7 +200,8 @@ export function createAttempt({ now, writer, images, layout, render }: Generatio
     for (let renders = 1, fitting = 1, round = 0; ; renders++, fitting++) {
       const content = assemble(job, createdAt, outline, chapters(), backCover, placed, pictureOf);
       const shown = new Map(placed.map((p) => [pictureOf(p).assetId, pictureOf(p).bytes]));
-      // Only the render that fits is read back, so only its PDF is kept
+      // Only a render that fits keeps its PDF (a step's bytes), and each one does: a book a check fails and that is written again keeps
+      // one PDF per render that fit, and only the last, the book kept, is read back
       const rendered = await step<{ pages: number; overflows: Overflow[] }>(key, `render:${renders}`, async () => {
         const { bytes, pages, overflows } = await render(content, FORMAT, { costRef, pictures: shown });
         return { value: { pages, overflows }, ...(fits(pages) ? { bytes } : {}) };
