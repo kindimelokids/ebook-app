@@ -494,15 +494,23 @@ export async function agedAt(w: World, mark: number): Promise<Paid> {
   return p;
 }
 
-/** Arms a fault: writes to `table` matching `when` raise until the returned function removes it. */
-export async function failWrites(table: string, when = 'true', events = 'update'): Promise<() => Promise<void>> {
-  const id = `f09fault_${Date.now().toString(36)}_${(n++).toString(36)}`;
+/** A fresh name for a fault's trigger and function, so a test can drop it by name (`dropFault`) whether or not it was armed. */
+export const faultName = (): string => `f09fault_${Date.now().toString(36)}_${(n++).toString(36)}`;
+
+/** Arms a fault: writes to `table` matching `when` raise until the returned function (or `dropFault`) removes it. */
+export async function failWrites(table: string, when = 'true', events = 'update', id = faultName()): Promise<() => Promise<void>> {
   await db.query(`create function ${id}() returns trigger language plpgsql as $$ begin if ${when} then raise exception 'test fault: write refused'; end if; return coalesce(new, old); end $$`);
   await db.query(`create trigger ${id} before ${events} on ${table} for each row execute function ${id}()`);
   return async () => {
     await db.query(`drop trigger ${id} on ${table}`);
     await db.query(`drop function ${id}()`);
   };
+}
+
+/** Drops a fault by name; nothing happens if it was never armed. */
+export async function dropFault(table: string, id: string): Promise<void> {
+  await db.query(`drop trigger if exists ${id} on ${table}`);
+  await db.query(`drop function if exists ${id}()`);
 }
 
 /** What the payment's state must be for each row state (provider-calls.md §Refunds, "The payment follows its row"). */

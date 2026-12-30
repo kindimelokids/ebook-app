@@ -3,7 +3,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  MIN, ON_CALL, PAYMENT_FOR_ROW, REASONS, TEXT, alertsFor, api, captured, daily, db, decide, drainFor, err, failWrites, keyOf, lazyWorld, needTable,
+  MIN, ON_CALL, PAYMENT_FOR_ROW, REASONS, TEXT, alertsFor, api, captured, daily, db, decide, drainFor, dropFault, err, failWrites, faultName, keyOf, lazyWorld, needTable,
   onCallsSince, openProbe, ourRefund, prng, providerRefunds, refundCalls, refunding, rowBecomes, script, seen, settle, shutdown, sleep, sweep,
   type Answer, type World, eventId,
 } from './support.ts';
@@ -177,22 +177,28 @@ test('p6-f09-03 invariant (AC2): a crash after the provider call, before its rec
   await needTable('billing_refunds');
   const p = await captured(w);
   script(w, 'refund', p.paymentId, [{ status: 'pending' }]);
-  let unfault: (() => Promise<void>) | null = null;
+  const fault = faultName();
+  // Set at the hook's start, resolved once the trigger is in place: the test waits for the arming to finish, not only
+  // for the call to be logged (the fake logs the call before it runs onCall; round 1 of m1-gathered, High 1).
+  let armed: Promise<void> | null = null;
   // Inside the entry's refund call, every write to billing_refunds starts failing: the refund is made, its record is
   // not. Armed at the refund call, not the read, so a write between the read and the call (a claim, a raised attempt)
   // is free to land (round 1 Medium 7; VERIFY.md §Fixtures).
-  w.atNextCall(new RegExp(`^${ON_CALL.refund}$`), async () => { unfault = await failWrites('billing_refunds', 'true', 'update'); });
+  w.atNextCall(new RegExp(`^${ON_CALL.refund}$`), async () => {
+    armed = failWrites('billing_refunds', 'true', 'update', fault).then(() => {});
+    await armed;
+  });
   assert.equal(await decide(w, p.paymentId), 'decided');
   try {
-    await (async () => {
-      for (let i = 0; i < 100 && refundCalls(w, p.paymentId).length === 0; i++) await sleep(100);
-    })();
+    for (let i = 0; i < 100 && (refundCalls(w, p.paymentId).length === 0 || !armed); i++) await sleep(100);
     assert.equal(refundCalls(w, p.paymentId).length >= 1, true, 'the entry made no refund call');
-    assert.ok(unfault, 'the fake\'s refund call reported no onCall(\'refund\'), so the fault was never armed (VERIFY.md §Settled interfaces; p6-f09-03)');
+    assert.ok(armed, 'the fake\'s refund call reported no onCall(\'refund\'), so the fault was never armed (VERIFY.md §Settled interfaces; p6-f09-03)');
+    await armed; // the trigger is in place
     await sleep(1500); // the record fails at least once
   } finally {
     w.disarmAll();
-    await (unfault as null | (() => Promise<void>))?.();
+    await (armed as Promise<void> | null)?.catch(() => {}); // an arming still under way finishes before the drop
+    await dropFault('billing_refunds', fault); // by name: dropped even if the hook never ran or never finished
   }
   w.clock.advance(10 * MIN);
   await sweep(w).catch(() => {}); // the row is still owed: the sweep (or the runner's retry) runs the step again
