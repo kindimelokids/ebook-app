@@ -78,10 +78,8 @@ const hasLetter = (text: string): boolean => LETTER.test(text);
  *   counts, quotes included. So `“GETTING STARTED”` is counted as English, and `VLOOKUP: “खोजो और लाओ”` is judged by its Hindi.
  * - ALL-CAPS words are left out only when they are code (`withoutCodeWords`); ALL-CAPS English is never left out.
  * The two cannot be told apart by shape (`IF AND OR फ़ंक्शन` is code, `एक्सेल MADE EASY` is English, both one Hindi word and short
- * capitals), so the line is drawn by name.
- * - Function names and keys are left out only beside other letters. A text whose letters are all function names and keys
- *   (`SORT AND FILTER`, `HOME`, `“ROWS AND COLUMNS”`) has no Hindi to protect and reads as English, so it is counted whole.
- * A text of nothing but code by its form (a formula alone, `#N/A` alone, `A1` or `STDEV.S` alone) counts for nothing.
+ * capitals), so the line is drawn by name. A text of nothing but code (a formula alone, `VLOOKUP` alone) counts for nothing here;
+ * `languageProblem` counts function names and keys again when a whole group has nothing else (`namesCounted`).
  */
 const counted = (text: string): string => {
   const unquoted = withoutQuotes(text);
@@ -89,22 +87,34 @@ const counted = (text: string): string => {
     const written = withoutCodeWords(withoutCode(basis));
     if (hasLetter(written)) return written;
   }
-  const named = withoutCodeShapes(withoutCode(text));
-  return hasLetter(named) ? named : '';
+  return '';
 };
+
+/**
+ * A text with only code by its form left out (a formula, `#N/A`, `A1`, `STDEV.S`, `SUM(`): function names and keys are counted.
+ * Used for a group with no counted letters at all, whose function names and keys stand beside no Hindi: `SORT AND FILTER` and
+ * `HOME` alone, or chapter titles that are all such names, read as English. A function name beside Hindi in its group, such as
+ * an MCQ option `VLOOKUP` under a Hindi question, is still left out by `counted`.
+ */
+const namesCounted = (text: string): string => withoutCodeShapes(withoutCode(text));
+
+const lettersOf = (texts: string[], count: (text: string) => string): string[] =>
+  texts.flatMap((text) => [...count(text)].filter((c) => /^\p{L}$/u.test(c)));
 
 /**
  * A Devanagari book must be written in Devanagari: each group of texts (`groups` name them: "title", "extras.mcqs", ...)
  * is at least half Devanagari letters, out of all its letters. Only letters count: vowel signs, virama, anusvara and digits do not,
  * on either side. Left out of the count, per text: “quoted” text (curly quotes only, each text alone, so an opener with no closer masks
  * nothing; a text with nothing but code outside its quotes counts whole), short Latin text in brackets after Devanagari, and code-like tokens
- * (`=VLOOKUP(...)`, `#N/A`, a function name or key such as `IFERROR` or `CTRL` beside other letters; ALL-CAPS English, and a text of only function names and keys, is counted). A group written in English is not allowed. Each group is judged alone, so English extras are not hidden by a Hindi body.
+ * (`=VLOOKUP(...)`, `#N/A`, a function name or key such as `IFERROR` or `CTRL`; ALL-CAPS English is counted). A group with no counted letters at all is counted again
+ * with its function names and keys (`namesCounted`), so a title of only such names is judged as English. A group written in English is not allowed. Each group is judged alone, so English extras are not hidden by a Hindi body.
  */
 export function languageProblem(profile: Profile, groups: Record<string, string[]>): string | null {
   const pattern = SCRIPT_PATTERNS[profile.language.script];
   if (!pattern) return null;
   for (const [name, texts] of Object.entries(groups)) {
-    const letters = texts.flatMap((text) => [...counted(text)].filter((c) => /^\p{L}$/u.test(c)));
+    const found = lettersOf(texts, counted);
+    const letters = found.length > 0 ? found : lettersOf(texts, namesCounted);
     const inScript = letters.filter((c) => pattern.test(c)).length;
     if (letters.length > 0 && inScript / letters.length < 0.5) {
       return `the ${name} is not in ${languageName(profile)}: write all of it in the ${SCRIPT_NAMES[profile.language.script]} script`;
