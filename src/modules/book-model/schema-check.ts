@@ -243,10 +243,26 @@ function problemsOf(value: unknown, schema: JsonSchema, all: boolean): string[] 
       found = saved;
     }
   };
+  /**
+   * Each answer already given, by shape, value and place, and by whether problems were being collected: `allOf` and `$ref` chains
+   * reach one shape many times, which without it doubles the walk with each level. Answering again from it is the same answer, and
+   * the problems the first walk collected are already in `found`, where a repeat would be given once anyway.
+   */
+  const memo = new Map<object, Map<unknown, Map<string, string | null>>>();
   const check = (v: unknown, node: Schema, path: string): string | null => {
     if (node === true) return null;
     if (node === false) return `${path} is not allowed here`;
-    const s = node as Node;
+    let byValue = memo.get(node);
+    if (!byValue) memo.set(node, (byValue = new Map()));
+    let byPlace = byValue.get(v);
+    if (!byPlace) byValue.set(v, (byPlace = new Map()));
+    const key = `${found ? 'all' : 'first'} ${path}`;
+    if (byPlace.has(key)) return byPlace.get(key) as string | null;
+    const answer = judge(v, node as Node, path);
+    byPlace.set(key, answer);
+    return answer;
+  };
+  const judge = (v: unknown, s: Node, path: string): string | null => {
     if (s.$ref !== undefined) {
       const p = check(v, resolve(root, s.$ref) as Schema, path);
       if (p) return p;
