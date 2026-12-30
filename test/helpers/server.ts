@@ -12,12 +12,12 @@ const root = fileURLToPath(new URL('../..', import.meta.url));
  * `group` is the process group of the server and its worker: `process.kill(-group, 0)` tells whether any is alive.
  * `pgDir` and `pgPort` are the `LOCAL_PG_DIR` and `LOCAL_PG_PORT` the app was given: the Postgres it starts is its child, in `group`.
  */
-export type Server = { url: string; group: number; pgDir: string; pgPort: number; stop: () => Promise<void> };
+export type Server = { url: string; group: number; pgDir: string; pgPort: number; log: () => string; stop: () => Promise<void> };
 
-/** Runs `next build` in the checkout and waits for it; its output comes with the error when it fails. */
-function build(next: string, env: NodeJS.ProcessEnv): Promise<void> {
+/** Runs `next build` on the checkout from `cwd` and waits for it; it answers its output, which also comes with the error when it fails. */
+function build(next: string, env: NodeJS.ProcessEnv, cwd: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [next, 'build'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [next, 'build', root], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
     let log = '';
     child.stdout.on('data', (d) => (log += d));
     child.stderr.on('data', (d) => (log += d));
@@ -25,7 +25,7 @@ function build(next: string, env: NodeJS.ProcessEnv): Promise<void> {
     child.once('error', reject);
     child.once('exit', (code) => {
       clearTimeout(patience);
-      if (code === 0) resolve();
+      if (code === 0) resolve(log);
       else reject(new Error(`next build exited with ${code}:\n${log}`));
     });
   });
@@ -41,16 +41,23 @@ function build(next: string, env: NodeJS.ProcessEnv): Promise<void> {
  * `.env.local` setting never makes a test app call a provider; only a test that passes them in `env` opts in (coordinator exception to rule 6, 2026-12-29).
  * With `mode` `'built'` the app is the production one: `next build` runs first (the build starts no database), then `next start`.
  * The build makes the app of the checkout's `.next`, so a test that builds runs alone, as every suite does.
+ * Next is given the checkout's folder and run from `cwd`, the checkout by default: another folder is what `next start <appdir>` run from
+ * elsewhere does. `log()` is what the build, if any, and the server have printed so far.
  */
-export async function startApp(env: Record<string, string> = { APP_MODE: 'local' }, mode: 'dev' | 'built' = 'dev'): Promise<Server> {
+export async function startApp(
+  env: Record<string, string> = { APP_MODE: 'local' },
+  mode: 'dev' | 'built' = 'dev',
+  { cwd = root }: { cwd?: string } = {},
+): Promise<Server> {
   const port = await freePort();
   const pgPort = await freePort();
   const pgDir = mkdtempSync(join(tmpdir(), 'ebook-app-pg-'));
   const next = fileURLToPath(new URL('../../node_modules/next/dist/bin/next', import.meta.url));
   const childEnv = { ...process.env, LOCAL_PG_DIR: pgDir, LOCAL_PG_PORT: String(pgPort), DATABASE_URL: '', AI_LIVE: '', AI_API_KEY: '', DEEPSEEK_API_KEY: '', ...env, NEXT_TELEMETRY_DISABLED: '1' };
+  let log = '';
   if (mode === 'built') {
     try {
-      await build(next, childEnv);
+      log = await build(next, childEnv, cwd);
     } catch (e) {
       rmSync(pgDir, { recursive: true, force: true, maxRetries: 5 });
       throw e;
@@ -58,8 +65,8 @@ export async function startApp(env: Record<string, string> = { APP_MODE: 'local'
   }
   const child: ChildProcess = spawn(
     process.execPath,
-    mode === 'built' ? [next, 'start', '-p', String(port), '-H', '127.0.0.1'] : [next, 'dev', '-p', String(port), '-H', '127.0.0.1'],
-    { cwd: root, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'], detached: true },
+    [next, mode === 'built' ? 'start' : 'dev', root, '-p', String(port), '-H', '127.0.0.1'],
+    { cwd, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'], detached: true },
   );
   const group = child.pid ?? 0;
   const killGroup = (signal: NodeJS.Signals) => {
@@ -90,7 +97,6 @@ export async function startApp(env: Record<string, string> = { APP_MODE: 'local'
   };
   process.once('exit', atExit);
   child.unref();
-  let log = '';
   child.stdout?.on('data', (d) => (log += d));
   child.stderr?.on('data', (d) => (log += d));
   (child.stdout as Socket | null)?.unref();
@@ -128,7 +134,7 @@ export async function startApp(env: Record<string, string> = { APP_MODE: 'local'
     }
     try {
       await fetch(`${url}/sign-in`, { redirect: 'manual' });
-      return { url, group, pgDir, pgPort, stop };
+      return { url, group, pgDir, pgPort, log: () => log, stop };
     } catch {
       await new Promise((r) => setTimeout(r, 300));
     }
