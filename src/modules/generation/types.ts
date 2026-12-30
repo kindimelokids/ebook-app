@@ -85,7 +85,7 @@ export type AttemptStatus = {
   failure?: AttemptFailure;
 };
 
-/** A job's status (plan §Generation interface), with the failure that ended its latest attempt, if one did. */
+/** A job's status (plan §Generation interface), with the failure that ended its latest attempt, once the job has ended with one (never while `state` is `running`). */
 export type JobStatus = Omit<AttemptStatus, 'failure'> & {
   state: 'running' | 'succeeded' | 'ended';
   maxAttempts: number;
