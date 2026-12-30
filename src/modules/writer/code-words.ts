@@ -37,22 +37,3 @@ export const CODE_WORDS: ReadonlySet<string> = new Set(
     'ALT BACKSPACE CMD CTRL DEL DELETE END ENTER ESC FN HOME INS INSERT PGDN PGUP SHIFT SPACE SPACEBAR TAB',
   ].flatMap((line) => line.split(' ')),
 );
-
-/**
- * The keywords of the programming languages a course may teach (Python, JavaScript). Inside a line of code they are code, so they
- * do not make a run of English words there: `for item in items: print(item)` is code, not the English "for item in items".
- * Outside a line of code nothing here is left out: `in`, `for` or `not` in an English sentence are English.
- */
-export const PROGRAM_WORDS: ReadonlySet<string> = new Set(
-  [
-    // Python
-    'and as assert async await break class continue def del elif else except False finally for from global if import in is lambda',
-    'None nonlocal not or pass raise return True try while with yield',
-    // JavaScript
-    'case catch const debugger default delete do export extends false function instanceof let new null of super switch this throw',
-    'true typeof undefined var void',
-  ].flatMap((line) => line.split(' ')),
-);
-
-/** The values a program writes as a word: a text of only one of these (an MCQ option `None`, `undefined`) is code. */
-export const PROGRAM_VALUES: ReadonlySet<string> = new Set(['True', 'False', 'None', 'true', 'false', 'null', 'undefined', 'NaN']);
