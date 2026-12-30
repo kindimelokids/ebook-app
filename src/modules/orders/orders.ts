@@ -74,6 +74,13 @@ const LOCAL_POLICY = { maxAttempts: 1, lateAfterMs: 30 * 60_000, endAfterMs: 24 
 /** An order's row as `makeLocally` decides on it. */
 type Kept = { state: string; form: unknown; topic_check: TopicCheck | null; checked_topic: string | null; checked_language: string | null; checked_by: TextAi | null };
 
+/**
+ * The live topic checks under way, by order, topic and language, in this process: a second "Make my book" for the same order joins the
+ * check the first one started instead of paying for another. A model call stays outside any `db.tx` (module map rule 9), so no row lock
+ * can hold the second back; the one place that sees both requests is this process, which is all milestone A has (one web process).
+ */
+const rechecking = new Map<string, Promise<TopicCheck>>();
+
 /** Creates this module's table. Start-up calls it once, after `db.connect`. */
 export const setup = (): Promise<void> => migrate('orders', migrations);
 
@@ -216,6 +223,25 @@ export function createOrders({ now, catalog, contentPolicy, library, generation,
     return { go: { form, check: kept, imageCount: terms.imageCount, chapterCap: terms.chapterCap } };
   }
 
+  /**
+   * The live check of the topic as `decide` found it needing one, made once at a time for the order: a request that finds one under way
+   * waits for it and takes its outcome. A new one first reads the row again, as the request before may have kept its outcome meanwhile.
+   */
+  function recheckOnce(policy: NonNullable<OrdersDeps['contentPolicy']>, orderId: string, userId: string, form: FormState): Promise<TopicCheck> {
+    const key = JSON.stringify([textAi, orderId, form.topic, form.language]);
+    const under = rechecking.get(key);
+    if (under) return under;
+    const run = (async (): Promise<TopicCheck> => {
+      const row = await keptRow(orderId, userId, false);
+      if (row && row.state === 'open' && row.checked_by === 'live' && row.checked_topic === form.topic && row.checked_language === form.language && row.topic_check && !('unavailable' in row.topic_check)) {
+        return row.topic_check;
+      }
+      return checkAndKeep(policy, orderId, form);
+    })().finally(() => rechecking.delete(key));
+    rechecking.set(key, run);
+    return run;
+  }
+
   const keptRow = async (orderId: string, userId: string, lock: boolean): Promise<Kept | null> => {
     const [row] = await query(
       `select state, form, topic_check, checked_topic, checked_language, checked_by from orders_orders where order_id = $1 and user_id = $2${lock ? ' for update' : ''}`,
@@ -229,7 +255,7 @@ export function createOrders({ now, catalog, contentPolicy, library, generation,
    * payment. The mode is read here, from the process's own `APP_MODE`, so no route and no caller can make a book unpaid outside local
    * mode; and nothing is made on the local stand-in text AI. The order is decided on as kept, never as sent: `draft`'s refusals are
    * answered again, the author name included, and a topic outcome the live AI did not compute is checked again first, outside any
-   * transaction. Then one `db.tx`, the order's row locked, decides again on the row as it now stands and, only if it is still open and
+   * transaction and once at a time for the order (`recheckOnce`). Then one `db.tx`, the order's row locked, decides again on the row as it now stands and, only if it is still open and
    * allowed, accepts it as made locally and not paid, makes its book (`library.createBook`) and starts it (`generation.start`, one
    * attempt, T and K from `catalog`, the author name): all of it or nothing. An order already accepted answers itself and starts nothing.
    */
@@ -243,7 +269,7 @@ export function createOrders({ now, catalog, contentPolicy, library, generation,
     const first = await decide(orderId, row);
     if ('answer' in first) return first.answer;
     if ('recheck' in first) {
-      const outcome = await checkAndKeep(contentPolicy, orderId, first.recheck);
+      const outcome = await recheckOnce(contentPolicy, orderId, userId, first.recheck);
       if ('unavailable' in outcome || outcome.refused) return answerFor(orderId, first.recheck, outcome);
     }
 
@@ -271,11 +297,11 @@ export function createOrders({ now, catalog, contentPolicy, library, generation,
     });
   }
 
-  /** An accepted order (any user's: the caller checks whose), with its job's status; null for an open or unknown order. */
-  async function order(orderId: string): Promise<OrderView | null> {
+  /** The user's accepted order, with its job's status; null for an open order, an unknown one or another user's (shown nothing of it). */
+  async function order(orderId: string, { userId }: { userId: string }): Promise<OrderView | null> {
     const [row] = await query(
-      `select order_id, user_id, form ->> 'topic' as topic, accepted_at, made_locally, book_id, job_id from orders_orders where order_id = $1 and state <> 'open'`,
-      [orderId],
+      `select order_id, user_id, form ->> 'topic' as topic, accepted_at, made_locally, book_id, job_id from orders_orders where order_id = $1 and user_id = $2 and state <> 'open'`,
+      [orderId, userId],
     );
     if (!row) return null;
     const progress = generation && row.job_id ? await generation.status(String(row.job_id)) : null;
