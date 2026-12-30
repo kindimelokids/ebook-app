@@ -1288,6 +1288,14 @@ const englishHeaders = [
   'if you have 2 minutes, read it again:',
   'for every list, check the first item:',
   'while it is True, keep going:',
+  'if marks are more than 33:',
+  'else, go back to step 2:',
+  'for students in class:',
+  'with friends as partners:',
+  'with care as you go:',
+  'except on Sundays:',
+  'except Sunday:',
+  'try this at home:',
 ];
 
 test('AC2 (round 1 High 1): each English header is counted: alone in a worksheet, it is refused', async () => {
@@ -1301,7 +1309,7 @@ test('AC1 (round 1 High 1): Python headers with a strong mark or in a Python sha
   for (const label of [
     'else:', 'try:', 'finally:', 'if x > 5:', 'while n < 3:', 'if i % 2 == 0:', 'for i in range(5):', 'while True:', 'if x is not None:',
     'except ValueError:', 'except ValueError as error:', 'except Exception:', 'for item in items:', 'for key, value in pairs:', 'with open("डेटा") as f:',
-    'with lock as held:', 'if item in items:', 'while item in items:', 'if a > b:', 'elif score >= 50:', 'def greet(name):', 'class Student:',
+    'with self.lock as held:', 'if item in items:', 'while item in items:', 'if a > b:', 'elif score >= 50:', 'def greet(name):', 'class Student:',
   ]) {
     const calls = await chapterCalls(withExtras({ title: 'अभ्यास', items: [{ kind: 'write', label }] }, chapterAnswer('hi', 0).extras.mcqs));
     assert.equal(calls.length, 1, `${label} is code`);
