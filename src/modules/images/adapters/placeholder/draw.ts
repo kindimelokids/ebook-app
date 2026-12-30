@@ -32,8 +32,8 @@ const rgb = (hex: string): [number, number, number] => [parseInt(hex.slice(1, 3)
 /** What an SVG text cannot hold: a control character other than tab, newline and carriage return (so also vertical tab and form feed), U+FFFE, U+FFFF, or half a surrogate pair. */
 const UNDRAWABLE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
-/** The description's first `DESCRIPTION_WORDS` words as written, white space between them included: the only part of it the picture draws. */
-const drawnText = (description: string): string => description.match(new RegExp(`\\S+(?:\\s+\\S+){0,${DESCRIPTION_WORDS - 1}}`))?.[0] ?? '';
+/** The description's first `DESCRIPTION_WORDS` words, joined by one space as `overlaySvg` draws them: the white space between them is never drawn, so it is not checked. */
+const drawnText = (description: string): string => description.trim().split(/\s+/).slice(0, DESCRIPTION_WORDS).join(' ');
 
 /** Why this request's text cannot be drawn, or null when it can: the SVG parser rejects such a character, so it is a failure to answer, not an error to throw. Only the drawn words of the description are checked, and NUL anywhere in it, which the database refuses. */
 export function undrawable({ placeRef, description, references }: MakeRequest): string | null {
@@ -110,7 +110,7 @@ export function overlaySvg(input: DrawInput & { seed?: number }): string {
   const { widthPx: w, heightPx: h } = request;
   const seed = input.seed ?? seedOf(input);
   const u = Math.max(Math.min(w, h) / 20, 10);
-  const words = request.description.trim().split(/\s+/).slice(0, DESCRIPTION_WORDS).join(' ');
+  const words = drawnText(request.description);
   const font = 'font-family="Helvetica, Arial, sans-serif"';
   const strip = referenceNames(request);
   const lines = [

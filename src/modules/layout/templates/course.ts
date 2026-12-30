@@ -1,6 +1,6 @@
 import type { Key } from '../../languages/index.ts';
 import type { BookContent } from '../../book-model/index.ts';
-import { composeBook, type Body, type Kit } from '../front-matter.ts';
+import { composeBook, type Body, type KitOf } from '../front-matter.ts';
 import { course } from '../themes/course.ts';
 import type { ContentsEntry, Extra, Part, RenderInput, Section, WorksheetItem } from '../types.ts';
 
@@ -19,7 +19,7 @@ export function composeCourse(content: BookContent, format: 'screen', pictures: 
 }
 
 /** The Course body: its chapters, each with its sections, summary and extras, then the answer key; and what the contents list. */
-function courseBody(content: BookContent, { run, fixed, image }: Kit): Body {
+function courseBody(content: BookContent, { run, fixed, image }: KitOf<typeof course>): Body {
   const { cover } = content;
   const chaptersIn: Json[] = (content.body as Json).chapters;
   const bookTitleHead = run(cover.title, 'runningHead');
