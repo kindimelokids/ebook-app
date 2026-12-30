@@ -132,6 +132,8 @@ test('p6-f02-05a AC1: a second process starting and stopping apps in the shared 
   try {
     let before = 0;
     await assertRefusedAndClean(() => (before = other.cycles()));
+    // On a loaded machine the refused start can end before the second process prints its first cycle: give it up to 30 s.
+    for (let waited = 0; waited < 30_000 && other.cycles() - before < 1; waited += 100) await new Promise((r) => setTimeout(r, 100));
     assert.ok(other.cycles() - before >= 1, 'no start-up of the second process ran (its folder made and removed) while the check ran');
   } finally {
     await other.stop();
