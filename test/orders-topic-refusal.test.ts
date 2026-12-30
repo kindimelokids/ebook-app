@@ -356,13 +356,13 @@ test('m1 AC1: with no AI setting, composition() three times names the same setti
 // reason of the book's language: it shows "could not run" in the page's language and keeps the fields.
 for (const [pageLang, bookLang] of [['hi', 'en'], ['en', 'hi']] as const) {
   test(`m1 AC4: a refused category missing from the list gives "try again" in the ${pageLang} page's language, never the ${bookLang} book's reason`, { timeout: 120_000 }, async () => {
-    await rows(app.pgPort, 'create table policy_refused_copy as select * from policy_refused_topics');
-    await rows(app.pgPort, `create function m1_drop_policy() returns trigger language plpgsql as $$ begin delete from policy_refused_topics; return null; end $$`);
-    await rows(
-      app.pgPort,
-      `create trigger m1_drop_policy after insert or update on orders_orders for each row when (new.topic_check->>'refused' = 'true') execute function m1_drop_policy()`,
-    );
     try {
+      await rows(app.pgPort, 'create table policy_refused_copy as select * from policy_refused_topics');
+      await rows(app.pgPort, `create function m1_drop_policy() returns trigger language plpgsql as $$ begin delete from policy_refused_topics; return null; end $$`);
+      await rows(
+        app.pgPort,
+        `create trigger m1_drop_policy after insert or update on orders_orders for each row when (new.topic_check->>'refused' = 'true') execute function m1_drop_policy()`,
+      );
       const page = await openForm(app.url, { lang: pageLang });
       await askToGoOn(page, `a book of ${LOCAL_WORDS.refuse}`, bookLang);
       await answered(page);
@@ -375,11 +375,13 @@ for (const [pageLang, bookLang] of [['hi', 'en'], ['en', 'hi']] as const) {
       assert.equal(await page.eval<string>(`document.querySelector('textarea[name=topic]').value`), `a book of ${LOCAL_WORDS.refuse}`);
       assert.equal(await page.eval<string>(`document.querySelector('select[name=language]').value`), bookLang);
     } finally {
-      await rows(app.pgPort, 'drop trigger m1_drop_policy on orders_orders');
-      await rows(app.pgPort, 'drop function m1_drop_policy()');
-      await rows(app.pgPort, 'delete from policy_refused_topics');
-      await rows(app.pgPort, 'insert into policy_refused_topics select * from policy_refused_copy');
-      await rows(app.pgPort, 'drop table policy_refused_copy');
+      await rows(app.pgPort, 'drop trigger if exists m1_drop_policy on orders_orders');
+      await rows(app.pgPort, 'drop function if exists m1_drop_policy()');
+      if ((await rows(app.pgPort, `select to_regclass('policy_refused_copy') as t`))[0].t) {
+        await rows(app.pgPort, 'delete from policy_refused_topics');
+        await rows(app.pgPort, 'insert into policy_refused_topics select * from policy_refused_copy');
+      }
+      await rows(app.pgPort, 'drop table if exists policy_refused_copy');
     }
   });
 }

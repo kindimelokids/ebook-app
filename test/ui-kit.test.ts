@@ -75,7 +75,7 @@ test('p6-f02-05.m1: Notice has an err tone drawn in the danger colour with the a
   assert.match(css, /\.notice\.warn\s*\{[^}]*var\(--c-orange-soft\)/);
 });
 
-test('p6-f02-05.m1: the style sheet has the soft and small button of the design, from tokens only', () => {
+test('p6-f02-05.m1: the style sheet has the soft and small button of the design, in the page colours and sizes', () => {
   assert.match(css, /\.btn\.soft\s*\{[^}]*background:\s*var\(--c-card\)[^}]*color:\s*var\(--c-danger\)/s);
   assert.match(css, /\.btn\.sm\s*\{[^}]*min-height:/s);
 });
