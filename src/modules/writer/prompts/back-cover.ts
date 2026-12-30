@@ -3,9 +3,12 @@ import { asData, bookFacts } from './shared.ts';
 
 type Outline = { title: string; chapters: { title: string }[] };
 
+/** The book as the back cover's prompt names it. */
+const bookName = (profile: Profile): string => (profile.type === 'reference-case-book' ? 'a reference / case book' : 'a course book');
+
 export const backCoverPrompt = (profile: Profile, outline: Outline): string =>
   [
-    'You write the text for the back cover of a course book: 3 or 4 short paragraphs that tell a reader what the book is, who it is for and what they will be able to do after it.',
+    `You write the text for the back cover of ${bookName(profile)}: 3 or 4 short paragraphs that tell a reader what the book is, who it is for and what they will be able to do after it.`,
     ...bookFacts(profile),
     `The book's title, as a JSON string: ${asData(outline.title)}.`,
     `Its chapters, as JSON strings, in order: ${outline.chapters.map((c) => asData(c.title)).join('; ')}.`,

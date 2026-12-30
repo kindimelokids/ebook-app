@@ -2,9 +2,16 @@
 export type JsonSchema = Record<string, unknown>;
 
 export type ProfileType = 'course-workbook' | 'reference-case-book' | 'how-to-guide' | 'picture-book';
-/** The types `sectionsOf` knows. The other three come with feature 05's cards (`p5-04`). */
+/**
+ * The types a template is built for (`layout`'s image places, `generation`'s attempt). The case book joins when its layout does
+ * (`p6-f05-04`); `sectionsOf` knows it already (`SectionsType`). How-to and picture books come with `p6-f05-03`, `-05`.
+ */
 export type BookType = 'course';
+/** The types `sectionsOf` knows. */
+export type SectionsType = BookType | 'reference-case-book';
 export type Kind = 'medical' | 'legal' | 'financial';
+/** Which seven headings a case book's cases use (feature-05 AC13, D6): medical exactly when the topic check found medical. */
+export type CaseHeadingSet = 'medical' | 'general';
 
 /** Schema 1.1's `profile`: fixed at the order, the same in every version of a book. */
 export type Profile = {
@@ -15,7 +22,7 @@ export type Profile = {
   readerLevel: 'child' | 'teen' | 'adult' | 'expert';
   extrasOrdered: { tips: boolean; worksheet: boolean; mcqs: boolean; qna: boolean; checklist: boolean };
   /** A case book only. */
-  caseHeadingSet?: 'medical' | 'general';
+  caseHeadingSet?: CaseHeadingSet;
   topic: string;
   orderedAt: string;
   sensitiveTick: boolean;
@@ -33,8 +40,15 @@ export type BookContent = {
   body: Record<string, unknown>;
 };
 
-/** The place in a book a writer is asked for. Indexes count from 0 into the outline. A Course book has these two. */
-export type PartRef = { kind: 'chapter'; chapter: number } | { kind: 'back-cover' };
+/**
+ * The place in a book a writer is asked for. Indexes count from 0 into the outline. A Course book has a chapter and the back cover; a case
+ * book has a case of a chapter (`case` equal to the chapter's case count is one more case), a chapter's extras and the back cover.
+ */
+export type PartRef =
+  | { kind: 'chapter'; chapter: number }
+  | { kind: 'case'; chapter: number; case: number }
+  | { kind: 'extras'; chapter: number }
+  | { kind: 'back-cover' };
 /** What one part holds, as the schema gives it. */
 export type Part = Record<string, unknown>;
 /** The names of what a unit of a book holds, in the order the book shows them. */
