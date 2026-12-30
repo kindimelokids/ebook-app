@@ -91,9 +91,9 @@ export function unsupportedKeyword(schema: JsonSchema): string | null {
       if (!ENFORCED.has(key) && !NOTES.has(key)) return `the schema keyword "${key}" at ${at} is not supported`;
     }
     if (s.format !== undefined && !FORMATS.has(s.format)) return `the schema keyword format "${s.format}" at ${at} is not supported`;
-    for (const t of [s.type ?? []].flat()) if (!Object.hasOwn(TYPES, t)) return `the schema keyword type "${t}" at ${at} is not supported`;
     const shape = wrongShape(s, at);
     if (shape) return shape;
+    for (const t of [s.type ?? []].flat()) if (!Object.hasOwn(TYPES, t)) return `the schema keyword type "${t}" at ${at} is not supported`;
     if (s.$ref !== undefined && (typeof s.$ref !== 'string' || resolve(root, s.$ref) === undefined)) {
       return `the schema keyword $ref "${s.$ref}" at ${at} does not point inside the schema`;
     }
@@ -147,7 +147,11 @@ const NUMBERS = ['minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', '
 /** The first keyword in `s` whose value has the wrong shape (a text for a number, a boolean `exclusiveMinimum`, ...), or null. */
 function wrongShape(s: Node, at: string): string | null {
   const bad = (key: string, wanted: string) => `the schema keyword ${key} at ${at} must be ${wanted}`;
-  if (s.enum !== undefined && !Array.isArray(s.enum)) return bad('enum', 'a list');
+  if (s.enum !== undefined && !(Array.isArray(s.enum) && s.enum.length > 0)) return bad('enum', 'a list with at least one value');
+  if (s.type !== undefined && !(Array.isArray(s.type) ? s.type.length > 0 && s.type.every((t: unknown) => typeof t === 'string') : typeof s.type === 'string')) {
+    return bad('type', 'a type name or a list of type names');
+  }
+  for (const key of LIST) if (Array.isArray(s[key]) && s[key].length === 0) return bad(key, 'a list with at least one schema');
   if (s.required !== undefined && !(Array.isArray(s.required) && s.required.every((name: unknown) => typeof name === 'string'))) {
     return bad('required', 'a list of names');
   }
