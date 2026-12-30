@@ -135,7 +135,7 @@ const counted = (text: string): string => {
 };
 
 /**
- * A text with only code by its form left out (a formula, `#N/A`, `A1`, `STDEV.S`, `SUM(`): function names and keys are counted.
+ * A text with only code by its form left out (a formula, `#N/A`, `A1`, `STDEV.S`, `SUM(`, program code): function names and keys are counted.
  * Used for a group with no counted letters at all, whose function names and keys stand beside no Hindi: `SORT AND FILTER` and
  * `HOME` alone, or chapter titles that are all such names, read as English. A function name beside Hindi in its group, such as
  * an MCQ option `VLOOKUP` under a Hindi question, is still left out by `counted`.
@@ -149,8 +149,9 @@ const lettersOf = (texts: string[], count: (text: string) => string): string[] =
  * A Devanagari book must be written in Devanagari: each group of texts (`groups` name them: "title", "extras.mcqs", ...)
  * is at least half Devanagari letters, out of all its letters. Only letters count: vowel signs, virama, anusvara and digits do not,
  * on either side. Left out of the count, per text: “quoted” text (curly quotes only, each text alone, so an opener with no closer masks
- * nothing; a text with nothing but code outside its quotes counts whole), short Latin text in brackets after Devanagari, and code-like tokens
- * (`=VLOOKUP(...)`, `#N/A`, a function name or key such as `IFERROR` or `CTRL`; ALL-CAPS English is counted). A group with no counted letters at all is counted again
+ * nothing; a text with nothing but code outside its quotes counts whole), short Latin text in brackets after Devanagari, code-like tokens
+ * (`=VLOOKUP(...)`, `#N/A`, a function name or key such as `IFERROR` or `CTRL`; ALL-CAPS English is counted), and program code
+ * (`print(len("पायथन"))`, `my_list = [1, 2, 3]`; English in it is counted). A group with no counted letters at all is counted again
  * with its function names and keys (`namesCounted`), so a title of only such names is judged as English. A group written in English is not allowed. Each group is judged alone, so English extras are not hidden by a Hindi body.
  */
 export function languageProblem(profile: Profile, groups: Record<string, string[]>): string | null {
