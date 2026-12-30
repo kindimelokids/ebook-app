@@ -2,6 +2,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AiText } from '../ai-text/index.ts';
 import { migrate, query } from '../db/index.ts';
+import type { CostRef } from '../metering/index.ts';
 import { judge, type Marks, type JudgeReport } from './judge.ts';
 import { pageRange, schemaProblem, validate, type BookContent, type PartRef } from '../book-model/index.ts';
 
@@ -20,10 +21,7 @@ export type PageCounts = { screen: number };
 /** A fixed box a text did not fit, as `render` lists it (ADR 0003 Decision 5). */
 export type Overflow = { partRef: FailurePart; neededPt: number; boxPt: number };
 
-/** What a cost belongs to, as `metering` writes it; a report is kept for the book, job and attempt of its `costRef`. */
-export type CostRef = { bookId?: string; jobId?: string; attempt?: number; orderRef?: string };
-
-/** `createdAt` is the `Version.createdAt` the version will carry; required, and a missing or malformed one fails the `schema` check (A24). */
+/** `costRef` is `metering`'s: a report is kept for the book, job and attempt it names. `createdAt` is the `Version.createdAt` the version will carry; required, and a missing or malformed one fails the `schema` check (A24). */
 export type FreeChecksContext = { costRef?: CostRef; createdAt: string };
 
 // A path, not a `new URL` of the folder: the bundler reads a `new URL` as an asset to resolve, and a folder is none.
@@ -53,9 +51,12 @@ function schemaFailures(content: unknown, createdAt: unknown): Failure[] {
   }
   const result = validate(content, badTime ? '' : (createdAt as string));
   if (!result.valid) {
+    // One failure for each part the problems name: two rules that find fault with one part (a year below the minimum and not the year made) read as one.
+    const byPart = new Map<string, string[]>();
     for (const { part, problem } of result.problems) {
-      if (part !== 'createdAt') failures.push({ partRef: partOf(part), check: 'schema', detail: { part, problem } });
+      if (part !== 'createdAt') byPart.set(part, [...(byPart.get(part) ?? []), problem]);
     }
+    for (const [part, problems] of byPart) failures.push({ partRef: partOf(part), check: 'schema', detail: { part, problem: problems.join('; ') } });
   }
   return failures;
 }
@@ -77,7 +78,10 @@ const overflowFailures = (overflows: readonly Overflow[]): Failure[] =>
 /** A picture is there when its place holds an image with an asset: one that was never made, or could not be, has none. */
 const hasPicture = (image: unknown): boolean => isObject(image) && typeof image.asset === 'string' && image.asset.trim() !== '';
 
-/** Each place the Course template fills holds a made picture; a figure left `null` is an unfilled optional place, not a missing picture. */
+/**
+ * Each place the Course template fills holds a made picture; a figure left `null` is an unfilled optional place, not a missing picture.
+ * Only the Course places are read (cover, chapter opener, section figure); another book type's places are added when that type is.
+ */
 function imageFailures(content: unknown): Failure[] {
   const failures: Failure[] = [];
   const miss = (partRef: FailurePart, place: string): void => {
