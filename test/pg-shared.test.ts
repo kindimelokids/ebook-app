@@ -354,6 +354,67 @@ test('High 1: a file whose runner was SIGKILLed before its first startTestPg sta
   }
 });
 
+/**
+ * The runner's parent in High 1 (flake): it starts `node --test <orphan>`, SIGKILLs the runner once the orphan's first test
+ * has begun, and then keeps its own event loop from turning until the orphan has answered (30 s at most). A dead child is
+ * reaped only on its parent's event loop, so the runner stays dead and not reaped, a zombie, all that time: what a loaded
+ * machine does when the parent is slow to run. `held` says whether the runner was still a zombie when the orphan answered.
+ */
+const HOLDER = `
+const { spawn } = require('node:child_process');
+const { existsSync, writeFileSync } = require('node:fs');
+const { join } = require('node:path');
+const dir = process.env.FIXTURE_DIR;
+const runner = spawn(process.execPath, ['--test', join(dir, 'orphan.test.mjs')], { stdio: 'ignore' });
+writeFileSync(join(dir, 'runner'), String(runner.pid));
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const poll = setInterval(() => {
+  if (!existsSync(join(dir, 'ready'))) return;
+  clearInterval(poll);
+  runner.kill('SIGKILL');
+  const deadline = Date.now() + 30000;
+  while (!existsSync(join(dir, 'result')) && Date.now() < deadline) sleep(20);
+  let zombie = true;
+  try { process.kill(runner.pid, 0); } catch { zombie = false; }
+  writeFileSync(join(dir, 'held'), JSON.stringify({ zombie }));
+}, 20);
+`;
+
+test('High 1 (flake): a file whose runner is dead but not yet reaped answers "runner is gone" and starts no owner', { timeout: 120000 }, async () => {
+  // bug-pg-shared-orphan-runner-flake: under load the test process reaped the SIGKILLed runner late. A dead runner that is
+  // not reaped still answers kill(pid, 0), so the orphan's startTestPg took it for alive, started an owner and slept; the
+  // orphan's stdout, a pipe to the dead runner, failed meanwhile and the orphan died before it answered.
+  const dir = mkdtempSync(join(tmpdir(), 'pg-shared-orphan-'));
+  made.push(dir);
+  writeFileSync(join(dir, 'orphan.test.mjs'), ORPHAN);
+  const holder = spawn(process.execPath, ['-e', HOLDER], {
+    stdio: 'ignore',
+    env: cleanEnv({ FIXTURE_HELPER: pathToFileURL(PG_HELPER).href, FIXTURE_DIR: dir }),
+  });
+  started.push(holder);
+  const exited = new Promise<void>((resolve) => holder.on('exit', () => resolve()));
+  let orphan = 0;
+  try {
+    await waitFor('the first test to start', () => existsSync(join(dir, 'ready')));
+    orphan = JSON.parse(readFileSync(join(dir, 'ready'), 'utf8')).pid;
+    const runner = Number(readFileSync(join(dir, 'runner'), 'utf8'));
+    const runDir = join(tmpdir(), `ebook-pg-run-p${runner}`);
+    await waitFor('the orphaned second test to answer', () => existsSync(join(dir, 'result')));
+    const result = JSON.parse(readFileSync(join(dir, 'result'), 'utf8'));
+    // Looked at before the holder lets the runner be reaped: an owner started for the dead runner is still there now.
+    const folderMade = existsSync(runDir);
+    await waitFor('the holder to note the runner', () => existsSync(join(dir, 'held')));
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'held'), 'utf8')), { zombie: true }, 'the runner was reaped before the orphan answered: the staging did not stage a zombie');
+    await exited;
+    assert.equal(result.url, undefined, `the orphan was given a database: ${result.url}`);
+    assert.match(result.error, /runner/);
+    assert.equal(folderMade, false, `a run folder was made, and an owner started, for a runner that was dead: ${runDir}`);
+    await gone(runDir);
+  } finally {
+    if (orphan) try { process.kill(orphan); } catch { /* gone */ }
+  }
+});
+
 test('Medium 2: a start that fails removes the run folder and its data, and says why', { timeout: 120000 }, async () => {
   const { exited, said } = await child('fail');
   await exited;
