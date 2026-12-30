@@ -77,12 +77,14 @@ const readPid = (file: string): number | null => {
 async function ensureCluster(): Promise<number> {
   const runDir = testPgRunDir();
   const watch = Number(runKey().slice(1));
-  if (!(watch > 1) || !alive(watch)) {
-    throw new Error(`The test runner (pid ${watch}) is gone: no shared test Postgres is started or joined for it.`);
-  }
   const startedAt = Date.now();
   const deadline = startedAt + 90_000;
   for (;;) {
+    // Every round, not once: a runner that dies while this call waits would otherwise leave each new owner to find it
+    // gone, remove the folder and exit, and this loop to start another until the deadline.
+    if (!(watch > 1) || !alive(watch)) {
+      throw new Error(`The test runner (pid ${watch}) is gone: no shared test Postgres is started or joined for it.`);
+    }
     const cluster = readCluster(runDir);
     if (cluster && alive(cluster.owner)) return cluster.port;
     const failure = readFailure(runDir);
@@ -146,13 +148,29 @@ export async function startTestPg(): Promise<TestPg> {
 /** The owner process: starts the cluster, then stops it and removes `runDir` once `watch` (the runner) is gone. */
 async function ownRun(runDir: string, watch: number): Promise<void> {
   let cluster: EmbeddedPostgres | undefined;
+  let starting: Promise<void> | undefined;
+  let stopping = false;
   let finishing = false;
+  // Set before anything is started, so that no way out of this process leaves the folder behind. A signal that arrives
+  // while initdb runs must not end this process early: initdb would go on writing into a folder nobody owns.
+  const removeRunDir = () => rmSync(runDir, { recursive: true, force: true });
+  process.on('exit', removeRunDir);
   const finish = async () => {
     if (finishing) return;
     finishing = true;
+    await starting?.catch(() => {});
     await cluster?.stop().catch(() => {});
     process.exit(0);
   };
+  // embedded-postgres's own exit hook stops the cluster and exits on these signals, without waiting for a start in
+  // progress. Here the owner answers them itself: `finish` waits for the start, then stops and cleans up.
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+    process.removeAllListeners(signal);
+    process.on(signal, () => {
+      stopping = true;
+      void finish();
+    });
+  }
   if (!alive(watch)) {
     rmSync(runDir, { recursive: true, force: true });
     process.exit(0);
@@ -168,19 +186,24 @@ async function ownRun(runDir: string, watch: number): Promise<void> {
       onLog: () => {},
       onError: () => {},
     });
-    await cluster.initialise();
-    await cluster.start();
-    // embedded-postgres's own exit hook stops the cluster on a signal and exits first: 'exit' still runs this.
-    process.on('exit', () => rmSync(runDir, { recursive: true, force: true }));
+    const booting = cluster;
+    starting = (async () => {
+      await booting.initialise();
+      if (!stopping) await booting.start();
+    })();
+    await starting;
+    if (stopping) return finish();
     writeFileSync(join(runDir, 'cluster.tmp'), JSON.stringify({ port, owner: process.pid }));
     renameSync(join(runDir, 'cluster.tmp'), join(runDir, 'cluster.json'));
   } catch (e) {
+    if (stopping) return finish();
+    // A failed start keeps the run folder: the waiter reads `lock/error` there.
+    process.off('exit', removeRunDir);
     await cluster?.stop().catch(() => {});
     rmSync(join(runDir, 'data'), { recursive: true, force: true });
     writeFileSync(join(runDir, 'lock', 'error'), JSON.stringify({ at: Date.now(), message: String((e as Error).message ?? e) }));
     process.exit(1);
   }
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => void finish());
   setInterval(() => {
     if (!alive(watch)) void finish();
   }, WATCH_MS);

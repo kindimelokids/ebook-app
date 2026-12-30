@@ -44,7 +44,7 @@ export function checkChapter(c) {
   return null;
 }
 
-export class ClaudeWriter {
+export class BookWriter {
   constructor(client) {
     this.client = client;
   }

@@ -146,10 +146,8 @@ type ContentPolicy = { guardDraftsAtStart: typeof import('./modules/content-poli
  * creates the tables of every module of `SETUP_MODULES` (in that order), checks that no draft disclaimer wording is in force (a warning
  * in local mode, a refusal to start in any other: `content-policy`'s `guardDraftsAtStart`, which the worker entry calls too) and lets go of its pool.
  *
- * The modules are loaded by Node itself from their source, not bundled: the bundler cannot follow the `new URL('./migrations',
- * import.meta.url)` that `metering`, `catalog` and `content-policy` use to find their folders (a folder is no asset to it), and a module
- * bundled here would hold a `db` of its own, never the one connected here. A route connects and bundles its own copy: nothing here is
- * relied on from a route.
+ * The modules are loaded by Node itself from their source, not bundled: a module bundled here would hold a `db` of its own, never the
+ * one connected here. A route connects and bundles its own copy: nothing here is relied on from a route.
  */
 export async function register(): Promise<void> {
   refuseStandInUnlessLocal();

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { register } from '../src/instrumentation.ts';
 import { freePort, stopLocalPg } from './helpers/local-pg.ts';
+import { startTestPg } from './helpers/pg.ts';
 
 test('AC3: start-up refuses the local sign-in stand-in unless the app is started in local mode', { timeout: 120_000 }, async () => {
   const was = process.env.APP_MODE;
@@ -48,6 +49,28 @@ test('AC1, AC6 (m2): start-up in local mode warns once, naming each draft wordin
     warn.mock.restore();
     await stopLocalPg(dir);
     for (const [key, value] of [['APP_MODE', was.mode], ['DATABASE_URL', was.url], ['LOCAL_PG_DIR', was.dir], ['LOCAL_PG_PORT', was.port]] as const) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test('AC1 (m3): start-up refuses to start when the mode read at the draft-wording guard is not local, with a draft wording in force', { timeout: 120_000 }, async () => {
+  const was = { mode: process.env.APP_MODE, url: process.env.DATABASE_URL };
+  const pg = await startTestPg();
+  const warn = mock.method(console, 'warn', () => {});
+  try {
+    // `register` passes its first check in local mode, then awaits before it reaches the guard; the mode it reads there is read then, not at the start.
+    process.env.APP_MODE = 'local';
+    process.env.DATABASE_URL = pg.url;
+    const started = register();
+    process.env.APP_MODE = 'production';
+    await assert.rejects(started, /draft/i);
+    assert.equal(warn.mock.calls.filter((c) => /draft/i.test(c.arguments.join(' '))).length, 0, 'refused, not warned');
+  } finally {
+    warn.mock.restore();
+    await pg.stop();
+    for (const [key, value] of [['APP_MODE', was.mode], ['DATABASE_URL', was.url]] as const) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }

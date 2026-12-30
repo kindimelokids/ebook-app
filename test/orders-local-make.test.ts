@@ -82,7 +82,7 @@ afterEach(async () => {
  * `orders` as the web builds it in local mode: the real catalog, library and `generation` (on a `web` jobs instance), a topic check that
  * answers `check` and counts its calls, and the text AI `textAi`. `start` wraps generation's own, or replaces it.
  */
-async function world(o: { textAi?: 'live' | 'stand-in'; check?: (topic: string) => TopicCheck; start?: (real: generationModule.Generation['start']) => generationModule.Generation['start'] } = {}) {
+async function world(o: { textAi?: 'live' | 'stand-in'; check?: (topic: string) => TopicCheck; checkTakes?: number; start?: (real: generationModule.Generation['start']) => generationModule.Generation['start'] } = {}) {
   jobs = createJobs({ now: () => NOW, role: 'web' });
   const real = await generationModule.createGeneration({
     now: () => NOW,
@@ -108,6 +108,7 @@ async function world(o: { textAi?: 'live' | 'stand-in'; check?: (topic: string) 
   const contentPolicy = {
     checkTopic: async (topic: string) => {
       checks.push(topic);
+      if (o.checkTakes) await new Promise((r) => setTimeout(r, o.checkTakes));
       return (o.check ?? (() => ({ refused: false })))(topic);
     },
   };
@@ -415,11 +416,11 @@ test('AC2: a draft on the live AI checks again a topic the stand-in cleared', as
 test('AC3: order(orderId) answers an accepted order with its job\'s status; an open or unknown order is null', async () => {
   const w = await world();
   const { orderId } = (await w.orders.draft(form(), { userId: USER })) as { orderId: string };
-  assert.equal(await w.orders.order(orderId), null, 'an open order has no view');
-  assert.equal(await w.orders.order('no-such-order'), null);
+  assert.equal(await w.orders.order(orderId, { userId: USER }), null, 'an open order has no view');
+  assert.equal(await w.orders.order('no-such-order', { userId: USER }), null);
   await w.orders.makeLocally(orderId, { userId: USER });
   const row = await rowOf(orderId);
-  const view = (await w.orders.order(orderId)) as OrderView;
+  const view = (await w.orders.order(orderId, { userId: USER })) as OrderView;
   assert.equal(view.orderId, orderId);
   assert.equal(view.userId, USER);
   assert.equal(view.state, 'accepted');
@@ -432,9 +433,9 @@ test('AC3: order(orderId) answers an accepted order with its job\'s status; an o
   assert.equal(view.progress?.state, 'running');
 
   await query(`update generation_jobs set state = 'succeeded', version_id = 'v-1', finished_at = now() where job_id::text = $1`, [row.job_id]);
-  assert.equal(((await w.orders.order(orderId)) as OrderView).state, 'delivered');
+  assert.equal(((await w.orders.order(orderId, { userId: USER })) as OrderView).state, 'delivered');
   await query(`update generation_jobs set state = 'ended', version_id = null, ended_reason = 'attempts-failed' where job_id::text = $1`, [row.job_id]);
-  assert.equal(((await w.orders.order(orderId)) as OrderView).state, 'failed');
+  assert.equal(((await w.orders.order(orderId, { userId: USER })) as OrderView).state, 'failed');
 });
 
 // ---- AC3, AC5: the order's screen, drawn here in English and Hindi ----------------------------------------------------------------
@@ -558,10 +559,10 @@ test('AC1, AC5: the web\'s composition with AI_LIVE=on takes the order to a kept
     assert.ok(ai.prompts.some((p) => p.startsWith('You check the topic of a book')), 'the topic was not checked by the live (fake) AI');
     assert.deepEqual(await web.orders.makeLocally(drafted.orderId, { userId: USER }), { orderId: drafted.orderId });
     const until = Date.now() + 180_000;
-    let view = (await web.orders.order(drafted.orderId)) as OrderView;
+    let view = (await web.orders.order(drafted.orderId, { userId: USER })) as OrderView;
     while (view.progress?.state === 'running' && Date.now() < until) {
       await new Promise((r) => setTimeout(r, 300));
-      view = (await web.orders.order(drafted.orderId)) as OrderView;
+      view = (await web.orders.order(drafted.orderId, { userId: USER })) as OrderView;
     }
     assert.equal(view.state, 'delivered', JSON.stringify(view.progress));
     const kept = await library.version(view.progress?.versionId ?? '');
@@ -745,3 +746,118 @@ for (const lang of ['en', 'hi'] as const) {
     }
   });
 }
+
+// ---- p6-f02-17 m1-gathered: the review's leftovers (findings 1-5) -------------------------------------------------------------------
+
+test('m1 AC1: order(orderId, {userId}) answers only that user\'s accepted order; another user\'s is null, as an unknown one is', async () => {
+  const w = await world();
+  const { orderId } = (await w.orders.draft(form(), { userId: USER })) as { orderId: string };
+  await w.orders.makeLocally(orderId, { userId: USER });
+  assert.equal(((await w.orders.order(orderId, { userId: USER })) as OrderView).topic, 'Beekeeping for beginners');
+  assert.equal(await w.orders.order(orderId, { userId: 'user-2' }), null, 'another user\'s order was shown');
+  assert.equal(await w.orders.order(orderId, { userId: '' }), null);
+  assert.equal(await w.orders.order('no-such-order', { userId: USER }), null);
+});
+
+test('m1 AC1: the order page asks for the order as its user\'s, and compares nothing itself', () => {
+  const source = readFileSync(join(root, 'src/app/orders/[orderId]/page.tsx'), 'utf8');
+  assert.match(source, /orders\.order\(orderId, \{ userId: user\.userId \}\)/);
+  assert.doesNotMatch(source, /view\.userId/);
+});
+
+test('m1 AC2: the web\'s composition hands out start and status of generation only, and no web process runs an attempt', { timeout: 60_000 }, async () => {
+  const { composeFor } = await import('../src/app/composition.ts');
+  const web = await composeFor({ APP_MODE: 'local' });
+  try {
+    assert.deepEqual(Object.keys(web.generation).sort(), ['start', 'status'], 'the web has more of generation than start and status');
+    const jobId = await web.generation.start(
+      { owner: 'orders', ownerRef: 'o-1', userId: USER, bookId: 'b-1', profile: {} as generationModule.JobSpec['profile'], imageCount: 5, chapterCap: 7, presetId: null, author: 'Maya Rao' },
+      { maxAttempts: 1, lateAt: new Date(Date.now() + 30 * MINUTE), endAt: new Date(Date.now() + 24 * 60 * MINUTE) },
+    );
+    await new Promise((r) => setTimeout(r, 1500));
+    assert.equal((await web.generation.status(jobId))?.state, 'running', 'the web ran the entry and ended the job');
+    assert.equal(await count('generation_attempts', 'job_id::text = $1 and failure is not null', [jobId]), 0, 'the web ran an attempt');
+  } finally {
+    await web.stop();
+  }
+});
+
+test('m1 AC4: two asks at once on an order the stand-in cleared call the live topic check once, and start one book', async () => {
+  const standIn = await world({ textAi: 'stand-in' });
+  const { orderId } = (await standIn.orders.draft(form(), { userId: USER })) as { orderId: string };
+  await jobs?.stop();
+  jobs = null;
+  const live = await world({ textAi: 'live', checkTakes: 300 });
+  const both = await Promise.all([live.orders.makeLocally(orderId, { userId: USER }), live.orders.makeLocally(orderId, { userId: USER })]);
+  assert.deepEqual(both, [{ orderId }, { orderId }]);
+  assert.deepEqual(live.checks, ['Beekeeping for beginners'], 'the live check was called more than once');
+  assert.equal(live.starts.length, 1);
+  assert.equal(await count('library_books'), 1);
+  assert.equal(await count('generation_jobs'), 1);
+  assert.equal((await rowOf(orderId)).checked_by, 'live');
+});
+
+test('m1 AC4: a check that refuses the topic is shared by two asks at once, and both are refused with nothing made', async () => {
+  const standIn = await world({ textAi: 'stand-in' });
+  const { orderId } = (await standIn.orders.draft(form(), { userId: USER })) as { orderId: string };
+  await jobs?.stop();
+  jobs = null;
+  const reason = 'We do not make books on weapons.';
+  const live = await world({ textAi: 'live', checkTakes: 300, check: () => ({ refused: true, category: 'weapons', reason }) });
+  const both = await Promise.all([live.orders.makeLocally(orderId, { userId: USER }), live.orders.makeLocally(orderId, { userId: USER })]);
+  assert.deepEqual(both, [{ refused: 'topic', category: 'weapons', reason, orderId }, { refused: 'topic', category: 'weapons', reason, orderId }]);
+  assert.equal(live.checks.length, 1);
+  await nothingMade(orderId, live.starts);
+});
+
+test('m1 AC5: composition.ts loaded again (a dev hot reload) stops the composition of the copy before it, and only that one', { timeout: 120_000 }, async () => {
+  await close();
+  const saved = { url: process.env.DATABASE_URL, mode: process.env.APP_MODE, live: process.env.AI_LIVE };
+  process.env.DATABASE_URL = testPg.url;
+  process.env.APP_MODE = 'local';
+  delete process.env.AI_LIVE;
+  type Composed = { stop: () => Promise<void> };
+  type Loaded = { composition: () => Promise<Composed> };
+  /** Each copy's composition, its real `stop` (it stops that copy's web `jobs`), and how often anything called its `stop`. */
+  const copies: { real: () => Promise<void>; stops: number }[] = [];
+  // A query on the address makes a further copy of the file, as a dev reload does; a variable keeps `tsc` from resolving it as a path.
+  const load = (n: number) => import(`../src/app/composition.ts?reload=${n}` as string) as Promise<Loaded>;
+  /** Loads copy `n` and composes it. It must compose: a copy that fails to (say, its `connect` throws) fails here, not by its sessions. */
+  const loadAndCompose = async (n: number) => {
+    const loaded = await load(n);
+    const c = await loaded.composition();
+    assert.equal(typeof c.stop, 'function', `copy ${n} composed nothing`);
+    const copy = { real: c.stop, stops: 0 };
+    // A spy on the kept composition's `stop`: this object is the one a later copy finds and stops.
+    c.stop = () => {
+      copy.stops++;
+      return copy.real();
+    };
+    copies.push(copy);
+  };
+  const stopsSoon = async (i: number) => {
+    const until = Date.now() + 10_000;
+    while (copies[i].stops === 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 25));
+  };
+  try {
+    await loadAndCompose(1);
+    await loadAndCompose(2);
+    await stopsSoon(0);
+    assert.equal(copies[0].stops, 1, 'loading copy 2 did not stop copy 1\'s composition (its web jobs instance)');
+    assert.equal(copies[1].stops, 0, 'loading copy 2 stopped its own composition');
+    await loadAndCompose(3);
+    await stopsSoon(1);
+    assert.equal(copies[1].stops, 1, 'loading copy 3 did not stop copy 2\'s composition (its web jobs instance)');
+    assert.equal(copies[0].stops, 1, 'copy 1 was stopped again');
+    assert.equal(copies[2].stops, 0, 'loading copy 3 stopped its own composition');
+  } finally {
+    // Every copy's jobs, stopped by its real `stop` (a second stop does nothing), so a copy left running cannot hold the runner open.
+    for (const copy of copies) await copy.real().catch(() => {});
+    for (const [k, v] of [['DATABASE_URL', saved.url], ['APP_MODE', saved.mode], ['AI_LIVE', saved.live]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    await close().catch(() => {});
+    connect(testPg.url);
+  }
+});

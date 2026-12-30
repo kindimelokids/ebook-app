@@ -1,0 +1,65 @@
+# The type check, the full test suite and the build on GitHub's Linux runners (card p0f-66-github-test-runners).
+# How to read a run's result without `gh`: .github/README-ci.md.
+name: test
+
+# Pushes only: a pull request from a card branch would run the same commit twice.
+on:
+  push:
+    branches: [master, 'card/**']
+
+# A newer push to a card branch cancels the run it supersedes; every master commit keeps its run.
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # No paid AI and no secret: every key is set to empty here, and no `secrets.*` is read anywhere.
+    env:
+      DEEPSEEK_API_KEY: ''
+      AI_API_KEY: ''
+      AI_LIVE: ''
+      ANTHROPIC_API_KEY: ''
+      OPENAI_API_KEY: ''
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - name: Refuse a non-empty AI key
+        run: |
+          bad=''
+          for v in DEEPSEEK_API_KEY AI_API_KEY AI_LIVE ANTHROPIC_API_KEY OPENAI_API_KEY; do
+            if [ -n "${!v}" ]; then bad="$bad $v"; fi
+          done
+          if [ -n "$bad" ]; then echo "::error::non-empty:$bad"; exit 1; fi
+          echo "every AI key is empty"
+
+      - uses: actions/checkout@v5
+
+      - name: Refuse any .env file
+        run: |
+          if compgen -G '.env*' >/dev/null; then echo "::error::an env file is in the checkout:" .env*; exit 1; fi
+          echo "no .env file"
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: package.json
+          cache: npm
+
+      - name: Node version
+        run: echo "::notice title=Node version::$(node --version)"
+
+      - name: Install
+        run: npm ci
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build

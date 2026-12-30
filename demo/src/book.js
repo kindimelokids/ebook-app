@@ -14,21 +14,23 @@ export const chromeRender = (pdfPath) => async (html, { probes, chapters }) => {
   return probes ? measure(read, chapters) : { pages: read.pages };
 };
 
+// Runs f over the items, AT_ONCE at a time. When one call fails no further call starts, but the calls in flight are
+// waited for, so each of them has billed its tokens before the failure is reported.
 async function inParallel(items, f) {
   const results = [];
   let next = 0;
-  let failed = false;
+  let failure = null;
   await Promise.all(Array.from({ length: Math.min(AT_ONCE, items.length) }, async () => {
-    while (next < items.length && !failed) {
+    while (next < items.length && !failure) {
       const i = next++;
       try {
         results[i] = await f(items[i], i);
-      } catch (e) {
-        failed = true; // start no further paid call for a book that cannot finish
-        throw e;
+      } catch (error) {
+        failure ??= { error };
       }
     }
   }));
+  if (failure) throw failure.error;
   return results;
 }
 

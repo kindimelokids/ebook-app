@@ -330,12 +330,17 @@ test('p6-f02-07 AC2: a capture for another amount or currency is held captured, 
       assert.equal(a[0], 'owner@example.test', 'the alert goes to OWNER_ALERT_EMAIL');
       assert.equal(a[2], 'owner-alert');
       assert.equal(a[3]?.reason, 'capture-mismatch', `${what}: the alert's reason`);
+      assert.equal(a[1], 'en', `${what}: the alert's language (the owner's mail is English)`);
       assert.equal(a[3]?.paymentId, p.paymentId);
-      // the key names the payment: `messaging` sends one email per key, so a key shared by two payments silences the second
+      assert.equal(typeof a[3]?.providerPaymentId, 'string', `${what}: the alert carries no providerPaymentId (map billing: {reason, paymentId, providerPaymentId, rowState})`);
+      assert.notEqual(a[3]?.providerPaymentId, '', `${what}: the alert's providerPaymentId is empty`);
+      assert.equal(a[3]?.rowState, 'captured', `${what}: the alert's rowState is the held payment's state`);
+      // `messaging` sends one email per key, so a key shared by two payments silences the second. The map's key is
+      // `alert:<provider key>:<reason>`; which provider key (billing's id or the provider's payment id) is p6-f09-03's to
+      // define (known-issues-architecture §p6-f02-map-sync), so this suite asks only for a non-empty middle segment and,
+      // below, a different key for each payment.
       const key = String(a[4]?.key);
-      const m = /^alert:(.+):capture-mismatch$/.exec(key); // `.+`: an empty id segment (`alert::capture-mismatch`) does not match
-      assert.ok(m, `${what}: the key ${JSON.stringify(key)} is not alert:<id>:capture-mismatch with an id`);
-      assert.ok(m[1].includes(p.paymentId), `${what}: the key ${JSON.stringify(key)} does not hold this payment's id ${p.paymentId}`);
+      assert.ok(/^alert:.+:capture-mismatch$/.test(key), `${what}: the key ${JSON.stringify(key)} is not alert:<provider key>:capture-mismatch with a non-empty provider key`); // `.+`: an empty segment (`alert::capture-mismatch`) does not match
     }
     const keys = new Set(mine.map((a) => String(a[4]?.key)));
     assert.equal(keys.size, 1, `${what}: the alert has one key, so a redelivery sends one email`);

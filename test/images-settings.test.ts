@@ -47,6 +47,12 @@ test('IMAGE_PRICE_PER_IMAGE is dollars a picture, kept as whole paise rounded up
   assert.equal(settingsFromEnv({ IMAGE_PROVIDER: 'placeholder', IMAGE_PRICE_PER_IMAGE: '' }).costMinorPerImage, 0);
 });
 
+test('a price that is not a whole number of paise is rounded up, never down ($0.039 at 93.5 is 364.65 paise, kept as 365)', () => {
+  assert.equal(settingsFromEnv({ IMAGE_PROVIDER: 'placeholder', IMAGE_PRICE_PER_IMAGE: '0.039' }).costMinorPerImage, 365);
+  assert.equal(settingsFromEnv({ IMAGE_PROVIDER: 'placeholder', IMAGE_PRICE_PER_IMAGE: '0.03011', IMAGE_USD_INR: '100' }).costMinorPerImage, 302);
+  assert.equal(settingsFromEnv({ IMAGE_PROVIDER: 'placeholder', IMAGE_PRICE_PER_IMAGE: '0.001' }).costMinorPerImage, 10);
+});
+
 test('a bad price, rate or delay stops start-up naming the setting', () => {
   const bad: [string, string][] = [['IMAGE_PRICE_PER_IMAGE', '-1'], ['IMAGE_PRICE_PER_IMAGE', 'free'], ['IMAGE_USD_INR', '0'], ['IMAGE_USD_INR', 'x'], ['IMAGE_PLACEHOLDER_DELAY_MS', '-5'], ['IMAGE_PLACEHOLDER_DELAY_MS', '1.5'], ['IMAGE_PLACEHOLDER_DELAY_MS', 'soon']];
   for (const [name, value] of bad) assert.throws(() => settingsFromEnv({ IMAGE_PROVIDER: 'placeholder', [name]: value }), (error: Error) => error.message.includes(name), `${name}=${value}`);
