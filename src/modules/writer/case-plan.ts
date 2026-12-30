@@ -4,11 +4,12 @@ import { extrasOrdered } from './schemas.ts';
 /**
  * How many cases a case book's outline plans, chapter by chapter, from page-fit's counts (`prototypes/page-fit/README.md` §AC1, §AC3),
  * in hundredths of a page so the sums are exact. A case fills one page. A chapter's extras follow its last, full, case page, so they
- * start a new page and take whole pages: all five 1.49, so 2. The answer key takes 0.14 a chapter and the contents 0.15 a chapter of
- * 4 cases, its line and its 4 cases' lines, so 0.03 a line.
+ * start a new page and take whole pages: all five 1.49, so 2. The contents take 0.15 a chapter of 4 cases, its line and its 4 cases'
+ * lines, so 0.03 a line.
  */
 const EXTRA_HUNDREDTHS: Record<string, number> = { tips: 17, worksheet: 46, mcqs: 47, qna: 25, checklist: 14 };
-const KEY_HUNDREDTHS_PER_CHAPTER = 14;
+/** The answer key a chapter, by the extras it answers (page-fit `ac1_key_by_kind.csv`): MCQs only 0.07, QnA only 0.12, both 0.14. */
+const keyHundredthsPerChapter = (mcqs: boolean, qna: boolean): number => (mcqs && qna ? 14 : mcqs ? 7 : qna ? 12 : 0);
 const CONTENTS_HUNDREDTHS_PER_LINE = 3;
 /** Front cover, title page, copyright page and back cover. */
 const FIXED_PAGES = 4;
@@ -31,10 +32,11 @@ const spread = (total: number, chapters: number): number[] =>
 export function casePlan(profile: Profile, cap: number): number[] | null {
   const ordered = extrasOrdered(profile);
   const extrasPages = pagesOf(ordered.reduce((sum, name) => sum + EXTRA_HUNDREDTHS[name], 0));
-  const hasKey = profile.extrasOrdered.mcqs || profile.extrasOrdered.qna;
+  const { mcqs, qna } = profile.extrasOrdered;
+  const hasKey = mcqs || qna;
   const fixed = FIXED_PAGES + (profile.sensitiveTick ? 1 : 0);
   for (let chapters = chaptersFor(profile.pagesOrdered, cap); chapters >= 1; chapters--) {
-    const key = hasKey ? pagesOf(KEY_HUNDREDTHS_PER_CHAPTER * chapters) : 0;
+    const key = pagesOf(keyHundredthsPerChapter(mcqs, qna) * chapters);
     const left = profile.pagesOrdered + 1 - fixed - chapters * extrasPages - key;
     for (let contents = 1; left - contents >= chapters; contents++) {
       const cases = left - contents;
