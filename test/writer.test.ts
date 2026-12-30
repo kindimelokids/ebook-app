@@ -1329,3 +1329,62 @@ test('AC2 (round 1 Low 2): sentences joined by a full stop with no space are Eng
     assert.equal(calls.length, 1, `${label} is code`);
   }
 });
+
+// ---- risk-006-operator-pseudocode-heads: in a head only the code tokens are dropped; every other word stays counted English
+
+/** English pseudocode heads with an operator, a call or a CamelCase word in them: the review found each dropped whole. */
+const operatorHeads = [
+  'if marks >= 33, print pass:',
+  'if marks < 33, print fail:',
+  'while count < 10, keep adding numbers:',
+  'if age >= 18, allow vote:',
+  'if temperature > 40, show warning:',
+  'if password != saved password, show error:',
+  'while balance > 0, keep spending money:',
+  'if score is less than 0, print error():',
+  'if age > 18 then print adult:',
+  'if possible, use print():',
+  'with YouTube videos:',
+  'if PowerPoint is open:',
+  'for class-10 students:',
+];
+
+test('risk-006 AC1: a worksheet of English pseudocode heads with operators for a Hindi book is refused', async () => {
+  const worksheet = {
+    title: 'छद्म कोड अभ्यास',
+    instructions: 'हर पंक्ति को पायथन में लिखें।',
+    items: ['if marks >= 33, print pass:', 'if marks < 33, print fail:', 'while count < 10, keep adding numbers:', 'if age >= 18, allow vote:', 'if temperature > 40, show warning:', 'else:'].map((label) => ({ kind: 'write', label })),
+  };
+  const calls = await chapterCalls(withExtras(worksheet, chapterAnswer('hi', 0).extras.mcqs));
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].prompt, /the extras\.worksheet is not in Hindi/);
+});
+
+test('risk-006 AC1: Hindi MCQs whose options are English pseudocode heads with operators are refused', async () => {
+  const questions = ['पास होने की शर्त कौन सी है?', 'फ़ेल होने की शर्त कौन सी है?', 'लूप कब तक चलता है?', 'वोट की शर्त कौन सी है?', 'गलत पासवर्ड पर क्या होता है?'];
+  const options = [
+    ['if marks >= 33, print pass:', 'if marks < 33, print pass:'],
+    ['if marks < 33, print fail:', 'if marks >= 33, print fail:'],
+    ['while count < 10, keep adding numbers:', 'while count > 10, keep adding numbers:'],
+    ['if age >= 18, allow vote:', 'if age < 18, allow vote:'],
+    ['if password != saved password, show error:', 'if temperature > 40, show warning:'],
+  ];
+  const mcqs = questions.map((question, i) => ({ question, options: options[i], answer: 0 }));
+  const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].prompt, /the extras\.mcqs is not in Hindi/);
+});
+
+test('risk-006 AC1: each English head with an operator, a call or a CamelCase word keeps its English counted: alone in a worksheet, it is refused', async () => {
+  for (const label of operatorHeads) {
+    const calls = await chapterCalls(withExtras({ items: [{ kind: 'write', label }] }, chapterAnswer('hi', 0).extras.mcqs));
+    assert.equal(calls.length, 2, `${label} is counted as English`);
+  }
+});
+
+test('risk-006 AC2: only the code tokens of a head are dropped: the English beside them outweighs a short Hindi title', async () => {
+  for (const label of ['if marks >= 33, print pass:', 'if possible, use print():', 'with YouTube videos:', 'if PowerPoint is open:', 'for class-10 students:']) {
+    const calls = await chapterCalls(withExtras({ title: 'अभ्यास', items: [{ kind: 'write', label }] }, chapterAnswer('hi', 0).extras.mcqs));
+    assert.equal(calls.length, 2, `${label} keeps more than 4 English letters`);
+  }
+});
