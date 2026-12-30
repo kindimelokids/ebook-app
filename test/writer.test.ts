@@ -811,10 +811,10 @@ test('AC2: a formula alone, an error value alone or a code-shaped token alone is
   assert.equal(t.calls.length, 1, 'section headings with a formula and an error value among Hindi headings are accepted');
 });
 
-/** A text marked as code, as the prompt asks a model to write it: between single backticks. */
-const code = (text: string): string => `\`${text}\``;
+/** A text marked as code, as the prompt asks a model to write it: between ⟦ and ⟧ (U+27E6, U+27E7), a mark that code and prose never hold. */
+const code = (text: string): string => `⟦${text}⟧`;
 
-test('AC2: MCQs in Hindi whose options are function names, in backticks as the prompt asks, are accepted: what is marked counts for nothing', async () => {
+test('AC2: MCQs in Hindi whose options are function names, marked as the prompt asks, are accepted: what is marked counts for nothing', async () => {
   const chapter = chapterAnswer('hi', 0);
   chapter.extras.mcqs = [
     { question: 'निम्न में से कौन सा लुकअप फ़ंक्शन नहीं है?', options: ['VLOOKUP', 'HLOOKUP', 'XLOOKUP', 'SUMPRODUCT'].map(code), answer: 3 },
@@ -828,7 +828,7 @@ test('AC2: MCQs in Hindi whose options are function names, in backticks as the p
   assert.equal(t.calls.length, 1, 'the MCQs are accepted in 1 call');
 });
 
-// ---- risk-006-operator-pseudocode-heads.f1-marked-code: the model marks its code with backticks; in a worksheet and in MCQs the
+// ---- risk-006-operator-pseudocode-heads.f1-marked-code: the model marks its code with ⟦ ⟧; in a worksheet and in MCQs the
 // check drops only what is marked and counts everything else as written (the chain's earlier rounds guessed code by its shape)
 
 /** A Hindi chapter whose worksheet and MCQs are the ones given. */
@@ -895,7 +895,7 @@ const jsLines = [
 
 // The English the chain's reviews found taken for code, and the titles and headings its round 1 found let through.
 
-test('AC2 (round 1 Critical 1): English programming chapter titles for a Hindi book are refused: code is left out only in a worksheet and MCQs, and only in backticks', async () => {
+test('AC2 (round 1 Critical 1): English programming chapter titles for a Hindi book are refused: code is left out only in a worksheet and MCQs, and only where marked', async () => {
   const chapters = [
     'Python: print() and input()',
     'Variables & Data Types: int/float/str',
@@ -1008,24 +1008,24 @@ const operatorHeads = [
   'try total > 0 first:',
 ];
 
-test('AC1 (marked code): a Hindi chapter is asked to put every code fragment in single backticks; an English chapter is not', async () => {
+test('AC1 (marked code): a Hindi chapter is asked to put every code fragment in ⟦ ⟧; an English chapter is not', async () => {
   const hi = await chapterCalls(chapterAnswer('hi', 0));
-  assert.match(hi[0].prompt, /single backticks/);
+  assert.match(hi[0].prompt, /⟦ ⟧/);
   assert.match(hi[0].prompt, /worksheet item/);
   assert.match(hi[0].prompt, /MCQ option/);
   const t = setup(() => chapterAnswer('en', 0));
   await t.writer.writePart(specOf('en', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
-  assert.doesNotMatch(t.calls[0].prompt, /backtick/);
+  assert.doesNotMatch(t.calls[0].prompt, /[⟦⟧]/);
 });
 
-test('AC5 (marked code): every line of code from the reviews, in backticks as the prompt asks, is accepted alone in a worksheet', async () => {
+test('AC5 (marked code): every line of code from the reviews, marked as the prompt asks, is accepted alone in a worksheet', async () => {
   for (const line of [...pythonLines, ...jsLines]) {
     const calls = await worksheetCalls([code(line)], 'अभ्यास');
     assert.equal(calls.length, 1, `${code(line)}: ${reask(calls)}`);
   }
 });
 
-test('AC5 (marked code): the reviews\' Hindi worksheets, their code in backticks, are accepted in 1 call', async () => {
+test('AC5 (marked code): the reviews\' Hindi worksheets, their code marked, are accepted in 1 call', async () => {
   const items = (labels: string[]) => labels.map((label) => ({ kind: 'write', label: code(label) }));
   const worksheets = [
     {
@@ -1070,7 +1070,7 @@ test('AC5 (marked code): the reviews\' Hindi worksheets, their code in backticks
   }
 });
 
-test('AC5 (marked code): the reviews\' Hindi MCQs, their code in backticks, are accepted in 1 call', async () => {
+test('AC5 (marked code): the reviews\' Hindi MCQs, their code marked, are accepted in 1 call', async () => {
   const marked = (mcqs: { question: string; options: string[] }[]) => mcqs.map((mcq) => ({ question: mcq.question, options: mcq.options.map(code), answer: 0 }));
   const sets = [
     marked([
@@ -1149,7 +1149,7 @@ const pseudocodeWithOperators = [
   'if marks >= 33 and attendance is good:',
 ];
 
-/** English the reviews found taken for code, laid out as code or with marks of it: nothing in backticks. */
+/** English the reviews found taken for code, laid out as code or with marks of it: nothing marked. */
 const englishLaidOutAsCode = [
   ...pseudocodeWithOperators,
   'answer = Write the output of this program in your own words', 'print("Explain what this loop does and why it stops")',
@@ -1194,7 +1194,7 @@ test('AC5 (marked code): the reviews\' worksheets and MCQs of English pseudocode
   }
 });
 
-test('AC2 (marked code): English in backticks where prose goes counts whole: instructions, a question or a whole worksheet in backticks are refused', async () => {
+test('AC2 (marked code): marked English where prose goes counts whole: instructions, a question or a whole worksheet marked are refused', async () => {
   const lines = ['print(x)', 'for i in range(3):', 'if x > 5:'].map((label) => ({ kind: 'write', label: code(label) }));
   const instructions = { title: 'अभ्यास', instructions: code('Write the output of each line of the program below in the box.'), items: lines };
   const all = { title: code('Loop Practice'), instructions: code('Write the output of each line.'), items: ['Read the code carefully', 'Write what it prints', 'Check your answer twice'].map((label) => ({ kind: 'write', label: code(label) })) };
@@ -1221,11 +1221,11 @@ test('AC2 (marked code): in a worksheet and MCQs no shape is guessed: an unmarke
   for (const label of ['=VLOOKUP(A2,B:C,2,FALSE)', 'SUMPRODUCT', 'for i in range(3): print(i)', 'console.log(total)']) {
     const calls = await worksheetCalls([label], 'अभ्यास');
     assert.equal(calls.length, 2, `${label}, unmarked, is counted`);
-    assert.match(calls[1].prompt, /single backticks/);
+    assert.match(calls[1].prompt, /put each piece of program code in ⟦ ⟧/);
   }
 });
 
-test('AC2 (marked code): only what is in backticks is dropped: English around marked code is counted, and Hindi in backticks counts for nothing', async () => {
+test('AC2 (marked code): only what is marked is dropped: English around marked code is counted, and marked Hindi counts for nothing', async () => {
   for (const label of [`Write the output of ${code('print(x)')} in the box below`, `Explain what ${code('for i in range(3):')} does and why it stops`]) {
     const calls = await worksheetCalls([label], 'अभ्यास');
     assert.equal(calls.length, 2, `${label} is counted as English`);
@@ -1234,7 +1234,7 @@ test('AC2 (marked code): only what is in backticks is dropped: English around ma
   assert.equal(calls.length, 2, 'only the English title is left to count');
 });
 
-test('AC2 (marked code): titles, headings and running text keep their rules: English in backticks there is counted, a Hindi paragraph with marked code is kept', async () => {
+test('AC2 (marked code): titles, headings and running text keep their rules: marked English there is counted, a Hindi paragraph with marked code is kept', async () => {
   const titled = chapterAnswer('hi', 0);
   titled.title = code('Working with Files: open()');
   const t = await chapterCalls(titled);
@@ -1252,7 +1252,7 @@ test('AC2 (marked code): titles, headings and running text keep their rules: Eng
   assert.equal((await chapterCalls(running)).length, 1);
 });
 
-test('AC3 (marked code): unmarked code in a worksheet or MCQs is refused, the re-ask names the backtick rule, and the marked answer is accepted in 2 calls', async () => {
+test('AC3 (marked code): unmarked code in a worksheet or MCQs is refused, the re-ask names the marking rule, and the marked answer is accepted in 2 calls', async () => {
   const labels = ['for i in range(3): print(i)', 'while count < len(nums):', 'except (ValueError, TypeError):', 'if speed > 80 and road is wet:'];
   const plain = { title: 'अभ्यास', items: labels.map((label) => ({ kind: 'write', label })) };
   const marked = { title: 'अभ्यास', items: labels.map((label) => ({ kind: 'write', label: code(label) })) };
@@ -1261,23 +1261,24 @@ test('AC3 (marked code): unmarked code in a worksheet or MCQs is refused, the re
   const written = await t.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
   assert.equal(t.calls.length, 2);
   assert.match(reask(t.calls) ?? '', /the extras\.worksheet is not in Hindi/);
-  assert.match(reask(t.calls) ?? '', /single backticks/);
+  assert.match(reask(t.calls) ?? '', /put each piece of program code in ⟦ ⟧; write everything else in Hindi/);
+  assert.doesNotMatch(reask(t.calls) ?? '', /left out|ignored|not counted|skipped/, 'the re-ask names the rule, not how the check reads it');
   assert.deepEqual((written.part as any).extras.worksheet.items.map((item: any) => item.label), labels);
   const options = shortMcqs([labels, labels, labels, labels, labels].map((o) => o.slice(0, 2)));
   const m = setup((request, n) => (n === 0 ? withExtras(chapterAnswer('hi', 0).extras.worksheet, options) : withExtras(chapterAnswer('hi', 0).extras.worksheet, options.map((mcq) => ({ ...mcq, options: mcq.options.map(code) })))));
   await m.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
   assert.equal(m.calls.length, 2);
-  assert.match(reask(m.calls) ?? '', /the extras\.mcqs is not in Hindi.*single backticks/);
+  assert.match(reask(m.calls) ?? '', /the extras\.mcqs is not in Hindi.*put each piece of program code in ⟦ ⟧/);
   const title = setup((request, n) => {
     const chapter = chapterAnswer('hi', 0);
     if (n === 0) chapter.title = 'Working with Files';
     return chapter;
   });
   await title.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
-  assert.doesNotMatch(reask(title.calls) ?? '', /backtick/, 'a title is not where code goes: its re-ask is as before');
+  assert.doesNotMatch(reask(title.calls) ?? '', /⟦/, 'a title is not where code goes: its re-ask is as before');
 });
 
-test('AC4 (marked code): the chapter a Hindi book gets back holds no backticks, and its words are counted without them; an English book is returned as written', async () => {
+test('AC4 (marked code): the chapter a Hindi book gets back holds no mark, and its words are counted without them; an English book is returned as written', async () => {
   const chapter = withExtras(
     { title: 'अभ्यास', items: [{ kind: 'write', label: code('print(x)') }, { kind: 'write', label: `आउटपुट लिखें: ${code('for i in range(3): print(i)')}` }] },
     chapterAnswer('hi', 0).extras.mcqs.map((mcq: any) => ({ ...mcq, options: mcq.options.map(code) })),
@@ -1286,7 +1287,7 @@ test('AC4 (marked code): the chapter a Hindi book gets back holds no backticks, 
   const t = setup(() => chapter);
   const written = await t.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
   const part = written.part as any;
-  assert.equal(JSON.stringify(part).includes('`'), false);
+  assert.equal(/[⟦⟧]/.test(JSON.stringify(part)), false);
   assert.equal(part.intro, 'इस अध्याय में हम print() सीखेंगे।');
   assert.deepEqual(part.extras.worksheet.items.map((item: any) => item.label), ['print(x)', 'आउटपुट लिखें: for i in range(3): print(i)']);
   assert.deepEqual(part.extras.mcqs[0].options, chapterAnswer('hi', 0).extras.mcqs[0].options);
@@ -1296,4 +1297,49 @@ test('AC4 (marked code): the chapter a Hindi book gets back holds no backticks, 
   const e = setup(() => english);
   const kept = await e.writer.writePart(specOf('en', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
   assert.equal((kept.part as any).intro, english.intro);
+});
+
+// ---- .f1-marked-code round 1 High 1: code that holds backticks (JS template literals, shell) comes back exactly, apart from the marks
+
+test('AC4 (marked code, round 1 High 1): template literals and shell backticks in marked code, and backticks in running text, come back byte for byte; each is accepted in 1 call', async () => {
+  const items = ['console.log(`नमस्ते ${नाम}`);', 'const संदेश = `कुल: ${a + b}`;', 'echo "आज `date` है"'];
+  const mcqs = shortMcqs([0, 1, 2, 3, 4].map(() => ['`Hello ${name}`', "'Hello ${name}'"].map(code)));
+  mcqs[0] = { question: 'जावास्क्रिप्ट में टेम्पलेट लिटरल कौन सा है?', options: ['`Hello ${name}`', "'Hello ${name}'", '"Hello ${name}"'].map(code), answer: 0 };
+  const chapter = withExtras({ title: 'टेम्पलेट लिटरल', instructions: 'हर पंक्ति का आउटपुट लिखें।', items: items.map((label) => ({ kind: 'write', label: code(label) })) }, mcqs);
+  const paragraph = 'जावास्क्रिप्ट में `नमस्ते ${name}` जैसी स्ट्रिंग को टेम्पलेट लिटरल कहते हैं, और इसमें बैकटिक लगते हैं।';
+  chapter.intro = paragraph;
+  chapter.summary = [`शेल में ${code('echo "आज `date` है"')} आज की तारीख़ दिखाता है।`];
+  const t = setup(() => chapter);
+  const written = await t.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
+  assert.equal(t.calls.length, 1, reask(t.calls));
+  const part = written.part as any;
+  assert.deepEqual(part.extras.worksheet.items.map((item: any) => item.label), items);
+  assert.deepEqual(part.extras.mcqs[0].options, ['`Hello ${name}`', "'Hello ${name}'", '"Hello ${name}"']);
+  assert.equal(part.extras.mcqs[0].answer, 0);
+  assert.equal(part.intro, paragraph);
+  assert.deepEqual(part.summary, ['शेल में echo "आज `date` है" आज की तारीख़ दिखाता है।']);
+});
+
+test('AC5 (marked code, round 1 High 1): a marked MCQ set on template literals with English inside the literal is accepted in 1 call and comes back exactly', async () => {
+  const options = [
+    ['console.log(`Hello ${name}, welcome back`)', "console.log('Hello ${name}, welcome back')"],
+    ['const msg = `Total: ${a + b} items in your cart`;', 'const msg = "Total: " + a + b;'],
+    ['alert(`Your score is ${score} out of ${total}`)', 'alert("Your score is " + score)'],
+    ['const url = `https://example.com/users/${id}/profile`;', "const url = 'https://example.com/users/' + id;"],
+    ['return `Dear ${user.name}, your order has shipped`;', 'return "Dear " + user.name;'],
+  ];
+  const questions = ['कौन सी पंक्ति टेम्पलेट लिटरल है?', 'कुल कैसे जोड़ें?', 'अंक कैसे दिखाएँ?', 'पता कैसे बनाएँ?', 'संदेश कैसे लौटाएँ?'];
+  const mcqs = questions.map((question, i) => ({ question, options: options[i].map(code), answer: 0 }));
+  const t = setup(() => withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
+  const written = await t.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
+  assert.equal(t.calls.length, 1, reask(t.calls));
+  assert.deepEqual((written.part as any).extras.mcqs.map((mcq: any) => mcq.options), options);
+});
+
+test('AC4 (marked code, round 1 High 1): only ⟦ and ⟧ are taken off: backticks in a Hindi chapter\'s running text are kept as written', async () => {
+  const chapter = chapterAnswer('hi', 0);
+  chapter.intro = 'मार्कडाउन में `कोड` को बैकटिक से घेरते हैं, जैसे `print` और `len`।';
+  const t = setup(() => chapter);
+  const written = await t.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
+  assert.equal((written.part as any).intro, chapter.intro);
 });
