@@ -88,7 +88,8 @@ export async function make(guide: StyleGuide, request: MakeRequest, costRef: Cos
       await record(costRef, 'image', { images: 1, standIn: answer.standIn, model: guide.model }, costMinorPerImage);
     });
   } catch (error) {
-    await remove('images', key);
+    // The database error is the one to report: a clean-up that fails too leaves an orphan under `<bookId>/`, which a per-book delete removes.
+    await remove('images', key).catch(() => {});
     throw error;
   }
   return { ok: true, assetId, bytes: answer.bytes, standIn: answer.standIn };

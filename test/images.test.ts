@@ -2,7 +2,7 @@
 // `images/` through `blob-store` at a new key, keeps its asset row and meters one image against the cost ref.
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
@@ -208,16 +208,18 @@ test('AC3: when the clean-up of the stored picture itself fails, make rejects wi
 
 test('AC1: a description with a control character the picture cannot carry answers a typed failure, never a throw, and stores and meters nothing', async () => {
   const guide = await images.styleGuide('book-1', null);
-  for (const description of ['ctrl \u0001 char', 'nul \u0000 char', 'bell \u0007 and escape \u001b']) {
+  for (const description of ['ctrl \u0001 char', 'nul \u0000 char', 'bell \u0007 and escape \u001b', 'not a character \uFFFE', 'half a pair \uD800 here']) {
     const made = await images.make(guide, request({ description }), costRef);
     assert.equal(made.ok, false, JSON.stringify(description));
     if (made.ok) continue;
     assert.deepEqual(made.failure, { kind: 'failed', placeRef: 'cover', attempt: 1, reason: made.failure.reason });
     assert.match(made.failure.reason, /description/);
   }
+  const bad = await images.make(guide, request({ placeRef: 'cover\u0001' }), costRef);
+  assert.equal(bad.ok, false, 'a control character in the place name');
   assert.equal((await query('select count(*)::int as n from images_assets'))[0].n, 0);
   assert.equal((await query('select count(*)::int as n from metering_usage'))[0].n, 0);
-  assert.deepEqual(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()), [], 'no picture was stored');
+  assert.deepEqual(existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()) : [], [], 'no picture was stored');
 });
 
 test('AC1: a description with tabs, newlines and other white space is still drawn', async () => {
