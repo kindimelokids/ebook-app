@@ -1,4 +1,4 @@
-# VERIFY — f03 generation: attempts, deadlines, events, save (p6-f03-08)
+# VERIFY — f03 generation: attempts, deadlines, events, save (p6-f03-08, p6-f03-08a)
 
 Failing tests, written before `generation` exists. They make `p6-f03-11` and `p6-f03-12` pass "unchanged" (their AC1). The
 interface is module-map row `generation` and feature-03 plan §Generation interface; this suite invents the few names that
@@ -28,6 +28,8 @@ neither fixes (§Settled interfaces) and keeps each in one place of `support.ts`
   mark; all 4 fail before it; still running at the end mark; a version kept just before the `endAt` timer's seal (delivered); the seal
   first (the save answers `sealed`, refunded); a save step resumed past the mark; `stop` during a save; a chapter failing the judge 3
   times; a book outside N to N+2 at the fit limit; checks `unavailable`; a Mac sleep (a second run of one attempt).
+- **Job spec:** every job carries `author` (`AUTHOR` in `support.ts`, `startJob`'s `author` overrides it) and `imageCount` T = 5 with 3
+  chapters (m = 5); one status case starts a job with T = 2, so m = max(2, 1 + 3) = 4 differs from T (p6-f03-08a).
 - **Ugly inputs:** `maxAttempts` 1, 3, 4 and 5 (no fixed cap, D3) and ten malformed policies (`maxAttempts` 0, -1 or missing, `lateAt`
   after or equal to `endAt`, an invalid Date for either, either missing, empty), each refused with an error that names the problem; pages 0, N-1, N, N+2, N+3, N+40 against N = 24; a Hindi order with Devanagari title and chapters
   (30% of the random jobs too); a transaction that rolls back after `start`; the timer's job among two held attempt workers.
@@ -72,8 +74,8 @@ Asserted at the end of every scenario by `assertInvariants` (support.ts), and by
   bookId, versionId, attempt, at}`; `JobEnded {jobId, owner, ownerRef, reason, attempts, at}` with `reason` one of `attempts-failed`,
   `deadline`, `stopped`; `at` an ISO time from the injected clock; no other field.
 - `stop(jobId)` answers `succeeded`, `stopped` or `ended`; a second `stop` changes and publishes nothing.
-- The saved version: origin `order`, `madeFrom` null, check record `{passed: true, ...}`, content with the order's profile, one `screen`
-  file whose bytes are the render of the book that passed.
+- The saved version: origin `order`, `madeFrom` null, check record `{passed: true, ...}`, content with the order's profile and
+  `cover.author` the job's `author`, one `screen` file whose bytes are the render of the book that passed.
 - `generation.attempts` (2 tries more, no delay, 3,600 s) and `generation.events` (5,000 tries, 60 s backoff to 540 s, 900 s) carry ADR 0002 §Queues' settings, 10 years' retention, heartbeat 10, dead letter `jobs.giveup`.
 - Start-up: web `register()` and the worker entry create `validator_reports`, `library_*` and `generation_*` tables.
 
@@ -90,7 +92,8 @@ records D1-D5 in the map and the cards; the implementer builds to these.
    `{imagePlaces, compose}`; `render(content, format)`. `library`, `blob-store`, `db`, `metering`, `book-model` are the modules' functions.
    The factory defines `generation.attempts`, `generation.events` and the timers' queue; `jobs.start()` follows.
 2. `generation.on(eventName, handler)` for the three events (A19); `start(jobSpec, policy)` inside the caller's `db.tx`; `stop(jobId)`;
-   `status(jobId)`.
+   `status(jobId)`. `jobSpec` carries `author`, a non-blank name `generation` puts in `cover.author` (plan §Generation interface,
+   `p6-f03-17` AC1; added by p6-f03-08a).
 3. **D2.** Policy times are `Date` objects. `start` refuses a missing or invalid time, `lateAt >= endAt` and `maxAttempts` below 1, by
    throwing an error that names the field, recording nothing. **D3.** There is no fixed attempt cap: `maxAttempts` is the caller's (A4).
    Event payloads cross the queue as JSON, so `JobLate.lateAt` is the policy's time as an ISO string.
@@ -104,9 +107,11 @@ records D1-D5 in the map and the cards; the implementer builds to these.
 6. A job whose version was kept is announced `JobSucceeded` with that version, never followed by another attempt, when its attempt is given up
    before its success was published (finding 3's answer).
 7. Progress writes must not take the job's row lock for their duration (the lock tests hold it while an attempt runs to its save).
-8. **D1.** The worker entry is `ebook-app/src/worker/index.ts`, run as `node --import ./test/helpers/tsx-register.ts src/worker/index.ts`; the
-   test spawns it with `DATABASE_URL`, `APP_MODE=local`, a placeholder `DEEPSEEK_API_KEY` and `IMAGE_PROVIDER=placeholder` (what master's
-   settings need), looks at the tables and queues, and runs it once more without `IMAGE_PROVIDER` to see it stop and name it.
+8. **D1.** The worker entry is `ebook-app/src/worker/index.ts`'s `main`. The test runs it through the stub entry, as
+   `test/worker-entry.test.ts` does (p6-f03-17c AC3; p6-f03-08a): `node test/helpers/worker-stub-entry.ts` in an empty temporary folder,
+   with `DATABASE_URL`, `APP_MODE=local`, a placeholder `DEEPSEEK_API_KEY`, `IMAGE_PROVIDER=placeholder`, `RENDER_TYPST_PATH` the stub
+   Typst and `RENDER_FONT_DIR` a temporary folder of empty course-theme fonts (what master's settings need), looks at the tables and
+   queues, and runs it once more without `IMAGE_PROVIDER` to see it stop naming that setting, not the renderer's.
 9. **Stages.** `checking` while the render, the free checks and the judge run; `files` while the screen PDF is put in the library; `ready` once
    succeeded. (The spec lists checking before files and the render before the check, so the render is part of checking.)
 
@@ -124,7 +129,9 @@ cd ebook-app
 node --import ./test/helpers/tsx-register.ts --test --test-concurrency=1 'tests/f03-generation/**/*.test.ts'
 ```
 
-Needs no key and no network; about 30 s while `generation` is missing, about 5 minutes once it exists. `tests/PENDING` lists the directory
+Needs no key and no network; about 15 s while `generation` lacks `stop` and `on`, about 5 minutes once it is whole. `tests/PENDING` lists the directory
 until `p6-f03-12`, the last implementer, removes its line; `npm test` skips it meanwhile and the run above must report `tests > 0`.
-Expected today: 41 tests, all fail, each naming the missing behaviour (`generation is not built`, the web start-up not creating
-`validator_reports` and the others, the worker entry `src/worker/index.ts` missing, D1).
+Expected today (p6-f03-08a, 2026-12-30, master with `p6-f03-17`'s one-attempt `generation`): 42 tests, 40 fail. 39 fail building the
+world on `generation does not export stop(...)`; a build that fails part-way stops its Postgres, so the file ends. The worker
+start-up test fails on `generation.events` not being defined, not on the renderer. Two pass already: the web start-up creating the
+tables, and the worker stopping on an unset `IMAGE_PROVIDER` (a guard: it must name that setting, not the renderer's).

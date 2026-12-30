@@ -155,6 +155,27 @@ test('p6-f03-12 AC5: status(jobId) is exactly the plan\'s shape while running, s
   await assertInvariants(w, j, 'succeeded');
 });
 
+test('p6-f03-12 AC5: images.total is m = max(T, 1 + chapters), not T alone: T = 2 with 3 chapters gives 4', async () => {
+  const w = await world.get('p6-f03-12 AC5 (status images.total = max(T, 1 + chapters) when T is below 1 + chapters)');
+  const book = await makeBook();
+  const T = 2;
+  assert.ok(T < 1 + 3, 'the case needs T below 1 + chapters, so a total of T alone is told apart from m');
+  const hold = holdAt(w, 'part', book.bookId, (c) => c.attempt === 1);
+  const j = await startJob(w, { book, imageCount: T });
+  assert.equal(j.spec.imageCount, T);
+  await waitCall(w, 'attempt 1 to be held at its first part, after its outline', (c) => c.jobId === j.jobId && c.step === 'part' && c.attempt === 1);
+  const mid = await w.gen.status(j.jobId);
+  assertStatusShape(mid, 'status once the outline is written');
+  assert.equal(mid.chapters.total, 3, 'n is the number of chapters in the outline');
+  assert.equal(mid.images.total, Math.max(T, 1 + 3), `images.total is m = max(T, 1 + chapters) = 4 with T = ${T} and 3 chapters (the cover and every chapter opener at least), not T = ${T}`);
+  hold.release();
+
+  await waitEvent(w, j.jobId, 'JobSucceeded');
+  const done = await w.gen.status(j.jobId);
+  assert.deepEqual(done.images, { done: 4, total: 4 }, 'a succeeded job has made all m = 4 pictures, and the total did not change after the outline');
+  await assertInvariants(w, j, 'succeeded');
+});
+
 test('p6-f03-11 AC5: a failed attempt leaves nothing of it in the library, and status shows "checking" and "making the file" as they happen', async () => {
   const w = await world.get('p6-f03-11 AC5 (a failed attempt leaves nothing in the library; checking and files stages)');
   const book = await makeBook();

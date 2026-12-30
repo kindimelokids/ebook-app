@@ -5,7 +5,7 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   assertInvariants, attemptsSeen, blobs, callsOf, db, eventually, eventsOf, filesIn, holdAt, holdBookLock, keysOf, lazyWorld, library, makeBook, nearPolicy, refuseEvents, sleep, startJob,
-  versionsOf, waitCall, waitEvent, waitForLockWaiters, farPolicy, dbNow,
+  versionsOf, waitCall, waitEvent, waitForLockWaiters, farPolicy, dbNow, AUTHOR,
 } from './support.ts';
 
 // The failure cases here retry on the one-second delay `jobs` offers tests (`retryDelaySecondsForTests`), so a crash retry is not a 60 s wait.
@@ -182,7 +182,7 @@ test('p6-f03-08 AC3 (feature-05 §I, feature-03 AC6): a book outside N to N+2 pa
   }
 });
 
-test('p6-f03-11 AC3: the save keeps the content, the screen PDF, origin order, the check record of the pass and originRef = job and attempt, and runs in no db.tx of generation\'s own', async () => {
+test('p6-f03-11 AC3: the save keeps the content (its cover naming the order\'s author), the screen PDF, origin order, the check record of the pass and originRef = job and attempt, and runs in no db.tx of generation\'s own', async () => {
   const w = await world.get('p6-f03-11 AC3 (library.addVersion: content, screen PDF, origin order, check record, originRef)');
   const j = await startJob(w);
   const done = await waitEvent(w, j.jobId, 'JobSucceeded');
@@ -196,6 +196,8 @@ test('p6-f03-11 AC3: the save keeps the content, the screen PDF, origin order, t
   assert.equal(v!.madeFrom, null);
   assert.equal(v!.checkRecord?.passed, true, 'the version shows that it passed (feature-03 AC7)');
   assert.deepEqual(v!.content.profile, j.spec.profile, 'the version\'s profile is the order\'s');
+  assert.equal(j.spec.author, AUTHOR, 'startJob gives the job the order\'s author name');
+  assert.equal(v!.content.cover.author, AUTHOR, 'the kept book\'s cover carries jobSpec.author, the order\'s author name (plan §Generation interface; p6-f03-17 AC1)');
   assert.equal(v!.files.length, 1);
   assert.equal(v!.files[0].format, 'screen');
   assert.ok(Date.parse(v!.createdAt) > 0, 'createdAt is the maker\'s date-time');
