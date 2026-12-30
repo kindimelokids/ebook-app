@@ -192,10 +192,12 @@ export const howToGroups = (chapter: Json): Record<string, Group> => ({
 });
 
 /**
- * A step title that numbers itself ("1. ...", "2) ...", "3: ...", "4 - ...", "Step 5 ...", "चरण 6 ..."): the book numbers its steps, so it
- * would show twice. A title that starts with a quantity is not numbered ("10-minute soak", "1.5 litres of water", "3-way valve: open it").
+ * A step title that numbers itself ("1. ...", "2) ...", "3: ...", "4 - ...", "4- ...", "Step 5 ...", "चरण 6 ..."): the book numbers its steps,
+ * so it would show twice. A title that starts with a quantity or a range is not numbered ("10-minute soak", "1.5 litres of water",
+ * "3-way valve: open it", "5 - 10 minute rest", "1 – 2 minutes rest").
  */
-export const numberedStep = (title: string): boolean => /^\s*(?:(?:step|चरण)\s*\p{Nd}+|\p{Nd}+\s*[.):](?!\p{Nd})|\p{Nd}+\s+[-–]\s)/iu.test(title);
+export const numberedStep = (title: string): boolean =>
+  /^\s*(?:(?:step|चरण)\s*\p{Nd}+|\p{Nd}+\s*[.):](?!\p{Nd})|\p{Nd}+\s*[-–]\s+(?![\s\p{Nd}]))/iu.test(title);
 
 /** A case's texts: its title, and its seven parts as one running text (a table's cells and a list's lines included). */
 export const caseGroups = (written: { title: string; parts: unknown[] }): Record<string, string[]> => ({
