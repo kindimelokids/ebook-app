@@ -76,11 +76,15 @@ async function openForm(base: string, { width = 1280, lang = 'en' }: { width?: n
   return page;
 }
 
-/** Fills the topic and the book language, goes to the last step and asks to go on to the price. */
+/** Fills the topic and every field a complete order needs (an author name, a course, the language, Basic, 30 pages), goes to the last step and asks to go on to the price. */
 async function askToGoOn(page: Page, topic: string, language: string) {
   await type(page, 'textarea[name=topic]', topic);
+  await type(page, 'input[name=author]', 'Maya Rao');
   await go(page, 'shape');
+  await click(page, 'input[name=type][value=course]');
   await choose(page, 'select[name=language]', language);
+  await click(page, 'input[name=tier][value=basic]');
+  await type(page, 'input[name=pages]', '30');
   await go(page, 'extras');
   await click(page, '[data-go-on]');
 }
@@ -152,7 +156,8 @@ test('AC1 + AC3: a check that could not run says so and keeps the fields; the ne
   assert.equal(after.topic_check.refused, false);
 });
 
-test('AC3: a clear topic and a sensitive one go on with the order id; the form calls orders.draft and the order is stored', { timeout: 120_000 }, async () => {
+// p6-f02-16 AC1 (milestone A): a sensitive topic no longer goes on; it is refused as not offered yet, its outcome still kept.
+test('AC3: a clear topic goes on with the order id and a sensitive one is refused as not offered yet; the form calls orders.draft and the order is stored', { timeout: 120_000 }, async () => {
   const page = await openForm(app.url);
   await askToGoOn(page, 'growing vegetables on a balcony', 'en');
   await answered(page);
@@ -165,8 +170,10 @@ test('AC3: a clear topic and a sensitive one go on with the order id; the form c
 
   const sensitive = await openForm(app.url);
   await askToGoOn(sensitive, `a guide to ${LOCAL_WORDS.medical}`, 'en');
-  await answered(sensitive);
-  const sid = await sensitive.eval<string>(`document.querySelector('form').dataset.orderId`);
+  await sensitive.waitFor(`document.querySelector('[data-notice=not-offered-yet], form[data-order-id]')`, 30_000);
+  assert.ok(await exists(sensitive, '[data-notice=not-offered-yet]'), 'a sensitive topic was not refused');
+  assert.equal(await exists(sensitive, 'form[data-order-id]'), false, 'a sensitive topic went on');
+  const sid = await sensitive.eval<string>(`new URLSearchParams(location.search).get('order') ?? ''`);
   const [row] = await rows(app.pgPort, 'select topic_check from orders_orders where order_id = $1', [sid]);
   assert.deepEqual(row.topic_check, { refused: false, kind: 'medical' });
 });
@@ -309,12 +316,14 @@ test('round 1 Medium 4: a shell AI_LIVE=on and a shell key never reach a test ap
 });
 
 test('parseForm: accepts a form as the order form builds it, and nothing else', () => {
-  const ok = { topic: 't', sensitive: false, type: 'course', language: 'en', tier: 'basic', pages: '30', level: 'adult', extras: ['mcq'] };
+  const ok = { topic: 't', author: 'a', sensitive: false, type: 'course', language: 'en', tier: 'basic', pages: '30', level: 'adult', extras: ['mcq'] };
   assert.deepEqual(parseForm(ok), ok);
   assert.deepEqual(parseForm({ ...ok, type: null, language: null, tier: null, level: null, extras: [] })?.extras, []);
-  for (const bad of [null, 'x', 7, [], {}, { ...ok, topic: 5 }, { ...ok, sensitive: 'no' }, { ...ok, type: 'novel' }, { ...ok, language: 'fr' }, { ...ok, tier: 'gold' }, { ...ok, pages: 30 }, { ...ok, level: 'baby' }, { ...ok, extras: ['mcq', 'poem'] }, { ...ok, extras: 'mcq' }]) {
+  for (const bad of [null, 'x', 7, [], {}, { ...ok, topic: 5 }, { ...ok, sensitive: 'no' }, { ...ok, type: 'novel' }, { ...ok, tier: 'gold' }, { ...ok, pages: 30 }, { ...ok, level: 'baby' }, { ...ok, extras: ['mcq', 'poem'] }, { ...ok, extras: 'mcq' }, { ...ok, author: 5 }, { ...ok, author: undefined }]) {
     assert.equal(parseForm(bad), null, JSON.stringify(bad));
   }
+  assert.equal(parseForm({ ...ok, language: 'fr' })?.language, 'fr', 'a language the core does not offer is passed on for `draft` to refuse by name');
+  assert.equal(parseForm({ ...ok, language: 7 }), null);
   assert.deepEqual(Object.keys(parseForm({ ...ok, extra: 1 }) ?? {}).sort(), Object.keys(ok).sort(), 'a field the form does not have is kept');
 });
 

@@ -1,11 +1,11 @@
 // p6-f03-02 AC1-AC4, written first: `library` keeps a book being made, then its versions with their files, through `blob-store`.
-import { test, before, after, beforeEach } from 'node:test';
+import { test, before, after, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
-import { connect, close, query, tx } from '../src/modules/db/index.ts';
+import { connect, close, migrate, query, tx } from '../src/modules/db/index.ts';
 import * as blobs from '../src/modules/blob-store/index.ts';
 import * as library from '../src/modules/library/index.ts';
 import { startTestPg, type TestPg } from './helpers/pg.ts';
@@ -347,4 +347,351 @@ test('AC4: version(id) of an id nothing has answers null', async () => {
 
 test('AC1-AC4: library\'s index exports the calls the map names for this part, and nothing of the adapters', () => {
   for (const name of ['setup', 'createBook', 'addVersion', 'seal', 'dropUnmade', 'version']) assert.equal(typeof (library as Record<string, unknown>)[name], 'function', name);
+});
+
+// p6-f08-12 AC1, AC2, AC4, AC5, written first: `screenPdf(userId, versionId)`, the local route's one read of a version's file.
+/** Connects the store again with a reader that records each `get`'s options, and answers the list of them. */
+const recordGets = () => {
+  const gets: { prefix: string; key: string; fresh: boolean | undefined }[] = [];
+  blobs.close();
+  const inner = blobs.localFolder(dir);
+  blobs.connect({
+    ...inner,
+    async get(prefix, key, options) {
+      gets.push({ prefix, key, fresh: options?.fresh });
+      return inner.get(prefix, key, options);
+    },
+  });
+  return gets;
+};
+
+test('p6-f08-12 AC1: screenPdf gives the owner the stored file byte for byte and the book\'s title, read fresh from library/', async () => {
+  const bookId = await newBook();
+  const kept = await add(bookId, { text: '%PDF-1.7 the screen file', body: content('Bees & Hives') });
+  assert.ok('versionId' in kept);
+  const gets = recordGets();
+  const answer = await library.screenPdf('user-1', kept.versionId);
+  assert.ok('pdf' in answer, JSON.stringify(answer));
+  assert.equal(new TextDecoder().decode(answer.pdf), '%PDF-1.7 the screen file');
+  assert.equal(answer.title, 'Bees & Hives');
+  assert.deepEqual(gets.map((g) => [g.prefix, g.fresh]), [['library', true]], 'one fresh read of library/ (ADR 0006)');
+});
+
+test('p6-f08-12 AC2: another user\'s version, an unknown id and a string that is not an id answer one and the same refusal, and read no file', async () => {
+  const bookId = await newBook();
+  const kept = await add(bookId);
+  assert.ok('versionId' in kept);
+  const gets = recordGets();
+  const answers = await Promise.all(
+    [['user-2', kept.versionId], ['user-1', '00000000-0000-4000-8000-000000000000'], ['user-1', 'not an id'], ['user-1', '../../etc/passwd'], ['user-1', '']].map(([user, id]) =>
+      library.screenPdf(user, id),
+    ),
+  );
+  for (const a of answers) assert.deepEqual(a, { refused: 'not-found' });
+  assert.equal(gets.length, 0, 'a refused request reads no file');
+});
+
+test('p6-f08-12 AC4: the owner\'s version whose file is gone from storage answers file-missing, and nothing is made again', async () => {
+  const bookId = await newBook();
+  const kept = await add(bookId);
+  assert.ok('versionId' in kept);
+  rmSync(join(dir, 'library'), { recursive: true, force: true });
+  const before = puts.length;
+  assert.deepEqual(await library.screenPdf('user-1', kept.versionId), { refused: 'file-missing' });
+  assert.equal(puts.length, before, 'no file was put');
+  assert.equal(filesOnDisk(), 0);
+  assert.equal((await rows('library_files')).length, 1, 'the file row is left as it was');
+});
+
+test('p6-f08-12 AC1: library\'s index exports screenPdf', () => {
+  assert.equal(typeof (library as Record<string, unknown>).screenPdf, 'function');
+});
+
+// p6-f03-02.m1-gathered AC1-AC4, written first: the races against dropUnmade, the cleanup that fails, version 1's profile, the insert that fails.
+test('m1 AC1: a save queued on the book\'s lock while dropUnmade removes the book answers sealed, and removes the file it put', async () => {
+  const bookId = await newBook();
+  let entered!: () => void;
+  const inside = new Promise<void>((r) => (entered = r));
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const dropping = tx(async () => {
+    const answer = await library.dropUnmade(bookId);
+    entered();
+    await gate;
+    return answer;
+  });
+  await inside;
+  const saving = add(bookId);
+  await waitForLockWaiter();
+  assert.equal(puts.length, 1, 'the save found the book open, put its file and now waits for the lock');
+  release();
+  assert.equal(await dropping, 'dropped');
+  assert.deepEqual(await saving, { sealed: true });
+  assert.equal((await rows('library_versions')).length, 0);
+  assert.equal(filesOnDisk(), 0);
+});
+
+test('m1 AC1: dropUnmade takes the book\'s row lock: it waits for a save in flight and then answers has-version, never deleting a book a version is joining', async () => {
+  const bookId = await newBook();
+  await probe.query('begin');
+  await probe.query('select 1 from library_books where book_id = $1 for update', [bookId]);
+  const dropping = tx(() => library.dropUnmade(bookId));
+  await waitForLockWaiter();
+  await probe.query(
+    `insert into library_versions (version_id, book_id, number, content, check_record, origin, made_from, created_at, origin_job, origin_attempt)
+     values ('v-just-kept', $1, 1, '{}'::jsonb, null, 'order', null, $2, 'job-1', 1)`,
+    [bookId, CREATED_AT],
+  );
+  await probe.query('commit');
+  assert.equal(await dropping, 'has-version');
+  assert.equal((await rows('library_books')).length, 1);
+  assert.equal((await rows('library_versions')).length, 1);
+});
+
+/** Connects the store again with a `remove` that always fails. */
+const failingRemove = () => {
+  blobs.close();
+  const inner = blobs.localFolder(dir);
+  blobs.connect({
+    ...inner,
+    async remove() {
+      throw new Error('the store refused the removal');
+    },
+  });
+};
+
+test('m1 AC2: a cleanup removal that fails leaves a record of the file, and the answer is still the one the save earned', async () => {
+  const bookId = await newBook();
+  failingRemove();
+  assert.deepEqual(await add(bookId, { rev: 1 }), { refused: true, rule: 'disclaimer' });
+  assert.equal(filesOnDisk(), 1, 'the file the store would not remove is still there');
+  const strays = await rows('library_stray_files');
+  assert.equal(strays.length, 1);
+  assert.match(String(strays[0].blob_key), new RegExp(`^${bookId}/[0-9a-f-]+\\.pdf$`));
+  assert.ok(await blobs.get('library', String(strays[0].blob_key), { fresh: true }), 'the recorded key names the file that is still there');
+  assert.match(String(strays[0].reason), /the store refused the removal/);
+});
+
+test('m1 AC2: a failed cleanup never turns a kept version into an error: the run that lost the race still answers the version kept', async () => {
+  const bookId = await newBook();
+  await probe.query('begin');
+  await probe.query('select 1 from library_books where book_id = $1 for update', [bookId]);
+  const runs = [add(bookId, { text: 'a' }), add(bookId, { text: 'b' })];
+  try {
+    await waitForLockWaiters(2);
+    failingRemove();
+  } finally {
+    await probe.query('commit');
+  }
+  const answers = await Promise.all(runs);
+  assert.ok('versionId' in answers[0]);
+  assert.deepEqual(answers[0], answers[1]);
+  assert.equal((await rows('library_versions')).length, 1);
+  assert.equal((await rows('library_stray_files')).length, 1, 'the loser\'s file is recorded');
+  assert.equal(filesOnDisk(), 2);
+});
+
+test('m1 AC2: when the store will not remove the file and the record cannot be written either, the run that lost the race still answers the version kept, and the log names the key', async () => {
+  const bookId = await newBook();
+  await query(`create function library_test_fail_stray() returns trigger language plpgsql as $$ begin raise exception 'the record was refused'; end $$`);
+  await query('create trigger library_test_fail_stray before insert on library_stray_files for each row execute function library_test_fail_stray()');
+  const logged: unknown[][] = [];
+  const log = mock.method(console, 'error', (...args: unknown[]) => void logged.push(args));
+  try {
+    await probe.query('begin');
+    await probe.query('select 1 from library_books where book_id = $1 for update', [bookId]);
+    const runs = [add(bookId, { text: 'a' }), add(bookId, { text: 'b' })];
+    try {
+      await waitForLockWaiters(2);
+      failingRemove();
+    } finally {
+      await probe.query('commit');
+    }
+    const answers = await Promise.all(runs);
+    assert.ok('versionId' in answers[0]);
+    assert.deepEqual(answers[0], answers[1]);
+  } finally {
+    log.mock.restore();
+  }
+  assert.equal((await rows('library_versions')).length, 1);
+  assert.equal((await rows('library_stray_files')).length, 0, 'nothing could be recorded');
+  assert.equal(filesOnDisk(), 2, 'the loser\'s file is still there');
+  assert.equal(logged.length, 1, 'the last place left was written to once');
+  assert.match(String(logged[0][0]), new RegExp(`${bookId}/[0-9a-f-]+\\.pdf`));
+});
+
+test('m1 AC2: a cleanup that works records nothing', async () => {
+  const bookId = await newBook();
+  await add(bookId, { rev: 1 });
+  assert.equal(filesOnDisk(), 0);
+  assert.equal((await rows('library_stray_files')).length, 0);
+});
+
+test('m1 AC3: a version 1 whose profile is not the profile stored on the book is refused naming the rule, and keeps nothing', async () => {
+  const bookId = await newBook();
+  const other = sampleContent('en');
+  other.profile = { ...other.profile, topic: 'A different topic' };
+  assert.deepEqual(await add(bookId, { body: other }), { refused: true, rule: 'profile' });
+  assert.equal((await rows('library_versions')).length, 0);
+  assert.equal(filesOnDisk(), 0, 'the file it put is removed');
+  const reordered = sampleContent('en');
+  reordered.profile = Object.fromEntries(Object.entries(reordered.profile).reverse());
+  const ok = await add(bookId, { originRef: ref('job-2'), body: reordered });
+  assert.ok('number' in ok && ok.number === 1, 'the same profile with its keys in another order is the same profile');
+});
+
+test('m1 AC4: a file put by a save whose locked step throws after the put is removed, and no version is kept', async () => {
+  const bookId = await newBook();
+  await query(`create function library_test_fail() returns trigger language plpgsql as $$ begin raise exception 'the connection dropped'; end $$`);
+  await query('create trigger library_test_fail before insert on library_files for each row execute function library_test_fail()');
+  await assert.rejects(() => add(bookId), /the connection dropped/);
+  assert.equal(puts.length, 1, 'the file was put before the failure');
+  assert.equal(filesOnDisk(), 0, 'and removed after it');
+  assert.equal((await rows('library_versions')).length, 0);
+  assert.equal((await rows('library_stray_files')).length, 0);
+});
+
+// p6-f03-02.m2-stray-rows-of-dropped-books AC1, written first: a stray file is recorded with its book's user, so the erasure of that user
+// finds and removes it after its book is dropped, also when the stray was written after the drop.
+/** Connects the store again with nothing changed, as a store that removes again would be. */
+const plainStore = () => {
+  blobs.close();
+  blobs.connect(blobs.localFolder(dir));
+};
+const strayKeys = async () => (await rows('library_stray_files')).map((r) => String(r.blob_key));
+
+test('m2 AC1: a dropped book\'s stray row and file are found and removed by the erasure of its user', async () => {
+  const bookId = await newBook();
+  failingRemove();
+  assert.deepEqual(await add(bookId, { rev: 1 }), { refused: true, rule: 'disclaimer' });
+  const [key] = await strayKeys();
+  assert.ok(key, 'the file the store would not remove is recorded');
+  plainStore();
+  assert.equal(await tx(() => library.dropUnmade(bookId)), 'dropped');
+  assert.deepEqual(await library.eraseStrayFiles('user-1'), { removed: 1 });
+  assert.deepEqual(await strayKeys(), []);
+  assert.equal(await blobs.get('library', key, { fresh: true }), null);
+  assert.equal(filesOnDisk(), 0);
+});
+
+test('m2 AC1: the race in the finding: a save sealed under a job\'s seal, whose file the store will not remove, then dropUnmade: erasure of the user still removes the row and the file', async () => {
+  const bookId = await newBook();
+  let entered!: () => void;
+  const inside = new Promise<void>((r) => (entered = r));
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const sealing = tx(async () => {
+    const answer = await library.seal(bookId, 'job-1');
+    entered();
+    await gate;
+    return answer;
+  });
+  await inside;
+  const saving = add(bookId);
+  await waitForLockWaiter();
+  assert.equal(puts.length, 1, 'the late attempt put its file and waits for the lock');
+  failingRemove();
+  release();
+  assert.deepEqual(await sealing, { sealed: true });
+  assert.deepEqual(await saving, { sealed: true });
+  const [key] = await strayKeys();
+  assert.equal(key, puts[0].key, 'the stray row names the file the save put');
+  plainStore();
+  assert.equal(await tx(() => library.dropUnmade(bookId)), 'dropped');
+  assert.equal((await rows('library_books')).length, 0, 'library.books no longer lists the book');
+  assert.deepEqual(await library.eraseStrayFiles('user-1'), { removed: 1 });
+  assert.deepEqual(await strayKeys(), []);
+  assert.equal(await blobs.get('library', key, { fresh: true }), null);
+  assert.equal(filesOnDisk(), 0);
+});
+
+test('m2 AC1: a stray written after the drop (a save queued behind dropUnmade, whose file the store will not remove) is found and removed by the erasure of the user', async () => {
+  const bookId = await newBook();
+  let entered!: () => void;
+  const inside = new Promise<void>((r) => (entered = r));
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const dropping = tx(async () => {
+    const answer = await library.dropUnmade(bookId);
+    entered();
+    await gate;
+    return answer;
+  });
+  await inside;
+  const saving = add(bookId);
+  await waitForLockWaiter();
+  failingRemove();
+  release();
+  assert.equal(await dropping, 'dropped');
+  assert.deepEqual(await saving, { sealed: true });
+  const [key] = await strayKeys();
+  assert.equal(key, puts[0].key, 'the stray was written after the book was gone');
+  plainStore();
+  assert.deepEqual(await library.eraseStrayFiles('user-1'), { removed: 1 });
+  assert.deepEqual(await strayKeys(), []);
+  assert.equal(filesOnDisk(), 0);
+});
+
+test('m2 AC1: erasure of one user removes only that user\'s strays, and a user with none removes nothing', async () => {
+  const mine = await newBook();
+  const theirs = await tx(() => library.createBook('user-2', profile()));
+  failingRemove();
+  await add(mine, { rev: 1 });
+  await add(theirs, { rev: 1 });
+  plainStore();
+  assert.deepEqual(await library.eraseStrayFiles('user-3'), { removed: 0 });
+  assert.equal((await strayKeys()).length, 2);
+  assert.deepEqual(await library.eraseStrayFiles('user-1'), { removed: 1 });
+  const left = await strayKeys();
+  assert.equal(left.length, 1);
+  assert.ok(left[0].startsWith(`${theirs}/`), 'the other user\'s stray is left');
+  assert.equal(filesOnDisk(), 1);
+});
+
+test('m2 AC1: when the store still will not remove a stray at erasure, its row is kept and the call fails, so the step can run again', async () => {
+  const bookId = await newBook();
+  failingRemove();
+  await add(bookId, { rev: 1 });
+  await tx(() => library.dropUnmade(bookId));
+  await assert.rejects(() => library.eraseStrayFiles('user-1'), /1 stray file/);
+  assert.equal((await strayKeys()).length, 1, 'the row stays, the one record of the file');
+  assert.equal(filesOnDisk(), 1);
+  plainStore();
+  assert.deepEqual(await library.eraseStrayFiles('user-1'), { removed: 1 });
+  assert.deepEqual(await strayKeys(), []);
+  assert.equal(filesOnDisk(), 0);
+});
+
+test('m2 AC1: eraseStrayFiles refuses inside a db.tx and removes nothing', async () => {
+  const bookId = await newBook();
+  failingRemove();
+  await add(bookId, { rev: 1 });
+  plainStore();
+  await assert.rejects(() => tx(() => library.eraseStrayFiles('user-1')), /db\.tx|transaction/i);
+  assert.equal((await strayKeys()).length, 1);
+  assert.equal(filesOnDisk(), 1);
+});
+
+test('m2 AC1: a stray row recorded before its user was kept gets the user of its book, when that book is still there', async () => {
+  await query('drop schema public cascade');
+  await query('create schema public');
+  const earlier = mkdtempSync(join(tmpdir(), 'ebook-library-migrations-'));
+  try {
+    const src = join(import.meta.dirname, '..', 'src', 'modules', 'library', 'migrations');
+    for (const f of ['001-library.sql', '002-stray-files.sql']) writeFileSync(join(earlier, f), readFileSync(join(src, f)));
+    await migrate('library', earlier);
+  } finally {
+    rmSync(earlier, { recursive: true, force: true });
+  }
+  await query(`insert into library_books (book_id, user_id, profile) values ('b-1', 'user-1', '{}'::jsonb), ('b-10', 'user-2', '{}'::jsonb)`);
+  await query(`insert into library_stray_files (blob_key, reason) values ('b-1/a.pdf', 'refused'), ('b-10/b.pdf', 'refused'), ('b-gone/c.pdf', 'refused')`);
+  await library.setup();
+  const users = Object.fromEntries((await rows('library_stray_files')).map((r) => [String(r.blob_key), r.user_id]));
+  assert.deepEqual(users, { 'b-1/a.pdf': 'user-1', 'b-10/b.pdf': 'user-2', 'b-gone/c.pdf': null }, 'each row gets its own book\'s user, whatever order the rows match in');
+  assert.deepEqual(await library.eraseStrayFiles('user-1'), { removed: 1 });
+  assert.deepEqual((await strayKeys()).sort(), ['b-10/b.pdf', 'b-gone/c.pdf'], 'b-1/ does not match the start of b-10/');
+});
+
+test('m2 AC1: library\'s index exports eraseStrayFiles', () => {
+  assert.equal(typeof (library as Record<string, unknown>).eraseStrayFiles, 'function');
 });

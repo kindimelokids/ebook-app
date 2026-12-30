@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { dir, OFFERED, t } from '../src/modules/languages/index.ts';
+import { dir, OFFERED, t, type Key } from '../src/modules/languages/index.ts';
 import { startApp, type Server } from './helpers/server.ts';
 import { launchChrome, type Browser, type Page } from './helpers/chrome.ts';
 import { explore } from './helpers/explore.ts';
@@ -16,6 +16,7 @@ import {
   latinWords,
   noscriptText,
   routes,
+  seedOrders,
   specialFiles,
   unknownAddresses,
   type Seen,
@@ -25,11 +26,18 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 
 let app: Server;
 let chrome: Browser;
+/** The addresses each route with a dynamic segment is read at: one per state its page shows (p6-f02-17: the order's page). */
+let samples: Record<string, string[]> = {};
 
 before(async () => {
   app = await startApp();
   chrome = await launchChrome();
+  const orders = await seedOrders(app.pgPort);
+  samples = { '/orders/[orderId]': [orders.running, orders.ready, orders.failed, orders.others].map((id) => `/orders/${id}`) };
 }, { timeout: 180_000 });
+
+/** Every page's address: a route as it is, or a dynamic one at each of its sample addresses. */
+const addresses = () => routes().flatMap((r) => samples[r] ?? [r]);
 
 after(async () => {
   await chrome?.close();
@@ -48,10 +56,12 @@ type Read = { readings: Reading[]; steps: string[]; reached: string[]; stuck: st
 /** A page for a route, in a language, as a visitor or as the signed-in local user, at a width, once it has settled. */
 async function readPage(route: string, lang: string, visitor: boolean, width: number): Promise<Read> {
   const url = app.url;
+  // Every page of one Chrome shares its cookies: a signed-in read sets the cookie to '0', or a visitor read before it would make it a
+  // visitor too (p6-f02-17: the order's page, the first route after /new that a visitor cannot see).
   const page = await chrome.page({
     width,
     acceptLanguage: lang,
-    cookies: visitor ? [{ name: 'local_visitor', value: '1', url }] : [],
+    cookies: [{ name: 'local_visitor', value: visitor ? '1' : '0', url }],
   });
   await page.open(url + route);
   await page.waitFor(`document.readyState === 'complete'`);
@@ -83,7 +93,7 @@ function everything(): Promise<Read[]> {
   cache ??= (async () => {
     const reads: Read[] = [];
     for (const lang of other) {
-      for (const route of [...routes(), ...unknownAddresses()]) {
+      for (const route of [...addresses(), ...unknownAddresses()]) {
         for (const visitor of [false, true]) {
           for (const width of WIDTHS) reads.push(await readPage(route, lang, visitor, width));
         }
@@ -94,12 +104,13 @@ function everything(): Promise<Read[]> {
   return cache;
 }
 
-test('the routes are read from the filesystem, and none needs a sample address', () => {
+test('the routes are read from the filesystem, and each with a dynamic segment is given sample addresses', () => {
   const found = routes();
-  assert.ok(found.includes('/new') && found.includes('/sign-in'), `routes: ${found}`);
-  for (const r of found) {
-    assert.ok(!/\[/.test(r), `${r} has a dynamic segment: give it a sample address in this test`);
+  assert.ok(found.includes('/new') && found.includes('/sign-in') && found.includes('/orders/[orderId]'), `routes: ${found}`);
+  for (const r of found.filter((r) => /\[/.test(r))) {
+    assert.ok((samples[r] ?? []).length > 0, `${r} has a dynamic segment: give it a sample address in this test`);
   }
+  assert.ok(addresses().every((a) => !/\[/.test(a)), `an address still has a dynamic segment: ${addresses()}`);
 });
 
 test('the allow-list is small and every entry says why', () => {
@@ -162,7 +173,21 @@ test('AC15: every conditional that draws words is reached, and its words were se
   const all = (await everything()).filter((r) => r.lang === 'hi');
   const text = all.flatMap((r) => r.readings.flatMap((x) => x.seen.map((s) => s.text))).join('\n');
   const entries = KNOWN.flatMap((k) => k.reaches.map((key) => ({ where: `${k.file}: ${k.condition}`, key })));
-  const unseen = entries.filter((e) => !text.includes(t(e.key, 'hi'))).map((e) => `${e.where} shows "${e.key}", never seen`);
+  /**
+   * Whether a key's Hindi words were seen, a `{name}` in them standing for whatever was filled in (a tier's name, a number, a name typed
+   * as is): each fixed part, in order, anything between. Searched part by part, in one pass: a pattern of lazy wildcards over the whole
+   * drive's text backtracks for hours on a key never seen that starts with a `{name}` (p6-f02-17's "{total} of {done}" order).
+   */
+  const wasSeen = (key: Key) => {
+    let at = 0;
+    for (const part of t(key, 'hi').split(/\{\w+\}/).filter(Boolean)) {
+      const found = text.indexOf(part, at);
+      if (found < 0) return false;
+      at = found + part.length;
+    }
+    return true;
+  };
+  const unseen = entries.filter((e) => !wasSeen(e.key)).map((e) => `${e.where} shows "${e.key}", never seen`);
   assert.deepEqual([...new Set(unseen)], [], 'a conditional the drive does not reach: drive it, or fix test/helpers/explore.ts');
 });
 
@@ -227,12 +252,24 @@ test('the check collects every way text reaches a visitor, and finds each', { ti
     <svg width="40" height="40"><text y="20">Ss</text></svg><div hidden>Hh</div><b>Body</b>
     <input aria-describedby="e1"><span id="e1" hidden>Rf</span>
     <input aria-labelledby="e2"><span id="e2" hidden>Lb</span>
-    <details><summary>देवनागरी</summary>Dx</details><noscript>Ns</noscript></body></html>`;
+    <details><summary>देवनागरी</summary>Dx</details><noscript>Ns</noscript>
+    <p><code translate="no">AI_LIVE=on</code> <code translate="no">.env.local</code> <span translate="no">Two words</span></p>
+    <p><code translate="no">Plain</code> <code translate="no">Inside <b>Bold</b></code> <code>Un_marked</code></p>
+    <p><code translate="no">e-book</code> <code translate="no">cover-page</code> <code translate="no">e.book</code> <code translate="no">book.</code> <code translate="no">/sign-in</code></p></body></html>`;
   await page.open(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
   const words = latinWords(await seen(page)).map((w) => w.split(': ')[1]);
   for (const w of ['Tt', 'Dd', 'Aa', 'Bb', 'Ll', 'Ti', 'Al', 'Ph', 'Vv', 'Oo', 'Xx', 'Ss', 'Body', 'Hh', 'Rf', 'Lb', 'Dx', 'Ns']) {
     assert.ok(words.includes(w), `${w} not found; found ${words}`);
   }
+  // p6-f02-17: a setting or a file marked translate="no" is a name to type, not a word; a phrase, a plain word, an element holding
+  // more than its text, and a name not so marked are still read.
+  for (const w of ['AI', 'LIVE', 'on', 'env', 'local']) assert.ok(!words.includes(w), `${w} of a name marked translate="no" was read as a word`);
+  for (const w of ['Two', 'words', 'Plain', 'Inside', 'Bold', 'Un', 'marked']) assert.ok(words.includes(w), `${w} not found; found ${words}`);
+  // p6-f02-17 m1 AC3: a word with a hyphen or a dot in it is still a word, though marked translate="no"; only a setting (`=`, `_`), a path
+  // (`/`) or a dotfile (`.env`) passes.
+  for (const w of ['e', 'book', 'cover', 'page']) assert.ok(words.includes(w), `${w} of a marked word was skipped; found ${words}`);
+  assert.ok(!words.includes('sign') && !words.includes('in'), 'a path marked translate="no" was read as words');
+  assert.equal(await page.eval<string>(`document.querySelector('code').textContent`), 'AI_LIVE=on', 'the name was not put back');
   for (const w of ['rr', 'cc', 'oo']) assert.ok(!words.includes(w), `${w} is not shown but was found`);
   assert.deepEqual(latinWords([{ where: 'text', text: 'हिन्दी ₹ 24 pages English QnA' }]), ['text: pages']);
 });

@@ -2,7 +2,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PgBoss, type Db, type Job, type JobWithMetadata } from 'pg-boss';
 import { migrate, query, raw, tx } from '../../../db/index.ts';
-import type { EnqueueOptions, Jobs, JobsOptions, QueueSettings } from '../../index.ts';
+import type { EnqueueOptions, Jobs, JobsOptions, LastStepAlert, QueueSettings } from '../../index.ts';
 
 // The one place pg-boss is imported (ADR 0002 Decision 2; module map rule 3): nothing of it leaves this folder.
 
@@ -44,11 +44,12 @@ function queueOptions(def: QueueSettings & { deadLetter: boolean }, retryDelayFo
     retentionSeconds: TEN_YEARS_SECONDS,
     deleteAfterSeconds: 0,
     heartbeatSeconds: HEARTBEAT_SECONDS,
-    ...(def.deadLetter ? { deadLetter: GIVEUP } : {}),
+    // Always named, so that `updateQueue` also clears a dead letter an older start gave the queue that ends the chain.
+    deadLetter: def.deadLetter ? GIVEUP : null,
   };
 }
 
-export function createPgBossJobs({ now, role, pollingIntervalSeconds, retryDelaySecondsForTests }: JobsOptions): Jobs {
+export function createPgBossJobs({ now, role, pollingIntervalSeconds, retryDelaySecondsForTests, alertOwner }: JobsOptions): Jobs {
   const worker = role === 'worker';
   const boss = new PgBoss({
     db: runnerDb,
@@ -60,18 +61,65 @@ export function createPgBossJobs({ now, role, pollingIntervalSeconds, retryDelay
   boss.on('error', (error) => console.error('jobs: the job runner reported an error:', error));
 
   const defs = new Map<string, Definition>();
+  /**
+   * The two queues `jobs` owns have a definition of their own, so an entry of either that ends, or a row lost from either,
+   * is cleared like any other: their last step is none. Without it, the copy of a failed `jobs.lost` entry would throw "no
+   * queue of that name is defined" on every retry for 31 days, and a `jobs.giveup` copy deleted by the owner would leave a
+   * lost row no pass could clear.
+   */
+  const ownQueues = new Map<string, Definition>(
+    [GIVEUP, LOST].map((name) => [name, { name, owner: 'jobs', retryLimit: 0, retryDelaySeconds: 0, concurrency: 1, handler: async () => {} }]),
+  );
+  const queueOf = (name: string): Definition | undefined => defs.get(name) ?? ownQueues.get(name);
+  /** Alerts already delivered by this process, so a retry does not tell the owner again; a restart may (the alert's key makes that one email). */
+  const told = new Set<string>();
   let started = false;
   let sweeping: Promise<void> = Promise.resolve();
 
   /** Creates the queue, or brings an existing one to these settings (a later release may change them). */
   async function ensureQueue(name: string, settings: QueueSettings, deadLetter: boolean): Promise<void> {
     const want = queueOptions({ ...settings, deadLetter }, retryDelaySecondsForTests);
-    await boss.createQueue(name, want);
+    await boss.createQueue(name, { ...want, deadLetter: want.deadLetter ?? undefined });
     const have = await boss.getQueue(name);
-    const same = have !== null && Object.entries(want).every(([k, v]) => (have as unknown as Record<string, unknown>)[k] === v);
-    if (!same) {
-      const { deadLetter: _kept, ...changeable } = want as typeof want & { deadLetter?: string };
-      await boss.updateQueue(name, changeable);
+    const same = have !== null && Object.entries(want).every(([k, v]) => ((have as unknown as Record<string, unknown>)[k] ?? null) === v);
+    if (!same) await boss.updateQueue(name, want);
+    // pg-boss copies the queue's dead letter onto an entry when it is inserted, so an entry already waiting keeps the old one
+    // and would end `failed` with no copy and no last step. Entries that have not ended follow the queue.
+    await backfillDeadLetter(name, want.deadLetter);
+  }
+
+  /**
+   * Gives every entry of the queue that has not ended the queue's dead letter, called once the queue row reads it.
+   *
+   * Under a lock on the queue's job table that no other write to it can share (owner-delegated 2026-12-30: recommended
+   * option). pg-boss's insert copies the queue's dead letter when its statement runs. A write that names the queue's table
+   * locks it before that, so the lock waits for every such transaction that wrote an entry under the old dead letter: an
+   * enqueue in a caller's transaction left open across the start, or a move to `retry`, which deletes the row and inserts it
+   * again under the same id. Once granted, the UPDATE sees all of them, and such a write after it reads the new dead letter.
+   *
+   * Not covered: an insert through the parent `pgboss.job` locks the queue's table only when it routes the row, after its
+   * snapshot, so it can still carry the old dead letter. pg-boss inserts so in `sendScheduledJobs` (here only `jobs.lost`,
+   * always at `jobs.giveup`) and in the dead letter's copy (into `jobs.giveup`, whose dead letter is always null). A new
+   * parent-routed insert into a queue whose dead letter changes needs its own guard.
+   */
+  async function backfillDeadLetter(name: string, deadLetter: string | null): Promise<void> {
+    await tx(async () => {
+      const [queue] = await query('select table_name from pgboss.queue where name = $1', [name]);
+      const table = `pgboss."${String(queue.table_name).replaceAll('"', '""')}"`;
+      await query(`lock table ${table} in share row exclusive mode`);
+      await query(`update ${table} set dead_letter = $2 where name = $1 and state in ('created', 'retry', 'active') and dead_letter is distinct from $2`, [name, deadLetter]);
+    });
+  }
+
+  /** Tells the owner, once per key in this process, through the alert the caller gave; with none, the log is the only trace. A failing alert never stops the retries. */
+  async function tell(alert: LastStepAlert): Promise<void> {
+    if (told.has(alert.key)) return;
+    try {
+      if (alertOwner) await alertOwner(alert);
+      else console.error(`jobs: no alert path is configured; an entry of queue ${alert.queue} (owner ${alert.owner}) could not end: ${alert.reason}`);
+      told.add(alert.key);
+    } catch (e) {
+      console.error(`jobs: the alert ${alert.key} could not be sent; it is tried again at the next failure:`, e);
     }
   }
 
@@ -96,9 +144,14 @@ export function createPgBossJobs({ now, role, pollingIntervalSeconds, retryDelay
       const copy = job as JobWithMetadata<object>;
       const { sourceName, sourceId } = copy;
       if (sourceName && sourceId) {
-        const source = defs.get(sourceName);
-        if (!source) throw new Error(`jobs: an entry of queue ${sourceName} ended, and no queue of that name is defined in this process to run its last step`);
-        await runLastStep(source, copy.data);
+        const source = queueOf(sourceName);
+        try {
+          if (!source) throw new Error(`jobs: an entry of queue ${sourceName} ended, and no queue of that name is defined in this process to run its last step`);
+          await runLastStep(source, copy.data);
+        } catch (e) {
+          await tell({ key: `jobs:giveup:${job.id}`, queue: sourceName, owner: source?.owner ?? 'unknown', entryId: sourceId, reason: e instanceof Error ? e.message : String(e) });
+          throw e;
+        }
         // The original ended `failed` in the statement that made this copy, so a plain delete takes no waiting entry.
         await boss.deleteJob(sourceName, sourceId);
       }
@@ -120,14 +173,16 @@ export function createPgBossJobs({ now, role, pollingIntervalSeconds, retryDelay
       try {
         // pg-boss moves a retry by deleting the row and inserting it again under its id: the entry is still there.
         const [still] = await query('select 1 as there from pgboss.job where id = $1 limit 1', [lost.job_id]);
+        const def = queueOf(String(lost.queue));
         if (!still) {
-          const def = defs.get(String(lost.queue));
           if (!def) throw new Error(`no queue ${String(lost.queue)} is defined in this process`);
           await runLastStep(def, lost.data);
         }
         await query('delete from jobs_lost where job_id = $1', [lost.job_id]);
       } catch (e) {
-        kept.push(`${String(lost.job_id)}: ${e instanceof Error ? e.message : String(e)}`);
+        const reason = e instanceof Error ? e.message : String(e);
+        kept.push(`${String(lost.job_id)}: ${reason}`);
+        await tell({ key: `jobs:lost:${String(lost.job_id)}`, queue: String(lost.queue), owner: queueOf(String(lost.queue))?.owner ?? 'unknown', entryId: String(lost.job_id), reason });
       }
     }
     if (kept.length) throw new Error(`jobs: ${kept.length} lost entries kept for the next sweep: ${kept.join('; ')}`);

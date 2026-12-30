@@ -86,10 +86,19 @@ test('AC3: every category checkTopic can refuse appears in both languages, with 
 test('AC3: a row added to the table appears in both languages, and is refused by checkTopic, with no code change', async () => {
   await query("insert into policy_refused_topics (category, description, reason_en, reason_hi) values ('aaa-test-added', 'd', 'English added.', 'हिन्दी जोड़ा।')");
   try {
+    const rows = await query('select category, reason_en, reason_hi from policy_refused_topics order by category');
+    assert.ok(rows.length >= 5, 'the seeded rows and the added one');
     const en = asEntries(await refusedTopics('en'));
     const hi = asEntries(await refusedTopics('hi'));
     assert.deepEqual(en[0], { category: 'aaa-test-added', reason: 'English added.' });
     assert.deepEqual(hi[0], { category: 'aaa-test-added', reason: 'हिन्दी जोड़ा।' });
+    for (const [lang, col, got] of [['en', 'reason_en', en], ['hi', 'reason_hi', hi]] as const) {
+      assert.deepEqual(
+        got,
+        rows.map((r) => ({ category: String(r.category), reason: String(r[col]) })),
+        `${lang}: the whole list equals the table, not only the first entry`,
+      );
+    }
     const check = await policyAnswering('aaa-test-added').checkTopic('t', 'hi', ref);
     assert.deepEqual(check, { refused: true, category: 'aaa-test-added', reason: 'हिन्दी जोड़ा।' });
   } finally {

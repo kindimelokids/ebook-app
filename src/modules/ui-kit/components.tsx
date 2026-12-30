@@ -99,12 +99,24 @@ export function Notice(props: { tone?: 'info' | 'warn'; title: string; children?
   );
 }
 
-export function Field(props: { label: string; hint?: string; children: ReactNode }) {
+/** A message about a field that needs putting right, drawn by that field (`data-error` names it) in the danger colour. */
+export function FieldError({ field, children }: { field: string; children: ReactNode }) {
   return (
-    <label className="field">
+    <span className="msg err" data-error={field}>
+      <Icon name="alert" />
+      <span>{children}</span>
+    </span>
+  );
+}
+
+/** A labelled control; `error` is what to put right, drawn under it (`errorFor` names the field for the page's checks). */
+export function Field(props: { label: string; hint?: string; error?: string; errorFor?: string; children: ReactNode }) {
+  return (
+    <label className={props.error ? 'field err' : 'field'}>
       <span className="lab">{props.label}</span>
       {props.children}
       {props.hint && <span className="hint-t">{props.hint}</span>}
+      {props.error && <FieldError field={props.errorFor ?? ''}>{props.error}</FieldError>}
     </label>
   );
 }

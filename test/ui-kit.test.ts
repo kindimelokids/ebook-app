@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { tokens } from '../src/modules/ui-kit/tokens.ts';
+import { Field, FieldError } from '../src/modules/ui-kit/components.tsx';
 
 const css = readFileSync(new URL('../src/modules/ui-kit/ui-kit.css', import.meta.url), 'utf8');
 const root = /:root\s*\{([^}]*)\}/s.exec(css)?.[1] ?? '';
@@ -42,4 +45,20 @@ test('no raw colour or length outside :root: every rule uses var(--name)', () =>
 
 test('the phone view switches at a width, and the page never scrolls sideways by rule', () => {
   assert.match(css, /@media\s*\(max-width:\s*40rem\)/);
+});
+
+test('p6-f02-08: a Field with an error draws it by its field, in the danger colour, with an alert icon; one without draws none', () => {
+  const input = createElement('input', { name: 'pages' });
+  const bad = renderToStaticMarkup(createElement(Field, { label: 'L', error: 'Too many', errorFor: 'pages', children: input }));
+  assert.match(bad, /class="field err"/);
+  assert.match(bad, /<span class="msg err" data-error="pages"[^>]*><svg[^>]*class="ico"[\s\S]*<span>Too many<\/span><\/span>/);
+  const fine = renderToStaticMarkup(createElement(Field, { label: 'L', children: input }));
+  assert.doesNotMatch(fine, /err|msg/);
+  assert.match(css, /\.msg\.err\s*\{[^}]*var\(--c-danger\)/);
+  assert.match(css, /\.field\.err \.in\s*\{[^}]*var\(--c-danger\)/);
+});
+
+test('p6-f02-08: FieldError draws a message for a group that is no Field (tiles, a radio row)', () => {
+  const html = renderToStaticMarkup(createElement(FieldError, { field: 'tier', children: 'Choose one' }));
+  assert.match(html, /<span class="msg err" data-error="tier"[^>]*>[\s\S]*<span>Choose one<\/span><\/span>/);
 });

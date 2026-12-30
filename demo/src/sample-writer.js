@@ -1,4 +1,4 @@
-// A stand-in for Claude that costs nothing: filler text of a chosen length, with a chosen length error.
+// A stand-in for the AI writer that costs nothing: filler text of a chosen length, with a chosen length error.
 // For tests, for calibration, and for trying the page without a key (DEMO_SAMPLE_TEXT=1).
 const WORDS = 'small steps help you learn because each one ends with something you can see and use before the next begins so pick a time that suits your day write down what you plan and look back at it when the week is over then keep what worked change what did not and tell a friend about the part that surprised you most'.split(' ');
 

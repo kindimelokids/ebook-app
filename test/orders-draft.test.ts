@@ -32,10 +32,10 @@ beforeEach(async () => {
 });
 
 const form = (o: Partial<FormState> = {}): FormState => ({
-  topic: 'Beekeeping for beginners', sensitive: false, type: 'course', language: 'en', tier: 'basic', pages: '30', level: 'adult', extras: [], ...o,
+  topic: 'Beekeeping for beginners', author: 'Maya Rao', sensitive: false, type: 'course', language: 'en', tier: 'basic', pages: '30', level: 'adult', extras: [], ...o,
 });
 const now = () => Date.UTC(2026, 11, 29, 9, 0, 0);
-const catalog = {};
+const catalog = { tier: async (id: string) => (id === 'basic' ? { maxPages: 50 } : id === 'premium' ? { maxPages: 300 } : { refused: 'not-for-sale' as const }) };
 const accounts = { isClosing: async () => false };
 
 type Check = TopicCheck;
@@ -107,13 +107,15 @@ test('AC2: the form is stored, then the check runs once, outside any transaction
   assert.deepEqual(calls[0].stored, f, 'the check was reached before the form was stored');
 });
 
-test('AC2: a sensitive topic answers {orderId}, its outcome kept', async () => {
+// p6-f02-16 AC1 (milestone A): a sensitive topic is refused as not offered yet, no longer answered {orderId}; its outcome is still kept.
+test('AC2: a sensitive topic answers {refused: not-offered-yet, orderId}, its outcome kept', async () => {
   const { contentPolicy, calls } = countingCheck(() => ({ refused: false, kind: 'medical' }));
   const o = createOrders({ now, catalog, accounts, contentPolicy });
   const a = (await o.draft(form(), { userId: 'u1' })) as { orderId: string };
-  assert.deepEqual(Object.keys(a), ['orderId']);
+  const refused = { refused: 'not-offered-yet', problems: [{ field: 'topic', reason: 'not-offered-yet' }], orderId: a.orderId };
+  assert.deepEqual(a, refused);
   assert.deepEqual((await rowsOf())[0].topic_check, { refused: false, kind: 'medical' as const });
-  assert.deepEqual(await o.draft(form(), { userId: 'u1', orderId: a.orderId }), { orderId: a.orderId });
+  assert.deepEqual(await o.draft(form(), { userId: 'u1', orderId: a.orderId }), refused);
   assert.equal(calls.length, 1);
 });
 

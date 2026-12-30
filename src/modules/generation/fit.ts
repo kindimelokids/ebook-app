@@ -1,0 +1,117 @@
+/** At most this many renders fit a book to N to N+2 pages (page-fit prototype §AC2: the stop rule). */
+export const MAX_RENDERS = 6;
+/** Each part may be regenerated this many times within an attempt; a fit change is one of them (feature-04 AC18, AC19). */
+export const REGENERATIONS = 2;
+/**
+ * The least words a chapter is asked for, counted as the writer counts them (`countWords`: its intro, sections, summary and extras): a
+ * chapter of one short section. The schema's sample chapter has 568 words, of which 296 are its extras and about 45 its intro and summary;
+ * with one section of 150 words, 490.
+ */
+export const LEAST_CHAPTER_WORDS = 490;
+/** How far a chapter's words may be from its target and still count as the target met: the writer's tolerance. */
+const TOLERANCE = 0.2;
+/**
+ * Where the fit starts, before the book's own renders say more: the approved course theme (p6-f03-05b), measured on its renders on
+ * 2026-12-30. A chapter's words a page, in the writer's count; the front and back matter's pages; and each chapter's pages that no word
+ * changes, its opener, its extras' room and its partly filled last page. Only the first plan uses the pages; words a page weigh as one
+ * render among the book's own.
+ */
+const START = { wordsPerPage: 580, fixedPages: 6, chapterPages: 3.5 };
+/** The start's words a page count as a render that moved the book this many pages. */
+const START_WEIGHT_PAGES = 1;
+/** A fit change moves one chapter by at most this many pages, unless the pages missing need more of every chapter. */
+const MOST_PAGES = 3;
+
+/** Each chapter's words at its first write, so the first render lands near N+1 pages: ((N+1) - (6 + 3.5n)) x 580 / n, at least 490. */
+export function firstPlan(pagesOrdered: number, chapters: number): number {
+  const body = pagesOrdered + 1 - (START.fixedPages + START.chapterPages * chapters);
+  return Math.max(LEAST_CHAPTER_WORDS, Math.round((body * START.wordsPerPage) / chapters));
+}
+
+/** A render of the book: the chapters' words in it, and its pages. */
+export type Measure = { words: number; pages: number };
+
+/** One render moves the words a page at most this many times up or down. */
+const MOST_CHANGE = 3;
+
+/**
+ * A chapter's words a page, from the book's renders: the page changes against the word changes between one render and the next, by least
+ * squares, with the start figure as one more change of `START_WEIGHT_PAGES` pages. Each chapter starts a page, so a change of few words
+ * can move a page or none; the changes together, not the last one alone, say how many words make a page. One render that moved no page,
+ * or moved the wrong way, moves the figure at most `MOST_CHANGE` times.
+ */
+export function wordsPerPage(renders: readonly Measure[]): number {
+  const start = START_WEIGHT_PAGES * START.wordsPerPage;
+  let words2 = start * start;
+  let wordsPages = start * START_WEIGHT_PAGES;
+  let perPage = START.wordsPerPage;
+  for (let i = 1; i < renders.length; i++) {
+    const words = renders[i].words - renders[i - 1].words;
+    words2 += words * words;
+    wordsPages += words * (renders[i].pages - renders[i - 1].pages);
+    if (wordsPages > 0) perPage = Math.min(Math.max(words2 / wordsPages, perPage / MOST_CHANGE), perPage * MOST_CHANGE);
+  }
+  return perPage;
+}
+
+/** The pages a chapter of `words` can lose in one change: down to the least words, and never below half of it. */
+const canLose = (words: number, perPage: number): number => Math.max(0, Math.ceil((words - Math.max(LEAST_CHAPTER_WORDS, words / 2)) / perPage));
+
+/**
+ * The word targets of one fit change, aimed at N+1 pages. Each chapter starts a page, so a chapter moved by whole pages of words moves
+ * by those pages, wherever its last page ends. The pages missing or extra go to as few chapters as can take them, at most `MOST_PAGES`
+ * each: the chapters with the most regenerations left first, then the shortest (or, to lose pages, the longest), then the last. A writer
+ * that writes long or short is then known from few chapters, before most of their regenerations are spent. Empty: no chapter can change.
+ */
+export function wordTargets(pages: number, [lowest]: readonly [number, number], perPage: number, words: readonly number[], left: readonly number[]): { chapter: number; targetWords: number }[] {
+  const missing = lowest + 1 - pages;
+  const grow = missing > 0;
+  const most = (chapter: number) => (grow ? Infinity : canLose(words[chapter], perPage));
+  const order = words
+    .map((_, chapter) => chapter)
+    .filter((chapter) => left[chapter] > 0 && most(chapter) > 0)
+    .sort((a, b) => left[b] - left[a] || (grow ? words[a] - words[b] : words[b] - words[a]) || b - a);
+  const cap = Math.max(MOST_PAGES, Math.ceil(Math.abs(missing) / Math.max(1, order.length)));
+  const room = (chapter: number) => Math.min(cap, most(chapter));
+  const chosen: number[] = [];
+  for (let taken = 0, i = 0; i < order.length && taken < Math.abs(missing); i++) {
+    chosen.push(order[i]);
+    taken += room(order[i]);
+  }
+  // The pages are spread over the chosen chapters one at a time, as evenly as each one's room allows
+  const moved = chosen.map(() => 0);
+  for (let toGo = Math.abs(missing), any = true; toGo > 0 && any; ) {
+    any = false;
+    chosen.forEach((chapter, i) => {
+      if (toGo > 0 && moved[i] < room(chapter)) {
+        moved[i]++;
+        toGo--;
+        any = true;
+      }
+    });
+  }
+  return chosen.map((chapter, i) => {
+    const target = words[chapter] + Math.sign(missing) * moved[i] * perPage;
+    return { chapter, targetWords: Math.round(Math.max(LEAST_CHAPTER_WORDS, words[chapter] / 2, target)) };
+  });
+}
+
+/**
+ * Whether a chapter is as short as the fit can make it: it was last asked for the least words, and wrote about them or was asked for them
+ * again already.
+ */
+export const shortest = (target: number, words: number, rewritten: boolean): boolean =>
+  target <= LEAST_CHAPTER_WORDS && (rewritten || words <= LEAST_CHAPTER_WORDS * (1 + TOLERANCE));
+
+/** A word target the writer was given, and the words it wrote. */
+export type Asked = { words: number; got: number };
+
+/**
+ * The target to give the writer for `words`: corrected by how far its answers in this attempt were from what it was asked, so a
+ * writer that writes long or short every time is asked for less or more.
+ */
+export function askFor(words: number, asked: readonly Asked[]): number {
+  const wanted = asked.reduce((n, a) => n + a.words, 0);
+  const got = asked.reduce((n, a) => n + a.got, 0);
+  return Math.max(1, Math.round(wanted > 0 && got > 0 ? (words * wanted) / got : words));
+}

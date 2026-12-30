@@ -23,15 +23,18 @@ after(async () => {
 });
 
 type Enqueued = { queue: string; payload: any; key?: string };
-async function rig(overrides: { provider?: (fake: ReturnType<typeof createFakeProvider>) => PaymentProvider; catalog?: any } = {}) {
+async function rig(overrides: { provider?: (fake: ReturnType<typeof createFakeProvider>) => PaymentProvider; catalog?: any; send?: (...args: any[]) => Promise<unknown>; beforeEnqueue?: () => Promise<void> } = {}) {
   const enqueued: Enqueued[] = [];
   let queue: { handler: (p: any) => Promise<void>; settings: QueueSettings } | null = null;
   const jobs = {
     defineQueue: async (_name: string, _owner: string, handler: (p: any) => Promise<void>, settings: QueueSettings) => { queue = { handler, settings }; },
-    enqueue: async (name: string, payload: object, options?: { key?: string }) => { enqueued.push({ queue: name, payload, key: options?.key }); },
+    enqueue: async (name: string, payload: object, options?: { key?: string }) => {
+      await overrides.beforeEnqueue?.();
+      enqueued.push({ queue: name, payload, key: options?.key });
+    },
   } as unknown as Jobs;
   const alerts: any[][] = [];
-  const messaging = { send: async (...args: any[]) => { alerts.push(args); return 'sent'; } };
+  const messaging = { send: overrides.send ?? (async (...args: any[]) => { alerts.push(args); return 'sent'; }) };
   const catalog = createCatalog({ now: () => 1 });
   const fake = createFakeProvider({ now: () => 1 });
   const provider = overrides.provider ? overrides.provider(fake) : fake;
@@ -201,6 +204,68 @@ test('the last step of billing.events alerts the owner under a key naming the ev
   assert.deepEqual(r.alerts[0][4], { key: `alert:${paymentId}:PaymentConfirmed-given-up` });
 });
 
+const stateOf = async (r: { billing: { payment: (id: string) => Promise<{ state: string } | null> } }, paymentId: string) => (await r.billing.payment(paymentId))!.state;
+async function openPayment(r: Awaited<ReturnType<typeof rig>>) {
+  const { paymentId } = (await r.billing.pay('book', uid(), await quoteOf(r), { item })) as { paymentId: string };
+  return { paymentId, order: r.fake.orders().find((o) => o.paymentId === paymentId)! };
+}
+
+// Finding 5 (AC3): the amount check still holds once a payment has failed (Razorpay's late authorization).
+test('a capture of another amount after the payment failed is held, alerted and not confirmed; one of the right amount confirms it', async () => {
+  const r = await rig();
+  const { paymentId, order } = await openPayment(r);
+  await r.billing.handleProviderEvent(r.fake.webhook(order.providerOrderId, 'failed', { eventId: 'late-f-1' }));
+  assert.equal(await stateOf(r, paymentId), 'failed');
+  const res = await r.billing.handleProviderEvent(r.fake.webhook(order.providerOrderId, 'completed', { eventId: 'late-f-2', amount: order.amount.minor - 1 }));
+  assert.equal(res.status, 200);
+  assert.equal(await stateOf(r, paymentId), 'captured', 'an underpaid late capture was not held');
+  assert.deepEqual(r.enqueued.map((e) => e.payload.event), ['PaymentFailed'], 'PaymentConfirmed was published for an underpayment');
+  assert.deepEqual(r.alerts.map((a) => a[3].reason), ['capture-mismatch']);
+
+  const ok = await openPayment(r);
+  await r.billing.handleProviderEvent(r.fake.webhook(ok.order.providerOrderId, 'failed', { eventId: 'late-f-3' }));
+  await r.billing.handleProviderEvent(r.fake.webhook(ok.order.providerOrderId, 'completed', { eventId: 'late-f-4' }));
+  assert.equal(await stateOf(r, ok.paymentId), 'unclaimed');
+  assert.deepEqual(r.enqueued.map((e) => e.payload.event), ['PaymentFailed', 'PaymentFailed', 'PaymentConfirmed']);
+});
+
+// Finding 6 (AC4): a held capture is the owner's to settle (HANDOFF §Decisions 2026-12-29); no later event confirms it.
+test('a second capture event, of the right amount, to a held payment moves nothing and publishes nothing', async () => {
+  const r = await rig();
+  const { paymentId, order } = await openPayment(r);
+  await r.billing.handleProviderEvent(r.fake.webhook(order.providerOrderId, 'completed', { eventId: 'held-1', amount: 1 }));
+  assert.equal(await stateOf(r, paymentId), 'captured');
+  const res = await r.billing.handleProviderEvent(r.fake.webhook(order.providerOrderId, 'completed', { eventId: 'held-2' }));
+  assert.equal(res.status, 200);
+  assert.equal(await stateOf(r, paymentId), 'captured', 'a held capture was confirmed by a later event');
+  assert.deepEqual(r.enqueued, []);
+  assert.equal(r.alerts.length, 1);
+});
+
+// Finding 4 (AC2): inside a caller's db.tx the answer cannot be "500" while the writes stand.
+test('inside a caller\'s db.tx, an owner alert that rejects throws out of the call and leaves no event id, no state change and no entry', async () => {
+  const r = await rig({ send: async () => { throw new Error('the owner alert could not be sent'); } });
+  const { paymentId, order } = await openPayment(r);
+  const event = r.fake.webhook(order.providerOrderId, 'completed', { eventId: 'intx-1', amount: 1 });
+  await assert.rejects(db.tx(async () => { await r.billing.handleProviderEvent(event); }), /the owner alert could not be sent/);
+  assert.equal(await stateOf(r, paymentId), 'created');
+  assert.deepEqual(await db.query(`select 1 from billing_event_ids where event_id = 'intx-1'`), []);
+  assert.deepEqual(r.enqueued, []);
+});
+
+test('outside a transaction, the same failing alert is answered 500 and leaves nothing, and a retry with the alert back is handled', async () => {
+  let broken = true;
+  const alerts: any[][] = [];
+  const r = await rig({ send: async (...args: any[]) => { if (broken) throw new Error('the owner alert could not be sent'); alerts.push(args); } });
+  const { paymentId, order } = await openPayment(r);
+  const res = await r.billing.handleProviderEvent(r.fake.webhook(order.providerOrderId, 'completed', { eventId: 'outtx-1', amount: 1 }));
+  assert.equal(res.status, 500);
+  assert.equal(await stateOf(r, paymentId), 'created');
+  broken = false;
+  assert.equal((await r.billing.handleProviderEvent(r.fake.webhook(order.providerOrderId, 'completed', { eventId: 'outtx-1', amount: 1 }))).status, 200);
+  assert.equal(await stateOf(r, paymentId), 'captured');
+  assert.equal(alerts.length, 1);
+});
 
 // The Next bundler (Turbopack) cannot resolve `new URL('<folder>', import.meta.url)`: a folder is no asset, and every page
 // that reaches the module answers 500. The form `orders` uses bundles (p6-f02-migrations-path-bundles; proved by a scratch route
@@ -209,4 +274,62 @@ test('billing finds its migrations folder in a form the bundler resolves', () =>
   const text = readFileSync(new URL('../src/modules/billing/index.ts', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
   assert.doesNotMatch(text, /new URL\(\s*['"][^'"]*migrations['"]/, 'a migrations folder named by new URL(...) cannot be bundled');
   assert.match(text, /join\(dirname\(fileURLToPath\(import\.meta\.url\)\)/);
+});
+
+// Finding 6 (AC2): an event that arrives while no pool is open is answered 500, as before the transaction marker, not thrown.
+test('outside a transaction, an event that arrives while the database is not connected is answered 500, so the provider sends it again', async () => {
+  const r = await rig();
+  const { paymentId, order } = await openPayment(r);
+  const event = r.fake.webhook(order.providerOrderId, 'completed', { eventId: 'closed-1', amount: 1 });
+  const quiet = console.error;
+  console.error = () => {};
+  await db.close();
+  let res: Response;
+  try {
+    res = await r.billing.handleProviderEvent(event);
+  } finally {
+    console.error = quiet;
+    db.connect(pg.url);
+  }
+  assert.equal(res.status, 500);
+  assert.equal(await stateOf(r, paymentId), 'created');
+  assert.deepEqual(await db.query(`select 1 from billing_event_ids where event_id = 'closed-1'`), []);
+});
+
+// m4 finding 1 (AC1): the pool closing inside a caller's db.tx does not turn the caller's transaction into "no transaction".
+// `db.close()` drops the pool at once, but the caller's tx keeps its client until it ends: a 500 there would let it commit
+// the event id and the state move with no event published, and the provider's resend would be "already recorded".
+test('inside a caller\'s db.tx, a pool closed between the state move and the publish throws, rolls back, and the resend confirms', async () => {
+  let closing: Promise<void> | null = null;
+  let closeOnEnqueue = false;
+  const r = await rig({
+    // jobs.enqueue's own first act is db.tx(...), which throws once the pool is closed: the same throw, by the same path.
+    beforeEnqueue: async () => {
+      if (!closeOnEnqueue) return;
+      closeOnEnqueue = false;
+      closing = db.close();
+      await db.query('select 1');
+    },
+  });
+  const { paymentId, order } = await openPayment(r);
+  const event = () => r.fake.webhook(order.providerOrderId, 'completed', { eventId: 'intx-closed-1' });
+  const quiet = console.error;
+  console.error = () => {};
+  closeOnEnqueue = true;
+  try {
+    await assert.rejects(db.tx(async () => r.billing.handleProviderEvent(event())), /not connected/);
+  } finally {
+    console.error = quiet;
+    await closing;
+    db.connect(pg.url);
+  }
+  assert.equal(await stateOf(r, paymentId), 'created');
+  assert.deepEqual(await db.query(`select 1 from billing_event_ids where event_id = 'intx-closed-1'`), []);
+  assert.equal(r.enqueued.length, 0);
+
+  const again = await r.billing.handleProviderEvent(event());
+  assert.equal(again.status, 200);
+  assert.equal((await again.json()).what, 'captured');
+  assert.equal(await stateOf(r, paymentId), 'unclaimed');
+  assert.deepEqual(r.enqueued.map((e) => e.payload.event), ['PaymentConfirmed']);
 });

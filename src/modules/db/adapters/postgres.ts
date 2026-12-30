@@ -9,24 +9,31 @@ export type Row = Record<string, unknown>;
 export type RawResult = { command: string; rowCount: number | null; rows: Row[] };
 
 /**
- * Connections the pool may open. Sized from ADR 0002's queue table, not measured under load: the worker's queues have 24
- * handler slots in all, and each slot may hold one connection for its own `db.tx` while the runner takes one more to
- * settle or heartbeat its job (24 x 2 = 48), plus the runner's supervision. Connections open only when used, so the
- * ceiling costs nothing at rest; Postgres's own `max_connections` (100 by default) must stay above it.
+ * Connections one process's pool may open when it is not told otherwise: the worker's size. Sized from ADR 0002's queue
+ * table, not measured under load: the worker's queues have 24 handler slots in all, and each slot may hold one connection
+ * for its own `db.tx` while the runner takes one more to settle or heartbeat its job (24 x 2 = 48), plus the runner's
+ * supervision. Connections open only when used, so the ceiling costs nothing at rest.
+ *
+ * The ceiling is per process, and web and worker share one Postgres (ADR 0002 Decision 1): the sum over every process
+ * must stay below Postgres's `max_connections` (100 by default, which embedded-postgres keeps) with room for a psql or a
+ * migration. 50 + 50 reaches 100, so a web process, which only enqueues and serves pages, connects with its own smaller
+ * `poolMax`, for example 20: 50 + 20 leaves 30.
  */
-const POOL_MAX = 50;
+const DEFAULT_POOL_MAX = 50;
 
 export type PostgresDb = {
   query: (sql: string, args?: unknown[]) => Promise<Row[]>;
   raw: (sql: string, args?: unknown[]) => Promise<RawResult[]>;
   tx: <T>(fn: () => Promise<T>) => Promise<T>;
   migrate: (moduleName: string, dir: string) => Promise<void>;
+  inTx: () => boolean;
   close: () => Promise<void>;
 };
 
 // The one place a Postgres driver is imported (ADR 0006 Decision 1).
-export function openPostgres(connectionString: string): PostgresDb {
-  const pool = new pg.Pool({ connectionString, max: POOL_MAX });
+export function openPostgres(connectionString: string, { poolMax = DEFAULT_POOL_MAX }: { poolMax?: number } = {}): PostgresDb {
+  if (!Number.isInteger(poolMax) || poolMax < 1) throw new Error(`db.connect: poolMax is a whole number of connections, at least 1, not ${String(poolMax)}`);
+  const pool = new pg.Pool({ connectionString, max: poolMax });
   // A pool error on an idle client must not crash the process; the next query reports the problem.
   pool.on('error', () => {});
   const current = new AsyncLocalStorage<pg.PoolClient>();
@@ -74,5 +81,5 @@ export function openPostgres(connectionString: string): PostgresDb {
     });
   };
 
-  return { query, raw, tx, migrate, close: () => pool.end() };
+  return { query, raw, tx, migrate, inTx: () => current.getStore() !== undefined, close: () => pool.end() };
 }

@@ -63,11 +63,41 @@ export function findConditionals(): Conditional[] {
 export const KNOWN: { file: string; condition: string; reaches: Key[] }[] = [
   { file: 'src/modules/orders/order-form.tsx', condition: "extra === 'checklist'", reaches: ['extra.checklist.hint'] },
   { file: 'src/modules/orders/order-form.tsx', condition: "form.type === 'picture'", reaches: ['form.picture.notice.title'] },
+  { file: 'src/modules/orders/order-form.tsx', condition: "told?.kind === 'problems'", reaches: ['form.error.title', 'form.error.note'] },
   { file: 'src/modules/orders/order-form.tsx', condition: "told?.kind === 'topic'", reaches: ['form.refused.title'] },
   { file: 'src/modules/orders/order-form.tsx', condition: "told?.kind === 'try-again'", reaches: ['form.unavailable.title'] },
+  {
+    file: 'src/modules/orders/order-form.tsx',
+    condition: "told?.kind === 'not-yet'",
+    reaches: ['form.notYet.title', 'form.notYet.note', 'form.notYet.topic', 'form.notYet.sensitive', 'form.notYet.type', 'form.notYet.language'],
+  },
+  { file: 'src/modules/orders/order-form.tsx', condition: 'sensitiveError', reaches: ['form.notYet.sensitive'] },
   { file: 'src/modules/ui-kit/components.tsx', condition: 'nav.length > 0', reaches: ['nav.newBook'] },
   { file: 'src/modules/ui-kit/components.tsx', condition: 'rail', reaches: ['rail.idea'] },
   { file: 'src/modules/ui-kit/components.tsx', condition: 'nav.length > 0', reaches: ['nav.newBook'] },
-  { file: 'src/modules/ui-kit/components.tsx', condition: 'props.hint', reaches: ['form.topic.hint'] },
+  { file: 'src/modules/ui-kit/components.tsx', condition: 'props.hint', reaches: ['form.topic.hint', 'form.author.hint'] },
   { file: 'src/modules/ui-kit/components.tsx', condition: 'props.hint', reaches: ['form.sensitive.hint'] },
+  { file: 'src/modules/ui-kit/components.tsx', condition: 'props.error', reaches: ['form.error.topic', 'form.error.author', 'form.error.language', 'form.error.pages', 'form.error.pages.whole', 'form.error.pages.min'] },
+  { file: 'src/modules/orders/order-form.tsx', condition: 'typeError', reaches: ['form.error.type'] },
+  { file: 'src/modules/orders/order-form.tsx', condition: 'tierError', reaches: ['form.error.tier'] },
+  // p6-f02-17: "Make my book" once the order went on (local mode), and what it says on the local stand-in text AI.
+  { file: 'src/modules/orders/order-form.tsx', condition: "told?.kind === 'on' && makeBook", reaches: ['form.make.title', 'form.make.body', 'form.make.button'] },
+  { file: 'src/modules/orders/order-form.tsx', condition: "told?.kind === 'stand-in-ai'", reaches: ['form.make.standIn.title', 'form.make.standIn.body'] },
+  { file: 'src/modules/orders/order-form.tsx', condition: 'i % 2 === 1', reaches: ['form.make.standIn.body'] },
+  // p6-f02-17: the order's page, read at the sample orders `seedOrders` makes (being made, made, failed on a check).
+  {
+    file: 'src/modules/orders/order-screen.tsx',
+    condition: "state === 'running'",
+    reaches: [
+      'order.stage.contents', 'order.stage.chapters', 'order.stage.images', 'order.stage.checking', 'order.stage.files', 'order.stage.ready',
+      'order.mark.done', 'order.mark.now', 'order.mark.next',
+    ],
+  },
+  { file: 'src/modules/orders/order-screen.tsx', condition: 'row.count', reaches: ['order.count'] },
+  { file: 'src/modules/orders/order-screen.tsx', condition: "state === 'succeeded'", reaches: ['order.ready.title', 'order.ready.body', 'order.ready.download'] },
+  {
+    file: 'src/modules/orders/order-screen.tsx',
+    condition: "state === 'ended'",
+    reaches: ['order.failed.title', 'order.failed.kind.check', 'order.failed.stage', 'order.failed.check', 'order.check.judge', 'order.failed.part', 'order.part.chapter', 'order.failed.note'],
+  },
 ];

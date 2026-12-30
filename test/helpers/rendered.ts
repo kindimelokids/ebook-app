@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import pg from 'pg';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -13,6 +15,18 @@ export const LATIN_ALLOWED: ReadonlyMap<string, string> = new Map([
   ['QnA', 'the spec names open questions with model answers "QnA" (feature-02 AC6); the Hindi entry keeps the name in brackets'],
 ]);
 
+/**
+ * A name to type as it is, one run with no space: a setting with its value (`AI_LIVE=on`: a name of letters, digits or `_`, then `=`),
+ * a setting's name in capitals with a `_` in it (`DATABASE_URL`), a path that starts at `/`, `./`, `../` or `~/` (`/sign-in`), or a
+ * dotfile (a dot, then letters, digits or `_`, `.env.local`). A `/` or `_` inside a word (`and/or`, `either_or`), a hyphenated or
+ * dotted word (`e-book`, `e.book`) and a phrase are words, and are read.
+ */
+export const TYPED_NAME =
+  /^(?:[\p{L}_][\p{L}\p{N}_]*=\S*|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|(?:\.{1,2}|~)?\/\S*|\.[\p{L}\p{N}_]+(?:\.[\p{L}\p{N}_]+)*)$/u;
+
+/** Whether `text` is a name to type (`TYPED_NAME`), which the "no English" check does not read as words. */
+export const isTypedName = (text: string): boolean => TYPED_NAME.test(text);
+
 /** What a visitor sees on the page, as strings: where each came from, and the text. */
 export type Seen = { where: string; text: string };
 
@@ -21,8 +35,23 @@ export type Seen = { where: string; text: string };
  * step, a closed `<details>`, a rule of CSS that hides it at this width), the attributes a browser shows or reads out, the
  * text an `aria-describedby`, `aria-labelledby` or `aria-errormessage` points at, what an input or option holds, text inside
  * drawn pictures, the text of a `<noscript>`, and the text CSS adds with `::before` and `::after`.
+ *
+ * One thing is left out: a name the reader types as it is, a setting or a file (`AI_LIVE=on`, `.env.local`), which no language
+ * translates. It is an element marked `translate="no"` (HTML's own mark for text not to be translated) that holds one text and
+ * nothing else, shaped as `TYPED_NAME` says.
+ * Its text is emptied while the page is read and put back in the same turn, before the page can draw again.
  */
 export const COLLECT_SEEN = `(() => {
+  const names = [...document.querySelectorAll('[translate=no]')]
+    .filter((el) => el.childNodes.length === 1 && el.firstChild.nodeType === Node.TEXT_NODE && ${TYPED_NAME}.test(el.firstChild.data))
+    .map((el) => [el.firstChild, el.firstChild.data]);
+  for (const [node] of names) node.data = '';
+  try {
+    return read();
+  } finally {
+    for (const [node, data] of names) node.data = data;
+  }
+  function read() {
   const out = [];
   const add = (where, text) => { if (text && String(text).trim()) out.push({ where, text: String(text) }); };
   add('title', document.title);
@@ -52,6 +81,7 @@ export const COLLECT_SEEN = `(() => {
   }
   for (const el of document.querySelectorAll('svg text, svg title, svg desc')) add('svg', el.textContent);
   return out;
+  }
 })()`;
 
 /** The words in Latin letters that the page shows, bar the allow-list: `where: word` for each, once. */
@@ -116,4 +146,72 @@ export function routes(): string[] {
     .map((d) => '/' + relative(base, d).split(sep).filter((seg) => !/^\(.*\)$/.test(seg)).join('/'))
     .map((r) => (r === '/.' || r === '/' ? '/' : r.replace(/\/$/, '')))
     .sort();
+}
+
+/** The orders `seedOrders` made: the ids of the signed-in local user's orders in each state, and another user's. */
+export type SeededOrders = { running: string; ready: string; readyVersion: string; failed: string; open: string; openTopic: string; others: string; othersTopic: string };
+
+/** The stand-in sign-in's one user (`accounts`' local stand-in): every page a test opens signed in is this user's. */
+const LOCAL_USER = 'local-test-user';
+
+/**
+ * Orders an app's database holds in each state its order page shows, written as `orders` and `generation` keep them, so a test can open
+ * `/orders/<id>` (a route with a dynamic segment has no address of its own): the local user's order being made (chapters 3 of 8, pictures
+ * 0 of 5), one made (its version `readyVersion`), one whose attempt failed a check of the AI judge on chapter 3, one still open (its form
+ * as entered), and another user's. Topics are Hindi, as a Hindi page shows them. `pgPort` is the app's `LOCAL_PG_PORT`.
+ */
+export async function seedOrders(pgPort: number): Promise<SeededOrders> {
+  const c = new pg.Client({ connectionString: `postgres://postgres:postgres@localhost:${pgPort}/ebook` });
+  await c.connect();
+  const now = Date.now();
+  const form = (topic: string) => ({ topic, author: 'माया राव', sensitive: false, type: 'course', language: 'en', tier: 'basic', pages: '30', level: null, extras: [] });
+  const accepted = async (userId: string, topic: string, job: { state: string; stage: string; chapters: [number, number]; images: [number, number]; versionId?: string; failure?: object }) => {
+    const orderId = randomUUID();
+    const jobId = randomUUID();
+    const bookId = randomUUID();
+    await c.query(
+      `insert into orders_orders (order_id, user_id, state, form, topic_check, checked_topic, checked_language, checked_by, created_at, updated_at, accepted_at, made_locally, book_id, job_id)
+       values ($1, $2, 'accepted', $3::jsonb, '{"refused": false}'::jsonb, $4, 'en', 'live', $5, $5, $5, true, $6, $7)`,
+      [orderId, userId, JSON.stringify(form(topic)), topic, now, bookId, jobId],
+    );
+    await c.query(
+      `insert into generation_jobs (job_id, owner, owner_ref, user_id, book_id, spec, max_attempts, late_at, end_at, started_at, state, ended_reason, version_id, finished_at)
+       values ($1, 'orders', $2, $3, $4, '{}'::jsonb, 1, now() + interval '30 minutes', now() + interval '1 day', now(), $5, $6, $7, $8)`,
+      [jobId, orderId, userId, bookId, job.state, job.state === 'ended' ? 'attempts-failed' : null, job.versionId ?? null, job.state === 'running' ? null : new Date(now)],
+    );
+    await c.query(
+      `insert into generation_attempts (job_id, attempt, stage, chapters_done, chapters_total, images_done, images_total, failure) values ($1, 1, $2, $3, $4, $5, $6, $7::jsonb)`,
+      [jobId, job.stage, job.chapters[0], job.chapters[1], job.images[0], job.images[1], job.failure ? JSON.stringify(job.failure) : null],
+    );
+    return orderId;
+  };
+  try {
+    const readyVersion = randomUUID();
+    const seeded: SeededOrders = {
+      running: await accepted(LOCAL_USER, 'मधुमक्खी पालन', { state: 'running', stage: 'chapters', chapters: [3, 8], images: [0, 5] }),
+      ready: await accepted(LOCAL_USER, 'टमाटर उगाना', { state: 'succeeded', stage: 'ready', chapters: [8, 8], images: [5, 5], versionId: readyVersion }),
+      readyVersion,
+      failed: await accepted(LOCAL_USER, 'घर का बजट', {
+        state: 'ended',
+        stage: 'checking',
+        chapters: [8, 8],
+        images: [5, 5],
+        failure: { stage: 'checking', kind: 'check', check: 'judge', partRef: { kind: 'chapter', chapter: 2 }, reason: 'the AI judge failed chapter 3: too hard' },
+      }),
+      open: randomUUID(),
+      openTopic: 'बागवानी की शुरुआत',
+      others: '',
+      othersTopic: 'दूसरे का गुप्त विषय',
+    };
+    seeded.others = await accepted('someone-else', seeded.othersTopic, { state: 'running', stage: 'contents', chapters: [0, 0], images: [0, 0] });
+    await c.query(`insert into orders_orders (order_id, user_id, form, created_at, updated_at) values ($1, $2, $3::jsonb, $4, $4)`, [
+      seeded.open,
+      LOCAL_USER,
+      JSON.stringify(form(seeded.openTopic)),
+      now,
+    ]);
+    return seeded;
+  } finally {
+    await c.end();
+  }
 }

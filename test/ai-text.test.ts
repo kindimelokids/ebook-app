@@ -4,9 +4,13 @@ import {
   createAiText,
   settingsFromEnv,
   fakeAdapter,
+  fakeJudge,
+  judgeSchema,
+  judgeChapterLine,
   AiTextError,
   type Usage,
 } from '../src/modules/ai-text/index.ts';
+import { schemaProblem } from '../src/modules/book-model/index.ts';
 
 const KEY = 'sk-test-secret-123456';
 const schema = {
@@ -217,4 +221,49 @@ test('AI_USD_INR that is not a number, or is not above zero, stops start-up nami
   }
   assert.equal(settingsFromEnv({ DEEPSEEK_API_KEY: KEY, AI_USD_INR: '84.25' }).usdToInr, 84.25);
   assert.equal(settingsFromEnv({ DEEPSEEK_API_KEY: KEY }).usdToInr, 93.5);
+});
+
+const judgeRequest = (chapter: number) =>
+  ({ purpose: 'judge', tier: 'basic', prompt: `${judgeChapterLine(chapter)}\nJudge this chapter.`, schema: judgeSchema, costRef }) as const;
+
+const judgeAi = (adapter: ReturnType<typeof fakeJudge>) =>
+  createAiText({ settings: settingsFromEnv({ DEEPSEEK_API_KEY: KEY }), adapter, record: async () => {} });
+
+test('the judge purpose is its own purpose, and its schema asks for four scores of 1 to 5, the kinds found and a reason', () => {
+  assert.equal(judgeChapterLine(3), 'Chapter to judge: 3');
+  const answer = { simplicity: 4, accuracy: 5, repetition: 4, topicFit: 5, kinds: ['medical'], reason: 'clear' };
+  assert.equal(schemaProblem(answer, judgeSchema), null);
+  for (const bad of [{ ...answer, simplicity: 0 }, { ...answer, accuracy: 6 }, { ...answer, repetition: 2.5 }, { ...answer, kinds: ['dental'] }, { ...answer, reason: '' }, { ...answer, extra: 1 }]) {
+    assert.notEqual(schemaProblem(bad, judgeSchema), null, JSON.stringify(bad));
+  }
+  assert.notEqual(schemaProblem({ ...answer, kinds: ['medical', 'medical'] }, judgeSchema), null, 'a kind named twice is refused');
+  assert.equal(schemaProblem({ ...answer, kinds: ['medical', 'legal', 'financial'] }, judgeSchema), null);
+});
+
+test('the judge fake answers every chapter with top scores and no kind, and an answer the judge schema accepts', async () => {
+  const ai = judgeAi(fakeJudge());
+  const { json } = await ai.complete(judgeRequest(0));
+  assert.deepEqual(json, { simplicity: 5, accuracy: 5, repetition: 5, topicFit: 5, kinds: [], reason: 'fake: no problem found' });
+});
+
+test('the judge fake fails a chosen chapter on a chosen call, and only then (AC5)', async () => {
+  const ai = judgeAi(fakeJudge({ fail: [{ chapter: 1, call: 2 }] }));
+  const scoresOf = async (chapter: number) => (await ai.complete(judgeRequest(chapter))).json as { simplicity: number; reason: string };
+  assert.equal((await scoresOf(1)).simplicity, 5, 'its 1st call passes');
+  assert.equal((await scoresOf(0)).simplicity, 5, 'another chapter is not touched');
+  const failed = await scoresOf(1);
+  assert.equal(failed.simplicity, 2, 'its 2nd call fails');
+  assert.match(failed.reason, /chapter 1/);
+  assert.equal((await scoresOf(1)).simplicity, 5, 'its 3rd call passes');
+});
+
+test('the judge fake can fail another criterion, and says which kinds a chapter holds', async () => {
+  const ai = judgeAi(fakeJudge({ fail: [{ chapter: 0, call: 1, criterion: 'accuracy' }], kinds: ['legal', 'financial'] }));
+  const { json } = await ai.complete(judgeRequest(0));
+  assert.deepEqual(json, { simplicity: 5, accuracy: 2, repetition: 5, topicFit: 5, kinds: ['legal', 'financial'], reason: 'fake: chapter 0 failed accuracy on call 1' });
+});
+
+test('the judge fake refuses a prompt that names no chapter, so a test that forgot the line fails loudly', async () => {
+  const ai = judgeAi(fakeJudge());
+  await assert.rejects(ai.complete({ ...judgeRequest(0), prompt: 'no chapter line' }), (e: AiTextError) => e.kind === 'failed' && /Chapter to judge/.test(e.message));
 });

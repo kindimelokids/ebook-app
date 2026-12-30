@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { connect, close, query, tx, migrate, raw } from '../src/modules/db/index.ts';
+import pgDriver from 'pg';
+import { connect, close, query, tx, migrate, raw, inTx } from '../src/modules/db/index.ts';
 import { startTestPg, type TestPg } from './helpers/pg.ts';
 
 let pg: TestPg;
@@ -128,4 +129,35 @@ test('raw may carry its own begin and commit, and a failure inside them leaves t
   await assert.rejects(raw('begin; insert into t_raw_own (n) values (2); select nope from nowhere; commit;'));
   for (let i = 0; i < 12; i++) assert.deepEqual((await raw('select 1 as ok'))[0].rows, [{ ok: 1 }], 'a connection came back in an aborted transaction');
   assert.deepEqual(await query('select n from t_raw_own'), [{ n: 1 }]);
+});
+
+// Finding 7 (AC5): the pool's ceiling is per process, and a process that needs fewer says so; web and worker share one Postgres.
+test('inTx is true inside a tx, also one that joined another, and false outside', async () => {
+  assert.equal(inTx(), false);
+  await tx(async () => {
+    assert.equal(inTx(), true);
+    await tx(async () => assert.equal(inTx(), true));
+  });
+  assert.equal(inTx(), false);
+});
+
+test('connect(url, { poolMax }) caps the connections one process opens; a bad ceiling is refused', async () => {
+  await close();
+  for (const poolMax of [0, -1, 2.5, Number.NaN]) assert.throws(() => connect(pg.url, { poolMax }), /poolMax/, String(poolMax));
+  connect(pg.url, { poolMax: 3 });
+  const observer = new pgDriver.Client({ connectionString: pg.url });
+  await observer.connect();
+  let most = 0;
+  const watching = setInterval(() => {
+    observer.query(`select count(*)::int as n from pg_stat_activity where datname = current_database() and query like '%pg_sleep%' and pid <> pg_backend_pid()`).then((r) => { most = Math.max(most, r.rows[0].n); }, () => {});
+  }, 30);
+  try {
+    await Promise.all(Array.from({ length: 12 }, () => query('select pg_sleep(0.25)')));
+  } finally {
+    clearInterval(watching);
+    await observer.end();
+    await close();
+    connect(pg.url);
+  }
+  assert.ok(most >= 2 && most <= 3, `saw ${most} sessions at once with a ceiling of 3`);
 });

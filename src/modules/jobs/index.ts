@@ -10,7 +10,16 @@ export type JobsOptions = {
   pollingIntervalSeconds?: number;
   /** Replaces every queue's retry delay, in seconds. Tests only: `app` never passes it. */
   retryDelaySecondsForTests?: number;
+  /**
+   * Tells the owner that an entry's last step keeps failing, at its first failure (ADR 0002 §Queues). `jobs` reaches no
+   * module above it, so `app` passes the alert (`messaging`, one email per `key`). A rejection is logged and tried again at
+   * the next failure. Without it the failure is only logged.
+   */
+  alertOwner?: (alert: LastStepAlert) => Promise<void>;
 };
+
+/** What the owner is told: ids and a reason, never an entry's payload. `key` is the same for every attempt of one entry, so a sender can send once per key. */
+export type LastStepAlert = { key: string; queue: string; owner: string; entryId: string; reason: string };
 
 export type QueueSettings = {
   /** Required: the runner's own default of 2 would end an event within minutes (ADR 0002 §Queues). */

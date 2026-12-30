@@ -105,6 +105,14 @@ $('order').addEventListener('submit', async (e) => {
     await follow(id);
   } catch (err) { fail(err.message); }
 });
+// After a reload, find the latest book again: still being made, or ready to download.
+(async () => {
+  try {
+    const { id } = await ask('/books');
+    if (id) await follow(id);
+  } catch (err) { fail(err.message); }
+})();
+
 $('again').addEventListener('click', () => { show('order'); $('topic').focus(); });
 </script>
 </body>
