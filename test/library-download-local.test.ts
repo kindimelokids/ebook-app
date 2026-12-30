@@ -3,7 +3,7 @@
 // and absent outside local mode. Versions are made by `library.addVersion` directly, so no generation runs.
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { close, query, tx } from '../src/modules/db/index.ts';
@@ -15,6 +15,8 @@ import { startTestPg, type TestPg } from './helpers/pg.ts';
 import { CREATED_AT, profileOf, sampleContent } from './helpers/course-book.ts';
 
 const OWNER = 'local-test-user';
+const WORKER = join(import.meta.dirname, '..', 'src', 'worker', 'index.ts');
+const COMPOSITION = join(import.meta.dirname, '..', 'src', 'app', 'composition.ts');
 const ROUTE = join(import.meta.dirname, '..', 'src', 'app', 'library', 'versions', '[versionId]', 'screen.pdf', 'route.ts');
 const kept = ['APP_MODE', 'DATABASE_URL', 'LOCAL_BLOB_DIR'].map((name) => [name, process.env[name]] as const);
 
@@ -164,4 +166,85 @@ test('AC4: the owner\'s version whose file is missing answers 404 naming the fil
   assert.deepEqual(JSON.parse(body), { error: 'file-missing', file: 'screen.pdf' });
   assert.equal(filesUnder(dir), 0, 'no file was made again');
   assert.equal((await query('select * from library_files')).length, 1);
+});
+
+// p6-f08-12.m1-gathered AC1-AC3, written first: they pin what round 1 found no test for (findings 1, 2 and 4).
+
+const SAFE_DISPOSITION = /^attachment; filename="[A-Za-z0-9-]+\.pdf"$/;
+
+test('m1 AC1: no title makes a file name outside [A-Za-z0-9-] before ".pdf", so none injects a header or a parameter', async () => {
+  const titles = [
+    'a"b',
+    'x\r\nSet-Cookie: y=1',
+    "a;filename*=UTF-8''evil.exe",
+    'a\nb',
+    '\u{FB01}ne',
+    '\uFF26\uFF55\uFF4C\uFF4C',
+    'Stra\u00DFe',
+    '\u0130stanbul',
+    '\u{1F41D} bees',
+    '-',
+    'x'.repeat(200),
+  ];
+  for (const title of titles) {
+    const res = await download(await saveVersion(OWNER, title, '%PDF safe'));
+    assert.equal(res.status, 200, JSON.stringify(title));
+    const disposition = res.headers.get('content-disposition') ?? '';
+    assert.match(disposition, SAFE_DISPOSITION, JSON.stringify(title));
+    assert.equal([...res.headers.keys()].filter((name) => name === 'set-cookie').length, 0, JSON.stringify(title));
+  }
+});
+
+test('m1 AC1: a title that is all quotes and line breaks is named book.pdf', async () => {
+  const res = await download(await saveVersion(OWNER, '"\r\n"', '%PDF quotes'));
+  assert.equal(res.headers.get('content-disposition'), 'attachment; filename="book.pdf"');
+});
+
+test('m1 AC3: the file name is cut at 80 characters, and a hyphen the cut leaves at the end is dropped', async () => {
+  const long = await download(await saveVersion(OWNER, 'a'.repeat(200), '%PDF long'));
+  assert.equal(long.headers.get('content-disposition'), `attachment; filename="${'a'.repeat(80)}.pdf"`);
+  const hyphen = await download(await saveVersion(OWNER, `${'a'.repeat(79)} bee`, '%PDF cut'));
+  assert.equal(hyphen.headers.get('content-disposition'), `attachment; filename="${'a'.repeat(79)}.pdf"`);
+});
+
+test('m1 AC3: the download is never cached: private, no-store', async () => {
+  const res = await download(await saveVersion(OWNER, 'Mine', '%PDF mine'));
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('cache-control'), 'private, no-store');
+});
+
+test('m1 AC3: libraryStore itself refuses outside local mode, whatever calls it', async () => {
+  for (const mode of ['production', undefined]) {
+    if (mode === undefined) delete process.env.APP_MODE;
+    else process.env.APP_MODE = mode;
+    await assert.rejects(libraryStore(), /local mode only/, `APP_MODE ${mode ?? 'unset'}`);
+  }
+});
+
+test('m1 AC2: the web and the worker name one default blob folder, and the web keeps its files there when LOCAL_BLOB_DIR is unset', async () => {
+  const literal = (file: string) => /const DEFAULT_BLOB_DIR = '([^']+)';/.exec(readFileSync(file, 'utf8'))?.[1];
+  const workerDefault = literal(WORKER);
+  assert.ok(workerDefault, 'the worker entry holds a DEFAULT_BLOB_DIR');
+  assert.equal(literal(COMPOSITION), workerDefault, 'the web and the worker name the same default');
+
+  const cwd = process.cwd();
+  const work = realpathSync(mkdtempSync(join(tmpdir(), 'ebook-download-cwd-')));
+  try {
+    process.chdir(work);
+    delete process.env.LOCAL_BLOB_DIR;
+    blobs.close();
+    // A second copy of the web's wiring, so its once-per-process connection to the files is made again, now with no setting.
+    const fresh = (await import(`../src/app/composition.ts?default-folder=${Date.now()}`)) as { libraryStore: () => Promise<void> };
+    await fresh.libraryStore();
+    mkdirSync(join(work, workerDefault), { recursive: true });
+    await saveVersion(OWNER, 'Default folder', '%PDF default');
+    assert.equal(filesUnder(join(work, workerDefault, 'library')), 1, `the file is kept in ${workerDefault}, under the working folder`);
+    assert.equal(filesUnder(join(dir, 'library')), 0);
+  } finally {
+    process.chdir(cwd);
+    process.env.LOCAL_BLOB_DIR = dir;
+    blobs.close();
+    blobs.connect(blobs.localFolder(dir));
+    rmSync(work, { recursive: true, force: true });
+  }
 });
