@@ -75,6 +75,8 @@ type Options = {
   renderError?: (n: number) => Error | undefined;
   /** runs at every call, before it answers */
   hook?: (call: Call) => Promise<void> | void;
+  /** a writer in place of the fake */
+  writer?: unknown;
 };
 
 const wordsOf = (chapter: Json): number => Number(/\((\d+) words\)/.exec(chapter.intro)?.[1] ?? 0);
@@ -141,7 +143,7 @@ function world(o: Options = {}) {
     return { bytes: new TextEncoder().encode(`pdf ${n}`), pages, overflows: [] };
   };
   // The fakes answer as the modules do, typed loosely; the real modules' types are checked by the last AC5 test.
-  const gen = generation.createGeneration({ now: () => NOW, writer, images: imgs, layout, render } as unknown as generation.GenerationDeps);
+  const gen = generation.createGeneration({ now: () => NOW, writer: o.writer ?? writer, images: imgs, layout, render } as unknown as generation.GenerationDeps);
   const job = (attempt = 1, jobId: string = randomUUID()) => ({
     jobId,
     attempt,
@@ -165,8 +167,14 @@ const placesOf = (w: ReturnType<typeof world>) => w.of('image').map((c) => c.req
 const regenerationsOf = (w: ReturnType<typeof world>) => w.of('part').filter((c) => c.ref.kind === 'chapter' && c.n > 1);
 /** A writer that writes `first` words at a chapter's first write, whatever it is asked, and then the words asked for. */
 const firstThen = (first: number) => (_chapter: number, feedback: Json | undefined, n: number) => (n === 1 ? first : feedback!.targetWords);
-/** The first plan's words a chapter (page-fit §AC1): ((N+1) - (6 + 3n)) x 269 / n. */
-const plan = (pages: number, chapters: number) => Math.round(((pages + 1 - (6 + 3 * chapters)) * 269) / chapters);
+/** The first plan's words a chapter, in the writer's count of a whole chapter: ((N+1) - (6 + 3.5n)) x 580 / n, at least 490. */
+const plan = (pages: number, chapters: number) => Math.max(490, Math.round(((pages + 1 - (6 + 3.5 * chapters)) * 580) / chapters));
+/**
+ * A page model with the approved course theme's figures, as its renders gave them on 2026-12-30 (review round 2, finding 1): 6 pages of
+ * front and back matter, and each chapter 4 pages up to about 800 words, then a page more for every 580. Chapters of equal words round
+ * their last pages together.
+ */
+const coursePages = (content: Json): number => 6 + content.body.chapters.reduce((n: number, c: Json) => n + 4 + Math.max(0, Math.ceil((wordsOf(c) - 800) / 580)), 0);
 
 // ---- AC1 ------------------------------------------------------------------------------------------------------------------------
 
@@ -185,8 +193,8 @@ test('AC1: an attempt writes the outline, each chapter and the back cover, makes
   for (const c of w.of('part')) assert.deepEqual(c.outline, outlineAnswer('en', 3), 'each part is written from the outline');
   assert.deepEqual(
     w.of('part').map((c) => c.feedback),
-    [{ targetWords: 897 }, { targetWords: 897 }, { targetWords: 897 }, undefined],
-    "each chapter's first write asks for the first plan's words, ((24+1) - (6 + 3 x 3)) x 269 / 3; the back cover for none",
+    [{ targetWords: 1643 }, { targetWords: 1643 }, { targetWords: 1643 }, undefined],
+    "each chapter's first write asks for the first plan's words, ((24+1) - (6 + 3.5 x 3)) x 580 / 3; the back cover for none",
   );
 
   // m = max(T, 1 + chapters) = max(5, 4) = 5: the cover, the three openers, then section 1.1
@@ -328,21 +336,36 @@ test('AC2: a render over N+2 pages asks for shorter chapters', async () => {
   for (const r of regenerationsOf(w)) assert.ok(r.feedback.targetWords < 2500);
 });
 
-test('AC2: a change takes from the last chapter at most what doubles or halves it, and carries the rest to the chapter before', async () => {
-  // A writer that writes what it is asked; the first render is 7 pages short: 7 x 269 = 1,883 words
-  const w = world({ chapters: 3, pages: 24, words: (_c, f) => f!.targetWords, pagesOf: (content, n) => (n === 1 ? 18 : modelPages(content)) });
+test('AC2: a change moves as few chapters as can take the pages missing, by whole pages of words, at most 3 pages each', async () => {
+  // A writer that writes what it is asked; the first render is 7 pages short. At 580 words a page, before any render says more:
+  // 3 + 2 + 2 pages, from the last chapter, as all have their 2 regenerations and the same words
+  const w = world({ chapters: 3, pages: 24, words: (_c, f) => f!.targetWords, pagesOf: (_content, n) => (n === 1 ? 18 : 25) });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true);
-  assert.deepEqual(regenerationsOf(w).map((r) => [r.ref.chapter, r.feedback.targetWords]), [[2, 1794], [1, 1794], [0, 986]]);
+  assert.equal(plan(24, 3), 1643);
+  assert.deepEqual(regenerationsOf(w).map((r) => [r.ref.chapter, r.feedback.targetWords]), [[2, 1643 + 3 * 580], [1, 1643 + 2 * 580], [0, 1643 + 2 * 580]]);
 });
 
-test('AC2: a fit change that leaves the page count unchanged is made again at the body\'s words a page, not at a smaller figure', async () => {
-  // review round 1, High 1: N = 28, 4 chapters; the first two renders give 27 pages. 2 pages missing at 269 words a page = 538 words
+test('AC2: 2 pages missing move one chapter; the next change takes the chapters with the most regenerations left, the shortest first', async () => {
+  // N = 40 in 4 chapters, first written with 1000, 2000, 3000 and 1000 words; each render 2 pages short until the third
+  const first = [1000, 2000, 3000, 1000];
+  const w = world({ chapters: 4, pages: 40, words: (c, f, n) => (n === 1 ? first[c] : f!.targetWords), pagesOf: (_content, n) => (n < 3 ? 39 : 41) });
+  const made = await w.gen.attempt(w.job());
+  assert.equal(made.ok, true);
+  const changes = regenerationsOf(w).map((r) => [r.ref.chapter, r.feedback.targetWords]);
+  assert.deepEqual(changes[0], [3, 1000 + 2 * 580], 'the shortest, of the last first: chapter 4');
+  assert.equal(changes.length, 2);
+  assert.equal(changes[1][0], 0, 'then chapter 1: chapter 4 has one regeneration left, the others two, and chapter 1 is the shortest');
+});
+
+test('AC2: a fit change that leaves the page count unchanged makes words a page larger, at most threefold, never smaller', async () => {
+  // review round 1, High 1: N = 28, 4 chapters; the first two renders give 27 pages. 2 pages missing at 580 words a page; 1,160 words
+  // more moved no page, so a page takes more words than that: by least squares 2,900, at most 3 x 580 = 1,740
   const w = world({ chapters: 4, pages: 28, words: (_c, f) => f!.targetWords, pagesOf: (_content, n) => (n <= 2 ? 27 : 29) });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true);
-  assert.equal(plan(28, 4), 740);
-  assert.deepEqual(regenerationsOf(w).map((r) => [r.ref.chapter, r.feedback.targetWords]), [[3, 740 + 538], [3, 740 + 538 + 538]]);
+  assert.equal(plan(28, 4), 1305);
+  assert.deepEqual(regenerationsOf(w).map((r) => [r.ref.chapter, r.feedback.targetWords]), [[3, 1305 + 2 * 580], [2, 1305 + 2 * 1740]]);
 });
 
 // A page model like the course theme's: front matter, then each chapter's opener and extras pages, and its body at 300 words a page
@@ -359,11 +382,35 @@ for (const [pages, chapters, first] of [[28, 4, 568], [28, 2, null], [24, 2, nul
   });
 }
 
-test('AC2: when N leaves no room for the chapters\' bodies, each chapter is first asked for one section\'s words, never fewer', async () => {
-  // N = 24 in 7 chapters: (25 - (6 + 21)) x 269 / 7 is below 0
+test('AC2: when N leaves no room for the chapters\' bodies, each chapter is first asked for the least words of a whole chapter, 490', async () => {
+  // review round 2, Medium 4: N = 24 in 7 chapters, (25 - (6 + 24.5)) x 580 / 7 is below 0. The writer counts the whole chapter, its
+  // extras too (296 words in the sample's), so 490 is a chapter of one short section, not one section's words
   const w = world({ chapters: 7, pages: 24, pagesOf: () => 24 });
   assert.equal((await w.gen.attempt(w.job())).ok, true);
-  assert.deepEqual(new Set(w.of('part').filter((c) => c.ref.kind === 'chapter').map((c) => c.feedback.targetWords)), new Set([150]));
+  assert.deepEqual(new Set(w.of('part').filter((c) => c.ref.kind === 'chapter').map((c) => c.feedback.targetWords)), new Set([490]));
+});
+
+test('AC2: on the real writer, a chapter asked for the least words and answered with the sample chapter (568 words) is not asked again', async () => {
+  // review round 2, Medium 4: at a target of 150, 568 words were off by more than the writer's 20% and it asked twice more per chapter
+  await metering.setup();
+  let chapterCalls = 0;
+  const ai = createAiText({
+    settings: settingsFromEnv({ DEEPSEEK_API_KEY: 'sk-test-secret-123456' }),
+    adapter: fakeAdapter((request) => {
+      if (request.purpose === 'outline') return outlineAnswer('en', 7);
+      if (request.prompt.includes('back cover')) return backCoverAnswer('en');
+      chapterCalls++;
+      return chapterAnswer('en', 0);
+    }),
+    log: () => {},
+    fetch: (() => {
+      throw new Error('no network in tests');
+    }) as typeof globalThis.fetch,
+  });
+  const w = world({ chapters: 7, pages: 24, pagesOf: () => 24, writer: createWriter({ ai }) });
+  const made = await w.gen.attempt(w.job());
+  assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
+  assert.equal(chapterCalls, 7, 'one AI call a chapter');
 });
 
 for (const bias of [1.76, 0.71]) {
@@ -378,7 +425,9 @@ for (const bias of [1.76, 0.71]) {
   });
 }
 
-for (const [front, perPage, first, pages] of [[20, 400, 400, 30], [16, 400, 1600, 26], [30, 300, 900, 34], [14, 500, 1500, 30]] as const) {
+// [20, 400, 600, 34] is review round 2's finding 2 (a case dropped in round 1's fix); 30 fixed pages and 4 chapters of 490 words at
+// least are 38 pages, so that book is ordered at 40
+for (const [front, perPage, first, pages] of [[20, 400, 400, 30], [16, 400, 1600, 26], [30, 300, 900, 40], [14, 500, 1500, 30], [20, 400, 600, 34]] as const) {
   test(`AC2: a book whose fixed pages are many (${front}) still lands in N to N+2 (N ${pages}, ${perPage} words a page, chapters of ${first})`, async () => {
     // The contents, openers, pictures and extras take pages no word changes, as the real theme's do: the book's words a page are
     // then far fewer than a body page's, and the fit learns the body's from its own renders
@@ -393,15 +442,62 @@ for (const [front, perPage, first, pages] of [[20, 400, 400, 30], [16, 400, 1600
   });
 }
 
+test('AC2: N = 34 in 4 chapters, each first written with 568 words, fits on a theme whose chapters round their last pages together', async () => {
+  // review round 2, finding 2: changes of many words moved few pages, and the book overshot with no regeneration left
+  const w = world({ chapters: 4, pages: 34, words: firstThen(568), pagesOf: coursePages });
+  const made = await w.gen.attempt(w.job());
+  assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
+  if (!made.ok) return;
+  assert.ok(made.rendered.pages >= 34 && made.rendered.pages <= 36, `${made.rendered.pages} pages`);
+});
+
+// Themes of other figures than the course theme's: [words a page, front and back pages, pages each chapter takes whatever its words]
+for (const [perPage, front, chapterPages] of [[300, 6, 3], [400, 14, 2], [800, 10, 2]] as const) {
+  for (const [writer, words] of [
+    ['writes what it is asked', (_c: number, f: Json | undefined) => f!.targetWords],
+    ['writes 568 words first', firstThen(568)],
+    ['writes 30% short', (_c: number, f: Json | undefined) => Math.round(f!.targetWords * 0.7)],
+    ['writes 30% over', (_c: number, f: Json | undefined) => Math.round(f!.targetWords * 1.3)],
+  ] as const) {
+    test(`AC2: words a page come from the book's renders: on a theme of ${perPage} words a page and ${chapterPages} pages a chapter, a writer that ${writer} fits N = 40 in 5 chapters`, async () => {
+      const pagesOf = (content: Json) => front + content.body.chapters.reduce((n: number, c: Json) => n + chapterPages + Math.ceil(wordsOf(c) / perPage), 0);
+      const w = world({ chapters: 5, pages: 40, words, pagesOf });
+      const made = await w.gen.attempt(w.job());
+      assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
+      if (!made.ok) return;
+      assert.ok(made.rendered.pages >= 40 && made.rendered.pages <= 42, `${made.rendered.pages} pages`);
+    });
+  }
+}
+
+for (const [writer, words, renders, rewrites] of [
+  ['writes what it is asked', (_c: number, f: Json | undefined) => f!.targetWords, 1, 0],
+  ['writes 568 words first, within the writer\'s 20% of 490', firstThen(568), 1, 0],
+  ['writes 30% over', (_c: number, f: Json | undefined) => Math.round(f!.targetWords * 1.3), 2, 6],
+] as const) {
+  test(`AC2: an outline of more chapters than N holds fails after ${renders} render${renders > 1 ? 's' : ''}, each chapter rewritten at most once: a writer that ${writer}`, async () => {
+    // review round 2, Medium 3: N = 27 in 6 chapters (round(27/7) is 4) is 30 pages at least on the course theme
+    const w = world({ chapters: 6, pages: 27, words, pagesOf: coursePages });
+    const made = await w.gen.attempt(w.job());
+    assert.equal(made.ok, false);
+    if (made.ok) return;
+    assert.deepEqual({ stage: made.failure.stage, kind: made.failure.kind }, { stage: 'checking', kind: 'page-fit' });
+    assert.match(made.failure.reason, /30 pages after \d renders.*its 6 chapters are as short as they can be/);
+    assert.equal(w.of('render').length, renders);
+    assert.equal(regenerationsOf(w).length, rewrites);
+    for (const r of regenerationsOf(w)) assert.ok(r.feedback.targetWords <= 490, 'asked for the least words, or fewer of a writer that writes long');
+  });
+}
+
 test('AC2: still outside N to N+2 after 6 fit renders, the attempt fails and never answers a book', async () => {
   // A book that swings from one side of N to N+2 to the other at every render
-  const w = world({ chapters: 6, pages: 24, pagesOf: (_content, n) => (n % 2 ? 27 : 23) });
+  const w = world({ chapters: 4, pages: 40, words: (_c, f) => f!.targetWords, pagesOf: (_content, n) => (n % 2 ? 43 : 39) });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, false);
   if (made.ok) return;
   assert.equal(w.of('render').length, 6);
   assert.deepEqual({ stage: made.failure.stage, kind: made.failure.kind }, { stage: 'checking', kind: 'page-fit' });
-  assert.match(made.failure.reason, /23 pages after 6 renders/);
+  assert.match(made.failure.reason, /39 pages after 6 renders/);
   const per = new Map<number, number>();
   for (const r of regenerationsOf(w)) per.set(r.ref.chapter, (per.get(r.ref.chapter) ?? 0) + 1);
   for (const [chapter, n] of per) assert.ok(n <= 2, `chapter ${chapter} regenerated ${n} times`);
@@ -672,41 +768,103 @@ const wordsIn = (x: unknown): number =>
     : Array.isArray(x) ? x.reduce((n: number, v) => n + wordsIn(v), 0)
     : x && typeof x === 'object' ? Object.entries(x).reduce((n: number, [k, v]) => (k === 'kind' ? n : n + wordsIn(v)), 0) : 0;
 
-// The real fit matrix (review round 1, Highs 1-2). `first`: the words of each chapter's first write, whatever it was asked
-// (the schema's sample chapter is 568); null: the words asked for. Each book has placeholder pictures and m = max(7, 1 + n).
-for (const [pages, chapters, first] of [[28, 4, 568], [28, 2, null], [24, 2, null], [24, 3, null], [30, 4, null], [40, 4, 568], [50, 6, null]] as const) {
-  test(`real engine, AC1-AC2: N = ${pages} in ${chapters} chapters${first ? ` first written with ${first} words` : ''} fits on the real render, every picture drawn`, { skip: absent }, async () => {
-    await metering.setup();
-    await images.setup();
-    blobs.close();
-    blobs.connect(blobs.localFolder(blobDir));
-    images.close();
-    images.connect(images.settingsFromEnv({ IMAGE_PROVIDER: 'placeholder' }));
-    // A writer that writes about the words asked for, by repeating a paragraph of the sample chapter (568 words at least)
-    const written = new Map<number, number>();
-    const writer = {
-      async outline() {
-        return outlineAnswer('en', chapters);
-      },
-      async writePart(_spec: unknown, ref: Json, feedback?: Json) {
-        if (ref.kind === 'back-cover') return { part: backCoverAnswer('en'), words: 100 };
-        const n = (written.get(ref.chapter) ?? 0) + 1;
-        written.set(ref.chapter, n);
-        const part = chapterAnswer('en', ref.chapter);
-        const target = first && n === 1 ? first : feedback?.targetWords ?? 600;
-        for (let k = 0; wordsIn(part) < target; k++) part.sections[k % part.sections.length].paragraphs.push(part.sections[0].paragraphs[0]);
-        return { part, words: wordsIn(part) };
-      },
-    };
-    const render = createRender({ engine: await checkEngine(real), inTx });
-    const gen = generation.createGeneration({ now: () => NOW, writer: writer as never, images, layout: { imagePlaces }, render });
-    const profile = { ...profileOf('en'), pagesOrdered: pages } as any;
-    const made = await gen.attempt({ jobId: randomUUID(), attempt: 1, spec: { owner: 'orders', ownerRef: 'o', userId: 'u', bookId: randomUUID(), profile, imageCount: 7, chapterCap: 7, presetId: null } });
-    assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
-    if (!made.ok) return;
-    assert.ok(made.rendered.pages >= pages && made.rendered.pages <= pages + 2, `${made.rendered.pages} pages`);
-    assert.deepEqual(validate(made.content, made.createdAt), { valid: true });
-    const pdf = Buffer.from(made.rendered.bytes).toString('latin1');
-    assert.equal((pdf.match(/\/Subtype\s*\/Image/g) ?? []).length, Math.max(7, 1 + chapters), 'm pictures, each drawn');
+const sampleWords = chapterAnswer('en', 0).sections.flatMap((s: Json) => s.paragraphs).join(' ').split(/\s+/).filter(Boolean);
+/**
+ * A chapter of about `target` words as the writer counts them, the sample chapter's intro, summary and extras with a section for every
+ * 350 words (1 to 8), its paragraphs filled with the sample's words: 365 words at the least.
+ */
+function chapterOf(chapter: number, target: number): Json {
+  const part = chapterAnswer('en', chapter);
+  const count = Math.max(1, Math.min(8, Math.round(target / 350)));
+  const base = part.sections;
+  part.sections = Array.from({ length: count }, (_, s) => ({ ...structuredClone(base[s % base.length]), heading: `Heading ${chapter + 1}.${s + 1} (${target})`, paragraphs: [] as string[] }));
+  let need = Math.max(count * 10, target - wordsIn(part));
+  for (let k = 0, s = 0; need > 0; s++) {
+    const words = Array.from({ length: Math.min(need, 80) }, () => sampleWords[k++ % sampleWords.length]);
+    part.sections[s % count].paragraphs.push(words.join(' '));
+    need -= words.length;
+  }
+  return part;
+}
+
+/** The writers of the real fit matrix: each chapter's words at its first write (n = 1) and after, for the words asked. */
+const WRITERS = {
+  'writes what it is asked': (asked: number) => asked,
+  'writes 30% short': (asked: number) => Math.round(asked * 0.7),
+  'writes 30% over': (asked: number) => Math.round(asked * 1.3),
+  'writes 568 words first': (asked: number, n: number) => (n === 1 ? 568 : asked),
+} as const;
+
+/** One attempt on the real render and the real placeholder pictures, m = max(7, 1 + chapters); the renders' pages, in order. */
+async function realAttempt(pages: number, chapters: number, words: (asked: number, n: number) => number) {
+  await metering.setup();
+  await images.setup();
+  blobs.close();
+  blobs.connect(blobs.localFolder(blobDir));
+  images.close();
+  images.connect(images.settingsFromEnv({ IMAGE_PROVIDER: 'placeholder' }));
+  const written = new Map<number, number>();
+  const writer = {
+    async outline() {
+      return outlineAnswer('en', chapters);
+    },
+    async writePart(_spec: unknown, ref: Json, feedback?: Json) {
+      if (ref.kind === 'back-cover') return { part: backCoverAnswer('en'), words: 100 };
+      const n = (written.get(ref.chapter) ?? 0) + 1;
+      written.set(ref.chapter, n);
+      const part = chapterOf(ref.chapter, words(feedback?.targetWords ?? 600, n));
+      return { part, words: wordsIn(part) };
+    },
+  };
+  const renders: number[] = [];
+  const rendered = createRender({ engine: await checkEngine(real), inTx });
+  const render: typeof rendered = async (content, format, request) => {
+    const made = await rendered(content, format, request);
+    renders.push(made.pages);
+    return made;
+  };
+  const gen = generation.createGeneration({ now: () => NOW, writer: writer as never, images, layout: { imagePlaces }, render });
+  const profile = { ...profileOf('en'), pagesOrdered: pages } as any;
+  const made = await gen.attempt({ jobId: randomUUID(), attempt: 1, spec: { owner: 'orders', ownerRef: 'o', userId: 'u', bookId: randomUUID(), profile, imageCount: 7, chapterCap: 12, presetId: null } });
+  return { made, renders, rewrites: [...written.values()].reduce((a, n) => a + n - 1, 0) };
+}
+
+async function fitsOnTheRealRender(pages: number, chapters: number, words: (asked: number, n: number) => number) {
+  const { made, renders } = await realAttempt(pages, chapters, words);
+  assert.equal(made.ok, true, made.ok ? '' : `${made.failure.reason} (renders ${renders.join(', ')})`);
+  if (!made.ok) return;
+  assert.ok(made.rendered.pages >= pages && made.rendered.pages <= pages + 2, `${made.rendered.pages} pages`);
+  assert.ok(renders.length <= 6, `renders ${renders.join(', ')}`);
+  assert.deepEqual(validate(made.content, made.createdAt), { valid: true });
+  const pdf = Buffer.from(made.rendered.bytes).toString('latin1');
+  assert.equal((pdf.match(/\/Subtype\s*\/Image/g) ?? []).length, Math.max(7, 1 + chapters), 'm pictures, each drawn');
+}
+
+// The real fit matrix (review round 2, Highs 1-2), on the approved course theme: four writers, at the outline's suggested chapter count
+// (round(N/7), the writer's outline prompt) and at one fewer; every book fits in N to N+2 within 6 renders
+for (const pages of [24, 28, 33, 34, 36, 40, 44, 48, 50, 60]) {
+  const suggested = Math.max(1, Math.round(pages / 7));
+  for (const chapters of [suggested, suggested - 1]) {
+    for (const [writer, words] of Object.entries(WRITERS)) {
+      test(`real engine, AC1-AC2: N = ${pages} in ${chapters} chapters, a writer that ${writer}, fits on the real render, every picture drawn`, { skip: absent }, () =>
+        fitsOnTheRealRender(pages, chapters, words),
+      );
+    }
+  }
+}
+
+test('real engine, review round 2 finding 2: N = 34 in 4 chapters, each first written with 568 words, fits', { skip: absent }, () =>
+  fitsOnTheRealRender(34, 4, WRITERS['writes 568 words first']),
+);
+
+for (const [writer, words] of [['writes what it is asked', WRITERS['writes what it is asked']], ['writes 30% over', WRITERS['writes 30% over']]] as const) {
+  test(`real engine, review round 2 Medium 3: N = 33 in 7 chapters, which it cannot hold, fails after at most 2 renders, each chapter rewritten at most once (${writer})`, { skip: absent }, async () => {
+    const { made, renders, rewrites } = await realAttempt(33, 7, words);
+    assert.equal(made.ok, false);
+    if (made.ok) return;
+    assert.deepEqual({ stage: made.failure.stage, kind: made.failure.kind }, { stage: 'checking', kind: 'page-fit' });
+    assert.match(made.failure.reason, /its 7 chapters are as short as they can be/);
+    assert.ok(renders.length <= 2, `renders ${renders.join(', ')}`);
+    assert.ok(rewrites <= 7, `${rewrites} rewrites`);
   });
 }
