@@ -55,14 +55,20 @@ const withoutFormulas = (text: string): string =>
 const withoutCode = (text: string): string =>
   withoutFormulas(text.replace(/(?<=\p{Script=Devanagari}\s*)\([^()\p{Script=Devanagari}]{0,58}\)/gu, ' ')).replace(/#[A-Z0-9/!?]+/gu, ' ');
 
+/** ALL-CAPS words of two characters or more that are code by their shape, or that `named` says are code, are left out. */
+const withoutAllCaps = (text: string, named: (word: string) => boolean): string =>
+  text.replace(/\b[A-Z][A-Z0-9_.]+\b/gu, (word, at: number) => (named(word) || /[0-9_.]/u.test(word) || text[at + word.length] === '(' ? ' ' : word));
+
 /**
  * An ALL-CAPS word of two characters or more is left out when it is code: a function name or a key (`VLOOKUP`, `IF AND OR`,
  * `CTRL SHIFT ENTER`, from `CODE_WORDS`), or code by its shape: a digit, a dot or an underscore in it (`A1`, `F4`, `STDEV.S`), or a
  * bracket right after it (`SUM(`). Any other ALL-CAPS word is English in capitals and is counted, wherever it stands and whatever
  * stands between it and the next one (`अध्याय 1: GETTING STARTED`, `एक्सेल: A TO Z GUIDE`, `एक्सेल MADE EASY`).
  */
-const withoutCodeWords = (text: string): string =>
-  text.replace(/\b[A-Z][A-Z0-9_.]+\b/gu, (word, at: number) => (CODE_WORDS.has(word) || /[0-9_.]/u.test(word) || text[at + word.length] === '(' ? ' ' : word));
+const withoutCodeWords = (text: string): string => withoutAllCaps(text, (word) => CODE_WORDS.has(word));
+
+/** Only the ALL-CAPS words that are code by their shape are left out (`A1`, `STDEV.S`, `SUM(`); function names and keys stay. */
+const withoutCodeShapes = (text: string): string => withoutAllCaps(text, () => false);
 
 const hasLetter = (text: string): boolean => LETTER.test(text);
 
@@ -72,7 +78,10 @@ const hasLetter = (text: string): boolean => LETTER.test(text);
  *   counts, quotes included. So `“GETTING STARTED”` is counted as English, and `VLOOKUP: “खोजो और लाओ”` is judged by its Hindi.
  * - ALL-CAPS words are left out only when they are code (`withoutCodeWords`); ALL-CAPS English is never left out.
  * The two cannot be told apart by shape (`IF AND OR फ़ंक्शन` is code, `एक्सेल MADE EASY` is English, both one Hindi word and short
- * capitals), so the line is drawn by name. A text of nothing but code (a formula alone, `VLOOKUP` alone) counts for nothing.
+ * capitals), so the line is drawn by name.
+ * - Function names and keys are left out only beside other letters. A text whose letters are all function names and keys
+ *   (`SORT AND FILTER`, `HOME`, `“ROWS AND COLUMNS”`) has no Hindi to protect and reads as English, so it is counted whole.
+ * A text of nothing but code by its form (a formula alone, `#N/A` alone, `A1` or `STDEV.S` alone) counts for nothing.
  */
 const counted = (text: string): string => {
   const unquoted = withoutQuotes(text);
@@ -80,7 +89,8 @@ const counted = (text: string): string => {
     const written = withoutCodeWords(withoutCode(basis));
     if (hasLetter(written)) return written;
   }
-  return '';
+  const named = withoutCodeShapes(withoutCode(text));
+  return hasLetter(named) ? named : '';
 };
 
 /**
@@ -88,7 +98,7 @@ const counted = (text: string): string => {
  * is at least half Devanagari letters, out of all its letters. Only letters count: vowel signs, virama, anusvara and digits do not,
  * on either side. Left out of the count, per text: “quoted” text (curly quotes only, each text alone, so an opener with no closer masks
  * nothing; a text with nothing but code outside its quotes counts whole), short Latin text in brackets after Devanagari, and code-like tokens
- * (`=VLOOKUP(...)`, `#N/A`, a function name or key such as `IFERROR` or `CTRL`; ALL-CAPS English is counted). A group written in English is not allowed. Each group is judged alone, so English extras are not hidden by a Hindi body.
+ * (`=VLOOKUP(...)`, `#N/A`, a function name or key such as `IFERROR` or `CTRL` beside other letters; ALL-CAPS English, and a text of only function names and keys, is counted). A group written in English is not allowed. Each group is judged alone, so English extras are not hidden by a Hindi body.
  */
 export function languageProblem(profile: Profile, groups: Record<string, string[]>): string | null {
   const pattern = SCRIPT_PATTERNS[profile.language.script];
