@@ -1416,3 +1416,85 @@ test('real engine, p6-f05-02 AC4: a 24-page order with every extra and a disclai
     assert.ok(drawnOn, `page ${n} of ${made.pages} is not blank`);
   }
 });
+
+// ---- p4-render-speed-theme-dict: the element functions are given the theme, not the whole book; nothing drawn changes ----
+
+/**
+ * The element library's top-level definitions, its comment lines left out: each one's name and its source up to the next.
+ * Read by a test, not the engine, so CI, which has no Typst, guards it.
+ */
+function libraryDefinitions(): { name: string; source: string }[] {
+  const source = readFileSync(join(renderDir, 'adapters/typst/book.typ'), 'utf8')
+    .split('\n')
+    .filter((line) => !line.trimStart().startsWith('//'))
+    .join('\n');
+  return source
+    .split(/^(?=#let )/m)
+    .filter((s) => s.startsWith('#let '))
+    .map((s) => ({ name: /^#let ([\w-]+)/.exec(s)![1], source: s }));
+}
+
+test('p4-render-speed-theme-dict AC3: no element function of book.typ is given the whole input; only `book` and `title-of` read it, field by field', () => {
+  const definitions = libraryDefinitions();
+  assert.ok(definitions.some((d) => d.name === 'book') && definitions.some((d) => d.name === 'contents'), 'book.typ is read as definitions');
+  // Typst memoizes each call of a function on its arguments: the whole input given at every call made a 302-page render take
+  // 83-147 s (p4-render-time-remeasured).
+  const naming = definitions.filter((d) => /(?<![\w-])input(?![\w-])/.test(d.source)).map((d) => d.name);
+  assert.deepEqual(naming.filter((name) => name !== 'book' && name !== 'title-of'), [], 'element functions that take or name the whole input');
+  // `book`'s body: what follows its one parameter, the input.
+  const book = definitions.find((d) => d.name === 'book')!.source.replace(/^#let book\(input\) =/, '');
+  assert.ok(!book.startsWith('#let'), '`book` takes the input as its one parameter');
+  // Every line of `book`'s body is one of the exact lines it needs today, or a `set` or `show` rule that does not name the input:
+  // so the input is read only into the five-key theme, the contents' `chapters` (each chapter's id and extras headings) and the
+  // part loop, and each element function is given only the theme, its part and, for the contents, `chapters`. Nothing else taken
+  // from the input, the parts filtered or not, reaches the theme or an element function (round 1 of this card, finding 1: every
+  // full chapter given to each part brought a 302-page render from 12 s back to 90 s).
+  const needed = new Set([
+    'let theme = (page: input.page, styles: input.styles, colours: input.colours, spacingMm: input.spacingMm, language: input.language)',
+    'let chapters = input.parts.filter(p => p.kind == "chapter").map(c => (id: c.id, extras: c.extras.map(e => (heading: e.heading))))',
+    'for part in input.parts {',
+    'if part.kind == "contents" { contents(theme, part, chapters) } else { (draw.at(part.kind))(theme, part) }',
+    '{',
+    '}',
+  ]);
+  const rule = (line: string) => /^(set|show) /.test(line) && !/(?<![\w-])input(?![\w-])/.test(line);
+  const lines = book.split('\n').map((line) => line.trim()).filter((line) => line !== '');
+  assert.deepEqual(lines.filter((line) => !needed.has(line) && !rule(line)), [], '`book` lines beyond the theme, the contents\' chapters and the part loop');
+  for (const line of needed) assert.ok(lines.includes(line), `\`book\` has the line: ${line}`);
+});
+
+/**
+ * The PDFs four of this file's books made at app cbb7091, before the element functions were given the theme in place of the whole
+ * input (p4-render-speed-theme-dict AC1): their sha256, made with the pinned Typst 0.15.1 and the font files whose sha256 are
+ * listed. With other font files the PDFs differ for that reason alone, so the test is skipped, saying so. A card that changes
+ * what is drawn records its own PDFs here, naming itself.
+ */
+const DRAWN = {
+  fonts: {
+    'Charter.ttc': '6ab86ae2c687f80652a8afdc851b3e3234c5ae702e307c0593adfcc63079e19f',
+    'Avenir Next.ttc': '98dec241f3ee712a37fad61aafdb83e225ed54c3e5b6e9f0abeb24eba13743ba',
+    'Devanagari Sangam MN.ttc': 'aa26617121bda473948944563b7aae9b155236ec31340d3062ebad4d0b54d79b',
+    'Kohinoor.ttc': '464b1d1eb2bde3bdd68bed5a2e87af1c54c35712ba532d2c7ec9822be17a01d7',
+  } as Record<string, string>,
+  books: [
+    { name: 'the English sample', content: english, sha256: '2247cf638e920317b36cee7d4c00c8b1c6b140a3c6e006ed6aad6490093526f1' },
+    { name: 'the Hindi sample', content: () => sampleContent('hi') as unknown as BookContent, sha256: 'd780b5531c09c425e7ba4e31addf2598ffc64cb46324d2e99f865567cc7b9cb4' },
+    { name: 'the 24-page order with every extra', content: () => withDisclaimer('en', ['medical']), sha256: 'f27c6add9d7116f149536c500c56b495783abaeccddc7ef61976c33348ad1cbd' },
+    { name: 'the 302-page longCourse(56)', content: () => longCourse(56), sha256: 'fca16f9a4435592efe0da91a3d35a46ebe97e4674e2ea727d1350d56ebefc880' },
+  ],
+};
+const otherFonts = absent
+  ? []
+  : Object.entries(DRAWN.fonts).filter(([file, hash]) => !existsSync(join(realSettings.fontDir!, file)) || sha256(join(realSettings.fontDir!, file)) !== hash).map(([file]) => file);
+const onDrawnFonts: TestOptions = {
+  skip: absent || (otherFonts.length > 0 && `the recorded PDFs were made with other font files than RENDER_FONT_DIR holds: ${otherFonts.join(', ')}`),
+  timeout: 2 * 300_000,
+};
+
+test('real engine, p4-render-speed-theme-dict AC1: the sample, the Hindi sample, the every-extra order and the 302-page book are byte-identical to the PDFs recorded before the change', onDrawnFonts, async () => {
+  const make = await realRender();
+  for (const book of DRAWN.books) {
+    const made = await make(book.content(), 'screen', { costRef });
+    assert.equal(createHash('sha256').update(made.bytes).digest('hex'), book.sha256, `${book.name}'s PDF is the one recorded`);
+  }
+});

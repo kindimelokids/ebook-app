@@ -101,3 +101,10 @@ export const KNOWN: { file: string; condition: string; reaches: Key[] }[] = [
     reaches: ['order.failed.title', 'order.failed.kind.check', 'order.failed.stage', 'order.failed.check', 'order.check.judge', 'order.failed.part', 'order.part.chapter', 'order.failed.note'],
   },
 ];
+
+/**
+ * A key whose words, filled in, read the same as the words of a key the page always draws: the page-count message "At least {min} pages."
+ * for a count below 24 and no tier is the hint under the box ("At least 24 pages."). The words alone prove nothing for the first, so the
+ * check counts them: they must stand on a page one time more than the always-drawn key draws them (once).
+ */
+export const READS_AS_ALWAYS_DRAWN: Partial<Record<Key, Key>> = { 'form.error.pages.min': 'form.pages.hint' };
