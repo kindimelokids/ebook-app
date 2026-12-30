@@ -1,6 +1,6 @@
 // Turns a `npm test` log into GitHub annotations, which the public API serves without a login:
 //   node .github/ci-report.mjs <log-file>
-// One notice with the test counts, and one error per failed test with its name and first error.
+// One notice with the test counts, and one error per failed test with its file, line, name and first error.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -14,7 +14,7 @@ export function report(log) {
     const hit = lines.filter((l) => l.startsWith(`ℹ ${name} `)).pop();
     return hit ? hit.slice(`ℹ ${name} `.length).trim() : null;
   };
-  const counts = ['tests', 'pass', 'fail', 'skipped'].map((n) => [n, count(n)]);
+  const counts = ['tests', 'pass', 'fail', 'cancelled', 'skipped', 'todo'].map((n) => [n, count(n)]);
   if (counts.some(([, v]) => v === null)) {
     return ['::error title=Test counts::no test summary in the log'];
   }
@@ -25,14 +25,17 @@ export function report(log) {
 
   const at = lines.indexOf('✖ failing tests:');
   if (at >= 0) {
+    let where = '';
     for (let i = at + 1; i < lines.length; i++) {
+      const loc = /^test at (.+):(\d+):\d+$/.exec(lines[i]);
+      if (loc) where = `file=${prop(loc[1])},line=${loc[2]},`;
       if (!lines[i].startsWith('✖ ')) continue;
       const name = lines[i].slice(2).replace(/ \([0-9.]+ms\)$/, '');
       let first = '';
       for (let j = i + 1; j < lines.length && !lines[j].startsWith('test at '); j++) {
         if (lines[j].trim()) { first = lines[j].trim(); break; }
       }
-      out.push(`::error title=${prop(`Failed test: ${name}`)}::${data(first || 'no error text')}`);
+      out.push(`::error ${where}title=${prop(`Failed test: ${name}`)}::${data(first || 'no error text')}`);
     }
   }
   return out;

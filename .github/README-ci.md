@@ -25,9 +25,9 @@ curl -s "$API/check-runs/<job-id>/annotations"
 
 Full logs (`/actions/runs/<run-id>/logs`) need a login, but the annotations do not. The `Annotate the test
 result` step (`ci-report.mjs`, run even when Test failed) leaves:
-- a notice titled `Test counts`: `tests N, pass N, fail N, skipped N`, plus the `tests/PENDING` suites skipped.
+- a notice titled `Test counts`: `tests N, pass N, fail N, cancelled N, skipped N, todo N`, plus the `tests/PENDING` suites skipped.
   It is on every run, so a skipped check (below) shows as a skipped count;
-- for each failed test, an error titled `Failed test: <name>` whose message is its first error line.
+- for each failed test, an error titled `Failed test: <name>`, with the test's `file` and `line`, whose message is its first error line.
   Only 10 error annotations per step are shown. A stack trace needs the log, so the owner's browser.
 GitHub also adds a generic exit-code annotation to a failed step.
 
