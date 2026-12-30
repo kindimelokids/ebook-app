@@ -1,6 +1,6 @@
 import type { Profile } from '../book-model/index.ts';
 import { CODE_WORDS } from './code-words.ts';
-import { withoutProgramCode } from './program-code.ts';
+import { MARKING_RULE, withoutMarked } from './marked-code.ts';
 import { languageName } from './prompts/shared.ts';
 
 /** How far from a target word count a part may be and still count as met, as a share of the target. */
@@ -102,8 +102,32 @@ const namesCounted = (text: string): string => withoutCodeShapes(withoutCode(tex
 const lettersOf = (texts: string[], count: (text: string) => string): string[] =>
   texts.flatMap((text) => [...count(text)].filter((c) => /^\p{L}$/u.test(c)));
 
-/** The groups whose texts may hold program code: a worksheet's items and MCQs (`chapterGroups` names them). */
-const CODE_GROUPS: ReadonlySet<string> = new Set(['extras.worksheet', 'extras.mcqs']);
+/** A text of a worksheet or MCQs, and whether it stands where a whole line of code may go: a worksheet item or an MCQ option. */
+export type Placed = { text: string; codeGoes: boolean };
+
+/** A group's texts: as written, or, in a worksheet and MCQs, each with its place (`chapterGroups`). */
+export type Group = string[] | { placed: Placed[] };
+
+/** The letters of texts as the rules above count them; a group with none is counted again with its function names and keys. */
+const writtenLetters = (written: string[]): string[] => {
+  const found = lettersOf(written, counted);
+  return found.length > 0 ? found : lettersOf(written, namesCounted);
+};
+
+/**
+ * The letters of a worksheet or MCQs: every letter outside the marked code, as written, with no other rule (`marked-code.ts`). A text
+ * wholly marked counts whole where prose goes, a title, instructions, a question or an explanation, and so does a group with nothing
+ * outside its marks: English in backticks there is still English.
+ */
+const placedLetters = (placed: Placed[]): string[] => {
+  const asWritten = (text: string): string => text;
+  const outside = placed.map(({ text, codeGoes }) => {
+    const left = withoutMarked(text);
+    return codeGoes || hasLetter(left) ? left : text;
+  });
+  const found = lettersOf(outside, asWritten);
+  return found.length > 0 ? found : lettersOf(placed.map(({ text }) => text), asWritten);
+};
 
 /**
  * A Devanagari book must be written in Devanagari: each group of texts (`groups` name them: "title", "extras.mcqs", ...)
@@ -112,18 +136,19 @@ const CODE_GROUPS: ReadonlySet<string> = new Set(['extras.worksheet', 'extras.mc
  * nothing; a text with nothing but code outside its quotes counts whole), short Latin text in brackets after Devanagari, and code-like tokens
  * (`=VLOOKUP(...)`, `#N/A`, a function name or key such as `IFERROR` or `CTRL`; ALL-CAPS English is counted). A group with no counted letters at all is counted again
  * with its function names and keys (`namesCounted`), so a title of only such names is judged as English. A group written in English is not allowed. Each group is judged alone, so English extras are not hidden by a Hindi body.
- * In a worksheet and in MCQs, program code is left out first (`withoutProgramCode`); everywhere else it is counted as written.
+ * A worksheet and MCQs are counted otherwise: only the code the model marked is left out, and every other letter counts
+ * (`placedLetters`); their re-ask names the marking rule, which a model can follow.
  */
-export function languageProblem(profile: Profile, groups: Record<string, string[]>): string | null {
+export function languageProblem(profile: Profile, groups: Record<string, Group>): string | null {
   const pattern = SCRIPT_PATTERNS[profile.language.script];
   if (!pattern) return null;
-  for (const [name, written] of Object.entries(groups)) {
-    const texts = CODE_GROUPS.has(name) ? written.map(withoutProgramCode) : written;
-    const found = lettersOf(texts, counted);
-    const letters = found.length > 0 ? found : lettersOf(texts, namesCounted);
+  for (const [name, group] of Object.entries(groups)) {
+    const marked = !Array.isArray(group);
+    const letters = marked ? placedLetters(group.placed) : writtenLetters(group);
     const inScript = letters.filter((c) => pattern.test(c)).length;
     if (letters.length > 0 && inScript / letters.length < 0.5) {
-      return `the ${name} is not in ${languageName(profile)}: write all of it in the ${SCRIPT_NAMES[profile.language.script]} script`;
+      const rule = `write all of it in the ${SCRIPT_NAMES[profile.language.script]} script${marked ? `, ${MARKING_RULE}` : ''}`;
+      return `the ${name} is not in ${languageName(profile)}: ${rule}`;
     }
   }
   return null;
@@ -131,12 +156,21 @@ export function languageProblem(profile: Profile, groups: Record<string, string[
 
 type Json = Record<string, any>;
 
+const prosePlaced = (value: unknown): Placed[] => prose(value).map((text) => ({ text, codeGoes: false }));
+const codePlaced = (value: unknown): Placed[] => prose(value).map((text) => ({ text, codeGoes: true }));
+
+/** The extras whose code the model marks, each text with its place: a worksheet's items and an MCQ's options are where code goes. */
+const PLACED: Record<string, (extra: Json) => Placed[]> = {
+  worksheet: (worksheet) => [...prosePlaced([worksheet.title, worksheet.instructions]), ...codePlaced(worksheet.items)],
+  mcqs: (mcqs) => mcqs.flatMap((mcq: Json) => [...prosePlaced(mcq.question), ...codePlaced(mcq.options), ...prosePlaced(mcq.explanation)]),
+};
+
 /** A chapter's texts in the groups `languageProblem` judges: its title, its section headings, its running text and each extra on its own. */
-export const chapterGroups = (chapter: Json): Record<string, string[]> => ({
+export const chapterGroups = (chapter: Json): Record<string, Group> => ({
   title: [chapter.title],
   'section headings': chapter.sections.map((s: Json) => s.heading),
   'running text': [chapter.intro, ...chapter.sections.flatMap((s: Json) => [...s.paragraphs, ...s.callouts.map((c: Json) => c.text)]), ...chapter.summary],
-  ...Object.fromEntries(Object.entries(chapter.extras).map(([name, extra]) => [`extras.${name}`, prose(extra)])),
+  ...Object.fromEntries(Object.entries(chapter.extras).map(([name, extra]) => [`extras.${name}`, PLACED[name] ? { placed: PLACED[name](extra as Json) } : prose(extra)])),
 });
 
 /** The outline's book title and its chapter titles. */
