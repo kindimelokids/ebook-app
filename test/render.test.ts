@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inflateSync } from 'node:zlib';
 import sharp from 'sharp';
@@ -1252,10 +1252,14 @@ test('real engine, p6-f04-02 AC2, AC5: three long wordings run medical, legal, f
   assert.deepEqual(drawn.overflows, []);
 });
 
-test('real engine, p6-f04-02 AC3: a Hindi page is set in the faces the Indian-language tokens name, heading and body', onRealEngine, async (t) => {
-  const fonts = compose(sampleContent('hi') as unknown as BookContent, 'screen').fonts;
-  const lacking = fonts.filter((f) => !existsSync(join(realSettings.fontDir!, f.path.split('/').at(-1)!)));
-  if (lacking.length > 0) return t.skip(`needs the Hindi theme fonts in RENDER_FONT_DIR, as p6-f03-05a: ${lacking.map((f) => f.family).join(', ')}`);
+/** A real-engine test of a Hindi book: also skipped, saying why, when the font folder lacks the Hindi theme fonts. */
+const lackingHindi = absent ? [] : compose(sampleContent('hi') as unknown as BookContent, 'screen').fonts.filter((f) => !existsSync(join(realSettings.fontDir!, basename(f.path))));
+const onHindiEngine: TestOptions = {
+  ...onRealEngine,
+  skip: absent || (lackingHindi.length > 0 && `needs the Hindi theme fonts in RENDER_FONT_DIR: ${lackingHindi.map((f) => f.family).join(', ')}`),
+};
+
+test('real engine, p6-f04-02 AC3: a Hindi page is set in the faces the Indian-language tokens name, heading and body', onHindiEngine, async () => {
   const plain = sampleContent('hi') as unknown as BookContent;
   const without = (await (await realRender())(plain, 'screen', { costRef })).pages;
   const content = withDisclaimer('hi', KINDS);
