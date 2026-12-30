@@ -1,21 +1,9 @@
 import type { Profile } from '../../book-model/index.ts';
 import { extrasOrdered } from '../schemas.ts';
-import { markingRule, marksCode } from '../marked-code.ts';
-import { asData, bookFacts, languageName } from './shared.ts';
+import { marksCode } from '../marked-code.ts';
+import { asData, bookFacts, EXTRA_WORDS, markingLine } from './shared.ts';
 
 type Outline = { title: string; chapters: { title: string }[] };
-
-const EXTRA_WORDS: Record<string, string> = {
-  tips: 'tips: exactly 3 short tips',
-  worksheet: 'worksheet: exactly 1 worksheet with a title, instructions and its items (write, choose, table or draw)',
-  mcqs: 'mcqs: exactly 5 multiple-choice questions, each with 2 to 4 options and the index (from 0) of the one right option as answer',
-  qna: 'qna: exactly 3 questions, each with a model answer',
-  checklist: 'checklist: exactly 4 statements the reader ticks to show how much they learned',
-};
-
-/** For a book that marks its code (`marked-code.ts`): what goes between ⟦ and ⟧, and that nothing else does. */
-const markingLine = (profile: Profile): string =>
-  `Mark code: ${markingRule(languageName(profile))}. Mark code inside a sentence, and a whole line of code as a worksheet item or an MCQ option, as in ⟦print(x)⟧ or ⟦=SUM(A1:A5)⟧. Inside the marks write the code exactly, backticks and quotes included. ⟦ and ⟧ are the one markup allowed, and only code goes between them.`;
 
 export const chapterPrompt = (profile: Profile, outline: Outline, chapter: number, targetWords?: number): string => {
   const extras = extrasOrdered(profile);

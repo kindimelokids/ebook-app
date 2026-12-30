@@ -248,6 +248,21 @@ test('AC1: a case title in English for a Hindi book is refused, and an English o
   assert.match(o.calls[1].prompt, /not in Hindi/);
 });
 
+test('AC1: a Hindi outline whose case titles alone are in English is refused naming them; a case book written from an outline with no cases is refused', async () => {
+  const profile = caseProfile('hi', 'general');
+  const t = setup((request, n) => {
+    const answer = outlineAnswerFor('hi', plannedCounts(request.prompt));
+    if (n === 0) for (const [i, c] of answer.chapters.entries()) c.cases = outlineAnswerFor('en', [c.cases.length]).chapters[0].cases.map((x: Json) => ({ title: `${x.title} ${i}` }));
+    return answer;
+  });
+  await t.writer.outline(specOf(profile));
+  assert.equal(t.calls.length, 2);
+  assert.match(t.calls[1].prompt, /case titles is not in Hindi/);
+  const none = setup(() => assert.fail('no call'));
+  await assert.rejects(none.writer.writePart(specOf(profile, 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'case', chapter: 0, case: 0 }), (e: WriterError) => e.kind === 'unsupported');
+  assert.equal(none.calls.length, 0);
+});
+
 test('AC1: the photo description is not book text: an English one is kept for a Hindi book, and the part holds no photo', async () => {
   const profile = caseProfile('hi', 'medical');
   const t = setup((request) => caseAnswer('hi', request));
@@ -424,7 +439,7 @@ test('AC3: only the extras ordered, in order, and none means no call', async () 
   const { part } = await t.writer.writePart(specOf(profile, 7, outlineAnswerFor('en', [2]) as Outline), { kind: 'extras', chapter: 0 });
   assert.deepEqual(Object.keys(part), ['tips', 'mcqs']);
   const none = setup(() => assert.fail('no call for no extras'));
-  const empty = await none.writer.writePart(specOf(caseProfile('en', 'general', { extrasOrdered: NO_EXTRAS }), 7, outlineAnswerFor('en', [2]) as Outline), { kind: 'extras', chapter: 1 });
+  const empty = await none.writer.writePart(specOf(caseProfile('en', 'general', { extrasOrdered: NO_EXTRAS }), 7, outlineAnswerFor('en', [2, 2]) as Outline), { kind: 'extras', chapter: 1 });
   assert.deepEqual(empty, { part: {}, words: 0 });
   assert.equal(none.calls.length, 0);
 });
