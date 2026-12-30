@@ -236,7 +236,7 @@ test('AC1: start refuses, recording and enqueueing nothing, a missing or invalid
     ['lateAt after endAt', {}, { ...POLICY, lateAt: at(2000), endAt: at(1000) }],
     ['maxAttempts 0', {}, { ...POLICY, maxAttempts: 0 }],
     ['maxAttempts not a whole number', {}, { ...POLICY, maxAttempts: 1.5 }],
-    ['no policy at all', {}, undefined as unknown as Json],
+    ['no policy at all', {}, null as unknown as Json],
     ['no author', { author: undefined }, POLICY],
     ['an empty author', { author: '' }, POLICY],
     ['a blank author', { author: ' \t ' }, POLICY],
@@ -265,8 +265,8 @@ test('AC1: the worker runs that one attempt and no second, whatever maxAttempts 
   assert.deepEqual((await query('select attempt from generation_attempts where job_id = $1', [jobId])).map((r) => r.attempt), [1]);
   const row = await jobRow(jobId);
   assert.equal(row.max_attempts, 4);
-  assert.equal(new Date(row.late_at).getTime(), policy.lateAt.getTime());
-  assert.equal(new Date(row.end_at).getTime(), policy.endAt.getTime());
+  assert.equal(new Date(row.late_at as Date).getTime(), policy.lateAt.getTime());
+  assert.equal(new Date(row.end_at as Date).getTime(), policy.endAt.getTime());
   const s = await w.gen.status(jobId);
   assert.equal(s?.state, 'ended');
   assert.equal(s?.maxAttempts, 4);

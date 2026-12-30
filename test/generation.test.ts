@@ -570,7 +570,7 @@ for (const [label, after, imageCount, figures, held] of [
       sections: (chapter, n) => (chapter === 0 ? 1 : n === 1 ? 4 - after : after),
       pagesOf: (_content, n) => (n === 1 ? 22 : 24),
     });
-    const job = w.job();
+    const job = w.job(1, await w.gen.start(w.job().spec, POLICY));
     const made = await w.gen.attempt(job);
     assert.equal(made.ok, true);
     if (!made.ok) return;
