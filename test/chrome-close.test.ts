@@ -139,3 +139,23 @@ console.log('closed');`;
   const helper = fake.pid('helper')!;
   assert.ok(alive(helper), 'close() stopped a process the helper did not spawn');
 });
+
+// bug-chrome-profile-rm-enotempty: Chrome may still be writing into its profile while it is removed.
+const enotempty = () => Object.assign(new Error("ENOTEMPTY, Directory not empty: '/tmp/ebook-chrome-x'"), { code: 'ENOTEMPTY' });
+
+test('AC1, AC2: a profile removal that fails with ENOTEMPTY at first is retried until it succeeds', async () => {
+  let calls = 0;
+  await removeProfile('/tmp/ebook-chrome-x', () => {
+    if (++calls < 3) throw enotempty();
+  }, 1);
+  assert.equal(calls, 3);
+});
+
+test('AC1: a profile still not removable after the retries does not throw', async () => {
+  let calls = 0;
+  await removeProfile('/tmp/ebook-chrome-x', () => {
+    calls++;
+    throw enotempty();
+  }, 1);
+  assert.ok(calls > 1, 'the removal was not retried');
+});
