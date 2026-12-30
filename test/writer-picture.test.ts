@@ -255,6 +255,54 @@ test('AC1: what counts as a sentence: ! ? . and the danda end one; a quote, an e
   assert.match(e.calls[1].prompt, /page 2 has 0 sentences/);
 });
 
+/** A story part whose pages are `texts`, written once: the writer asked no second call when each is 1 to 3 sentences. */
+const writtenOnce = async (lang: Lang, texts: string[]) => {
+  const t = setup((request) => ({ pages: pagesOf(lang, texts.length).map((p, i) => ({ ...p, text: texts[i] })) }));
+  await t.writer.writePart(specOf(pictureProfile(lang), 7, outlineOf(lang, [texts.length])), storyRef(0, texts.length));
+  return t.calls.length;
+};
+
+/** The retry prompt after `text` is the first answer's page 1: what the writer counted, or no retry (`null`). */
+const countedAs = async (lang: Lang, text: string): Promise<string | null> => {
+  const t = setup((request, n) => ({ pages: pagesOf(lang, 1).map((p) => (n === 0 ? { ...p, text } : p)) }));
+  await t.writer.writePart(specOf(pictureProfile(lang), 7, outlineOf(lang, [1])), storyRef(0, 1));
+  return t.calls.length === 1 ? null : (/page 1 has (\d+) sentences/.exec(t.calls[1].prompt)?.[1] ?? t.calls[1].prompt);
+};
+
+test('AC1 (round 1 High 1): a full stop after an honorific or an initial does not end a sentence: the reviewer\'s pages are 3, 1 and 1', async () => {
+  const pages = [
+    'Mr. Fox found a red kite. He held it tight. The wind pulled hard.',
+    'Mrs. Hen laid an egg.',
+    'Dr. Owl looked at the moon.',
+    'Ms. Duck swam. St. Bernard barked. Prof. Mole dug a hole.',
+    'Bob Jr. and Sam Sr. waved. A. A. Milne smiled. The end.',
+  ];
+  assert.equal(await writtenOnce('en', pages), 1, 'each page is 1 to 3 sentences');
+  assert.equal(await countedAs('en', 'Mr. Fox ran. He hid. He sat. He slept.'), '4', 'the sentences after the honorific still count');
+});
+
+test('AC1 (round 1 Medium 2): the ellipsis character ends a sentence as "..." does; in Hindi a "|" typed for the danda ends one', async () => {
+  assert.equal(await countedAs('en', 'Pip waited… Then the sun came. He smiled. He ran.'), '4');
+  assert.equal(await countedAs('hi', 'पिप जाग गया| धूप खिली थी| हवा चल रही थी| पिप मुस्कुराया|'), '4');
+  assert.equal(await countedAs('hi', 'पिप जाग गया | धूप खिली थी | हवा चल रही थी | पिप मुस्कुराया'), '4');
+  assert.equal(await writtenOnce('hi', ['पिप जाग गया| धूप खिली थी| हवा चल रही थी|']), 1, 'three are 3');
+});
+
+test('AC1 (round 1 Medium 3): a decimal does not end a sentence: a page of three sentences with 2.5 in it is 3', async () => {
+  assert.equal(await writtenOnce('en', ['Pip ran 2.5 miles. He rested. He ate.']), 1);
+});
+
+test('AC1 (round 1 Low 5): a story page keeps the book schema\'s Text rule: a page with a line break is refused and asked again', async () => {
+  const t = setup((request, n) => {
+    const answer = storyAnswer('en', request);
+    if (n === 0) answer.pages[0].text = 'Pip woke up.\nThe sun was bright.';
+    return answer;
+  });
+  const { part } = await t.writer.writePart(specOf(pictureProfile('en'), 7, outlineOf('en', [4])), storyRef(0, 4));
+  assert.equal(t.calls.length, 2);
+  assert.ok((part as Json).pages.every((p: Json) => !/[\r\n]/.test(p.text)));
+});
+
 test('AC1: an English page in a Hindi book is refused naming the page, and an empty picture description is refused; both asked again', async () => {
   const profile = pictureProfile('hi');
   const t = setup((request, n) => {
@@ -308,27 +356,37 @@ test('AC1: a picture book asked for a part it has not, out of range, or with no 
  * 0.41, MCQs 0.94, QnA 0.76 of a page, so 2.59, 3 pages with all four; the answer key 0.41, 1 page; the contents 1.27 pages for 8
  * parts and its two extras lines, 0.13 a line. Aimed at N+1. Parts of about 4 pages, round(story pages / 4).
  */
-const PLANS: { n: number; extras: boolean; story: number; parts: number; contents: number }[] = [
-  { n: 24, extras: true, story: 16, parts: 4, contents: 1 }, // page-fit's and the theme's sample: 4 parts of 4 pages, 25 pages
-  { n: 24, extras: false, story: 20, parts: 5, contents: 1 },
-  { n: 50, extras: true, story: 41, parts: 10, contents: 2 },
-  { n: 50, extras: false, story: 45, parts: 11, contents: 2 },
-  { n: 300, extras: true, story: 283, parts: 71, contents: 10 },
-  { n: 300, extras: false, story: 287, parts: 72, contents: 10 },
+/** `extras` names the extras ordered; `section` is Let's talk and play's pages, `key` the answer key's. */
+const PLANS: { n: number; extras: string[]; section: number; key: number; story: number; parts: number; contents: number }[] = [
+  { n: 24, extras: PICTURE_ORDER, section: 3, key: 1, story: 16, parts: 4, contents: 1 }, // page-fit's and the theme's sample: 4 parts of 4 pages, 25 pages
+  { n: 24, extras: [], section: 0, key: 0, story: 20, parts: 5, contents: 1 },
+  { n: 50, extras: PICTURE_ORDER, section: 3, key: 1, story: 41, parts: 10, contents: 2 },
+  { n: 50, extras: [], section: 0, key: 0, story: 45, parts: 11, contents: 2 },
+  { n: 300, extras: PICTURE_ORDER, section: 3, key: 1, story: 283, parts: 71, contents: 10 },
+  { n: 300, extras: [], section: 0, key: 0, story: 287, parts: 72, contents: 10 },
+  // Round 1 Medium 4: each extra alone. Tips 0.10 + 0.38 and a worksheet 0.10 + 0.41 take 1 page and no key; QnA 0.10 + 0.76 1 page
+  // and the key; MCQs 0.10 + 0.94 2 pages and the key.
+  { n: 24, extras: ['tips'], section: 1, key: 0, story: 19, parts: 5, contents: 1 },
+  { n: 24, extras: ['worksheet'], section: 1, key: 0, story: 19, parts: 5, contents: 1 },
+  { n: 24, extras: ['qna'], section: 1, key: 1, story: 18, parts: 5, contents: 1 },
+  { n: 24, extras: ['mcqs'], section: 2, key: 1, story: 17, parts: 4, contents: 1 },
+  // The contents' two extras lines: 6 parts alone would be 6 lines on 1 page, with them 8 lines take 2 pages, so one story page fewer.
+  { n: 32, extras: PICTURE_ORDER, section: 3, key: 1, story: 23, parts: 6, contents: 2 },
 ];
 
-for (const { n, extras, story, parts, contents } of PLANS) {
-  test(`AC2: ${n} pages ${extras ? 'with' : 'without'} extras: ${story} story pages in ${parts} parts of about 4 pages, the book at N+1`, async () => {
-    const profile = pictureProfile('en', { pagesOrdered: n, extrasOrdered: extras ? PICTURE_EXTRAS : NO_EXTRAS });
+for (const { n, extras, section, key, story, parts, contents } of PLANS) {
+  test(`AC2: ${n} pages with ${extras.join(', ') || 'no extras'}: ${story} story pages in ${parts} parts of about 4 pages, the book at N+1`, async () => {
+    const ordered = { ...NO_EXTRAS, ...Object.fromEntries(extras.map((name) => [name, true])) };
+    const profile = pictureProfile('en', { pagesOrdered: n, extrasOrdered: ordered });
     const t = setup(obedient('en'));
     const outline = await t.writer.outline(specOf(profile));
     assert.equal(outline.chapters.length, 0, 'a picture book has parts, not chapters');
-    assert.equal(outline.letsTalkAndPlay, extras);
+    assert.equal(outline.letsTalkAndPlay, extras.length > 0);
     const pages = outline.parts!.map((p) => p.pages);
     assert.equal(pages.length, parts);
     assert.equal(pages.reduce((a, b) => a + b, 0), story);
     assert.ok(pages.every((p) => p >= 3 && p <= 5), `about 4 pages a part: ${pages.join(', ')}`);
-    assert.equal(4 + contents + story + (extras ? 3 + 1 : 0), n + 1, 'front matter, contents, story, Let\'s talk and play and its key come to N+1');
+    assert.equal(4 + contents + story + section + key, n + 1, 'front matter, contents, story, Let\'s talk and play and its key come to N+1');
     assert.match(t.calls[0].prompt, new RegExp(`Plan exactly ${parts} parts`));
   });
 }
