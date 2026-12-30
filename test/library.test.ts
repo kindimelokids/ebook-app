@@ -1,11 +1,11 @@
 // p6-f03-02 AC1-AC4, written first: `library` keeps a book being made, then its versions with their files, through `blob-store`.
 import { test, before, after, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
-import { connect, close, query, tx } from '../src/modules/db/index.ts';
+import { connect, close, migrate, query, tx } from '../src/modules/db/index.ts';
 import * as blobs from '../src/modules/blob-store/index.ts';
 import * as library from '../src/modules/library/index.ts';
 import { startTestPg, type TestPg } from './helpers/pg.ts';
@@ -549,4 +549,147 @@ test('m1 AC4: a file put by a save whose locked step throws after the put is rem
   assert.equal(filesOnDisk(), 0, 'and removed after it');
   assert.equal((await rows('library_versions')).length, 0);
   assert.equal((await rows('library_stray_files')).length, 0);
+});
+
+// p6-f03-02.m2-stray-rows-of-dropped-books AC1, written first: a stray file is recorded with its book's user, so the erasure of that user
+// finds and removes it after its book is dropped, also when the stray was written after the drop.
+/** Connects the store again with nothing changed, as a store that removes again would be. */
+const plainStore = () => {
+  blobs.close();
+  blobs.connect(blobs.localFolder(dir));
+};
+const strayKeys = async () => (await rows('library_stray_files')).map((r) => String(r.blob_key));
+
+test('m2 AC1: a dropped book\'s stray row and file are found and removed by the erasure of its user', async () => {
+  const bookId = await newBook();
+  failingRemove();
+  assert.deepEqual(await add(bookId, { rev: 1 }), { refused: true, rule: 'disclaimer' });
+  const [key] = await strayKeys();
+  assert.ok(key, 'the file the store would not remove is recorded');
+  plainStore();
+  assert.equal(await tx(() => library.dropUnmade(bookId)), 'dropped');
+  assert.deepEqual(await library.eraseStrayFiles('user-1'), { removed: 1 });
+  assert.deepEqual(await strayKeys(), []);
+  assert.equal(await blobs.get('library', key, { fresh: true }), null);
+  assert.equal(filesOnDisk(), 0);
+});
+
+test('m2 AC1: the race in the finding: a save sealed under a job\'s seal, whose file the store will not remove, then dropUnmade: erasure of the user still removes the row and the file', async () => {
+  const bookId = await newBook();
+  let entered!: () => void;
+  const inside = new Promise<void>((r) => (entered = r));
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const sealing = tx(async () => {
+    const answer = await library.seal(bookId, 'job-1');
+    entered();
+    await gate;
+    return answer;
+  });
+  await inside;
+  const saving = add(bookId);
+  await waitForLockWaiter();
+  assert.equal(puts.length, 1, 'the late attempt put its file and waits for the lock');
+  failingRemove();
+  release();
+  assert.deepEqual(await sealing, { sealed: true });
+  assert.deepEqual(await saving, { sealed: true });
+  const [key] = await strayKeys();
+  assert.equal(key, puts[0].key, 'the stray row names the file the save put');
+  plainStore();
+  assert.equal(await tx(() => library.dropUnmade(bookId)), 'dropped');
+  assert.equal((await rows('library_books')).length, 0, 'library.books no longer lists the book');
+  assert.deepEqual(await library.eraseStrayFiles('user-1'), { removed: 1 });
+  assert.deepEqual(await strayKeys(), []);
+  assert.equal(await blobs.get('library', key, { fresh: true }), null);
+  assert.equal(filesOnDisk(), 0);
+});
+
+test('m2 AC1: a stray written after the drop (a save queued behind dropUnmade, whose file the store will not remove) is found and removed by the erasure of the user', async () => {
+  const bookId = await newBook();
+  let entered!: () => void;
+  const inside = new Promise<void>((r) => (entered = r));
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const dropping = tx(async () => {
+    const answer = await library.dropUnmade(bookId);
+    entered();
+    await gate;
+    return answer;
+  });
+  await inside;
+  const saving = add(bookId);
+  await waitForLockWaiter();
+  failingRemove();
+  release();
+  assert.equal(await dropping, 'dropped');
+  assert.deepEqual(await saving, { sealed: true });
+  const [key] = await strayKeys();
+  assert.equal(key, puts[0].key, 'the stray was written after the book was gone');
+  plainStore();
+  assert.deepEqual(await library.eraseStrayFiles('user-1'), { removed: 1 });
+  assert.deepEqual(await strayKeys(), []);
+  assert.equal(filesOnDisk(), 0);
+});
+
+test('m2 AC1: erasure of one user removes only that user\'s strays, and a user with none removes nothing', async () => {
+  const mine = await newBook();
+  const theirs = await tx(() => library.createBook('user-2', profile()));
+  failingRemove();
+  await add(mine, { rev: 1 });
+  await add(theirs, { rev: 1 });
+  plainStore();
+  assert.deepEqual(await library.eraseStrayFiles('user-3'), { removed: 0 });
+  assert.equal((await strayKeys()).length, 2);
+  assert.deepEqual(await library.eraseStrayFiles('user-1'), { removed: 1 });
+  const left = await strayKeys();
+  assert.equal(left.length, 1);
+  assert.ok(left[0].startsWith(`${theirs}/`), 'the other user\'s stray is left');
+  assert.equal(filesOnDisk(), 1);
+});
+
+test('m2 AC1: when the store still will not remove a stray at erasure, its row is kept and the call fails, so the step can run again', async () => {
+  const bookId = await newBook();
+  failingRemove();
+  await add(bookId, { rev: 1 });
+  await tx(() => library.dropUnmade(bookId));
+  await assert.rejects(() => library.eraseStrayFiles('user-1'), /1 stray file/);
+  assert.equal((await strayKeys()).length, 1, 'the row stays, the one record of the file');
+  assert.equal(filesOnDisk(), 1);
+  plainStore();
+  assert.deepEqual(await library.eraseStrayFiles('user-1'), { removed: 1 });
+  assert.deepEqual(await strayKeys(), []);
+  assert.equal(filesOnDisk(), 0);
+});
+
+test('m2 AC1: eraseStrayFiles refuses inside a db.tx and removes nothing', async () => {
+  const bookId = await newBook();
+  failingRemove();
+  await add(bookId, { rev: 1 });
+  plainStore();
+  await assert.rejects(() => tx(() => library.eraseStrayFiles('user-1')), /db\.tx|transaction/i);
+  assert.equal((await strayKeys()).length, 1);
+  assert.equal(filesOnDisk(), 1);
+});
+
+test('m2 AC1: a stray row recorded before its user was kept gets the user of its book, when that book is still there', async () => {
+  await query('drop schema public cascade');
+  await query('create schema public');
+  const earlier = mkdtempSync(join(tmpdir(), 'ebook-library-migrations-'));
+  try {
+    const src = join(import.meta.dirname, '..', 'src', 'modules', 'library', 'migrations');
+    for (const f of ['001-library.sql', '002-stray-files.sql']) writeFileSync(join(earlier, f), readFileSync(join(src, f)));
+    await migrate('library', earlier);
+  } finally {
+    rmSync(earlier, { recursive: true, force: true });
+  }
+  await query(`insert into library_books (book_id, user_id, profile) values ('b-1', 'user-1', '{}'::jsonb), ('b-10', 'user-2', '{}'::jsonb)`);
+  await query(`insert into library_stray_files (blob_key, reason) values ('b-1/a.pdf', 'refused'), ('b-10/b.pdf', 'refused'), ('b-gone/c.pdf', 'refused')`);
+  await library.setup();
+  assert.deepEqual(await library.eraseStrayFiles('user-1'), { removed: 1 });
+  assert.deepEqual((await strayKeys()).sort(), ['b-10/b.pdf', 'b-gone/c.pdf'], 'b-1/ does not match the start of b-10/');
+});
+
+test('m2 AC1: library\'s index exports eraseStrayFiles', () => {
+  assert.equal(typeof (library as Record<string, unknown>).eraseStrayFiles, 'function');
 });
