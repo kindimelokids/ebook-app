@@ -75,18 +75,28 @@ export type WorksheetItem =
   | { kind: 'table'; columns: Run[]; rows: Run[][]; blankRows: number }
   | { kind: 'draw'; label: Run };
 
-/** A chapter's extras, in feature-05 AC18's order, only those ordered. No answer is printed with its question (AC20). */
-export type Extra =
+/**
+ * A chapter's extras, in feature-05 AC18's order, only those ordered. No answer is printed with its question (AC20). Each carries
+ * an `id` (unique in the book) that the contents' extras row can point at.
+ */
+export type Extra = { id: string } & (
   | { kind: 'tips'; heading: Run; tips: { heading: Run | null; text: Run }[] }
   | { kind: 'worksheet'; heading: Run; title: Run | null; instructions: Run | null; items: WorksheetItem[] }
   | { kind: 'mcqs'; heading: Run; questions: { number: number; question: Run; options: { label: Run; text: Run }[] }[] }
   | { kind: 'qna'; heading: Run; questions: { number: number; question: Run }[] }
-  | { kind: 'checklist'; heading: Run; columns: Run[]; statements: Run[] };
+  | { kind: 'checklist'; heading: Run; columns: Run[]; statements: Run[] }
+);
 
 /** A disclaimer wording on the disclaimer page: its kind's heading, then its paragraphs (feature-04 AC26). */
 export type DisclaimerWording = { kind: 'medical' | 'legal' | 'financial'; heading: Run; paragraphs: Run[] };
 
-export type ContentsEntry = { level: 'chapter' | 'section' | 'answer-key'; number: string | null; text: Run; target: string };
+/**
+ * A row of the contents. A chapter's entry carries its extras row when the chapter has extras (style-spec §Parts, Contents): the
+ * row is drawn after that chapter's sections, names the extras' headings in the book's language, and points at the first extra's id.
+ */
+export type ContentsEntry =
+  | { level: 'chapter'; number: string; text: Run; target: string; extras: { text: Run; target: string } | null }
+  | { level: 'section' | 'answer-key'; number: string | null; text: Run; target: string };
 
 /** Running heads: odd pages and even pages (style-spec §Running heads). */
 export type RunningHead = { odd: Run; even: Run };
