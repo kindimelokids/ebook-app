@@ -88,9 +88,8 @@ export function createOrders({ now, catalog, contentPolicy }: OrdersDeps) {
 
   /**
    * Keeps the form as entered as the user's open order, a new one or `orderId`'s (the author name trimmed at both ends, a page count in a
-   * script's own digits kept in 0-9; the
-   * reader level the order carries is the one chosen, else the type's default, read with `draftOf`), refuses a form that is incomplete or whose page count is out of range with each problem
-   * named, and only then runs the topic check, outside any transaction: a refusal decided without a model call spends none. A refused or
+   * script's own digits kept in 0-9; the reader level the order carries is the one chosen, else the type's default, read with `draftOf`),
+   * refuses a form that is incomplete or whose page count is out of range with each problem named, and only then runs the topic check, outside any transaction: a refusal decided without a model call spends none. A refused or
    * uncheckable topic is answered before what milestone A does not offer yet, which is decided after the check, as its topic part needs the
    * check's kind (`p6-f02-16`; a type or a language not offered yet therefore spends a check, f05 known issue 5).
    * An outcome is kept with the topic and language it was computed for and is never used for another: writing a form that changes either

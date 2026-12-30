@@ -83,8 +83,8 @@ export type Problem =
   | { field: 'topic' | 'sensitive' | 'type' | 'language'; reason: 'not-offered-yet' };
 
 /**
- * Every problem of the form, in the order of its fields: a field not filled in (a topic or an author name of only spaces is none), a book language the core does not offer, a tier not for
- * sale, and a page count that is not a whole number or is outside 24 to the tier's maximum (the range comes with it when the tier gives one).
+ * Every problem of the form, in the order of its fields: a field not filled in (a topic or an author name of only spaces is none), a book
+ * language the core does not offer, a tier not for sale, and a page count that is not a whole number or is outside 24 to the tier's maximum (the range comes with it when the tier gives one).
  */
 export function checkForm(form: FormState, limits: Limits): Problem[] {
   const out: Problem[] = [];
