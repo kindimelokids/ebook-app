@@ -8,7 +8,10 @@ export const REGENERATIONS = 2;
  * with one section of 150 words, 490.
  */
 export const LEAST_CHAPTER_WORDS = 490;
-/** How far a chapter's words may be from its target and still count as the target met: the writer's tolerance. */
+/**
+ * How far a chapter's words may be from its target and still count as the target met: the writer's tolerance, `LENGTH_TOLERANCE` in
+ * `writer/checks.ts` (0.2), which `writer` does not export, so this copy is recorded in the module map's row `generation`: change both.
+ */
 const TOLERANCE = 0.2;
 /**
  * Where the fit starts, before the book's own renders say more: the approved course theme (p6-f03-05b), measured on its renders on
@@ -16,7 +19,7 @@ const TOLERANCE = 0.2;
  * changes, its opener, its extras' room and its partly filled last page. Only the first plan uses the pages; words a page weigh as one
  * render among the book's own.
  */
-const START = { wordsPerPage: 580, fixedPages: 6, chapterPages: 3.5 };
+const START = { wordsPerPage: 580, fixedPages: 6, chapterPages: 3.5, freeWords: 800 };
 /** The start's words a page count as a render that moved the book this many pages. */
 const START_WEIGHT_PAGES = 1;
 /** A fit change moves one chapter by at most this many pages, unless the pages missing need more of every chapter. */
@@ -54,8 +57,17 @@ export function wordsPerPage(renders: readonly Measure[]): number {
   return perPage;
 }
 
-/** The pages a chapter of `words` can lose in one change: down to the least words, and never below half of it. */
-const canLose = (words: number, perPage: number): number => Math.max(0, Math.ceil((words - Math.max(LEAST_CHAPTER_WORDS, words / 2)) / perPage));
+/**
+ * The pages a chapter of `words` takes beyond its first four: on the approved theme a chapter is 4 pages up to `START.freeWords` words,
+ * then a page more for every `perPage` (f1 round 1, Medium 1).
+ */
+const pagesOver = (words: number, perPage: number): number => Math.max(0, Math.ceil((words - START.freeWords) / perPage));
+
+/**
+ * The pages a chapter of `words` can lose in one change: down to the least words, and never below half of it, and only the pages that
+ * cut moves. A chapter of `START.freeWords` words or fewer is 4 pages whatever its words, so its cut loses none.
+ */
+const canLose = (words: number, perPage: number): number => pagesOver(words, perPage) - pagesOver(Math.max(LEAST_CHAPTER_WORDS, words / 2), perPage);
 
 /**
  * The word targets of one fit change, aimed at N+1 pages. Each chapter starts a page, so a chapter moved by whole pages of words moves

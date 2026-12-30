@@ -4,7 +4,8 @@ import { asData, bookFacts } from './shared.ts';
 type Outline = { title: string; chapters: { title: string }[] };
 
 /** The book as the back cover's prompt names it. */
-const bookName = (profile: Profile): string => (profile.type === 'reference-case-book' ? 'a reference / case book' : 'a course book');
+const NAMES: Partial<Record<Profile['type'], string>> = { 'reference-case-book': 'a reference / case book', 'how-to-guide': 'a how-to guide' };
+const bookName = (profile: Profile): string => NAMES[profile.type] ?? 'a course book';
 
 export const backCoverPrompt = (profile: Profile, outline: Outline): string =>
   [

@@ -178,6 +178,25 @@ export const chapterGroups = (chapter: Json): Record<string, Group> => ({
   ...extrasGroups(chapter.extras),
 });
 
+/**
+ * A how-to chapter's texts: its title, its step titles, its list of what you need (on its own, so an English list is not outweighed by
+ * the Hindi around it), its running text (what you will achieve, the steps' text, common mistakes, how to check it worked) and each
+ * extra on its own. The figure descriptions are not book text and are not judged.
+ */
+export const howToGroups = (chapter: Json): Record<string, Group> => ({
+  title: [chapter.title],
+  'step titles': chapter.steps.map((s: Json) => s.title),
+  'list of what you need': chapter.needs,
+  'running text': [...chapter.achieve, ...chapter.steps.flatMap((s: Json) => s.text), ...chapter.mistakes, ...chapter.check],
+  ...extrasGroups(chapter.extras),
+});
+
+/**
+ * A step title that numbers itself ("1. ...", "2) ...", "3: ...", "4 - ...", "Step 5 ...", "चरण 6 ..."): the book numbers its steps, so it
+ * would show twice. A title that starts with a quantity is not numbered ("10-minute soak", "1.5 litres of water", "3-way valve: open it").
+ */
+export const numberedStep = (title: string): boolean => /^\s*(?:(?:step|चरण)\s*\p{Nd}+|\p{Nd}+\s*[.):](?!\p{Nd})|\p{Nd}+\s+[-–]\s)/iu.test(title);
+
 /** A case's texts: its title, and its seven parts as one running text (a table's cells and a list's lines included). */
 export const caseGroups = (written: { title: string; parts: unknown[] }): Record<string, string[]> => ({
   title: [written.title],
