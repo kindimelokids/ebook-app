@@ -253,7 +253,6 @@ test('AC1: a place name or a reference name with a character the picture cannot 
     request({ placeRef: 'a\u000Cb' }),
     request({ references: [{ kind: 'character', name: 'Ann\u0001' }] }),
     request({ references: [{ kind: 'character', name: 'Ann\u000B' }] }),
-    request({ description: 'a\u000Cb' }),
   ];
   for (const one of asked) {
     const made = await images.make(guide, one, costRef);
@@ -263,6 +262,14 @@ test('AC1: a place name or a reference name with a character the picture cannot 
   assert.equal((await query('select count(*)::int as n from images_assets'))[0].n, 0);
   assert.equal((await query('select count(*)::int as n from metering_usage'))[0].n, 0);
   assert.deepEqual(existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()) : [], [], 'no picture was stored');
+});
+
+test('AC1: a vertical tab or form feed between the drawn words is white space, never drawn, so the picture is made', async () => {
+  const guide = await images.styleGuide('book-1', null);
+  for (const description of ['a\u000Bb', 'a\u000Cb', 'a \u000B\u000C b c']) {
+    const made = await images.make(guide, request({ description }), costRef);
+    assert.equal(made.ok, true, JSON.stringify(description));
+  }
 });
 
 test('AC1: a description with tabs, newlines and other white space is still drawn', async () => {
