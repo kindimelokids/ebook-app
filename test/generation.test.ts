@@ -22,6 +22,7 @@ import { createWriter, WriterError } from '../src/modules/writer/index.ts';
 import { checkEngine, createRender, settingsFromEnv as renderSettings } from '../src/modules/render/index.ts';
 import { validate, versionTime } from '../src/modules/book-model/index.ts';
 import * as generation from '../src/modules/generation/index.ts';
+import * as fit from '../src/modules/generation/fit.ts';
 import { wordsPerPage, wordTargets } from '../src/modules/generation/fit.ts';
 import { createAttempt } from '../src/modules/generation/attempt.ts';
 import { startTestPg, type TestPg } from './helpers/pg.ts';
@@ -1402,3 +1403,98 @@ test("m3 AC4: concurrency 1 gives today's order of calls, one after another, wha
   );
   assert.ok(regenerationsOf(w).length > 0, 'a fit change runs too');
 });
+
+// ---- p6-f03-10-attempt-makes-book.m2-long-chapter-cuts --------------------------------------------------------------------------
+// The pages a cut loses. The approved course theme was measured on 2026-12-31 (Typst 0.15.1, the theme's fonts, master 0ec8de6): a
+// book of 6 chapters, 5 of 490 words and the last of W, as `chapterOf` writes them. The pages its last chapter takes, by W:
+// 4 up to 640, 5 from 650 to 1,150, 6 from 1,200 to 1,550, 7 at 1,600, 8 from 1,700 to 2,100, 9 from 2,200 to 2,600, 10 from 2,700
+// to 3,100, 11 at 3,200. A fit cut takes a chapter to half its words, at least 490 (`wordTargets`), so these are the pages each cut
+// loses on that theme, for chapters over 800 words
+const CUTS_MEASURED: readonly (readonly [number, number])[] = [
+  [900, 1], [1100, 1], [1300, 1], [1500, 1], [1700, 3], [1900, 3], [2100, 3], [2300, 4], [2500, 3], [2700, 4], [2900, 4], [3100, 4],
+];
+const cutTo = (words: number) => Math.max(490, Math.round(words / 2));
+
+/** The pages a cut loses by the fit's count against the theme's, each `[words, pages lost]`: none off by more than 1, few off at all. */
+function matchesTheTheme(lost: readonly (readonly [number, number])[]) {
+  const off = lost.map(([words, pages]) => [words, fit.canLose(words) - pages] as const);
+  for (const [words, by] of off) assert.ok(Math.abs(by) <= 1, `a chapter of ${words} words cut to ${cutTo(words)}: counted ${by > 0 ? '+' : ''}${by} pages off the theme's`);
+  const total = off.reduce((n, [, by]) => n + by, 0);
+  assert.ok(Math.abs(total) <= lost.length / 4, `${total} pages off in all over ${lost.length} cuts: ${off.map(([w, by]) => `${w}: ${by}`).join(', ')}`);
+}
+
+test('m2 AC1: a cut of a chapter over 800 words counts the pages the course theme loses, as measured on its renders', () => {
+  matchesTheTheme(CUTS_MEASURED);
+});
+
+test('m2 AC1: chapters of 800 words or fewer are cut only when the longer chapters cannot lose the pages', () => {
+  // 2 pages to lose: chapter 3, of 1,500 words, can lose 1 (to 750 words) and chapter 4, of 2,400 words, 3; chapters 1 and 2, of
+  // 780 words, have more regenerations left, but the longer chapters lose the pages
+  assert.deepEqual(wordTargets(27, [24, 26], 580, [780, 780, 1500, 2400], [2, 2, 1, 1]).map((t) => t.chapter), [3]);
+  // 5 pages to lose and the chapters over 800 words can lose 4: one of 780 words, which the theme sets on 5 pages and 490 on 4, is cut too
+  const targets = wordTargets(30, [24, 26], 580, [780, 780, 1500, 2400], [2, 2, 1, 1]);
+  assert.deepEqual(targets.map((t) => t.chapter), [3, 2, 1]);
+  assert.deepEqual(targets.at(-1), { chapter: 1, targetWords: 490 });
+  // a chapter of 640 words, which the theme sets on 4 pages as it does one of 490, loses none, so it is never cut
+  assert.deepEqual(wordTargets(30, [24, 26], 580, [640, 640, 640, 640], [2, 2, 2, 2]), [], 'nothing to cut: no chapter can lose a page');
+});
+
+/** The pages of a book whose chapters are written with `words` (one each) on the real render and pictures: the first render only. */
+async function realPages(words: readonly number[]): Promise<number> {
+  const stop = new Error('measured');
+  let pages = 0;
+  const rendered = createRender({ engine: await checkEngine(real), inTx });
+  const render: typeof rendered = async (content, format, request) => {
+    pages = (await rendered(content, format, request)).pages;
+    throw stop;
+  };
+  await metering.setup();
+  await images.setup();
+  blobs.close();
+  blobs.connect(blobs.localFolder(blobDir));
+  images.close();
+  images.connect(images.settingsFromEnv({ IMAGE_PROVIDER: 'placeholder' }));
+  const writer = {
+    outline: async () => outlineAnswer('en', words.length),
+    async writePart(_spec: unknown, ref: Json) {
+      if (ref.kind === 'back-cover') return { part: backCoverAnswer('en'), words: 100 };
+      const part = chapterOf(ref.chapter, words[ref.chapter]);
+      return { part, words: wordsIn(part) };
+    },
+  };
+  const gen = await generation.createGeneration({ now: () => NOW, writer: writer as never, images, layout: { imagePlaces }, render, ...UNREACHED });
+  const profile = { ...profileOf('en'), pagesOrdered: 200 } as any;
+  await gen
+    .attempt({ jobId: randomUUID(), attempt: 1, spec: { owner: 'orders', ownerRef: 'o', userId: 'u', bookId: randomUUID(), profile, imageCount: 7, chapterCap: 12, presetId: null, author: 'Test Author' } })
+    .catch((e) => assert.equal(e, stop));
+  assert.ok(pages > 0, 'the book was rendered');
+  return pages;
+}
+
+test('real engine, m2 AC1: a cut of a chapter over 800 words loses the pages the fit counts, on the real render', { skip: absent }, async () => {
+  // the measurement above, made again: a book of 6 chapters, the last cut from W words to half of them, at least 490
+  const book = (last: number) => realPages([490, 490, 490, 490, 490, last]);
+  const lost: [number, number][] = [];
+  for (const [words] of CUTS_MEASURED) lost.push([words, (await book(words)) - (await book(cutTo(words)))]);
+  matchesTheTheme(lost);
+});
+
+// The reviewer's sweep of p6-f03-10-attempt-makes-book.m1-gathered, round 1, finding 1: three books it found worse at d307b81 than
+// at base 20cd46d and three it found better. The course theme has changed since (p6-f03-05b.m1, f7a11bf: a chapter of 773 words is
+// now 5 pages, not 4), so each bound is base 20cd46d's cut count (`Math.ceil((words - Math.max(490, words / 2)) / perPage)`) run at
+// master 0ec8de6 on today's theme: 69, 64, 60 pages and 8 rewrites; 50, 46, 44 and 6; 56, 54 and 2; 37, 35 and 2; 53, 47 and 6; 58
+for (const [pages, chapters, writer, renders, rewrites] of [
+  [58, 10, 'writes 30% over', 3, 8],
+  [42, 7, 'writes 30% over', 3, 6],
+  [52, 8, 'writes what it is asked', 2, 2],
+  [34, 6, 'writes what it is asked', 2, 2],
+  [46, 9, 'writes 30% over', 2, 6],
+  [58, 10, 'writes 30% short', 1, 0],
+] as const) {
+  test(`real engine, m2 AC1: N = ${pages} in ${chapters} chapters, a writer that ${writer}, fits in ${renders} renders at most and ${rewrites} rewrites`, { skip: absent }, async () => {
+    const { made, renders: got, rewrites: wrote } = await realAttempt(pages, chapters, WRITERS[writer]);
+    assert.equal(made.ok, true, made.ok ? '' : `${made.failure.reason} (renders ${got.join(', ')})`);
+    assert.ok(got.length <= renders, `renders ${got.join(', ')}`);
+    assert.ok(wrote <= rewrites, `${wrote} rewrites (renders ${got.join(', ')})`);
+  });
+}
