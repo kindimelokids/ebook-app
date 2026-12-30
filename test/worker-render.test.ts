@@ -169,13 +169,13 @@ test('AC1, AC3: in either mode the started worker exposes render, the Typst adap
   }
 });
 
-test('AC3: with the real Typst 0.15.1 and the course theme fonts, the started worker renders a Course book to a PDF with its page count', { timeout: 120_000 }, async (t) => {
-  const { RENDER_TYPST_PATH, RENDER_FONT_DIR } = process.env;
-  if (!RENDER_TYPST_PATH || !RENDER_FONT_DIR) {
-    t.skip('RENDER_TYPST_PATH and RENDER_FONT_DIR do not name the real Typst 0.15.1 and the course theme fonts on this host (the owner\'s one-time step, milestones §A)');
-    return;
-  }
-  const worker = await startIn('local', { RENDER_TYPST_PATH, RENDER_FONT_DIR });
+/** Why the real-Typst run is skipped on this host, or false when the real Typst and fonts are named. */
+const realAbsent = process.env.RENDER_TYPST_PATH && process.env.RENDER_FONT_DIR
+  ? false
+  : 'RENDER_TYPST_PATH and RENDER_FONT_DIR do not name the real Typst 0.15.1 and the course theme fonts on this host (the owner\'s one-time step, milestones §A)';
+
+test('AC3: with the real Typst 0.15.1 and the course theme fonts, the started worker renders a Course book to a PDF with its page count', { timeout: 120_000, skip: realAbsent }, async () => {
+  const worker = await startIn('local', { RENDER_TYPST_PATH: process.env.RENDER_TYPST_PATH, RENDER_FONT_DIR: process.env.RENDER_FONT_DIR });
   try {
     const made = await worker.render(english(), 'screen', { costRef: { bookId: 'book-real', jobId: 'job-1', attempt: 1 } });
     assert.equal(Buffer.from(made.bytes.subarray(0, 5)).toString('latin1'), '%PDF-');
