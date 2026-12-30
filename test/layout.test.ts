@@ -2,9 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isAbsolute } from 'node:path';
 import * as layout from '../src/modules/layout/index.ts';
-import { imagePlaces, type Format, type RenderInput } from '../src/modules/layout/index.ts';
+import { imagePlaces, type Colour, type Format, type ImageElement, type RenderInput, type Run, type TextStyle } from '../src/modules/layout/index.ts';
 import type { BookContent } from '../src/modules/book-model/index.ts';
 import { t } from '../src/modules/languages/index.ts';
+import { composeBook, FRONT_STYLES, type Theme } from '../src/modules/layout/front-matter.ts';
+import { course } from '../src/modules/layout/themes/course.ts';
 import { sampleContent } from './helpers/course-book.ts';
 
 type Json = Record<string, any>;
@@ -574,4 +576,255 @@ test('p6-f04-02 AC4: with no disclaimer page there is no disclaimer part, and ev
     const withIt = compose(withPage(lang, ['medical', 'legal']), 'screen');
     assert.deepEqual({ ...withIt, parts: withIt.parts.filter((p) => p.kind !== 'disclaimer') }, without, `${lang}: the page adds one part and changes nothing else`);
   }
+});
+
+// p6-f05-02: the front pages every type shares (feature-05 AC1-AC7, A1, A3, D8, D12), composed by one front matter in the
+// type's theme. Written first.
+
+/** The parts every type shares: the front pages, in order, and the back cover. */
+const FRONT = ['cover', 'title-page', 'copyright', 'disclaimer', 'contents'] as const;
+const sharedParts = (input: RenderInput) => input.parts.filter((p) => (FRONT as readonly string[]).includes(p.kind) || p.kind === 'back-cover') as Json[];
+
+/** A second Course book in the same language: other title, subtitle, author, year and back cover, and a disclaimer page. */
+function otherBook(lang: 'en' | 'hi'): Json {
+  const content = withPage(lang, ['legal']);
+  content.cover.title = `${content.cover.title} II`;
+  content.cover.subtitle = `${content.cover.subtitle} II`;
+  content.cover.author = `${content.cover.author} II`;
+  content.copyrightPage.year = 2031;
+  content.backCover.description = content.backCover.description.slice(0, 1);
+  return content;
+}
+
+test('p6-f05-02 AC1: with and without a disclaimer page, the front pages come first in feature-05 order, and none of them, nor the back cover, carries a page number', () => {
+  for (const content of [sampleContent('en'), withPage('en', ['medical'])]) {
+    const input = compose(content, 'screen');
+    const front = FRONT.filter((kind) => kind !== 'disclaimer' || content.disclaimerPage !== null);
+    assert.deepEqual(input.parts.slice(0, front.length).map((p) => p.kind), front);
+    assert.equal(input.parts.at(-1)!.kind, 'back-cover');
+    for (const part of sharedParts(input)) {
+      assert.equal(part.folio, false, `${part.kind}: no page number`);
+      assert.equal(part.runningHead, undefined, `${part.kind}: no running head`);
+    }
+  }
+});
+
+test('p6-f05-02 AC2: a subtitle shows on the cover and the title page only when there is one; the copyright page holds ©, the version\'s year, the author and the title, and nothing of the app', () => {
+  for (const lang of ['en', 'hi'] as const) {
+    const content = sampleContent(lang);
+    const withSub = compose(content, 'screen');
+    for (const kind of ['cover', 'title-page']) assert.equal(partsOf(withSub, kind)[0].subtitle.text, content.cover.subtitle, `${lang} ${kind}`);
+    delete content.cover.subtitle;
+    const without = compose(content, 'screen');
+    for (const kind of ['cover', 'title-page']) assert.equal(partsOf(without, kind)[0].subtitle, null, `${lang} ${kind}`);
+    content.copyrightPage.year = 2029;
+    const [copyright] = partsOf(compose(content, 'screen'), 'copyright');
+    assert.deepEqual(Object.keys(copyright).sort(), ['folio', 'kind', 'line', 'title'], `${lang}: the copyright page holds its line and the title, nothing else`);
+    assert.equal(copyright.line.text, t('book.copyright', lang, { year: 2029, author: content.cover.author }));
+    for (const fact of ['©', '2029', content.cover.author]) assert.ok(copyright.line.text.includes(fact), `${lang}: "${fact}" is on the copyright line`);
+    assert.equal(copyright.title.text, content.cover.title);
+    const app = t('app.name', lang);
+    for (const run of runsOf(sharedParts(withSub))) assert.ok(!run.text.includes(app), `${lang}: "${run.text}" names the app`);
+  }
+});
+
+test('p6-f05-02 AC3: every text style of 24 pt or below on the front pages and the back cover is 100% black ink, or reversed out of a ground; two books in one language share every style value', () => {
+  for (const lang of ['en', 'hi'] as const) {
+    const one = compose(withPage(lang, ['medical']), 'screen');
+    const two = compose(otherBook(lang), 'screen');
+    for (const input of [one, two]) {
+      for (const part of sharedParts(input)) {
+        for (const run of runsOf(part)) {
+          const style = input.styles[run.style as keyof RenderInput['styles']];
+          for (const colour of [style.colour, style.reversedOn ?? style.colour]) {
+            assert.match(colour.rgb, /^#[0-9A-F]{6}$/);
+            assert.equal(colour.cmyk.length, 4);
+          }
+          if (style.sizePt > 24) continue;
+          const ink = style.colour.rgb === '#000000' && style.colour.cmyk.join() === '0,0,0,100' && style.reversedOn === undefined;
+          // feature-05 D12: text reversed out of a coloured ground (white, no ink) stays as drawn; only the covers have a ground.
+          const reversed = ['cover', 'back-cover'].includes(part.kind) && style.colour.cmyk.join() === '0,0,0,0' && style.reversedOn !== undefined;
+          assert.ok(ink || reversed, `${lang} ${part.kind} ${run.style} at ${style.sizePt} pt is ${style.colour.rgb}`);
+        }
+      }
+    }
+    const used = (input: RenderInput) => [...new Set(runsOf(sharedParts(input)).map((r) => r.style as keyof RenderInput['styles']))].sort();
+    assert.deepEqual(used(two), used(one));
+    for (const name of used(one)) assert.deepEqual(two.styles[name], one.styles[name], `${lang} ${name}`);
+    for (const key of ['page', 'colours', 'fonts', 'spacingMm'] as const) assert.deepEqual(two[key], one[key], `${lang} ${key}`);
+  }
+});
+
+/** A second theme: a copy of the course theme with other values throughout. Ink stays 100% black and paper white (owner G8). */
+function otherTheme(): typeof course {
+  const shifted = (c: Json) => ({ rgb: `#${((parseInt(c.rgb.slice(1), 16) + 0x111111) % 0x1000000).toString(16).toUpperCase().padStart(6, '0')}`, cmyk: c.cmyk.map((v: number) => (v + 7) % 100) });
+  const colours = Object.fromEntries(Object.entries(course.colours).map(([name, c]) => [name, ['ink', 'paper'].includes(name) ? structuredClone(c) : shifted(c)])) as typeof course.colours;
+  const families = { body: ['Fixture Serif'], head: ['Fixture Sans'] };
+  return {
+    page: { widthMm: 152.4, heightMm: 228.6, bleedMm: 0, margins: { topMm: 19, bottomMm: 21, innerMm: 17, outerMm: 13 }, headFromEdgeMm: 11, columns: { mainMm: 96, sideMm: 20, gapMm: 6 } },
+    colours,
+    spacingMm: { steps: [1, 2, 4, 5, 8, 11, 16], radius: 1, ruleHair: 0.2, rule: 0.4, ruleBar: 1.2, writeLine: 7 },
+    frames: { 'cover': { widthMm: 110, heightMm: 90 }, 'chapter-opener': { widthMm: 120, heightMm: 70 }, 'section-figure': { widthMm: 90, heightMm: 40 } },
+    stylesFor: (script) =>
+      Object.fromEntries(
+        Object.entries(course.stylesFor(script)).map(([name, s]) => {
+          const colour = Object.entries(course.colours).find(([, c]) => c.rgb === s.colour.rgb)![0] as keyof typeof course.colours;
+          const ground = s.reversedOn && (Object.entries(course.colours).find(([, c]) => c.rgb === s.reversedOn!.rgb)![0] as keyof typeof course.colours);
+          return [name, { ...s, family: s.family.at(-1) === 'Charter' ? families.body : families.head, sizePt: s.sizePt + 1, lineHeight: s.lineHeight + 0.1, colour: colours[colour], ...(ground ? { reversedOn: colours[ground] } : {}) }];
+        }),
+      ) as unknown as ReturnType<typeof course.stylesFor>,
+    fontsFor: () => [{ family: 'Fixture Serif', path: '/fixture/fonts/FixtureSerif.ttf' }, { family: 'Fixture Sans', path: '/fixture/fonts/FixtureSans.ttf' }],
+  };
+}
+
+/** A part with its image frames' sizes taken out: what the pages show, in which style, whatever the theme. */
+const shown = (node: unknown): unknown => JSON.parse(JSON.stringify(node, (key, value) => (['widthMm', 'heightMm', 'widthPx', 'heightPx'].includes(key) ? undefined : value)));
+const noBody = () => ({ parts: [], entries: [] });
+
+test('p6-f05-02 AC5: the front pages composed in a second theme are the same pages, in that theme\'s values', () => {
+  const theme = otherTheme();
+  for (const content of [sampleContent('en'), withPage('en', ['medical', 'financial'])]) {
+    const inCourse = composeBook(content as BookContent, 'screen', course, new Map(), noBody);
+    const inOther = composeBook(content as BookContent, 'screen', theme, new Map(), noBody);
+    assert.deepEqual(inOther.parts.map((p) => p.kind), inCourse.parts.map((p) => p.kind));
+    assert.deepEqual(shown(inOther.parts), shown(inCourse.parts), 'the same text in the same styles, part by part');
+    assert.deepEqual(inOther.page, theme.page);
+    assert.deepEqual(inOther.colours, theme.colours);
+    assert.deepEqual(inOther.styles, theme.stylesFor('Latn'));
+    assert.deepEqual(inOther.fonts, theme.fontsFor('Latn'));
+    assert.deepEqual(inOther.spacingMm, theme.spacingMm);
+    const [cover] = partsOf(inOther, 'cover');
+    assert.deepEqual([cover.image.widthMm, cover.image.heightMm], [110, 90], 'the cover picture in the theme\'s frame');
+    assert.deepEqual([cover.image.widthPx, cover.image.heightPx], [Math.round((110 * 300) / 25.4), Math.round((90 * 300) / 25.4)]);
+  }
+});
+
+test('p6-f05-02 AC5: the front matter holds no Course-only value: nothing of the course theme reaches a book composed in another', () => {
+  const text = JSON.stringify(composeBook(withPage('en', ['medical']) as BookContent, 'screen', otherTheme(), new Map(), noBody));
+  for (const value of ['Charter', 'Avenir Next', '/System/Library/Fonts', ...Object.entries(course.colours).filter(([name]) => !['ink', 'paper'].includes(name)).map(([, c]) => c.rgb)]) {
+    assert.ok(!text.includes(value), `the course theme's "${value}" is in a book of another theme`);
+  }
+  for (const key of ['widthMm', 'heightMm'] as const) assert.ok(!text.includes(`"${key}":${course.frames.cover[key]},`), `the course cover frame's ${key}`);
+});
+
+test('p6-f05-02 AC5: a type adds only its body: its parts go between the contents and the back cover, its entries make the contents', () => {
+  const content = sampleContent('hi') as BookContent;
+  const input = composeBook(content, 'screen', otherTheme(), new Map(), (kit) => {
+    const title = kit.fixed('book.answerKey', 'answerKeyTitle');
+    return {
+      parts: [{ kind: 'answer-key', folio: true, id: 'answer-key', title, runningHead: { odd: title, even: title }, chapters: [] }],
+      entries: [{ level: 'answer-key', number: null, text: kit.run(title.text, 'contentsChapter'), target: 'answer-key' }],
+    };
+  });
+  assert.deepEqual(input.parts.map((p) => p.kind), ['cover', 'title-page', 'copyright', 'contents', 'answer-key', 'back-cover']);
+  const [contents] = partsOf(input, 'contents');
+  assert.deepEqual(plain(contents.entries), [{ level: 'answer-key', number: null, text: t('book.answerKey', 'hi'), target: 'answer-key' }]);
+  assert.deepEqual(input.language, { code: 'hi', dir: 'ltr' });
+  for (const run of runsOf(input.parts)) assert.deepEqual([run.lang, run.dir], ['hi', 'ltr']);
+});
+
+test('p6-f05-02 AC5: the Course book is the front matter in the course theme with the Course body: compose gives what it gave before', () => {
+  for (const content of [sampleContent('en'), sampleContent('hi'), withPage('en', ['legal'])]) {
+    const input = compose(content, 'screen');
+    const front = composeBook(content as BookContent, 'screen', course, new Map(), noBody);
+    // With no body, the contents list nothing; every other shared page is the Course book's own.
+    assert.deepEqual(sharedParts(input).map((p) => (p.kind === 'contents' ? { ...p, entries: [] } : p)), front.parts);
+    for (const key of ['language', 'page', 'colours', 'styles', 'fonts', 'spacingMm'] as const) assert.deepEqual(input[key], front[key], key);
+  }
+});
+
+// p6-f05-02-shared-front-pages.m1-theme-contract: the `Theme` contract holds only what the shared front pages draw; a type's
+// own places and styles live in its own theme. Written first.
+
+const INK: Colour = { rgb: '#000000', cmyk: [0, 0, 0, 100] };
+const PAPER: Colour = { rgb: '#FFFFFF', cmyk: [0, 0, 0, 0] };
+const GROUND: Colour = { rgb: '#5A2D82', cmyk: [31, 65, 0, 49] };
+const pxAt300 = (mm: number) => Math.round((mm * 300) / 25.4);
+
+/** A text style in a face, size and line height no course style has. */
+const fixtureStyle = (sizePt: number, colour: Colour, reversedOn?: Colour): TextStyle => ({
+  family: ['Fixture Sans'], sizePt, lineHeight: 1.25, weight: 500, italic: false, colour, ...(reversedOn ? { reversedOn } : {}),
+});
+
+/** A type's theme with nothing of the course in it: the cover's frame and the front pages' styles only, as the bare `Theme` asks. */
+function frontOnlyTheme(): Theme {
+  return {
+    page: { widthMm: 170, heightMm: 240, bleedMm: 0, margins: { topMm: 18, bottomMm: 20, innerMm: 16, outerMm: 12 }, headFromEdgeMm: 10, columns: { mainMm: 110, sideMm: 24, gapMm: 8 } },
+    colours: { ink: INK, paper: PAPER, accent: GROUND, accentTint: { rgb: '#EFE6F5', cmyk: [2, 6, 0, 4] }, key: { rgb: '#2E8B57', cmyk: [67, 0, 37, 45] }, keyTint: { rgb: '#E3F2E9', cmyk: [6, 0, 4, 5] }, write: { rgb: '#F2F2F2', cmyk: [0, 0, 0, 5] }, rule: { rgb: '#6B6B6B', cmyk: [0, 0, 0, 58] } },
+    spacingMm: { steps: [2, 4, 5, 7, 10, 13, 20], radius: 3, ruleHair: 0.3, rule: 0.6, ruleBar: 2, writeLine: 9 },
+    frames: { cover: { widthMm: 100, heightMm: 75 } },
+    stylesFor: (script) => {
+      if (script !== 'Latn' && script !== 'Deva') throw new Error(`no fonts for "${script}"`);
+      return Object.fromEntries(
+        FRONT_STYLES.map((name, i) => [name, /^(cover|backCover)/.test(name) ? fixtureStyle(13 + i, PAPER, GROUND) : fixtureStyle(8 + i / 2, INK)]),
+      ) as ReturnType<Theme['stylesFor']>;
+    },
+    fontsFor: () => [{ family: 'Fixture Sans', path: '/fixture/fonts/FixtureSans.ttf' }],
+  };
+}
+
+test('m1-theme-contract AC1: the Theme contract asks for the cover\'s frame and the front pages\' styles only, and the front pages use no other', () => {
+  for (const lang of ['en', 'hi'] as const) {
+    const input = compose(withPage(lang, ['medical']), 'screen');
+    // The contents list the body's entries in the body's styles; the front matter sets only the contents' title.
+    const front = sharedParts(input).map((p) => (p.kind === 'contents' ? { ...p, entries: [] } : p));
+    const used = [...new Set(runsOf(front).map((r) => r.style as string))];
+    const asked = FRONT_STYLES as readonly string[];
+    assert.deepEqual(used.filter((name) => !asked.includes(name)), [], `${lang}: a front page uses a style the contract does not ask for`);
+    // `render` sizes every page's running-head box from `runningHead`, the front pages' too; no other asked style goes unused.
+    assert.deepEqual(asked.filter((name) => !used.includes(name)), ['runningHead'], `${lang}: the contract asks for a style no front page uses`);
+    assert.deepEqual(imagesOf(front).map((i) => i.placeRef), ['cover'], `${lang}: the front pages draw the cover's place only`);
+  }
+  const courseOnly = ['contentsChapter', 'contentsSection', 'chapterNumeral', 'chapterKicker', 'chapterTitle', 'lead', 'caption', 'calloutLabel', 'calloutText', 'summaryLabel', 'extrasHeading', 'question', 'option', 'answerKeyTitle', 'answerKey', 'folio'];
+  for (const name of courseOnly) assert.ok(!(FRONT_STYLES as readonly string[]).includes(name), `${name} is Course's own`);
+  const theme = frontOnlyTheme();
+  assert.deepEqual(Object.keys(theme.frames), ['cover']);
+  assert.deepEqual(Object.keys(theme.stylesFor('Latn')).sort(), [...FRONT_STYLES].sort());
+});
+
+test('m1-theme-contract AC3: front pages composed in a theme with no course-only frame or style come out in that theme\'s values', () => {
+  const theme = frontOnlyTheme();
+  for (const content of [sampleContent('en'), withPage('hi', ['medical', 'legal'])]) {
+    const script: string = content.profile.language.script;
+    const input = composeBook(content as BookContent, 'screen', theme, new Map(), noBody);
+    const inCourse = composeBook(content as BookContent, 'screen', course, new Map(), noBody);
+    assert.deepEqual(shown(input.parts), shown(inCourse.parts), `${script}: the same pages, the same text in the same styles`);
+    assert.deepEqual(input.styles, theme.stylesFor(script));
+    for (const run of runsOf(input.parts)) assert.ok(run.style in input.styles, `style ${run.style} is not resolved`);
+    assert.deepEqual(input.page, theme.page);
+    assert.deepEqual(input.colours, theme.colours);
+    assert.deepEqual(input.fonts, theme.fontsFor(script));
+    assert.deepEqual(input.spacingMm, theme.spacingMm);
+    const [cover] = partsOf(input, 'cover');
+    assert.deepEqual([cover.image.widthMm, cover.image.heightMm, cover.image.widthPx, cover.image.heightPx], [100, 75, pxAt300(100), pxAt300(75)]);
+    const text = JSON.stringify(input);
+    for (const value of ['Charter', 'Avenir Next', 'Kohinoor', '/System/Library/Fonts', course.colours.accent.rgb, course.colours.key.rgb]) {
+      assert.ok(!text.includes(value), `${script}: the course theme's "${value}" is in a book of another theme`);
+    }
+  }
+});
+
+test('m1-theme-contract AC2: a type\'s own place and style live in its own theme, and its body draws them from there', () => {
+  const front = frontOnlyTheme();
+  // A place and a style the front matter does not ask for, standing in for a type's own (`case-photo` and the like, whose names
+  // its card adds to `types.ts`): only this theme carries them; no chapter opener and no other Course style.
+  const own: Theme<'section-figure', 'caption'> = {
+    ...front,
+    frames: { ...front.frames, 'section-figure': { widthMm: 64, heightMm: 48 } },
+    stylesFor: (script) => ({ ...front.stylesFor(script), caption: fixtureStyle(7.5, INK) }),
+  };
+  const bytes = new Uint8Array([7, 8, 9]);
+  const drawn: { picture?: ImageElement; caption?: Run } = {};
+  const input = composeBook(sampleContent('en') as BookContent, 'screen', own, new Map([['own-1', bytes]]), (kit) => {
+    drawn.picture = kit.image('section-figure', 'own-1');
+    drawn.caption = kit.run('A caption', 'caption');
+    return noBody();
+  });
+  assert.deepEqual(drawn.picture, { placeRef: 'section-figure', asset: 'own-1', widthMm: 64, heightMm: 48, widthPx: pxAt300(64), heightPx: pxAt300(48), bytes });
+  assert.deepEqual(drawn.caption, { text: 'A caption', style: 'caption', lang: 'en', dir: 'ltr' });
+  assert.deepEqual(input.styles, own.stylesFor('Latn'));
+  assert.deepEqual(Object.keys(own.frames), ['cover', 'section-figure']);
+  // The course theme keeps Course's own frames and styles.
+  assert.deepEqual(Object.keys(course.frames), ['cover', 'chapter-opener', 'section-figure']);
+  assert.deepEqual(Object.keys(course.stylesFor('Latn')).sort(), Object.keys(THEME_CSS).sort());
 });

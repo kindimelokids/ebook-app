@@ -1276,3 +1276,143 @@ test('real engine, p6-f04-02 AC3: a Hindi page is set in the faces the Indian-la
   assert.deepEqual(input.parts.map((p) => p.kind).slice(2, 5), ['copyright', 'disclaimer', 'contents']);
   assert.equal(made.pages, without + 1);
 });
+
+// ---- p6-f05-02: the front pages every type shares (feature-05 AC1-AC7, AC24, A1, A3, D8), written first ----
+
+/** A Course book of `chapters` chapters, the sample's four in turn, each with every extra and a title of its own. */
+function longCourse(chapters: number, kinds: readonly Kind[] = []): BookContent {
+  const content = sampleContent('en');
+  const source = content.body.chapters;
+  content.body.chapters = Array.from({ length: chapters }, (_, i) => ({ ...structuredClone(source[i % source.length]), title: `${source[i % source.length].title} ${i + 1}` }));
+  if (kinds.length) content.disclaimerPage = { addedBecause: 'tick', wordings: kinds.map((kind) => disclaimerWording('en', kind)) };
+  return content as unknown as BookContent;
+}
+
+/** The page each chapter's opener is on: the page of its numeral, which no other run shows at the numeral's size. */
+const openerPages = (input: ReturnType<typeof compose>, runs: TextRun[]) =>
+  chapterParts(input).map((c) => {
+    const found = runs.filter((r) => r.size === input.styles.chapterNumeral.sizePt && r.text === c.numeral.text);
+    assert.equal(found.length, 1, `chapter ${c.number}'s numeral is shown once`);
+    return found[0];
+  });
+
+/**
+ * The contents as drawn: its pages, and every page number down them in order; and the page the PDF starts each entry on, in the
+ * contents' order: each chapter (its opener), its sections (their headings), its extras line (its first extra's heading), then
+ * the answer key.
+ */
+function contentsAsDrawn(drawn: { input: ReturnType<typeof compose>; runs: TextRun[] }) {
+  const { input, runs } = drawn;
+  const { styles } = input;
+  const contents = input.parts.find((p) => p.kind === 'contents')!;
+  const first = runOf(runs, contents.title.text, styles.contentsTitle.sizePt).page;
+  const openers = openerPages(input, runs);
+  const last = openers[0].page - 1;
+  const expected = chapterParts(input).flatMap((c, i) => {
+    const at = runs.indexOf(openers[i]);
+    const sections = c.sections.map((s) => {
+      const heading = runs.filter((r) => r.size === styles.sectionHeading.sizePt && (r.text === s.number || r.text.startsWith(`${s.number} `)));
+      assert.equal(heading.length, 1, `section ${s.number}'s heading is shown once`);
+      return heading[0].page;
+    });
+    const extras = runs.find((r, k) => k > at && r.size === styles.extrasHeading.sizePt && r.text.startsWith(c.extras[0].heading.text))!;
+    return [openers[i].page, ...sections, extras.page];
+  });
+  const key = input.parts.find((p) => p.kind === 'answer-key')!;
+  expected.push(runOf(runs, key.title.text, styles.answerKeyTitle.sizePt).page);
+  const shown = runs
+    .filter((r) => r.page >= first && r.page <= last && /^\d+$/.test(r.text) && r.x > input.page.widthMm / 2)
+    .sort((p, q) => p.page - q.page || q.y - p.y)
+    .map((r) => Number(r.text));
+  return { first, last, expected, shown };
+}
+
+test('real engine, p6-f05-02 AC1: a 300-page book\'s contents run onto more pages, each counted, each entry on the page the PDF starts it on, no front page numbered', { ...onRealEngine, timeout: 2 * 300_000 }, async () => {
+  for (const kinds of [[], ['medical']] as const) {
+    const content = longCourse(56, kinds);
+    const drawn = await drawnWith(content);
+    const { input, runs, pages } = drawn;
+    assert.ok(pages >= 300, `a 300-page book: ${pages} pages`);
+    assert.equal(Math.max(...runs.map((r) => r.page)), pages, 'every page counted is a page drawn');
+    const disclaimer = kinds.length;
+    const { first, last, expected, shown } = contentsAsDrawn(drawn);
+    assert.equal(first, 4 + disclaimer, 'the contents follow the copyright page, or the disclaimer page when there is one');
+    assert.ok(last - first + 1 >= 2, `the contents run onto more pages: pages ${first} to ${last}`);
+    assert.deepEqual(shown, expected, 'each entry\'s page number is the page the PDF starts it on');
+    // No front page carries a page number or a running head: nothing on them is set at the folio's or the head's size.
+    const marks = new Set([input.styles.folio.sizePt, input.styles.runningHead.sizePt]);
+    for (const run of runs.filter((r) => r.page <= last)) assert.ok(!marks.has(run.size), `page ${run.page} shows "${run.text}" at ${run.size} pt, a folio or head`);
+    // Every page after them does, from the first chapter to the answer key.
+    for (let n = last + 1; n < pages; n++) {
+      assert.ok(runs.some((r) => r.page === n && r.size === input.styles.folio.sizePt && r.text === String(n)), `page ${n} shows its number`);
+    }
+    assert.deepEqual(drawn.overflows, []);
+  }
+});
+
+test('real engine, p6-f05-02 AC2: with no subtitle, the cover and the title page show none and leave no gap where it was', onRealEngine, async () => {
+  const withSub = sampleContent('en');
+  const without = sampleContent('en');
+  delete without.cover.subtitle;
+  const a = await drawnWith(withSub as unknown as BookContent);
+  const b = await drawnWith(without as unknown as BookContent);
+  const { styles } = a.input;
+  /**
+   * The room the subtitle takes on `page`, in mm: from the foot of the title's last line to the foot of the subtitle's last, so
+   * its lines and the gap above them. A line's box is 1 em, 0.2 em of it below the baseline.
+   */
+  const subtitleRoom = (page: number, titleSize: number, size: number) => {
+    const foot = (runs: TextRun[], pt: number) => runs.at(-1)!.y - (0.2 * pt) / PT;
+    const title = a.runs.filter((r) => r.page === page && r.size === titleSize);
+    const lines = a.runs.filter((r) => r.page === page && r.size === size && withSub.cover.subtitle.includes(r.text) && r.text !== '');
+    assert.ok(title.length >= 1 && lines.length >= 1, `the title and the subtitle are on page ${page}`);
+    return foot(title, titleSize) - foot(lines, size);
+  };
+  for (const page of [1, 2]) assert.ok(!b.runs.some((r) => r.page === page && withSub.cover.subtitle.includes(r.text) && r.text !== ''), `page ${page} shows no subtitle`);
+  // The cover: the picture's frame (paper on the accent ground) moves up by the subtitle and its gap.
+  const frame = (drawn: typeof a) => drawn.shapes.find((s) => s.page === 1 && s.kind === 'fill' && s.colour === drawn.input.colours.paper.rgb && Math.abs(s.right - s.left - 160) < 0.5)!;
+  const coverShift = frame(b).top - frame(a).top;
+  const coverExpected = subtitleRoom(1, styles.coverTitle.sizePt, styles.coverSubtitle.sizePt);
+  assert.ok(Math.abs(coverShift - coverExpected) < 0.5, `the cover picture moves up ${coverShift.toFixed(2)} mm, the subtitle's ${coverExpected.toFixed(2)} mm`);
+  // The title page: the author moves up by the same.
+  const author = (drawn: typeof a) => drawn.runs.find((r) => r.page === 2 && r.text === withSub.cover.author)!;
+  const titleShift = author(b).y - author(a).y;
+  const titleExpected = subtitleRoom(2, styles.titlePageTitle.sizePt, styles.titlePageSubtitle.sizePt);
+  assert.ok(Math.abs(titleShift - titleExpected) < 0.5, `the title page's author moves up ${titleShift.toFixed(2)} mm, the subtitle's ${titleExpected.toFixed(2)} mm`);
+});
+
+test('real engine, p6-f05-02 AC2: the copyright page shows its line and the title, and no other text, picture or link', onRealEngine, async () => {
+  const { input, runs, shapes } = await drawnEnglish();
+  const copyright = input.parts.find((p) => p.kind === 'copyright')!;
+  assert.deepEqual(runs.filter((r) => r.page === 3 && r.text !== '').map((r) => r.text), [copyright.line.text, copyright.title.text]);
+  assert.ok(!shapes.some((s) => s.page === 3 && s.kind === 'image'), 'no picture');
+  const made = await (await realRender())(english(), 'screen', { costRef });
+  const pdf = latin1(made.bytes);
+  assert.doesNotMatch(objectText(pdf, pageObjects(pdf)[2]), /\/Annots/, 'no link');
+});
+
+test('real engine, p6-f05-02 AC4: a 24-page order with every extra and a disclaimer page is A4, starts each chapter at the top of a new page, and has no blank page', onRealEngine, async () => {
+  const content = withDisclaimer('en', ['medical']);
+  assert.ok(chapterParts(compose(content, 'screen')).every((c) => c.extras.map((e) => e.kind).join() === 'tips,worksheet,mcqs,qna,checklist'), 'every extra ordered');
+  const made = await (await realRender())(content, 'screen', { costRef });
+  const { runs, shapes } = pageMarks(made.bytes);
+  const input = compose(content, 'screen');
+  const { page, styles } = input;
+  const pdf = latin1(made.bytes);
+  for (const [k, kid] of pageObjects(pdf).entries()) {
+    const box = /\/MediaBox\s*\[([^\]]*)\]/.exec(objectText(pdf, kid))![1].trim().split(/\s+/).map(Number);
+    assert.ok(Math.abs(box[2] - box[0] - 210 * PT) < 0.05 && Math.abs(box[3] - box[1] - 297 * PT) < 0.05, `page ${k + 1} is A4: ${box}`);
+  }
+  const marks = new Set([styles.folio.sizePt, styles.runningHead.sizePt]);
+  const top = page.heightMm - page.margins.topMm;
+  for (const numeral of openerPages(input, runs)) {
+    const on = runs.filter((r) => r.page === numeral.page && !marks.has(r.size));
+    // The numeral's line box is 1 em, 0.8 em of it above the baseline: its top is the text area's top.
+    assert.ok(Math.abs(numeral.y + (0.8 * numeral.size) / PT - top) < 0.5, `chapter ${numeral.text} starts at the top of page ${numeral.page}: ${numeral.y.toFixed(1)} mm`);
+    for (const run of on) assert.ok(run.y <= numeral.y + (0.8 * numeral.size) / PT, `"${run.text}" is above chapter ${numeral.text}'s start on its page`);
+  }
+  for (let n = 1; n <= made.pages; n++) {
+    const drawnOn = runs.some((r) => r.page === n && !marks.has(r.size)) || shapes.some((s) => s.page === n && s.kind === 'image');
+    assert.ok(drawnOn, `page ${n} of ${made.pages} is not blank`);
+  }
+});
