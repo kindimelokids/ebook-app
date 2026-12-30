@@ -1,5 +1,5 @@
 import type { Profile } from '../book-model/index.ts';
-import { CODE_WORDS } from './code-words.ts';
+import { CODE_WORDS, PROGRAM_VALUES, PROGRAM_WORDS } from './code-words.ts';
 import { languageName } from './prompts/shared.ts';
 
 /** How far from a target word count a part may be and still count as met, as a share of the target. */
@@ -31,12 +31,18 @@ const withoutQuotes = (text: string): string => text.replace(/“[^”]*”/gu, 
 /** A word of prose: two letters or more, and not one letter said again and again as a date or time format code is (`dd`, `mmm`, `yyyy`, `hh`). */
 const isProseWord = (word: string): boolean => word.length >= 2 && !/^(.)\1+$/iu.test(word);
 
-/** Three prose words in a row, with only white space between them: what is written inside the brackets is prose, not arguments. */
-const holdsProse = (call: string): boolean => {
+/**
+ * Three prose words in a row, with only white space between them: what is written inside the brackets is prose, not arguments.
+ * Words that `passOver` names neither count nor break the run: in a line of code they are its keywords, so `for item in items` is
+ * two words (`item items`), and `if you are not sure` still three (`you are sure`).
+ */
+const holdsProse = (call: string, passOver: (word: string) => boolean = () => false): boolean => {
   const parts = call.split(/([A-Za-z]+)/u); // separator, word, separator, word, ...
   let run = 0;
   for (let i = 1; i < parts.length; i += 2) {
-    run = isProseWord(parts[i]) ? (run > 0 && /^\s+$/u.test(parts[i - 1]) ? run + 1 : 1) : 0;
+    if (!/^\s+$/u.test(parts[i - 1])) run = 0;
+    if (passOver(parts[i])) continue;
+    run = isProseWord(parts[i]) ? run + 1 : 0;
     if (run >= 3) return true;
   }
   return false;
@@ -48,12 +54,50 @@ const withoutFormulas = (text: string): string =>
     found.includes('(') && found.endsWith(')') && holdsProse(found.slice(found.indexOf('('))) ? found.replace(/^=[A-Za-z][\w.]*/u, ' ') : ' ',
   );
 
+/** A string literal in a line of code, in straight quotes, not an apostrophe inside a word (`'float'`, `"number"`, not `don't`). */
+const STRING_LITERAL = /(?<![\p{L}\p{N}])(["'])([^"'\n]*)\1/gu;
+
+/**
+ * The marks of a line of program code: a call or an index (`print(`, `len()`, `nums[`), a name after a dot (`nums.push`,
+ * `".length`), a name with an underscore (`my_list`), `=` `;` `{` `}`, an operator between two operands (`x + 2`, `i < 3`, `10 // 3`),
+ * and a tag such as `<class 'float'>`. A string literal alone is not a mark: `"Getting Started"` is English in straight quotes.
+ */
+const CODE_MARK =
+  /[A-Za-z_$][\w$]*[([]|[\w$)\]"'][.][A-Za-z_$]|[A-Za-z0-9]_\w|(?<![\w])_\w|[=;{}]|[\w)\]"']\s*(?:\*\*|\/\/|&&|\|\||[+*/%<>]|\s-\s)\s*[\w(["']|<[A-Za-z]\w*[^<>]*>/u;
+
+/**
+ * A stretch of text with no Devanagari in it is a line of program code when it has a mark of code (`CODE_MARK`) and holds no prose:
+ * no three prose words in a row inside a string literal, and none outside one, keywords passed over. So `for i in range(3): print(i)` and
+ * `my_list = [1, 2, 3]` are code, and `answer = Write the output of this program` or `print("Explain what this loop does")` are English.
+ */
+const isProgramCode = (stretch: string): boolean => {
+  if (!CODE_MARK.test(stretch)) return false;
+  const literals = [...stretch.matchAll(STRING_LITERAL)].map((m) => m[2]);
+  return !literals.some((literal) => holdsProse(literal)) && !holdsProse(stretch.replace(STRING_LITERAL, ' '), (word) => PROGRAM_WORDS.has(word));
+};
+
+/**
+ * Program code is left out of the count, stretch by stretch between Devanagari words, so Hindi around a line of code still counts and
+ * Hindi inside a string literal too (`print("नमस्ते" * 2)` leaves नमस्ते). A text that is only a value a program writes as a word
+ * (`None`, `undefined`, `"number"`) is code as well.
+ */
+const withoutProgramCode = (text: string): string =>
+  PROGRAM_VALUES.has(text.trim())
+    ? ' '
+    : text
+        .split(/(\p{Script=Devanagari}+)/u)
+        .map((part, i) => (i % 2 === 0 && isProgramCode(part) ? ' ' : part))
+        .join('');
+
 /**
  * What is left out of the count as not Hindi, apart from ALL-CAPS words: Latin text in round brackets right after Devanagari, at most
- * 60 characters ("सापेक्ष संदर्भ (Relative Reference)"), a formula from `=` to the end of its call or word, and a `#N/A`-style error.
+ * 60 characters ("सापेक्ष संदर्भ (Relative Reference)"), a formula from `=` to the end of its call or word, a `#N/A`-style error, and
+ * program code (`withoutProgramCode`).
  */
 const withoutCode = (text: string): string =>
-  withoutFormulas(text.replace(/(?<=\p{Script=Devanagari}\s*)\([^()\p{Script=Devanagari}]{0,58}\)/gu, ' ')).replace(/#[A-Z0-9/!?]+/gu, ' ');
+  withoutProgramCode(
+    withoutFormulas(text.replace(/(?<=\p{Script=Devanagari}\s*)\([^()\p{Script=Devanagari}]{0,58}\)/gu, ' ')).replace(/#[A-Z0-9/!?]+/gu, ' '),
+  );
 
 /** ALL-CAPS words of two characters or more that are code by their shape, or that `named` says are code, are left out. */
 const withoutAllCaps = (text: string, named: (word: string) => boolean): string =>
