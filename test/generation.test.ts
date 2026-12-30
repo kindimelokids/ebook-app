@@ -359,7 +359,7 @@ for (const [pages, chapters, first] of [[28, 4, 568], [28, 2, null], [24, 2, nul
   });
 }
 
-test('AC2: when N leaves no room for the chapters' bodies, each chapter is first asked for one section\'s words, never fewer', async () => {
+test('AC2: when N leaves no room for the chapters\' bodies, each chapter is first asked for one section\'s words, never fewer', async () => {
   // N = 24 in 7 chapters: (25 - (6 + 21)) x 269 / 7 is below 0
   const w = world({ chapters: 7, pages: 24, pagesOf: () => 24 });
   assert.equal((await w.gen.attempt(w.job())).ok, true);
