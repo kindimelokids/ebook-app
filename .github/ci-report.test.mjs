@@ -6,7 +6,7 @@ import { report } from './ci-report.mjs';
 
 // Real `node --test` output from Node v24.14.0: 3 failures, a nested describe, a failing before hook with
 // a cancelled test, a todo test, and a name holding a comma and a percent sign.
-const real = readFileSync(new URL('./ci-report.fixture.log', import.meta.url), 'utf8');
+const real = readFileSync(new URL('./ci-report.fixture.txt', import.meta.url), 'utf8');
 
 const green = [
   'tests/PENDING: skipping tests/a/ tests/b/',
