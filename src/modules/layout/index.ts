@@ -7,7 +7,7 @@ import { course } from './themes/course.ts';
 import type { Format, ImagePlace, PlaceRef, RenderInput } from './types.ts';
 
 export type {
-  Callout, Case, CaseBlock, CaseExtra, CaseFrame, CaseSection, Colour, ColourName, Colours, ContentsEntry, DisclaimerWording, Extra, ExtraBody, FontFile, Format, ImageElement, ImagePlace, Page, Part, PlaceRef, RenderInput,
+  BandWords, Callout, Case, CaseBlock, CaseExtra, CaseFrame, CaseSection, Colour, ColourName, Colours, ContentsEntry, DisclaimerWording, Extra, ExtraBody, FontFile, Format, ImageElement, ImagePlace, Page, Part, PlaceRef, RenderInput,
   Run, RunningHead, Section, StyleName, TextStyle, TypeColourName, WorksheetItem,
 } from './types.ts';
 

@@ -42,8 +42,11 @@ export type StyleName =
   | 'openerNumber' | 'tipNumber' | 'quizNumber' | 'answerKeyNumber'
   | 'runningHead' | 'folio'
   | 'backCoverTitle' | 'backCoverText' | 'backCoverAuthor'
-  /** A case book's: the band on a chapter's later case pages and on its extras, a case's number, title and part headings. */
-  | 'bandKicker' | 'bandTitle' | 'caseNumber' | 'caseTitle' | 'casePartHeading';
+  /**
+   * A case book's: the band on a chapter's later case pages and on its extras, a case's number, title and part headings, and the
+   * dose of a Treatment line. A `…Long` title is the band's or the bar's title in two lines, for a title one line cannot hold.
+   */
+  | 'bandKicker' | 'bandTitle' | 'chapterTitleLong' | 'bandTitleLong' | 'caseNumber' | 'caseTitle' | 'casePartHeading' | 'caseDose';
 
 export type ColourName = 'ink' | 'paper' | 'accent' | 'accentTint' | 'key' | 'keyTint' | 'write' | 'rule';
 /** A colour only some types' themes carry: a case book's alert, the complications part's rule. */
@@ -125,11 +128,17 @@ export type ContentsEntry =
  */
 export type RunningHead = { odd: Run; even: Run } | { left: Run; right: Run };
 
-/** A block of a case's part, as the content holds it: a paragraph, a bulleted list, or a table such as doses. */
+/**
+ * A block of a case's part: a paragraph, a bulleted list, or a table such as doses set as the Treatment row's numbered lines
+ * (style-spec §Case page, row 4: "drug, dose in orange bold, short note"), one line a row, its cells in order, with no header line.
+ */
 export type CaseBlock =
   | { kind: 'paragraph'; text: Run }
   | { kind: 'list'; items: Run[] }
-  | { kind: 'table'; columns: Run[]; rows: Run[][] };
+  | { kind: 'numbered'; lines: { number: Run; cells: Run[] }[] };
+
+/** What a chapter's band shows: its kicker, and its title in one line or, when one cannot hold it, in two. */
+export type BandWords = { kicker: Run; title: Run; titleLong: Run };
 
 /** One of a case's seven parts: its heading in the book's set and language, and its blocks. `alert` sets it on the alert ground. */
 export type CaseSection = { heading: Run; blocks: CaseBlock[]; alert: boolean };
@@ -168,11 +177,12 @@ export type Part =
     }
   /**
    * A case book's chapter (feature-05 AC11): no opener page; its kicker and title in a bar on its first case page, the `band` in the
-   * same place on its later case pages and `extrasBand` over its extras, then its cases, a page each, then its extras.
+   * same place on its later case pages and `extrasBand` over its extras, then its cases, a page each, then its extras. Each title
+   * comes twice: `titleLong` is the same words in the style that holds two lines in the band, for a title one line cannot hold.
    */
   | {
-      kind: 'case-chapter'; folio: true; id: string; number: number; kicker: Run; title: Run;
-      band: { kicker: Run; title: Run }; extrasBand: { kicker: Run; title: Run };
+      kind: 'case-chapter'; folio: true; id: string; number: number; kicker: Run; title: Run; titleLong: Run;
+      band: BandWords; extrasBand: BandWords;
       runningHead: RunningHead; frame: CaseFrame; cases: Case[]; extras: CaseExtra[];
     }
   | {

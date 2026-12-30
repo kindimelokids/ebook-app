@@ -46,8 +46,13 @@ function caseBody(content: BookContent, kit: KitOf<typeof caseTheme>): Body {
         return { kind: 'paragraph', text: run(b.text, 'body') };
       case 'list':
         return { kind: 'list', items: (b.items as string[]).map((item) => run(item, 'body')) };
+      // The Treatment row's numbered lines (style-spec §Case page, row 4): a row a line, the dose (its second cell) bold, no header
+      // line, so a table costs a line a row of the row's five, as bullets do (round 1, High 1).
       case 'table':
-        return { kind: 'table', columns: (b.columns as string[]).map((c) => run(c, 'tableHeader')), rows: (b.rows as string[][]).map((row) => row.map((cell) => run(cell, 'tableText'))) };
+        return {
+          kind: 'numbered',
+          lines: (b.rows as string[][]).map((row, n) => ({ number: run(`${n + 1}.`, 'body'), cells: row.map((cell, k) => run(cell, k === 1 ? 'caseDose' : 'body')) })),
+        };
       default:
         throw new Error(`a case block of kind "${b.kind}" is not in the schema`);
     }
@@ -78,8 +83,9 @@ function caseBody(content: BookContent, kit: KitOf<typeof caseTheme>): Body {
       number: n,
       kicker: fixed('book.chapter', 'chapterKicker', { n }),
       title: run(chapter.title, 'chapterTitle'),
-      band: { kicker: fixed('book.chapter', 'bandKicker', { n }), title: run(chapter.title, 'bandTitle') },
-      extrasBand: { kicker: fixed('book.chapter', 'bandKicker', { n }), title: fixed('case.extras', 'bandTitle') },
+      titleLong: run(chapter.title, 'chapterTitleLong'),
+      band: { kicker: fixed('book.chapter', 'bandKicker', { n }), title: run(chapter.title, 'bandTitle'), titleLong: run(chapter.title, 'bandTitleLong') },
+      extrasBand: { kicker: fixed('book.chapter', 'bandKicker', { n }), title: fixed('case.extras', 'bandTitle'), titleLong: fixed('case.extras', 'bandTitleLong') },
       runningHead: { left: bookTitleHead, right: run(chapter.title, 'runningHead') },
       frame: structuredClone(casePage),
       cases,

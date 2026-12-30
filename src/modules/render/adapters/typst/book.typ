@@ -542,8 +542,11 @@
 
 // A chapter's band, `--band-h` high at the top of the text area: on its first case page the bar, its kicker and title reversed out
 // of the accent ground and labelled `id` for the contents and the bookmarks; on its later case pages and over its extras, the
-// same box on the tint ground. The box is the same height on every page, so nothing below it moves; its text is clipped to it.
-#let band(theme, frame, words, ground, id: none) = block(
+// same box on the tint ground. The box is the same height on every page, so nothing below it moves. The title takes one line in
+// its style; one that needs more is set in its long style, which holds two lines (round 1, High 2). A text the box still cannot
+// hold is clipped to it and, on the bar (`ref` given), marked as an overflow of the page the bar is on (ADR 0003 Decision 5); the
+// later bands set the same words in the same width, so the bar's mark stands for them.
+#let band(theme, frame, words, ground, id: none, ref: none) = block(
   width: 100%,
   height: mm(frame.bandMm),
   spacing: 0pt,
@@ -551,9 +554,14 @@
   clip: true,
   fill: ground,
   inset: (x: step(theme, 3)),
-  align(horizon, {
-    txt(theme, words.kicker)
-    if id == none { txt(theme, words.title) } else { marked(theme, txt(theme, words.title), 1, id) }
+  layout(size => {
+    let s = theme.styles.at(words.title.style)
+    let one = measure(block(width: size.width, txt(theme, words.title))).height <= s.sizePt * s.lineHeight * 1pt + 0.001pt
+    let title = txt(theme, if one { words.title } else { words.titleLong })
+    let body = { txt(theme, words.kicker); if id == none { title } else { marked(theme, title, 1, id) } }
+    let needed = measure(block(width: size.width, body)).height
+    if ref != none and needed > size.height + 0.001pt { [#metadata((partRef: ref, neededPt: needed.pt(), boxPt: size.height.pt()))<overflow>] }
+    align(horizon, body)
   }),
 )
 
@@ -568,23 +576,20 @@
   ))
 }
 
-// A table of a case's part, such as doses: its column names in a row of their own over a hairline, each cell as wide as it needs.
-#let case-table(theme, b) = block(width: 100%, spacing: 0pt, table(
-  columns: (auto,) * b.columns.len(),
-  stroke: none,
-  inset: (x: 0pt, y: step(theme, 0) / 2),
-  column-gutter: step(theme, 2),
-  table.header(..b.columns.map(c => txt(theme, c))),
-  table.hline(stroke: hair(theme)),
-  ..b.rows.flatten().map(c => txt(theme, c)),
+// A numbered line of a case's part, a row of a table such as doses (`.rx`): its number hanging, then its cells in one paragraph a
+// space apart, in their styles (the dose bold). A row costs a line of the body, as a bullet does; a long one wraps under itself.
+#let numbered-line(theme, line) = block(width: 100%, spacing: 0pt, grid(
+  columns: (step(theme, 3), 1fr),
+  txt(theme, line.number),
+  lines(line.cells.map(c => span(theme, c)).join(h(step(theme, 1)))),
 ))
 
-// A case's part's blocks, as the content holds them: paragraphs, bulleted lists and tables, a step apart.
+// A case's part's blocks, as the content holds them: paragraphs, bulleted lists and numbered lines, a step apart.
 #let case-blocks(theme, blocks, alert) = for (k, b) in blocks.enumerate() {
   if k > 0 { v(step(theme, 0)) }
   if b.kind == "paragraph" { txt(theme, b.text) }
   else if b.kind == "list" { for item in b.items { bullet(theme, item, alert) } }
-  else if b.kind == "table" { case-table(theme, b) }
+  else if b.kind == "numbered" { for line in b.lines { numbered-line(theme, line) } }
 }
 
 // One of a case's seven rows, `height` high: a rule over it, the heading in the `--label-w` column and the text beside it in a
@@ -615,7 +620,7 @@
   let total = frame.rowShares.sum()
   block(width: 100%, height: text-height(theme), spacing: 0pt, breakable: false, {
     if first {
-      band(theme, frame, part, colour(theme.colours.accent), id: part.id)
+      band(theme, frame, part, colour(theme.colours.accent), id: part.id, ref: c.partRef)
     } else {
       band(theme, frame, part.band, colour(theme.colours.accentTint))
     }

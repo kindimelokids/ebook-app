@@ -59,8 +59,8 @@ type CasePlace = 'case-photo';
 /** The case body's own styles, besides the front matter's: no other type's theme carries them all. */
 type CaseStyle =
   | 'contentsChapter' | 'contentsSection'
-  | 'chapterKicker' | 'chapterTitle' | 'bandKicker' | 'bandTitle'
-  | 'caseNumber' | 'caseTitle' | 'casePartHeading'
+  | 'chapterKicker' | 'chapterTitle' | 'chapterTitleLong' | 'bandKicker' | 'bandTitle' | 'bandTitleLong'
+  | 'caseNumber' | 'caseTitle' | 'casePartHeading' | 'caseDose'
   | 'calloutLabel' | 'calloutText'
   | 'extrasHeading' | 'question' | 'option' | 'optionLetter' | 'tableText' | 'tableHeader' | 'fieldLabel' | 'checkStatement'
   | 'answerKeyTitle' | 'answerKeyHeading' | 'answerKey' | 'quizNumber' | 'answerKeyNumber'
@@ -121,9 +121,15 @@ const specs: Record<FrontStyle | CaseStyle, Spec> = {
   chapterTitle: { role: 'display', sizePt: 22, lineHeight: LH_TIGHT, bold: true, ...reversed },
   bandKicker: { role: 'text', sizePt: 8.5, lineHeight: LH_BODY, bold: true, caps: true },
   bandTitle: { role: 'display', sizePt: 22, lineHeight: LH_TIGHT, bold: true },
+  // A chapter title one line of the band cannot hold, in two lines at `--t-h2` (the case title's size): with the kicker they fill
+  // the band's `--band-h` (11.9 + 2 x 19.55 = 51.0 pt of 51.8). A title two lines cannot hold is clipped and reported (round 1, High 2).
+  chapterTitleLong: { role: 'display', sizePt: 17, lineHeight: LH_TIGHT, bold: true, ...reversed },
+  bandTitleLong: { role: 'display', sizePt: 17, lineHeight: LH_TIGHT, bold: true },
   caseNumber: { role: 'text', sizePt: 8.5, lineHeight: LH_BODY, bold: true, caps: true },
   caseTitle: { role: 'display', sizePt: 17, lineHeight: LH_TIGHT, bold: true },
   casePartHeading: { role: 'text', sizePt: 8.5, lineHeight: LH_BODY, bold: true, caps: true },
+  // `.rx b`: a Treatment line's dose, bold; the sample's orange is ink here (G8, D12), as the print interior's bold dose is.
+  caseDose: { role: 'text', sizePt: 10.5, lineHeight: LH_BODY, bold: true },
   // `.tip b` and the tip's text; `.ws-intro`.
   calloutLabel: { role: 'text', sizePt: 10.5, lineHeight: LH_BODY, bold: true },
   calloutText: { role: 'text', sizePt: 10.5, lineHeight: LH_BODY },
@@ -191,7 +197,8 @@ const lineMm = (style: Spec) => pt(style.sizePt * style.lineHeight);
  * The case page's fixed boxes (style-spec §Case page): `--band-h`, `--label-w`, `--case-rows`. The title box holds the case's
  * number and one line of its title, as the sample's `.case-head` does, so each row holds what page-fit measured on that page
  * (Complaints 4 lines, Diagnosis 2, Investigations 3, Treatment 5, Advice 4, Follow-up 2, Complications 3: page-fit README §AC3);
- * a longer title is reported, not shrunk (feature-05 AC28).
+ * a table's row is one of those lines, as a bullet is (`CaseBlock` `numbered`); a longer title is reported, not shrunk (feature-05
+ * AC28).
  */
 export const casePage: CaseFrame = {
   bandMm: inch(0.72),
