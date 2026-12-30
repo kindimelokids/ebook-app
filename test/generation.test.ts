@@ -963,7 +963,7 @@ test("AC4: every picture made again after a fit rewrite carries the attempt's co
 });
 
 // AC5 (round 2, Low 6)
-test('AC4: a run after a crash in the pictures, reading back the ones it made, never moves the count of pictures done back', async () => {
+test('AC5: a run after a crash in the pictures, reading back the ones it made, never moves the count of pictures done back', async () => {
   // every write to an attempt's progress, logged by a trigger: the run after the crash starts its count again from the first picture
   await query('create table attempt_log (n bigserial primary key, stage text, images_done integer)');
   await query(`create function log_attempt() returns trigger language plpgsql as $$
@@ -988,7 +988,7 @@ test('AC4: a run after a crash in the pictures, reading back the ones it made, n
 // the renders are the finding's real ones, 31, 37, 37, 37, 35
 const theme450 = (content: Json): number => 7 + content.body.chapters.reduce((n: number, c: Json) => n + 4 + Math.max(0, Math.ceil((wordsOf(c) - 800) / 450)), 0);
 
-test('AC2: a change that loses pages never rewrites a chapter of 800 words or fewer, whose cut cannot move a page (N = 34 in 6 chapters)', async () => {
+test('AC6: a change that loses pages never rewrites a chapter of 800 words or fewer, whose cut cannot move a page (N = 34 in 6 chapters)', async () => {
   const last: number[] = [];
   const cuts: { chapter: number; from: number; to: number }[] = [];
   const w = await world({
@@ -1012,7 +1012,7 @@ test('AC2: a change that loses pages never rewrites a chapter of 800 words or fe
   assert.ok(made.renders <= 4, `${made.renders} renders`);
 });
 
-test('AC2: to lose pages, the chapters that can lose a page come before any with more regenerations left', () => {
+test('AC6: to lose pages, the chapters that can lose a page come before any with more regenerations left', () => {
   // chapters 3 and 4 have used one regeneration each; 1 and 2 have both, but are 773 words, which 490 does not shorten by a page
   const targets = wordTargets(30, [24, 26], 580, [773, 773, 2400, 2400], [2, 2, 1, 1]);
   assert.deepEqual(targets.map((t) => t.chapter).sort(), [2, 3]);
@@ -1022,7 +1022,7 @@ test('AC2: to lose pages, the chapters that can lose a page come before any with
 });
 
 // AC7 (f1 round 1, Medium 2): the finding's inputs. Recorded, not fixed: the first writes' bias is not learnt
-test('AC2: a one-chapter book of N = 50 with a writer 30% over runs out of changes: the bias of the first writes is not learnt, on purpose', async () => {
+test('AC7: a one-chapter book of N = 50 with a writer 30% over runs out of changes: the bias of the first writes is not learnt, on purpose', async () => {
   // 6 front and back pages, a chapter 4 pages up to 800 words and a page more for every 550: the finding's real renders, 66, 62, 53.
   // `askFor` learns from the fit changes' answers only. The first writes were asked the first plan (a guess from the theme's figures),
   // and a writer that does not follow it (the sample chapter's 568 words whatever it is asked, review round 2, finding 2) would show a
@@ -1045,7 +1045,7 @@ test('AC2: a one-chapter book of N = 50 with a writer 30% over runs out of chang
 });
 
 // AC8 (f1 round 1, Medium 3): mutants F20, F3, F24
-test('AC2: a book over N+2 pages after a growth change asks the chapters that can lose pages for fewer words, not every chapter for the least (F20)', async () => {
+test('AC8: a book over N+2 pages after a growth change asks the chapters that can lose pages for fewer words, not every chapter for the least (F20)', async () => {
   // N = 24 in 7 chapters, each first asked 490. The first render is 5 pages short: chapters 7 and 6 grow, and the book then overshoots
   // by 4. Chapters 1 to 5 were asked 490 and cannot lose a page; chapters 6 and 7 can, so the others' being at the least must not decide
   const w = await world({ chapters: 7, pages: 24, words: (_c, f) => f!.targetWords, pagesOf: (_content, n) => (n === 1 ? 20 : n === 2 ? 30 : 25) });
@@ -1058,7 +1058,7 @@ test('AC2: a book over N+2 pages after a growth change asks the chapters that ca
   );
 });
 
-test("AC2: words a page come from every change between the book's renders, by least squares, not from the last change alone (F3)", () => {
+test("AC8: words a page come from every change between the book's renders, by least squares, not from the last change alone (F3)", () => {
   // The start figure, 580 words for 1 page; then +1,160 words for +2 pages, then +300 words for +1 page (a chapter's last page filled):
   // (580^2 + 1160^2 + 300^2) / (580 + 1160 x 2 + 300) = 553.75. The last change alone says 300
   const perPage = wordsPerPage([
@@ -1070,7 +1070,7 @@ test("AC2: words a page come from every change between the book's renders, by le
   assert.equal(wordsPerPage([{ words: 10000, pages: 30 }]), 580, 'no change yet: the start figure');
 });
 
-test('AC2: one render moves the words a page at most threefold down as well as up (F24)', () => {
+test('AC8: one render moves the words a page at most threefold down as well as up (F24)', () => {
   // +100 words moved +30 pages: (580^2 + 100^2) / (580 + 100 x 30) = 96.8 words a page; at most a third of 580 is 193.33
   const down = wordsPerPage([
     { words: 10000, pages: 30 },
