@@ -8,7 +8,7 @@ import { dir, OFFERED, t, type Key } from '../src/modules/languages/index.ts';
 import { startApp, type Server } from './helpers/server.ts';
 import { launchChrome, type Browser, type Page } from './helpers/chrome.ts';
 import { explore } from './helpers/explore.ts';
-import { KNOWN } from './helpers/conditionals.ts';
+import { KNOWN, READS_AS_ALWAYS_DRAWN, SHOWN_AS, type Say } from './helpers/conditionals.ts';
 import {
   COLLECT_SEEN,
   LATIN_ALLOWED,
@@ -170,25 +170,74 @@ test('AC15: every step of every form is reached, by a button, with a plausible v
 });
 
 test('AC15: every conditional that draws words is reached, and its words were seen in Hindi', { timeout: 900_000 }, async () => {
-  const all = (await everything()).filter((r) => r.lang === 'hi');
-  const text = all.flatMap((r) => r.readings.flatMap((x) => x.seen.map((s) => s.text))).join('\n');
+  const readings = (await everything()).filter((r) => r.lang === 'hi').flatMap((r) => r.readings);
   const entries = KNOWN.flatMap((k) => k.reaches.map((key) => ({ where: `${k.file}: ${k.condition}`, key })));
   /**
-   * Whether a key's Hindi words were seen, a `{name}` in them standing for whatever was filled in (a tier's name, a number, a name typed
-   * as is): each fixed part, in order, anything between. Searched part by part, in one pass: a pattern of lazy wildcards over the whole
-   * drive's text backtracks for hours on a key never seen that starts with a `{name}` (p6-f02-17's "{total} of {done}" order).
+   * The fixed parts of a key's Hindi words, a `{name}` in them standing for whatever was filled in (a tier's name, a number, a name typed
+   * as is). Searched part by part, in order, in one pass, so a key never seen that starts with a `{name}` (p6-f02-17's "{total} of {done}"
+   * order) does not make a pattern of lazy wildcards backtrack for hours.
    */
-  const wasSeen = (key: Key) => {
+  const partsOf = (key: Key) => t(key, 'hi').split(/\{\w+\}/).map((p) => p.trim()).filter(Boolean);
+  const inOrder = (text: string, parts: string[]) => {
     let at = 0;
-    for (const part of t(key, 'hi').split(/\{\w+\}/).filter(Boolean)) {
+    for (const part of parts) {
       const found = text.indexOf(part, at);
       if (found < 0) return false;
       at = found + part.length;
     }
     return true;
   };
+  /** How often the key's words stand on a page: its parts in order, on one line, a filled-in value between them, in the text shown and in the text of a step not shown. */
+  const timesOnPage = (key: Key, seen: Seen[]) => {
+    const parts = partsOf(key).map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const words = new RegExp(parts.join('[^\\n]*?'), 'g');
+    return seen.filter((s) => s.where === 'text' || s.where === 'not shown').reduce((n, s) => n + [...s.text.matchAll(words)].length, 0);
+  };
+  /**
+   * Whether a key's Hindi words were seen on one reading of one page (a drive's reading is one state of one page, not the words of every
+   * page joined). A key whose words read the same as an always-drawn key's is seen only when they stand there more often than that one's.
+   */
+  const wasSeen = (key: Key) =>
+    readings.some((x) =>
+      SHOWN_AS[key] !== undefined
+        ? x.seen.some((s) => (s.where === 'text' || s.where === 'not shown') && SHOWN_AS[key]!((k, p) => t(k, 'hi', p)).test(s.text))
+        : READS_AS_ALWAYS_DRAWN[key] === undefined
+        ? inOrder(x.seen.map((s) => s.text).join('\n'), partsOf(key))
+        : timesOnPage(key, x.seen) > 1,
+    );
   const unseen = entries.filter((e) => !wasSeen(e.key)).map((e) => `${e.where} shows "${e.key}", never seen`);
   assert.deepEqual([...new Set(unseen)], [], 'a conditional the drive does not reach: drive it, or fix test/helpers/explore.ts');
+});
+
+test('AC15: a key listed as reading like an always-drawn key does read like it, in Hindi', () => {
+  for (const [key, always] of Object.entries(READS_AS_ALWAYS_DRAWN) as [Key, Key][]) {
+    const fill = (k: Key) => t(k, 'hi', { min: 24 });
+    assert.equal(fill(key), fill(always), `${key} no longer reads like ${always}: take it off the list`);
+  }
+});
+
+test('AC15: a key whose only fixed part is a short common word is reached only as the page draws it, not by the word in another sentence', () => {
+  const say: Say = (key, params = {}) => t(key, 'hi', params);
+  const drawn: Partial<Record<Key, string[]>> = {
+    'order.part.chapter': ['यह इस चरण पर रुकी: जाँच। जो जाँच पास नहीं हुई: एआई जज। कहाँ: अध्याय 3। हम इसे ठीक करेंगे।'],
+    'order.stage.contents': ['विषय-सूची हो गया'],
+    'order.stage.chapters': ['लिखे गए अध्याय चल रहा है 8 में से 3'],
+    'order.stage.images': ['बनी तस्वीरें आगे 5 में से 0'],
+    'order.stage.checking': ['जाँच आगे'],
+    'order.stage.files': ['फ़ाइल बनना आगे'],
+    'order.stage.ready': ['तैयार आगे'],
+    'order.mark.next': ['जाँच आगे'],
+    'order.mark.done': ['विषय-सूची हो गया'],
+    'order.mark.now': ['लिखे गए अध्याय चल रहा है 8 में से 3'],
+    'order.count': ['लिखे गए अध्याय चल रहा है 8 में से 3', 'बनी तस्वीरें आगे 5 में से 0'],
+  };
+  const elsewhere = ['हर अध्याय में एक सवाल है।', 'अध्याय 3 में', 'कहाँ: हर अध्याय में', 'आपकी किताब तैयार है', 'जो जाँच पास नहीं हुई', 'आगे बढ़ें', 'काम हो गया', 'अभी चल रहा है', '10 में से 4 लोग', 'हर पन्ने पर तस्वीरें', 'फ़ाइल बनना शुरू'];
+  assert.deepEqual(Object.keys(SHOWN_AS).sort(), Object.keys(drawn).sort(), 'a key of SHOWN_AS has no example of how it is drawn here');
+  for (const [key, make] of Object.entries(SHOWN_AS) as [Key, (say: Say) => RegExp][]) {
+    const pattern = make(say);
+    for (const text of drawn[key] ?? []) assert.match(text, pattern, `${key}: the page draws it like "${text}"`);
+    for (const text of elsewhere) assert.doesNotMatch(text, pattern, `${key}: "${text}" is another sentence and must not reach it`);
+  }
 });
 
 /**

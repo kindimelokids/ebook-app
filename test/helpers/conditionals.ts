@@ -101,3 +101,49 @@ export const KNOWN: { file: string; condition: string; reaches: Key[] }[] = [
     reaches: ['order.failed.title', 'order.failed.kind.check', 'order.failed.stage', 'order.failed.check', 'order.check.judge', 'order.failed.part', 'order.part.chapter', 'order.failed.note'],
   },
 ];
+
+/**
+ * A key whose words, filled in, read the same as the words of a key the page always draws: the page-count message "At least {min} pages."
+ * for a count below 24 and no tier is the hint under the box ("At least 24 pages."). The words alone prove nothing for the first, so the
+ * check counts them: they must stand on a page one time more than the always-drawn key draws them (once).
+ */
+export const READS_AS_ALWAYS_DRAWN: Partial<Record<Key, Key>> = { 'form.error.pages.min': 'form.pages.hint' };
+
+/** The words of a key in Hindi, `{name}`s filled in from `params`. */
+export type Say = (key: Key, params?: Record<string, string | number>) => string;
+
+/** A number the page fills in (a chapter, a count): digits. */
+const NUMBER = '\\d+';
+const escapeText = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** A key's words as a pattern: the fixed parts as they are, each `{name}` filled in by a number. */
+const shaped = (text: string) => text.split(/(\{\w+\})/).map((p) => (/^\{\w+\}$/.test(p) ? NUMBER : escapeText(p))).join('');
+/** White space on one line: the page puts a space between a stage and its mark, never a new line. */
+const GAP = '[^\\S\\n]+';
+const STAGES = ['contents', 'chapters', 'images', 'checking', 'files', 'ready'] as const;
+const MARKS = ['done', 'now', 'next'] as const;
+
+/**
+ * Keys whose only fixed part is one short common word ("अध्याय", "जाँच", "तैयार", "आगे"): another sentence on the page holds the
+ * word, so the words alone prove nothing about the conditional that draws them. Each has the shape the page gives it, as a pattern
+ * over one line of the text shown (`say` fills the Hindi words in): the part as the failed order's sentence draws it (`order.failed.part`
+ * with a chapter number after the word), a stage and its mark as one row of the list, a count after the mark, as the row shows it.
+ */
+export const SHOWN_AS: Partial<Record<Key, (say: Say) => RegExp>> = {
+  'order.part.chapter': (say) => new RegExp(shaped(say('order.failed.part', { part: say('order.part.chapter', { n: '{n}' }) }))),
+  ...Object.fromEntries(
+    STAGES.map((stage) => [
+      `order.stage.${stage}`,
+      (say: Say) =>
+        new RegExp(`${escapeText(say(`order.stage.${stage}` as Key))}${GAP}(?:${MARKS.map((m) => escapeText(say(`order.mark.${m}` as Key))).join('|')})`),
+    ]),
+  ),
+  ...Object.fromEntries(
+    MARKS.map((mark) => [
+      `order.mark.${mark}`,
+      (say: Say) =>
+        new RegExp(`(?:${STAGES.map((s) => escapeText(say(`order.stage.${s}` as Key))).join('|')})${GAP}${escapeText(say(`order.mark.${mark}` as Key))}`),
+    ]),
+  ),
+  'order.count': (say) =>
+    new RegExp(`(?:${MARKS.map((m) => escapeText(say(`order.mark.${m}` as Key))).join('|')})${GAP}${shaped(say('order.count', { total: '{n}', done: '{n}' }))}`),
+};

@@ -1,10 +1,10 @@
 import { schemaProblem, schemaProblems } from './schema-check.ts';
 import bookSchemaFile from './book-schema.json' with { type: 'json' };
-import type { BookType, Problem, SectionList, ValidateResult } from './types.ts';
+import type { CaseHeadingSet, Problem, SectionList, SectionsType, ValidateResult } from './types.ts';
 
 export { versionTime } from './version-time.ts';
 export { schemaProblem, schemaProblems, strictSchema, unsupportedKeyword } from './schema-check.ts';
-export type { BookContent, BookType, JsonSchema, Kind, Part, PartRef, Problem, Profile, ProfileType, SectionList, ValidateResult } from './types.ts';
+export type { BookContent, BookType, CaseHeadingSet, SectionsType, JsonSchema, Kind, Part, PartRef, Problem, Profile, ProfileType, SectionList, ValidateResult } from './types.ts';
 
 type Json = Record<string, any>;
 
@@ -14,12 +14,31 @@ export const bookSchema: Readonly<Json> = bookSchemaFile;
 /** One version's content alone is checked against `#/$defs/BookContent`, with the schema's `$defs` beside it so `$ref` still resolves. */
 const contentSchema: Json = { $ref: '#/$defs/BookContent', $defs: bookSchema.$defs };
 
-/** A unit's parts in the order the book shows them (feature-05 §B for a Course chapter: opener, sections, summary, extras). */
-const SECTIONS: Record<BookType, SectionList> = {
+/**
+ * A chapter's parts in the order the book shows them: a Course chapter's (feature-05 §B: opener, sections, summary, extras), and a case
+ * book's (§C, AC11: its title in a bar on the first case page, its cases, then its extras).
+ */
+const SECTIONS: Record<SectionsType, SectionList> = {
   course: ['title', 'intro', 'openerImage', 'sections', 'summary', 'extras'],
+  'reference-case-book': ['titleBar', 'cases', 'extras'],
 };
 
-export const sectionsOf = (type: BookType): SectionList => SECTIONS[type];
+export const sectionsOf = (type: SectionsType): SectionList => SECTIONS[type];
+
+/**
+ * A case's seven parts, by its book's heading set, in the order the case page shows them (feature-05 AC13): medical Complaints, Diagnosis,
+ * Investigations, Treatment, Advice, Follow-up, Complications; general Situation, What it is, How to check, What to do, Advice, When to
+ * review, What can go wrong. `CaseBody`'s `parts` holds them in this order; the heading words are the template's, in the book's language.
+ */
+const CASE_PARTS: Record<CaseHeadingSet, SectionList> = {
+  medical: ['complaints', 'diagnosis', 'investigations', 'treatment', 'advice', 'followUp', 'complications'],
+  general: ['situation', 'whatItIs', 'howToCheck', 'whatToDo', 'advice', 'whenToReview', 'whatCanGoWrong'],
+};
+
+export const casePartsOf = (set: CaseHeadingSet): SectionList => CASE_PARTS[set];
+
+/** A case in the order its page shows it (feature-05 AC12): its title, its photo, then the set's seven parts. */
+export const caseSectionsOf = (set: CaseHeadingSet): SectionList => ['title', 'photo', ...CASE_PARTS[set]];
 
 /** Every file has N to N+2 pages (feature-05 AC2). */
 export const pageRange = (pagesOrdered: number): [number, number] => [pagesOrdered, pagesOrdered + 2];

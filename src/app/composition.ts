@@ -90,9 +90,10 @@ const inTheWorker = (): never => {
  * `fetch` is the text AI's, for a test. `stop()` lets go of the jobs instance.
  */
 export async function composeFor(env: Env, { fetch }: Pick<AiTextOptions, 'fetch'> = {}): Promise<Composition> {
+  const ai = makeAi(env, { fetch });
   const catalog = createCatalog({ now: Date.now });
   if (env.APP_MODE === 'local') await catalog.seedLocal();
-  const contentPolicy = createContentPolicy({ ai: makeAi(env, { fetch }), now: Date.now });
+  const contentPolicy = createContentPolicy({ ai, now: Date.now });
   const jobs = createJobs({ now: Date.now, role: 'web' });
   let generation: Awaited<ReturnType<typeof createGeneration>>;
   try {
@@ -119,7 +120,8 @@ export async function composeFor(env: Env, { fetch }: Pick<AiTextOptions, 'fetch
 /**
  * What a route needs from the modules, built once per process: the database connected from `DATABASE_URL` (start-up made its tables
  * and left its address in the environment; a route's bundle has its own `db`, which this connects), then `composeFor` the process's own
- * settings. A failure is not kept: the next request tries again.
+ * settings. A failure is not kept: the next request tries again, and says the same thing: the connection is the process's, made once
+ * (`connectDatabase`), so a build that fails after it leaves nothing for the next try to trip on.
  */
 export function composition(): Promise<Composition> {
   if (mine && !kept.has(mine)) {
@@ -146,9 +148,12 @@ export function composition(): Promise<Composition> {
   return composed;
 }
 
-/** The refused-topics list in `lang`, from `content-policy`; `app` reads no `policy_` table itself. */
+/**
+ * The refused-topics list in `lang`, from `content-policy`; `app` reads no `policy_` table itself. It needs the database alone, not the
+ * composition: a deploy missing an AI setting still serves the list, and the composition's own error stays the one its routes report.
+ */
 export async function refusedTopicsIn(lang: Lang) {
-  await composition();
+  connectDatabase();
   const list = await refusedTopics(lang);
   if ('error' in list) throw new Error(`the refused-topics list was refused for "${lang}": ${list.error}`);
   return list;
