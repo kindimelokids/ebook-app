@@ -1,4 +1,5 @@
 import type { Profile } from '../book-model/index.ts';
+import { CODE_WORDS } from './code-words.ts';
 import { languageName } from './prompts/shared.ts';
 
 /** How far from a target word count a part may be and still count as met, as a share of the target. */
@@ -27,10 +28,25 @@ const LETTER = /\p{L}/u;
 /** Text between “ ” is a quotation. A quote is masked within its own text; an opener with no closer in that text masks nothing. */
 const withoutQuotes = (text: string): string => text.replace(/“[^”]*”/gu, ' ');
 
-/** A function call in a formula, from `=` to its closing bracket: three plain words in a row inside it make it prose, not arguments. */
-const PROSE = /[A-Za-z]{2,}\s+[A-Za-z]{2,}\s+[A-Za-z]{2,}/u;
+/** A word of prose: two letters or more, and not one letter said again and again as a date or time format code is (`dd`, `mmm`, `yyyy`, `hh`). */
+const isProseWord = (word: string): boolean => word.length >= 2 && !/^(.)\1+$/iu.test(word);
+
+/** Three prose words in a row, with only white space between them: what is written inside the brackets is prose, not arguments. */
+const holdsProse = (call: string): boolean => {
+  const parts = call.split(/([A-Za-z]+)/u); // separator, word, separator, word, ...
+  let run = 0;
+  for (let i = 1; i < parts.length; i += 2) {
+    run = isProseWord(parts[i]) ? (run > 0 && /^\s+$/u.test(parts[i - 1]) ? run + 1 : 1) : 0;
+    if (run >= 3) return true;
+  }
+  return false;
+};
+
+/** A function call in a formula, from `=` to its closing bracket, is left out; one that holds prose keeps the prose counted. */
 const withoutFormulas = (text: string): string =>
-  text.replace(/=[A-Za-z][\w.]*\((?:[^()]|\([^()]*\))*\)|=\S+/gu, (found) => (found.includes('(') && found.endsWith(')') && PROSE.test(found) ? found.replace(/^=[A-Za-z][\w.]*/u, ' ') : ' '));
+  text.replace(/=[A-Za-z][\w.]*\((?:[^()]|\([^()]*\))*\)|=\S+/gu, (found) =>
+    found.includes('(') && found.endsWith(')') && holdsProse(found.slice(found.indexOf('('))) ? found.replace(/^=[A-Za-z][\w.]*/u, ' ') : ' ',
+  );
 
 /**
  * What is left out of the count as not Hindi, apart from ALL-CAPS words: Latin text in round brackets right after Devanagari, at most
@@ -39,25 +55,30 @@ const withoutFormulas = (text: string): string =>
 const withoutCode = (text: string): string =>
   withoutFormulas(text.replace(/(?<=\p{Script=Devanagari}\s*)\([^()\p{Script=Devanagari}]{0,58}\)/gu, ' ')).replace(/#[A-Z0-9/!?]+/gu, ' ');
 
-/** An ALL-CAPS function name is left out; a run of three or more ALL-CAPS words in a row is an English phrase ("GUIDE FOR BEGINNERS") and stays. */
-const withoutFunctionNames = (text: string): string =>
-  text.replace(/\b[A-Z][A-Z0-9_.]+\b(?:[ \t]+\b[A-Z][A-Z0-9_.]+\b)*/gu, (run) => (run.split(/\s+/).length >= 3 ? run : ' '));
+/**
+ * An ALL-CAPS word of two characters or more is left out when it is code: a function name or a key (`VLOOKUP`, `IF AND OR`,
+ * `CTRL SHIFT ENTER`, from `CODE_WORDS`), or code by its shape: a digit, a dot or an underscore in it (`A1`, `F4`, `STDEV.S`), or a
+ * bracket right after it (`SUM(`). Any other ALL-CAPS word is English in capitals and is counted, wherever it stands and whatever
+ * stands between it and the next one (`अध्याय 1: GETTING STARTED`, `एक्सेल: A TO Z GUIDE`, `एक्सेल MADE EASY`).
+ */
+const withoutCodeWords = (text: string): string =>
+  text.replace(/\b[A-Z][A-Z0-9_.]+\b/gu, (word, at: number) => (CODE_WORDS.has(word) || /[0-9_.]/u.test(word) || text[at + word.length] === '(' ? ' ' : word));
 
 const hasLetter = (text: string): boolean => LETTER.test(text);
 
 /**
- * The text of one text that counts. Quotes are left out, but a text with no letters outside them is quoted English (or Hindi) and
- * counts whole: only a quotation inside written text is allowed, not a text that is nothing else. The same holds for ALL-CAPS: a text
- * whose only letters are ALL-CAPS words is English in capitals and counts whole, where a function name beside Hindi is left out.
- * A text with no letters at all after the formulas and errors went (a formula alone) counts for nothing.
+ * The text of one text that counts. Two rules leave words out, and neither may leave English uncounted:
+ * - Quotes are left out, but only from written text around them: when nothing but code is left outside the quotes, the whole text
+ *   counts, quotes included. So `“GETTING STARTED”` is counted as English, and `VLOOKUP: “खोजो और लाओ”` is judged by its Hindi.
+ * - ALL-CAPS words are left out only when they are code (`withoutCodeWords`); ALL-CAPS English is never left out.
+ * The two cannot be told apart by shape (`IF AND OR फ़ंक्शन` is code, `एक्सेल MADE EASY` is English, both one Hindi word and short
+ * capitals), so the line is drawn by name. A text of nothing but code (a formula alone, `VLOOKUP` alone) counts for nothing.
  */
 const counted = (text: string): string => {
   const unquoted = withoutQuotes(text);
   for (const basis of unquoted === text ? [text] : [unquoted, text]) {
-    const code = withoutCode(basis);
-    const written = withoutFunctionNames(code);
+    const written = withoutCodeWords(withoutCode(basis));
     if (hasLetter(written)) return written;
-    if (hasLetter(code)) return code;
   }
   return '';
 };
@@ -66,8 +87,8 @@ const counted = (text: string): string => {
  * A Devanagari book must be written in Devanagari: each group of texts (`groups` name them: "title", "extras.mcqs", ...)
  * is at least half Devanagari letters, out of all its letters. Only letters count: vowel signs, virama, anusvara and digits do not,
  * on either side. Left out of the count, per text: “quoted” text (curly quotes only, each text alone, so an opener with no closer masks
- * nothing; a text that is quoted from end to end counts whole), short Latin text in brackets after Devanagari, and code-like tokens
- * (`=VLOOKUP(...)`, `#N/A`, a lone or paired `IFERROR`; a text of nothing else, or three ALL-CAPS words in a row, counts whole). A group written in English is not allowed. Each group is judged alone, so English extras are not hidden by a Hindi body.
+ * nothing; a text with nothing but code outside its quotes counts whole), short Latin text in brackets after Devanagari, and code-like tokens
+ * (`=VLOOKUP(...)`, `#N/A`, a function name or key such as `IFERROR` or `CTRL`; ALL-CAPS English is counted). A group written in English is not allowed. Each group is judged alone, so English extras are not hidden by a Hindi body.
  */
 export function languageProblem(profile: Profile, groups: Record<string, string[]>): string | null {
   const pattern = SCRIPT_PATTERNS[profile.language.script];
