@@ -111,5 +111,5 @@ node --import ./test/helpers/tsx-register.ts --test --test-concurrency=1 'tests/
 ```
 
 ADR 0010 Decision 4's command. Needs a local Postgres 17: `test/helpers/pg.ts` starts one embedded cluster per run
-(the `embedded-postgres` package), one database per file. About 80 s while the suite fails; longer once refunds run.
+(the `embedded-postgres` package), one database per file. About 2 minutes while the suite fails; longer once refunds run.
 No key, no network, no paid call.
