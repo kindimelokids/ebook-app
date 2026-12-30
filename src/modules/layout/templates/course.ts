@@ -1,7 +1,7 @@
 import { OFFERED, t, type Key } from '../../languages/index.ts';
 import type { BookContent } from '../../book-model/index.ts';
 import { colours, fontsFor, frames, page, px, spacingMm, stylesFor } from '../themes/course.ts';
-import type { ContentsEntry, Extra, ImageElement, Part, PlaceRef, RenderInput, Run, Section, StyleName, WorksheetItem } from '../types.ts';
+import type { ContentsEntry, DisclaimerWording, Extra, ImageElement, Part, PlaceRef, RenderInput, Run, Section, StyleName, WorksheetItem } from '../types.ts';
 
 type Json = Record<string, any>;
 type Pictures = ReadonlyMap<string, Uint8Array>;
@@ -9,13 +9,14 @@ type Pictures = ReadonlyMap<string, Uint8Array>;
 /** The order a chapter's extras follow it in (feature-05 AC18). */
 const EXTRAS_ORDER = ['tips', 'worksheet', 'mcqs', 'qna', 'checklist'] as const;
 const OPTION_KEYS: Key[] = ['book.option.1', 'book.option.2', 'book.option.3', 'book.option.4'];
+/** The order the disclaimer page sets its wordings in, whatever order the content holds them in (feature-04 AC26). */
+const DISCLAIMER_ORDER: readonly DisclaimerWording['kind'][] = ['medical', 'legal', 'financial'];
 
 /**
  * Lays a Course / workbook book out by its template (feature-05 §A, §B, §F, §G; `style-spec.md`). The content is taken as valid:
  * `book-model.validate` is what checks it.
  */
 export function composeCourse(content: BookContent, format: 'screen', pictures: Pictures): RenderInput {
-  if (content.disclaimerPage !== null) throw new Error('the Course template does not lay out the disclaimer page yet (p6-f04-02)');
   const { code, script, direction: dir } = content.profile.language;
   const lang = OFFERED.find((l) => l === code);
 
@@ -147,6 +148,21 @@ export function composeCourse(content: BookContent, format: 'screen', pictures: 
           })),
         };
 
+  // The disclaimer page, when the book has one: each wording's heading and paragraphs, as stored, in the book's language (AC8).
+  const disclaimerPage = content.disclaimerPage as { wordings: Json[] } | null;
+  const disclaimer: Extract<Part, { kind: 'disclaimer' }> | null =
+    disclaimerPage === null
+      ? null
+      : {
+          kind: 'disclaimer',
+          folio: false,
+          wordings: DISCLAIMER_ORDER.flatMap((kind) => disclaimerPage.wordings.filter((w) => w.kind === kind)).map((w) => ({
+            kind: w.kind,
+            heading: run(w.heading, 'sectionHeading'),
+            paragraphs: (w.paragraphs as string[]).map((p) => run(p, 'body')),
+          })),
+        };
+
   const entries: ContentsEntry[] = chapters.flatMap((chapter) => [
     { level: 'chapter' as const, number: String(chapter.number), text: run(chapter.title.text, 'contentsChapter'), target: chapter.id },
     ...chapter.sections.map((s) => ({ level: 'section' as const, number: s.number, text: run(s.heading.text, 'contentsSection'), target: s.id })),
@@ -157,6 +173,7 @@ export function composeCourse(content: BookContent, format: 'screen', pictures: 
     { kind: 'cover', folio: false, title: run(cover.title, 'coverTitle'), subtitle: subtitle('coverSubtitle'), author: run(cover.author, 'coverAuthor'), image: image('cover', cover.image.asset) },
     { kind: 'title-page', folio: false, title: run(cover.title, 'titlePageTitle'), subtitle: subtitle('titlePageSubtitle'), author: run(cover.author, 'titlePageAuthor') },
     { kind: 'copyright', folio: false, line: fixed('book.copyright', 'copyright', { year: content.copyrightPage.year, author: cover.author }), title: run(cover.title, 'copyright') },
+    ...(disclaimer ? [disclaimer] : []),
     { kind: 'contents', folio: false, title: fixed('book.contents', 'contentsTitle'), entries },
     ...chapters,
     ...(answerKey ? [answerKey] : []),
