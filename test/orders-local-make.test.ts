@@ -766,19 +766,49 @@ test('m1 AC1: the order page asks for the order as its user\'s, and compares not
   assert.doesNotMatch(source, /view\.userId/);
 });
 
-test('m1 AC2: the web\'s composition hands out start and status of generation only, and no web process runs an attempt', { timeout: 60_000 }, async () => {
+/**
+ * How long a runner of the queue has to take an entry up: three of the `jobs` adapter's polls (`pollingIntervalSeconds ?? 2`, the web's
+ * composition passes none), so a runner that polls takes it up within the wait, as the worker below shows on the same entry.
+ */
+const RUNNER_WAIT_MS = 3 * 2_000;
+
+test('m1 AC2, m2 AC2: the web\'s composition hands out start and status of generation only, and no web process runs an attempt in the time a runner takes one up', { timeout: 120_000 }, async () => {
   const { composeFor } = await import('../src/app/composition.ts');
   const web = await composeFor({ APP_MODE: 'local' });
+  /**
+   * The states of the queue's entries: `created` until a runner takes one up. An attempt's row says nothing here: `start` records
+   * attempt 1, and an attempt that crashes on a part (each of the web's parts throws) leaves it with no failure.
+   */
+  const entryStates = async () => (await query(`select state from pgboss.job where name = 'generation.attempts'`)).map((r) => r.state);
+  let worker: Jobs | null = null;
   try {
     assert.deepEqual(Object.keys(web.generation).sort(), ['start', 'status'], 'the web has more of generation than start and status');
     const jobId = await web.generation.start(
       { owner: 'orders', ownerRef: 'o-1', userId: USER, bookId: 'b-1', profile: {} as generationModule.JobSpec['profile'], imageCount: 5, chapterCap: 7, presetId: null, author: 'Maya Rao' },
       { maxAttempts: 1, lateAt: new Date(Date.now() + 30 * MINUTE), endAt: new Date(Date.now() + 24 * 60 * MINUTE) },
     );
-    await new Promise((r) => setTimeout(r, 1500));
+    await new Promise((r) => setTimeout(r, RUNNER_WAIT_MS));
     assert.equal((await web.generation.status(jobId))?.state, 'running', 'the web ran the entry and ended the job');
-    assert.equal(await count('generation_attempts', 'job_id::text = $1 and failure is not null', [jobId]), 0, 'the web ran an attempt');
+    assert.deepEqual(await entryStates(), ['created'], 'the web took up the queue entry: it ran an attempt');
+    // The wait is long enough: a runner that does run the queue (the worker, on the same throwing parts) takes the entry up within it.
+    worker = createJobs({ now: Date.now, role: 'worker' });
+    await generationModule.createGeneration({
+      now: Date.now,
+      jobs: worker,
+      writer: { outline: noAttempt, writePart: noAttempt },
+      images: { styleGuide: noAttempt, make: noAttempt },
+      layout: { imagePlaces: noAttempt },
+      render: noAttempt,
+      validator: { judge: noAttempt },
+      freeChecks: noAttempt,
+    });
+    await worker.start();
+    const until = Date.now() + RUNNER_WAIT_MS;
+    const untouched = async () => JSON.stringify(await entryStates()) === '["created"]';
+    while ((await untouched()) && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+    assert.ok(!(await untouched()), `a worker did not take the entry up within ${RUNNER_WAIT_MS} ms: the wait above proves nothing`);
   } finally {
+    await worker?.stop();
     await web.stop();
   }
 });
