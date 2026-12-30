@@ -20,8 +20,6 @@ const HEARTBEAT_SECONDS = 10;
 /** With the heartbeat, bound the restart of a killed worker at 22 s (ADR 0002 Decision 4). */
 const SUPERVISION_SECONDS = 10;
 const STOP_TIMEOUT_MS = 5_000;
-/** A backfill pass is repeated only when pg-boss moved an entry under it; more than this means something keeps moving them. */
-const BACKFILL_PASSES = 5;
 
 type Definition = QueueSettings & { name: string; owner: string; handler: (payload: any) => Promise<void> };
 
@@ -91,17 +89,26 @@ export function createPgBossJobs({ now, role, pollingIntervalSeconds, retryDelay
   }
 
   /**
-   * Gives every entry of the queue that has not ended the queue's dead letter. pg-boss moves an entry to `retry` by deleting
-   * its row and inserting it again under the same id, copying the dead letter: an UPDATE that waited on the deleted row
-   * skips it and cannot see the new one. A later statement sees it, so the pass is repeated until a check finds none left.
+   * Gives every entry of the queue that has not ended the queue's dead letter, called once the queue row reads it.
+   *
+   * Under a lock on the queue's job table that no other write to it can share (owner-delegated 2026-12-30: recommended
+   * option). pg-boss's insert copies the queue's dead letter when its statement runs. A write that names the queue's table
+   * locks it before that, so the lock waits for every such transaction that wrote an entry under the old dead letter: an
+   * enqueue in a caller's transaction left open across the start, or a move to `retry`, which deletes the row and inserts it
+   * again under the same id. Once granted, the UPDATE sees all of them, and such a write after it reads the new dead letter.
+   *
+   * Not covered: an insert through the parent `pgboss.job` locks the queue's table only when it routes the row, after its
+   * snapshot, so it can still carry the old dead letter. pg-boss inserts so in `sendScheduledJobs` (here only `jobs.lost`,
+   * always at `jobs.giveup`) and in the dead letter's copy (into `jobs.giveup`, whose dead letter is always null). A new
+   * parent-routed insert into a queue whose dead letter changes needs its own guard.
    */
   async function backfillDeadLetter(name: string, deadLetter: string | null): Promise<void> {
-    const behind = `where name = $1 and state in ('created', 'retry', 'active') and dead_letter is distinct from $2`;
-    for (let pass = 1; ; pass++) {
-      await query(`update pgboss.job set dead_letter = $2 ${behind}`, [name, deadLetter]);
-      if (!(await query(`select 1 from pgboss.job ${behind} limit 1`, [name, deadLetter])).length) return;
-      if (pass === BACKFILL_PASSES) throw new Error(`jobs: entries of queue ${name} still name another dead letter after ${pass} passes; the next start tries again`);
-    }
+    await tx(async () => {
+      const [queue] = await query('select table_name from pgboss.queue where name = $1', [name]);
+      const table = `pgboss."${String(queue.table_name).replaceAll('"', '""')}"`;
+      await query(`lock table ${table} in share row exclusive mode`);
+      await query(`update ${table} set dead_letter = $2 where name = $1 and state in ('created', 'retry', 'active') and dead_letter is distinct from $2`, [name, deadLetter]);
+    });
   }
 
   /** Tells the owner, once per key in this process, through the alert the caller gave; with none, the log is the only trace. A failing alert never stops the retries. */

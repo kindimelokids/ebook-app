@@ -335,8 +335,7 @@ test('an entry pg-boss moves to retry while the backfill waits on its row still 
   await second.defineQueue(name, 'x', noop, { retryLimit: 3, retryDelaySeconds: 1, concurrency: 1 });
   const starting = second.start();
   try {
-    await until('the backfill waits on the moved row', async () =>
-      (await db.query(`select 1 from pg_stat_activity where pid <> pg_backend_pid() and wait_event_type = 'Lock' and query like 'update pgboss.job set dead_letter%'`)).length > 0);
+    await until('the backfill waits on the moved row', backfillWaits);
   } finally {
     release();
     await move;
@@ -344,6 +343,59 @@ test('an entry pg-boss moves to retry while the backfill waits on its row still 
   }
   const [entry] = await db.query('select state, dead_letter from pgboss.job where id = $1', [id]);
   assert.deepEqual([entry.state, entry.dead_letter], ['retry', 'jobs.giveup']);
+  await db.query('delete from pgboss.job where name = $1', [name]);
+});
+
+/** Whether another connection's backfill statement waits on a lock: its UPDATE on a row, or the lock it takes on the queue's table first. */
+const backfillWaits = async () =>
+  (await db.query(
+    `select 1 from pg_stat_activity where pid <> pg_backend_pid() and wait_event_type = 'Lock' and (query like 'update pgboss.%set dead_letter%' or query like 'lock table pgboss.%')`,
+  )).length > 0;
+
+// m5 (finding 1 of m4 round 1): pg-boss's insert copies the queue's dead letter when its statement runs. A caller's transaction
+// that enqueued before the start's `updateQueue` committed, and commits after the backfill, holds an entry the backfill could not
+// see. The test holds that transaction open until the start has either finished or is seen waiting on it, so the race is taken
+// every run.
+test('an entry enqueued in a transaction left open across the start that changes its dead letter still gets it', async () => {
+  const name = qname();
+  const first = await make();
+  await first.defineQueue(name, 'x', noop, { retryLimit: 3, retryDelaySeconds: 1, concurrency: 1 });
+  await first.start();
+  // The caller: a web instance, started before the queue's dead letter is taken away, so the change is the worker's start below.
+  const web = await make({ role: 'web' });
+  await web.start();
+  await db.query('update pgboss.queue set dead_letter = null where name = $1', [name]);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let enqueued!: (entry: { id: string; dead_letter: string | null }) => void;
+  const isEnqueued = new Promise<{ id: string; dead_letter: string | null }>((resolve) => { enqueued = resolve; });
+  const caller = db.tx(async () => {
+    await web.enqueue(name, { k: 'open' }, { runAt: new Date(Date.now() + 3_600_000) });
+    const [entry] = await db.query(`select id, dead_letter from pgboss.job where name = $1 and data->>'k' = 'open'`, [name]);
+    enqueued({ id: String(entry.id), dead_letter: entry.dead_letter as string | null });
+    await gate;
+  });
+  const entry = await Promise.race([isEnqueued, caller.then(() => assert.fail('the caller ended before it enqueued'))]);
+  const id = entry.id;
+  if (entry.dead_letter !== null) {
+    release();
+    assert.fail('the setup did not make an entry with no dead letter');
+  }
+  // Not `make()`: the web instance's open transaction belongs to this start's race, so it is not stopped first.
+  const second = createJobs({ now: Date.now, role: 'worker', pollingIntervalSeconds: 0.5 });
+  started.push(second);
+  await second.defineQueue(name, 'x', noop, { retryLimit: 3, retryDelaySeconds: 1, concurrency: 1 });
+  let done = false;
+  const starting = second.start().finally(() => { done = true; });
+  try {
+    await until('the start finished, or its backfill waits on the open transaction', async () => done || (await backfillWaits()));
+  } finally {
+    release();
+    await caller;
+    await starting;
+  }
+  assert.equal((await row(name)).dead_letter, 'jobs.giveup');
+  assert.equal(await deadLetterOf(id), 'jobs.giveup', 'the entry committed after the backfill kept no dead letter');
   await db.query('delete from pgboss.job where name = $1', [name]);
 });
 
