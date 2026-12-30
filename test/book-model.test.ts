@@ -134,6 +134,33 @@ test('AC1: versionTime throws on a non-finite time', () => {
   for (const bad of [NaN, Infinity, -Infinity]) assert.throws(() => versionTime(bad));
 });
 
+test('AC1: versionTime throws a RangeError for a time whose local year is outside 0000-9999', () => {
+  for (const bad of [1e15, Date.parse('9999-12-31T18:30:00Z'), -62198755200000, Date.now() * 1000, -62167239000001]) {
+    assert.throws(() => versionTime(bad), RangeError, `ms ${bad}`);
+  }
+});
+
+test('AC1: versionTime writes the first and last local instants of years 0000 and 9999', () => {
+  assert.equal(versionTime(-62167239000000), '0000-01-01T00:00:00+05:30');
+  assert.equal(versionTime(Date.parse('9999-12-31T18:29:59.999Z')), '9999-12-31T23:59:59.999+05:30');
+});
+
+test('AC2: versionTime keeps a fraction under 100 ms as three digits, the same instant', () => {
+  for (const [iso, fraction] of [['2026-12-31T19:00:00.005Z', '.005'], ['2026-12-31T19:00:00.050Z', '.050'], ['2026-12-31T19:00:00.099Z', '.099'], ['2026-12-31T19:00:00.001Z', '.001']]) {
+    const ms = Date.parse(iso);
+    const text = versionTime(ms);
+    assert.equal(text, `2027-01-01T00:30:00${fraction}+05:30`);
+    assert.equal(Date.parse(text), ms);
+  }
+});
+
+test('AC3: versionTime floors a sub-millisecond part, the way a Date keeps whole milliseconds', () => {
+  assert.equal(versionTime(0.5), '1970-01-01T05:30:00+05:30');
+  assert.equal(versionTime(1767205800000.7), '2026-01-01T00:00:00+05:30');
+  assert.equal(Date.parse(versionTime(1767205800000.7)), 1767205800000);
+  assert.equal(versionTime(-0.5), '1970-01-01T05:29:59.999+05:30');
+});
+
 test('AC2: the year rule passes for the local year across 18:30 UTC on 31 December', () => {
   const check = (iso: string, year: number) => {
     const content = sampleContent('en');
