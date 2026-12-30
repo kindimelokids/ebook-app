@@ -1,11 +1,11 @@
-import { test, after } from 'node:test';
+import { test, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { launchChrome, type Browser } from './helpers/chrome.ts';
+import { launchChrome, removeProfile, type Browser } from './helpers/chrome.ts';
 
 // bug-test-chrome-close-hang: close() must return in bounded time, signal only the Chrome it spawned,
 // and leave nothing that keeps the test process alive. Every process here is a fake Chrome this file starts.
@@ -138,4 +138,61 @@ console.log('closed');`;
   assert.match(out, /closed/);
   const helper = fake.pid('helper')!;
   assert.ok(alive(helper), 'close() stopped a process the helper did not spawn');
+});
+
+// bug-chrome-profile-rm-enotempty: Chrome may still be writing into its profile while it is removed.
+const enotempty = () => Object.assign(new Error("ENOTEMPTY, Directory not empty: '/tmp/ebook-chrome-x'"), { code: 'ENOTEMPTY' });
+
+test('AC1, AC2: a profile removal that fails with ENOTEMPTY at first is retried until it succeeds', async () => {
+  let calls = 0;
+  await removeProfile('/tmp/ebook-chrome-x', () => {
+    if (++calls < 3) throw enotempty();
+  }, 1);
+  assert.equal(calls, 3);
+});
+
+test('AC1: a profile still not removable after the retries does not throw', async () => {
+  let calls = 0;
+  await removeProfile('/tmp/ebook-chrome-x', () => {
+    calls++;
+    throw enotempty();
+  }, 1);
+  assert.ok(calls > 1, 'the removal was not retried');
+});
+
+test('L1: close() removes the profile through removeProfile, so a failing first removal is retried', async () => {
+  const fake = fakeChrome();
+  const saved = process.env.CHROME_PATH;
+  process.env.CHROME_PATH = fake.path;
+  const removed: string[] = [];
+  let browser: Browser;
+  try {
+    browser = await launchChrome({
+      rm: (path) => {
+        removed.push(path);
+        if (removed.length < 2) throw enotempty();
+        rmSync(path, { recursive: true, force: true });
+      },
+    });
+  } finally {
+    if (saved === undefined) delete process.env.CHROME_PATH;
+    else process.env.CHROME_PATH = saved;
+  }
+  assert.equal(await within(browser.close(), BOUND_MS), 'done');
+  assert.equal(removed.length, 2, 'close() did not retry the removal through removeProfile');
+});
+
+test('L2: when the attempts run out, one warning names the profile and the last error code, and nothing throws', async () => {
+  const warnings: string[] = [];
+  const warn = mock.method(console, 'warn', (...a: unknown[]) => void warnings.push(a.join(' ')));
+  try {
+    await removeProfile('/tmp/ebook-chrome-x', () => {
+      throw enotempty();
+    }, 1, 3);
+  } finally {
+    warn.mock.restore();
+  }
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /\/tmp\/ebook-chrome-x/);
+  assert.match(warnings[0], /ENOTEMPTY/);
 });
