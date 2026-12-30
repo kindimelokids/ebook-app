@@ -1,0 +1,115 @@
+# VERIFY — f09 refunds (p6-f09-01)
+
+Failing tests, written before `billing`'s refunds exist. They make `p6-f09-03`, `p6-f09-04` and `p6-f09-05` pass
+"unchanged" (their AC1). The interfaces are `plans/feature-09-payments.md` §Billing interface, `module-map.md` rows
+`jobs` and `billing`, and `architecture/provider-calls.md`. What those leave open is chosen once, in §Settled
+interfaces, and lives in `support.ts`. The fake provider only: no key, no network, no real money.
+
+## INDEX
+1. [Fixtures](#fixtures)
+2. [Invariants](#invariants)
+3. [Output contract](#output-contract)
+4. [Settled interfaces](#settled-interfaces) — the fake's refund surface, the schedule slot, the alert words key
+5. [Which test is whose](#which-test-is-whose)
+6. [Run](#run)
+
+## Fixtures
+
+- **Payments**: per-book payments taken with `billing.pay` on seed prices (Basic Rs 23 = 2300 paise, $0.96 = 96
+  cents) and captured through the fake's signed `completed` event; then `unclaimed`, `delivered` (claimed) or
+  `captured` (a capture for another amount, held). Never captured: `created`, `failed`. Unknown ids: one nobody
+  issued, Devanagari, 10,000 characters.
+- **Provider answers**: every row of provider-calls.md §What each provider answer does, word for word (`support.ts`
+  `TEXT`, `OWN_FAULTS`, `OWNER_FAULTS`), the 6-month 400 included; timeouts with and without the refund landing; 500,
+  502, 503, the 409 "still in progress"; "duplicate receipt" with ours pending, processed or failed; "fully refunded"
+  by us or by the dashboard; a USD payment refused for its PayPal balance, and any other USD text.
+- **Ugly answers**: an empty description, a Devanagari one, 5,000 characters, a 422, a text Razorpay never published.
+- **Ugly receipts at the provider**: `rf-<id>-10` after `rf-<id>-9` (numeric, not lexical), a gap (`-5` → `-6`),
+  `rf-<id>-1x`, `rf-<id>-`, `rf-<id>--3`, an Arabic-Indic digit, upper case, another payment's `rf-…-7`.
+- **Time**: an injected clock from 2027-01-10 09:00 UTC, moved only forward; the fake's `created_at` set so the age
+  mark lands one minute before or after now; each bound (24 hours `owed`, 24 hours `closing`, 7 days `owner-fix`, the
+  age mark) asserted one minute before and one minute after its edge. Timed duties run by calling the handler billing
+  gave `jobs.schedule`, with a slot, never by pg-boss's cron.
+- **Faults**: a deciding transaction that rolls back; a write to `billing_refunds` refused after the provider call (a
+  trigger armed at the entry's first call); a lost `refund.processed`; the same refund event under one id three times
+  and under a new id; two entries for one row running at once; the owner's close landing between an entry's read and
+  its call; revoked keys on the close's first read, on the note write and on the read-back.
+- **Random**: seeds 1, 7, 42 (commit or rollback mixes) and 1, 7, 42, 2026 (answer sequences, sweeps, daily runs,
+  captures and refund events); a failure prints its seed.
+
+## Invariants
+
+Asserted by `invariants.test.ts` for every payment it touches, and in part by every other file.
+
+1. **No provider call inside a `db.tx`.** At every call the fake runs `onCall`, which records `db.inTx()` in the
+   caller's context; a second connection counts open transactions at a quiet call (map rule 9).
+2. **A lost decision makes no refund.** `refund` in a transaction that rolls back leaves no `billing_refunds` row, no
+   entry on `billing.refunds`, no `rf-<id>-…` key and no provider call; a later decision starts at attempt 1.
+3. **The provider key** on header and `receipt` is `rf-<paymentId>-<attempt>`, the same on both; attempts never go
+   back; a failed receipt is never sent again; the attempt is raised past every `failed` receipt the provider lists.
+4. **Refunded at most once**: never two live (not `failed`) refunds at the provider for one payment, whether two
+   entries run at once, `refund.processed` is redelivered, or the process crashes after the call and before its record.
+5. **The payment follows its row**: `owed`, `refused`, `owner-fix`, `stopped`, `closing` → `refund-owed`; `pending` →
+   `refund-pending`; `processed` → `refunded`, and only with a processed refund at the provider; `closed-by-owner` →
+   `refunded-by-owner`, never with a live refund through Razorpay.
+6. **A stopped row is never sent again**: not by the sweep, the daily job, a capture nor an event.
+7. **One alert per situation**: first failure, first refusal, owner-fix, stop, 24 hours owed, 24 hours closing, close
+   note found; counted as distinct keys, so a key that changes with each attempt does not hide a repeat.
+
+## Output contract
+
+- `billing.refund(paymentId) → 'decided' | 'already' | 'not-captured'`, inside the caller's `db.tx`; enqueues on
+  `billing.refunds` under `rf-<paymentId>-1:decided` in that transaction.
+- `billing.payment(paymentId).refund` is `{state, attempt, updatedAt}` and nothing else; `updatedAt` an ISO 8601 UTC
+  string (plan §Billing interface: every time).
+- Job keys on `billing.refunds`: `<provider key>:sweep:<slot>`, `<provider key>:day:<YYYY-MM-DD>`,
+  `<provider key>:cap:<capture event id>`, `<provider key>:close:<close time>`; `<provider key>` the row's current
+  attempt.
+- `billing.handleProviderEvent(request)` answers 2xx to `refund.processed` and `refund.failed`, handled or already
+  recorded, ours or not.
+- `billing.payments({refundRows: 'owner'})` → a list with one entry per `stopped`, `owner-fix` or `closing` row,
+  holding its payment id, its row state and its first alert time (ISO 8601).
+- `billing.resolveRefund(paymentId, {reissue: true} | {closedOutside: note}, ownerId)`; a refusal may be an answer or
+  a throw: the suite asserts only that nothing changed.
+- The owner alert: `messaging.send(OWNER_ALERT_EMAIL, 'en', 'owner-alert', {reason, paymentId, providerPaymentId,
+  rowState}, {key: 'alert:<provider key>:<reason>'})`.
+- The close note at the provider: `notes.rf_closed_by_owner`, whose value is the `<close time>` of the `:close:` key.
+- Queue `billing.refunds` reads back from `pgboss.queue`: retry limit 20, delay 60 s, backoff, cap 540 s, retention
+  10 years, expiry 900 s, heartbeat 10 s, deletion 0, dead letter `jobs.giveup`, not partitioned (ADR 0002 §Queues).
+- Schedules read back from `pgboss.schedule`: `*/10 * * * *` and `0 0 * * *`, both UTC, besides `jobs.lost`.
+
+## Settled interfaces
+
+Choices the plan and map leave open, made here once. If an implementer card names one otherwise, it changes the one
+helper in `support.ts` that holds it and says so on its card.
+
+| What | Choice | Where |
+|---|---|---|
+| The fake's refund surface (test-only, beside `orders()` and `webhook()`) | `script(op: 'refund' \| 'read' \| 'notes', paymentId, answers)`; `refundCalls(paymentId) → [{paymentId, idempotencyKey, receipt, amount}]` (every create call that reached it); `refunds(paymentId) → [{refundId, receipt \| null, amount, status}]`; `placeRefund(paymentId, {receipt, status, amount?}) → refundId` (a refund not made by this call: the dashboard's, or ours whose record was lost); `setPayment(paymentId, {status?, createdAt?, notes?})`; `providerPayment(paymentId) → {status, createdAt, notes, …}`; `settleRefund(refundId, 'processed' \| 'failed', {eventId}) → Request` (moves it, then the signed `refund.*` event) | `support.ts` `fakeApi` and the helpers after it |
+| A scripted answer | `'pass'` (the fake's own behaviour); `{status}`; `{error: {status, description}, applied?}`; `{timeout: true, applied?}`. `applied: {status, by: 'app' \| 'dashboard', amount?}` makes a refund first (for `notes`, `true`: the note was written). Answers are used in order; **the last one stays in force** | `support.ts` `Answer` |
+| The fake's own behaviour | the same key and body replay the first answer; a receipt already used answers "Duplicate receipt found…"; a payment it does not show captured answers "The payment status should be captured…"; otherwise a refund `pending`. A `completed` event it built marks the payment captured; `createdAt` is its order's time | — |
+| Which `read` is scripted | `read` is the payment read (`GET /v1/payments/:id`, its notes included), every time it is made: the close's first read, then its read-back | `owner.test.ts` |
+| `jobs.schedule(name, cron, handler)` | billing's `jobs` instance records each call; the test calls `handler(slot)`. Only `startup.test.ts` passes it on to the real `jobs`. The slot is the occurrence's ISO 8601 UTC time (`2027-01-10T09:10:00.000Z`); the daily key's date is its first ten characters | `support.ts` `sweep`, `daily` |
+| Schedules told apart | by cron, not by name | `support.ts` `scheduleOf` |
+| The words of an alert reason | `languages.t('owner-alert.<reason>', 'en')`; the reason ids are the implementer's, seven distinct ones | `alerts.test.ts` |
+| Which refund rows exist | read through `billing.payment(id).refund`; only "no row" is read from the table `billing_refunds` (the map's) | `decide.test.ts`, `invariants.test.ts` |
+| A "failed" receipt found by a read | a failure of the row: alerted at the first, as `refund.failed` | `answers.test.ts` |
+
+## Which test is whose
+
+`decide` and `issue`: `p6-f09-03` AC2-AC4. `alerts` and `startup` (queue and start-up refusal): `p6-f09-03` AC5.
+`answers`: this card's AC3, built by 03 (the rows that do not stop) and 04 (the stop rows). `sweep-and-stop` and
+`startup` (schedules): `p6-f09-04` AC2-AC5, regression steps 1-6. `owner` and `close-race`: `p6-f09-05` AC2-AC5,
+regression step 8 and step 7's not-erased variant. `invariants`: this card's AC2, all three cards. A 04 or 05 test
+fails first on 03's absence (`billing.refund`, the fake's `script`); once 03 lands, it fails on its own card's.
+
+## Run
+
+```sh
+cd ebook-app
+node --import ./test/helpers/tsx-register.ts --test --test-concurrency=1 'tests/f09-refund/*.test.ts'
+```
+
+ADR 0010 Decision 4's command. Needs a local Postgres 17: `test/helpers/pg.ts` starts one embedded cluster per run
+(the `embedded-postgres` package), one database per file. About 80 s while the suite fails; longer once refunds run.
+No key, no network, no paid call.
