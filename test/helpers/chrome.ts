@@ -53,6 +53,27 @@ async function stopChild(proc: ChildProcess): Promise<void> {
   await exitsWithin(KILL_GRACE_MS);
 }
 
+/**
+ * Removes the temporary profile. Chrome's helpers may still write into it just after Chrome has gone, so a removal
+ * that fails (ENOTEMPTY, EBUSY) is retried a few times; one that still fails is left behind and never fails a test.
+ */
+export async function removeProfile(
+  profile: string,
+  rm: (path: string) => void = (p) => rmSync(p, { recursive: true, force: true }),
+  delayMs = 200,
+  attempts = 10,
+): Promise<void> {
+  for (let i = 0; i < attempts; i++) {
+    try {
+      rm(profile);
+      return;
+    } catch (e) {
+      if (i < attempts - 1) await new Promise((r) => setTimeout(r, delayMs));
+      else console.warn(`chrome helper: left the profile ${profile} behind (${(e as NodeJS.ErrnoException).code ?? 'unknown error'})`);
+    }
+  }
+}
+
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
 
 export type Page = {
@@ -67,7 +88,7 @@ export type Browser = {
 };
 
 /** Drives headless Chrome over its DevTools socket with Node's own WebSocket: no package. */
-export async function launchChrome({ exists }: { exists?: (path: string) => boolean } = {}): Promise<Browser> {
+export async function launchChrome({ exists, rm }: { exists?: (path: string) => boolean; rm?: (path: string) => void } = {}): Promise<Browser> {
   const chrome = findChrome(process.env, exists);
   const profile = mkdtempSync(join(tmpdir(), 'ebook-chrome-'));
   const proc: ChildProcess = spawn(
@@ -159,7 +180,7 @@ export async function launchChrome({ exists }: { exists?: (path: string) => bool
       // Chrome's own helper processes can hold this pipe open after Chrome has gone; it must not keep the test process alive.
       proc.stderr?.destroy();
       proc.unref();
-      rmSync(profile, { recursive: true, force: true });
+      await removeProfile(profile, rm);
     },
   };
 }

@@ -3,12 +3,12 @@ export type JsonSchema = Record<string, unknown>;
 
 export type ProfileType = 'course-workbook' | 'reference-case-book' | 'how-to-guide' | 'picture-book';
 /**
- * The types a template is built for (`layout`'s image places, `generation`'s attempt). The case book and the how-to join when their
- * layouts do (`p6-f05-04`, `-06`); `sectionsOf` knows them already (`SectionsType`). Picture books come with `p6-f05-05`.
+ * The types a template is built for (`layout`'s image places, `generation`'s attempt). The case book, the how-to and the picture book
+ * join when their layouts do (`p6-f05-04`, `-06`, `-07`); `sectionsOf` knows them already (`SectionsType`).
  */
 export type BookType = 'course';
 /** The types `sectionsOf` knows. */
-export type SectionsType = BookType | 'reference-case-book' | 'how-to-guide';
+export type SectionsType = BookType | 'reference-case-book' | 'how-to-guide' | 'picture-book';
 export type Kind = 'medical' | 'legal' | 'financial';
 /** Which seven headings a case book's cases use (feature-05 AC13, D6): medical exactly when the topic check found medical. */
 export type CaseHeadingSet = 'medical' | 'general';
@@ -51,6 +51,12 @@ export type PartRef =
   | { kind: 'extras'; chapter: number }
   | { kind: 'howto-chapter'; chapter: number }
   | { kind: 'back-cover' };
+/**
+ * The places of a picture book a writer is asked for: a story part, `part` counting from 0 into the outline's parts, written as exactly
+ * `pages` pages (a whole-page fit may ask for more or fewer than the outline planned), and "Let's talk and play", the book's extras once.
+ * Kept apart from `PartRef` until `generation` makes picture books (`p6-f05-09`): every `PartRef` but the back cover names a chapter there.
+ */
+export type StoryRef = { kind: 'story-part'; part: number; pages: number } | { kind: 'lets-talk-and-play' };
 /** What one part holds, as the schema gives it. */
 export type Part = Record<string, unknown>;
 /** The names of what a unit of a book holds, in the order the book shows them. */
