@@ -145,6 +145,19 @@ test('map rule 5: an admin price with paise (Rs 23.50 = 2350) is quoted, stored 
   assert.deepEqual((await c.quote('u1', spec(), 'USD')).price, { minor: 96, currency: 'USD' });
 });
 
+test('map rule 5 and f02 AC15: prices that do not survive a float or a round-to-ten (INR 2399, USD 115) are quoted, stored and read back exactly', async () => {
+  const clock = fakeClock();
+  const c = await newCatalog(clock);
+  const set = await c.setTier('basic', { maxPages: 50, prices: { INR: 2399, USD: 115 }, imageCount: 5, chapterCap: 7 }, { by: 'admin1' });
+  assert.ok(set.ok, JSON.stringify(set));
+  assert.deepEqual((await c.tierTerms('basic')).prices, { INR: 2399, USD: 115 }, 'the setter changed the price it was given');
+  for (const [currency, minor] of [['INR', 2399], ['USD', 115]] as const) {
+    const q = await c.quote('u1', spec(), currency);
+    assert.deepEqual(q.price, { minor, currency }, `the ${currency} quote is not the price the admin set`);
+    assert.deepEqual((await c.quoteById(q.quoteId)).price, { minor, currency }, `the stored ${currency} quote changed the price`);
+  }
+});
+
 test('a quote is stored with its user: it reads back with the userId it was given', async () => {
   const c = await newCatalog(fakeClock());
   const a = await c.quote('user-a', spec({ topic: '' }), 'INR');
@@ -161,7 +174,9 @@ test('a stored quote holds the user, tier, page range, price and time', async ()
   assert.equal(q.tierId, 'premium');
   assert.ok(q.pageRange, 'quote has no page range');
   assert.deepEqual(q.price, { minor: 214, currency: 'USD' });
-  assert.equal(q.at, clock.now());
+  // The map gives `at` no type: a number of milliseconds (the clock's `now()`) or a Date of the same instant both hold the time.
+  assert.ok(typeof q.at === 'number' || q.at instanceof Date, `quote.at must be a number of milliseconds or a Date, got ${typeof q.at}`);
+  assert.equal(q.at instanceof Date ? q.at.getTime() : q.at, clock.now());
 });
 
 // ---- Standard is not for sale ----
