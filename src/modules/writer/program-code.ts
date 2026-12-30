@@ -57,11 +57,33 @@ const ASSIGNMENT = new RegExp(
 /** Python's name for a type, as `type()` prints it: `<class 'float'>`. */
 const CLASS_NAME = /<class '[\w.]+'>/gu;
 
-/** A text with its program code left out; the rest of it, string literals included, is left as it is to be counted. */
-export function withoutProgramCode(text: string): string {
-  const bare = text.trim().replace(/;$/u, '');
+/**
+ * Python's head of a block, at the start of a line: a keyword, what it tests or loops over, and its colon (`else:`, `while True:`,
+ * `for item in items:`, `if x > 5:`, `except ValueError:`). What follows the colon on the same line is judged on its own.
+ */
+const HEADER = /^\s*(?:if|elif|else|for|while|try|except|finally|with|def|class)\b([^:\n]*):(?=\s|$)/u;
+
+/** A dotted name with no space in it, a property read: `arr.length`, `Math.PI`. Not in a string literal: `"notes.txt"` is kept. */
+const DOTTED_NAME = new RegExp(`(?<![\\w$."'\`])${NAME}(?:\\.${NAME})+(?![\\w$.("'\`])`, 'gu');
+
+const COMPARED = `-?\\d+(?:\\.\\d+)?|"[^"\\n]*"|'[^'\\n]*'|${DOTTED}`;
+
+/** A comparison or logical expression between names or literals: `a === b`, `x == 5`, `a && b`, `x >= y`, `a ?? b`. */
+const COMPARISON = new RegExp(
+  `(?<![\\w$.])(?:${COMPARED})(?:\\s*(?:===|!==|==|!=|<=|>=|<|>|&&|\\|\\||\\?\\?)\\s*(?:${COMPARED}))+`,
+  'gu',
+);
+
+/** The words of a header that are not keywords or type names, to tell `for item in items` (code) from `if you are not sure` (English). */
+const withoutNames = (code: string): string => code.replace(/[A-Za-z_$][\w$]*/gu, (word) => (PROGRAM_NAMES.has(word) ? ' ' : word));
+
+/** One line with its program code left out, token by token. */
+const withoutCodeIn = (line: string): string => {
+  const bare = line.trim().replace(/;$/u, '');
   if (PROGRAM_NAMES.has(bare.replace(/^(["'`])(.*)\1$/u, '$2')) || STATEMENT.test(bare)) return ' ';
-  let code = text.replace(CLASS_NAME, ' ');
+  let code = line
+    .replace(HEADER, (header, body: string) => (holdsProse(withoutNames(body)) ? header : literalsIn(body)))
+    .replace(CLASS_NAME, ' ');
   for (let before = ''; before !== code; ) {
     before = code;
     code = code.replace(CALL, (call, args?: string, block?: string) => {
@@ -69,5 +91,16 @@ export function withoutProgramCode(text: string): string {
       return holdsProse(inside) ? ` ${inside} ` : literalsIn(inside);
     });
   }
-  return code.replace(ASSIGNMENT, (assignment) => literalsIn(assignment));
+  return code
+    .replace(ASSIGNMENT, (assignment) => literalsIn(assignment))
+    .replace(COMPARISON, (comparison) => literalsIn(comparison))
+    .replace(DOTTED_NAME, ' ');
+};
+
+/**
+ * A text with its program code left out, line by line; the rest of it, string literals included, is left as it is to be counted.
+ * A text the writer takes holds no line break (the book schema refuses one first); a text from elsewhere is judged the same way.
+ */
+export function withoutProgramCode(text: string): string {
+  return text.split('\n').map(withoutCodeIn).join('\n');
 }
