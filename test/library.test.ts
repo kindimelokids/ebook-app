@@ -1,5 +1,5 @@
 // p6-f03-02 AC1-AC4, written first: `library` keeps a book being made, then its versions with their files, through `blob-store`.
-import { test, before, after, beforeEach } from 'node:test';
+import { test, before, after, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -489,6 +489,35 @@ test('m1 AC2: a failed cleanup never turns a kept version into an error: the run
   assert.equal((await rows('library_versions')).length, 1);
   assert.equal((await rows('library_stray_files')).length, 1, 'the loser\'s file is recorded');
   assert.equal(filesOnDisk(), 2);
+});
+
+test('m1 AC2: when the store will not remove the file and the record cannot be written either, the run that lost the race still answers the version kept, and the log names the key', async () => {
+  const bookId = await newBook();
+  await query(`create function library_test_fail_stray() returns trigger language plpgsql as $$ begin raise exception 'the record was refused'; end $$`);
+  await query('create trigger library_test_fail_stray before insert on library_stray_files for each row execute function library_test_fail_stray()');
+  const logged: unknown[][] = [];
+  const log = mock.method(console, 'error', (...args: unknown[]) => void logged.push(args));
+  try {
+    await probe.query('begin');
+    await probe.query('select 1 from library_books where book_id = $1 for update', [bookId]);
+    const runs = [add(bookId, { text: 'a' }), add(bookId, { text: 'b' })];
+    try {
+      await waitForLockWaiters(2);
+      failingRemove();
+    } finally {
+      await probe.query('commit');
+    }
+    const answers = await Promise.all(runs);
+    assert.ok('versionId' in answers[0]);
+    assert.deepEqual(answers[0], answers[1]);
+  } finally {
+    log.mock.restore();
+  }
+  assert.equal((await rows('library_versions')).length, 1);
+  assert.equal((await rows('library_stray_files')).length, 0, 'nothing could be recorded');
+  assert.equal(filesOnDisk(), 2, 'the loser\'s file is still there');
+  assert.equal(logged.length, 1, 'the last place left was written to once');
+  assert.match(String(logged[0][0]), new RegExp(`${bookId}/[0-9a-f-]+\\.pdf`));
 });
 
 test('m1 AC2: a cleanup that works records nothing', async () => {
