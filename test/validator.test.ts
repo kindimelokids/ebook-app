@@ -328,7 +328,7 @@ test('the second ask of a retried chapter carries the same chapter text and the 
 });
 
 test('an answer that is not JSON is refused with its own message, and that message is in the second ask', async () => {
-  const { validator, calls } = judgeSetup(fakeAdapter((request) => (chapterOf(request) === 0 && request.prompt.includes('refused') ? good : 'not json at all')));
+  const { validator, calls } = judgeSetup(answering((_c, call) => (call === 2 ? good : 'not json at all')));
   const report = await validator.judge(sampleContent('en') as never, [chapter(0)], ref);
   assert.equal(report.passed, true);
   assert.equal(calls.length, 2);
