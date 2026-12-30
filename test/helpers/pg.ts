@@ -148,13 +148,17 @@ export async function startTestPg(): Promise<TestPg> {
 /**
  * Deletes the owner's run folder with `lock` last. `lock/pid` is what tells a waiter that an owner is still there: with
  * `lock` gone first, a waiter would start a second owner while this one is still deleting `data/`, and its initdb would
- * collide with the deletion. The folder itself is removed only if it is empty: by then a waiter may have made a new
- * `lock` in it, and that belongs to the new owner.
+ * collide with the deletion. `remove` is the one call that deletes a path: a test passes its own to see the order. The
+ * folder itself is removed only if it is empty: by then a waiter may have made a new `lock` in it, and that belongs to
+ * the new owner.
  */
-function removeOwnedRunDir(runDir: string): void {
+export function removeOwnedRunDir(
+  runDir: string,
+  remove: (path: string) => void = (path) => rmSync(path, { recursive: true, force: true }),
+): void {
   try {
-    for (const name of readdirSync(runDir)) if (name !== 'lock') rmSync(join(runDir, name), { recursive: true, force: true });
-    rmSync(join(runDir, 'lock'), { recursive: true, force: true });
+    for (const name of readdirSync(runDir)) if (name !== 'lock') remove(join(runDir, name));
+    remove(join(runDir, 'lock'));
     rmdirSync(runDir);
   } catch {
     /* gone already, or a new owner's lock is in it */
