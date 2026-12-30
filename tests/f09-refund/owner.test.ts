@@ -4,8 +4,9 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  HOUR, MIN, TEXT, alertsFor, captured, expectRefused, expectResolved, api, db, drainFor, enqueuedKeys, err, iso, keyOf, lazyWorld, placeRefund, providerPayment,
-  providerRefunds, refundCalls, refunding, rowBecomes, script, seen, setProviderPayment, shutdown, sweep, type World,
+  HOUR, MIN, ON_CALL, REASONS, TEXT, alertsFor, captured, expectRefused, expectResolved, api, db, drainFor, enqueuedKeys, err, iso, keyOf, lazyWorld,
+  onCallsSince, ownerCallOf, placeRefund, providerPayment, providerRefunds, refundCalls, refunding, rowBecomes, script, seen, setProviderPayment,
+  shutdown, sweep, type World,
 } from './support.ts';
 
 const world = lazyWorld();
@@ -27,6 +28,21 @@ async function ownerFixRow(w: World, fault = err(TEXT.refundsOffUpi)) {
 }
 const closeKeyOf = (w: World, id: string) => enqueuedKeys(w, 'close').filter((k) => k.startsWith(`rf-${id}-`));
 
+/**
+ * After a reissue the `owed` row is sent by the next 10-minute sweep, as provider-calls §Keys lists its triggers; 05 may
+ * also send it at once, but is not asked to (VERIFY.md §Settled interfaces; round 1 Medium 5).
+ */
+async function nextSweep(w: World): Promise<void> {
+  w.clock.advance(10 * MIN);
+  await sweep(w);
+}
+
+/** The owner's id and call, as `billing.payment(id).refund.ownerCall` reads it (VERIFY.md §Settled interfaces; round 1 Low 12). */
+async function assertOwnerCall(w: World, id: string, call: 'reissue' | 'close', at: string, what: string): Promise<void> {
+  const got = await ownerCallOf(w, id);
+  assert.deepEqual(got, { ownerId: OWNER_ID, call, at }, `${what}: billing.payment(id).refund.ownerCall is ${JSON.stringify(got)}, not the owner's id, the call and its time (05 AC2/AC3 "with the owner's id")`);
+}
+
 // ---- AC2: issue it again ----
 
 test('p6-f09-05 AC2: {reissue} on a stopped or owner-fix row moves it to owed with the next attempt, and it is sent under that attempt\'s key', async () => {
@@ -34,8 +50,12 @@ test('p6-f09-05 AC2: {reissue} on a stopped or owner-fix row moves it to owed wi
   for (const p of [await stoppedRow(w), await ownerFixRow(w)]) {
     const before = await seen(w, p.paymentId);
     script(w, 'refund', p.paymentId, [{ status: 'pending' }]);
+    const at = iso(w.clock.now());
     expectResolved(await reissue(w, p.paymentId), 'owed', `{reissue} on ${before.rowState}`);
+    await assertOwnerCall(w, p.paymentId, 'reissue', at, `{reissue} on ${before.rowState}`);
+    await nextSweep(w);
     const s = await rowBecomes(w, p.paymentId, 'pending');
+    await assertOwnerCall(w, p.paymentId, 'reissue', at, `{reissue} on ${before.rowState}, once the row is pending`);
     assert.equal(s.attempt, (before.attempt as number) + 1, `${before.rowState}: the reissued attempt is ${s.attempt}, not the next one after ${before.attempt}`);
     const last = refundCalls(w, p.paymentId).at(-1);
     assert.equal(last.receipt, keyOf(p.paymentId, s.attempt as number));
@@ -72,6 +92,7 @@ test('p6-f09-05 AC2: the reissued step reads first: a full refund the owner made
   placeRefund(w, p.paymentId, { receipt: null, status: 'processed' }); // an Instant Refund from the dashboard, the whole amount
   script(w, 'refund', p.paymentId, [{ status: 'pending' }]);
   expectResolved(await reissue(w, p.paymentId), 'owed', '{reissue} after a dashboard refund');
+  await nextSweep(w);
   const s = await rowBecomes(w, p.paymentId, 'processed');
   assert.equal(s.state, 'refunded');
   assert.equal(refundCalls(w, p.paymentId).length, calls, 'a second refund was sent over the owner\'s own');
@@ -110,11 +131,14 @@ test('p6-f09-05 AC3: {closedOutside} in one db.tx moves the row to closing and e
   for (const p of [await ownerFixRow(w), await stoppedRow(w)]) {
     const calls = refundCalls(w, p.paymentId).length;
     script(w, 'refund', p.paymentId, [{ status: 'pending' }]); // nothing may send it, even once a call would succeed
+    const from = w.calls.length;
+    const at = iso(w.clock.now());
     let inside: any;
     await db.tx(async () => {
       expectResolved(await close(w, p.paymentId), 'closing', '{closedOutside}');
       inside = await seen(w, p.paymentId);
     });
+    await assertOwnerCall(w, p.paymentId, 'close', at, '{closedOutside}');
     assert.equal(inside.rowState, 'closing', `in the close's transaction the row is ${inside.rowState}`);
     assert.equal(inside.state, 'refund-owed');
     const keys = closeKeyOf(w, p.paymentId);
@@ -127,6 +151,10 @@ test('p6-f09-05 AC3: {closedOutside} in one db.tx moves the row to closing and e
     assert.equal(providerPayment(w, p.paymentId)?.notes?.rf_closed_by_owner, m[1], 'the note at the provider is not the close time the entry carries');
     assert.equal(refundCalls(w, p.paymentId).length, calls, 'a refund was sent after the close');
     assert.ok(w.calls.every((c) => !c.inTx), `a provider call ran inside a db.tx: ${JSON.stringify(w.calls.filter((c) => c.inTx))}`);
+    // The inTx check sees only the calls the fake reports (VERIFY.md §Settled interfaces; round 1 Medium 8).
+    assert.ok(onCallsSince(w, from, ON_CALL.notes) >= 1, `the note write reported no onCall('notes'): calls ${JSON.stringify(w.calls.slice(from).map((c) => c.what))} (the fake's notes op is p6-f09-03's)`);
+    assert.ok(onCallsSince(w, from, ON_CALL.read) >= 2, `the close step's first read and read-back reported ${onCallsSince(w, from, ON_CALL.read)} onCall('read'), not 2 or more`);
+    await assertOwnerCall(w, p.paymentId, 'close', at, '{closedOutside}, once the row is closed-by-owner');
     await expectRefused(() => reissue(w, p.paymentId), ['state'], '{reissue} on closed-by-owner');
     assert.equal((await seen(w, p.paymentId)).rowState, 'closed-by-owner', 'a closed-by-owner row was reissued');
   }
@@ -151,6 +179,8 @@ test('p6-f09-05 AC3: a failed first read, a refused note write, or a failed read
     const s = await seen(w, p.paymentId);
     assert.deepEqual([s.rowState, s.state], ['closing', 'refund-owed'], `${c.name}: the row is ${s.rowState}, not closing`);
     assert.equal(refundCalls(w, p.paymentId).length, calls, `${c.name}: a refund was sent from closing`);
+    // `state` comes before `in-flight` (VERIFY.md §Settled interfaces; round 2 Low 3): a close step still retrying does
+    // not change the answer on a closing row.
     await expectRefused(() => reissue(w, p.paymentId), ['state'], `${c.name}: {reissue} on a closing row`);
     assert.equal((await seen(w, p.paymentId)).rowState, 'closing', `${c.name}: "Issue it again" was taken on a closing row`);
     script(w, 'read', p.paymentId, ['pass']);
@@ -217,7 +247,7 @@ test('p6-f09-05 AC5: regression step 8: R owner-fix; the owner closes R; the PAT
   const mid = await seen(w, p.paymentId);
   assert.ok(['closing', 'closed-by-owner'].includes(mid.rowState as string), `after the lost PATCH answer the row is ${mid.rowState}`);
   if (mid.rowState === 'closing') {
-    await expectRefused(() => reissue(w, p.paymentId), ['state'], '{reissue} on the closing row');
+    await expectRefused(() => reissue(w, p.paymentId), ['state'], '{reissue} on the closing row (state before in-flight)');
     assert.equal((await seen(w, p.paymentId)).rowState, 'closing', '"Issue it again" was taken on a closing row');
     w.clock.advance(10 * MIN);
     await sweep(w);
@@ -241,7 +271,9 @@ test('p6-f09-05 AC5: regression step 7, not erased: P refund-owed, R owner-fix (
   const s = await rowBecomes(w, p.paymentId, 'closed-by-owner');
   assert.equal(s.state, 'refunded-by-owner');
   assert.equal(refundCalls(w, p.paymentId).length, calls, 'refunded twice: a refund was sent after the owner paid by bank transfer');
-  assert.equal(alertsFor(w, p.paymentId).filter((a) => JSON.stringify(a.params).includes(closedAt)).length, 1, 'the owner is alerted once, with the close time');
+  const noted = alertsFor(w, p.paymentId).filter((a) => a.reason === REASONS.closeNoteFound);
+  assert.equal(noted.length, 1, `the owner is alerted once, reason ${REASONS.closeNoteFound}: ${JSON.stringify(alertsFor(w, p.paymentId).map((a) => a.key))}`);
+  assert.equal(noted[0].params.closedAt, closedAt, 'the close-note-found alert carries the note\'s close time as closedAt (VERIFY.md §Output contract)');
 });
 
 test('p6-f09-05 AC5: a closing or closed-by-owner row offers no reissue: {reissue} and a second close resolve to {refused: \'state\'} and change nothing', async () => {

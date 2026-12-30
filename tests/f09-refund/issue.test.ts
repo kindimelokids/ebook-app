@@ -3,7 +3,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  TEXT, alertsFor, captured, decide, drainFor, err, eventId, keyOf, lazyWorld, ourRefund, placeRefund, providerRefunds, refundCalls,
+  REASONS, TEXT, alertsFor, captured, decide, drainFor, err, eventId, keyOf, lazyWorld, ourRefund, placeRefund, providerRefunds, refundCalls,
   refunding, rowBecomes, script, seen, setProviderPayment, settle, shutdown, sleep,
 } from './support.ts';
 
@@ -135,7 +135,7 @@ test('p6-f09-03 AC4: a refund event for a refund that is not ours (no receipt of
   assert.deepEqual([s.rowState, s.state], ['pending', 'refund-pending'], 'a refund that is not ours settled our row');
 });
 
-test('p6-f09-03 AC4: low balance → refused, next attempt, payment refund-owed, the owner alerted at the first refusal only', async () => {
+test('p6-f09-03 AC4: low balance → refused, next attempt, payment refund-owed, the owner alerted once at the first refusal, reason refund-refused (the same row refused again: sweep-and-stop.test.ts, p6-f09-04)', async () => {
   const w = await world.get();
   const p = await refunding(w, [err(TEXT.lowBalance)]);
   const s = await rowBecomes(w, p.paymentId, 'refused');
@@ -144,6 +144,7 @@ test('p6-f09-03 AC4: low balance → refused, next attempt, payment refund-owed,
   const a = alertsFor(w, p.paymentId);
   assert.equal(a.length, 1, `alerts: ${JSON.stringify(a)}`);
   assert.equal(a[0].rowState, 'refused');
+  assert.equal(a[0].reason, REASONS.firstRefusal);
 });
 
 test('p6-f09-03 AC4: a timeout, an unnamed 5xx and the 409 "still in progress" leave the row owed under the same key, and the retry sends that key again', async () => {

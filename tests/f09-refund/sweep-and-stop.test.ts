@@ -1,29 +1,18 @@
 // p6-f09-04: the sweep, the daily jobs, the capture nudge, the stop and its bounds; provider-calls.md §The stop's
 // regression steps 1-6. Every timed duty is driven by calling its handler with the injected clock and the fake's
-// created_at, never by pg-boss's cron, and each bound is asserted one minute before and after its edge.
+// created_at, never by pg-boss's cron, and each bound is asserted one minute before and after its edge. The capture
+// nudge's tests are in files of their own (capture-nudge*.test.ts): this file's tests leave refused rows behind.
 // Run: node --import ./test/helpers/tsx-register.ts --test --test-concurrency=1 tests/f09-refund/sweep-and-stop.test.ts
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  DAY, HOUR, MIN, TEXT, ageMark, fakeApi, alertsFor, api, captured, createdAtForMark, daily, decide, drainFor, enqueuedKeys, err, eventually, iso,
-  keyOf, lazyWorld, ourRefund, placeRefund, providerRefunds, refundCalls, refunding, rowBecomes, script, seen, setProviderPayment, settle,
-  shutdown, sweep, type World,
+  DAY, HOUR, MIN, REASONS, TEXT, ageMark, agedAt, fakeApi, alertsFor, api, createdAtForMark, daily, decide, drainFor, enqueuedKeys, err, eventually,
+  iso, keyOf, lazyWorld, ourRefund, placeRefund, providerRefunds, refundCalls, refunding, rowBecomes, safeDay, script, seen, setProviderPayment,
+  settle, shutdown, sweep, type World,
 } from './support.ts';
 
 const world = lazyWorld();
 after(() => shutdown([world.peek()]));
-
-/** Moves the clock to a day whose date minus 14 days is the 28th or earlier, so an age mark can be placed near it. */
-function safeDay(w: World): void {
-  while (new Date(w.clock.now() - 14 * DAY).getUTCDate() > 28) w.clock.advance(DAY);
-}
-
-/** A captured payment whose provider created_at puts its age mark at `mark`. */
-async function agedAt(w: World, mark: number) {
-  const p = await captured(w);
-  setProviderPayment(w, p.paymentId, { createdAt: createdAtForMark(mark) });
-  return p;
-}
 
 const stoppedAlerts = (w: World, id: string) => alertsFor(w, id).filter((a) => a.rowState === 'stopped');
 
@@ -78,19 +67,21 @@ test('p6-f09-04 AC2: the daily job retries every refused row and reads every pen
   assert.ok(refundCalls(w, refused.paymentId).length >= 2, 'the refused row was not retried');
 });
 
-test('p6-f09-04 AC2: any user\'s capture enqueues the oldest refused rows as <provider key>:cap:<capture event id>', async () => {
+test('p6-f09-04 AC2 (invariant 7; round 1 Medium 3): a row refused again and again by the daily retry, each time under a new attempt key, alerts the owner once: one refund-refused alert', async () => {
   const w = await world.get();
-  const older = await refunding(w, [err(TEXT.lowBalance)]);
-  await rowBecomes(w, older.paymentId, 'refused');
-  w.clock.advance(MIN);
-  const newer = await refunding(w, [err(TEXT.lowBalance)]);
-  await rowBecomes(w, newer.paymentId, 'refused');
-  script(w, 'refund', older.paymentId, [{ status: 'pending' }]);
-  const nudge = await captured(w); // another user's payment comes in
-  const keys = enqueuedKeys(w, 'cap', `:cap:${nudge.captureEvent}`);
-  const olderKey = `${keyOf(older.paymentId, (await seen(w, older.paymentId)).attempt as number)}:cap:${nudge.captureEvent}`;
-  assert.ok(keys.includes(olderKey), `the capture did not nudge the oldest refused row: expected ${olderKey} among ${JSON.stringify(keys)}`);
-  await rowBecomes(w, older.paymentId, 'pending');
+  const p = await refunding(w, [err(TEXT.lowBalance)]); // the low balance stays in force
+  await rowBecomes(w, p.paymentId, 'refused');
+  for (let d = 0; d < 2; d++) {
+    w.clock.advance(DAY);
+    await daily(w);
+    await drainFor(w, [p.paymentId]);
+  }
+  const s = await seen(w, p.paymentId);
+  assert.equal(s.rowState, 'refused', `a refused row refused again is ${s.rowState}`);
+  assert.ok(refundCalls(w, p.paymentId).length >= 3, `the daily retry did not send the refused row again: ${refundCalls(w, p.paymentId).length} refund calls`);
+  assert.ok((s.attempt as number) >= 4, `three refusals leave attempt ${s.attempt}, not 4 or more: a refusal moves to a new attempt`);
+  const a = alertsFor(w, p.paymentId);
+  assert.deepEqual(a.map((x) => x.reason), [REASONS.firstRefusal], `a refusal repeated under a new attempt key alerted again (one alert per situation): ${JSON.stringify(a.map((x) => x.key))}`);
 });
 
 // ---- AC3: the stop ----
@@ -133,15 +124,20 @@ test('p6-f09-04 AC3: 3 failed refunds on one row stop it (regression step 4): fa
 
 test('p6-f09-04 AC3: refusals and timeouts are not failed refunds and never count toward the bound', async () => {
   const w = await world.get();
-  const p = await refunding(w, [err(TEXT.otherOperation)]);
+  // Four timeouts on attempt 1's key (resent by the runner's retry), then a refusal in force: four more attempts refused.
+  const p = await refunding(w, [{ timeout: true }, { timeout: true }, { timeout: true }, { timeout: true }, err(TEXT.otherOperation)]);
   for (let i = 0; i < 4; i++) {
-    await drainFor(w, [p.paymentId]);
+    await drainFor(w, [p.paymentId], 1200, 60_000); // the runner's retries back off: 1, 2, 4, 8 s
     w.clock.advance(10 * MIN);
     await sweep(w);
   }
-  await drainFor(w, [p.paymentId]);
-  assert.ok(refundCalls(w, p.paymentId).length >= 4);
-  assert.equal((await seen(w, p.paymentId)).rowState, 'owed', 'refusals were counted as failures');
+  await drainFor(w, [p.paymentId], 1200, 60_000);
+  const calls = refundCalls(w, p.paymentId);
+  const timedOut = calls.filter((c: any) => c.receipt === keyOf(p.paymentId, 1)).length;
+  assert.ok(timedOut >= 4, `the four timeouts were not each resent under attempt 1's key: ${timedOut} calls carry it`);
+  assert.ok(calls.length >= 8, `${calls.length} refund calls: four timeouts and four refusals were not all sent`);
+  assert.equal(providerRefunds(w, p.paymentId).filter((r: any) => r.status === 'failed').length, 0, 'fixture: a timeout or a refusal left a failed refund');
+  assert.equal((await seen(w, p.paymentId)).rowState, 'owed', 'timeouts or refusals were counted as failures');
 });
 
 test('p6-f09-04 AC3: a part refund someone else made (refund_status partial, no refund of ours) stops the row with nothing sent', async () => {
@@ -261,28 +257,14 @@ test('p6-f09-04 AC4: the owner\'s close note (rf_closed_by_owner) found by step 
   const s = await rowBecomes(w, p.paymentId, 'closed-by-owner');
   assert.equal(s.state, 'refunded-by-owner');
   assert.equal(refundCalls(w, p.paymentId).length, calls, 'a refund was sent on a payment the owner closed');
-  const noted = alertsFor(w, p.paymentId).filter((a) => JSON.stringify(a.params).includes(closedAt));
-  assert.equal(noted.length, 1, `the owner is alerted once with the note's close time ${closedAt}: ${JSON.stringify(alertsFor(w, p.paymentId))}`);
+  const noted = alertsFor(w, p.paymentId).filter((a) => a.reason === REASONS.closeNoteFound);
+  assert.equal(noted.length, 1, `the owner is alerted once, reason ${REASONS.closeNoteFound}: ${JSON.stringify(alertsFor(w, p.paymentId))}`);
+  assert.equal(noted[0].params.closedAt, closedAt, 'the close-note-found alert carries the note\'s close time as closedAt (VERIFY.md §Output contract)');
 });
 
 // ---- AC5: provider-calls.md §The stop, regression steps 1-6 ----
 
-test('p6-f09-04 AC5: regression steps 1-2: a refused row waits past the age mark; a capture nudges it → stopped, one alert, no call', async () => {
-  const w = await world.get();
-  safeDay(w);
-  const p = await agedAt(w, w.clock.now() + DAY);
-  script(w, 'refund', p.paymentId, [err(TEXT.lowBalance)]);
-  assert.equal(await decide(w, p.paymentId), 'decided');
-  await rowBecomes(w, p.paymentId, 'refused');
-  const calls = refundCalls(w, p.paymentId).length;
-  w.clock.advance(DAY + HOUR);
-  script(w, 'refund', p.paymentId, [{ status: 'pending' }]); // the balance is back: only the age check can stop the call
-  await captured(w);
-  const s = await rowBecomes(w, p.paymentId, 'stopped');
-  assert.equal(s.state, 'refund-owed');
-  assert.equal(refundCalls(w, p.paymentId).length, calls, 'Issuing step 3 sent a refund past the age mark');
-  assert.equal(stoppedAlerts(w, p.paymentId).length, 1);
-});
+// Regression steps 1-2 (a capture nudges a refused row past its age mark) are capture-nudge-past-mark.test.ts's.
 
 test('p6-f09-04 AC5: regression step 3: a refund sent the day before the mark fails after it → stopped, not owed', async () => {
   const w = await world.get();
