@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import type { AiText } from '../ai-text/index.ts';
 import { migrate, query } from '../db/index.ts';
 import type { CostRef } from '../metering/index.ts';
-import { judge, type Marks, type JudgeReport } from './judge.ts';
+import { DEFAULT_JUDGE_CONCURRENCY, judge, type Marks, type JudgeReport } from './judge.ts';
 import { pageRange, schemaProblem, validate, type BookContent, type PartRef } from '../book-model/index.ts';
 
 /** A part a failure names: a chapter or the back cover as `book-model` names them, else a top-level part (`cover`, `copyrightPage`, `createdAt`) or `book`, the whole book. */
@@ -138,7 +138,11 @@ export type Validator = {
   judge: (content: BookContent, parts: readonly PartRef[] | undefined, costRef: CostRef, marks?: Marks) => Promise<JudgeReport>;
 };
 
-/** The validator's checks that call a model, on the text-AI port `ai`. `freeChecks` needs none, so it stays a function of its own. */
-export function createValidator({ ai }: { ai: AiText }): Validator {
-  return { judge: (content, parts, costRef, marks) => judge(ai, content, parts, costRef, marks) };
+/**
+ * The validator's checks that call a model, on the text-AI port `ai`. `freeChecks` needs none, so it stays a function of its own.
+ * `concurrency` is the chapters `judge` asks at once (default 6; 1 asks them one after another); anything but a whole number, 1 or more, throws here.
+ */
+export function createValidator({ ai, concurrency = DEFAULT_JUDGE_CONCURRENCY }: { ai: AiText; concurrency?: number }): Validator {
+  if (!Number.isSafeInteger(concurrency) || concurrency < 1) throw new RangeError(`validator: concurrency must be a whole number, 1 or more; got ${String(concurrency)}.`);
+  return { judge: (content, parts, costRef, marks) => judge(ai, content, parts, costRef, marks, concurrency) };
 }
