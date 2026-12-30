@@ -134,3 +134,52 @@ test('eraseUser leaves no user id in the terms the user set', async () => {
   assert.deepEqual(by, ['basic:seed', 'premium:seed', 'basic:null', 'premium:owner-2']);
   assert.equal((await c.tierTerms('basic')).maxPages, 80, 'the terms themselves stay');
 });
+
+test('a USD quote carries the USD price, and the top of the page range is accepted', async () => {
+  const c = createCatalog({ now: clock });
+  await c.seedLocal();
+  const terms = await c.tierTerms('basic');
+  assert.ok(terms.prices && terms.prices.INR !== terms.prices.USD, 'the seed gives the two currencies different prices');
+  const usd = await c.quote('u', { tier: 'basic', pages: 30 }, 'USD');
+  assert.ok('quoteId' in usd);
+  assert.deepEqual(usd.price, { minor: terms.prices.USD, currency: 'USD' });
+  const inr = await c.quote('u', { tier: 'basic', pages: 30 }, 'INR');
+  assert.ok('quoteId' in inr);
+  assert.deepEqual(inr.price, { minor: terms.prices.INR, currency: 'INR' });
+  const top = await c.quote('u', { tier: 'basic', pages: terms.maxPages as number }, 'INR');
+  assert.ok('quoteId' in top, 'a page count equal to the tier maximum is quoted');
+  assert.deepEqual(await c.quote('u', { tier: 'basic', pages: (terms.maxPages as number) + 1 }, 'INR'), { refused: 'pages' });
+});
+
+test('quoteById keeps the price and range the quote was given, after the tier changes', async () => {
+  const c = createCatalog({ now: clock });
+  await c.seedLocal();
+  const q = await c.quote('u', { tier: 'basic', pages: 30 }, 'USD');
+  assert.ok('quoteId' in q);
+  await c.setTier('basic', { maxPages: 90, prices: { INR: 7777, USD: 888 }, imageCount: 6, chapterCap: 10 }, { by: 'a' });
+  const back = await c.quoteById(q.quoteId);
+  assert.deepEqual(back, q);
+  assert.notEqual(back?.price.minor, 888, 'the stored price, not the tier\'s current one');
+});
+
+test('setTier accepts a maximum of exactly 24 pages', async () => {
+  const c = createCatalog({ now: clock });
+  await c.seedLocal();
+  assert.ok('ok' in (await c.setTier('basic', terms(24, 6, 10), { by: 'a' })));
+  assert.equal((await c.tierTerms('basic')).maxPages, 24);
+  const q = await c.quote('u', { tier: 'basic', pages: 24 }, 'INR');
+  assert.ok('quoteId' in q);
+  assert.deepEqual(q.pageRange, [24, 24]);
+});
+
+test('setTier refuses a price that is not positive, in each currency', async () => {
+  const c = createCatalog({ now: clock });
+  await c.seedLocal();
+  for (const bad of [0, -5]) {
+    const inr = await c.setTier('basic', { ...good, prices: { INR: bad, USD: 100 } }, { by: 'a' });
+    assert.deepEqual('refused' in inr && inr.refused, [{ field: 'prices.INR', reason: 'not-positive' }]);
+    const usd = await c.setTier('basic', { ...good, prices: { INR: 5000, USD: bad } }, { by: 'a' });
+    assert.deepEqual('refused' in usd && usd.refused, [{ field: 'prices.USD', reason: 'not-positive' }]);
+  }
+  assert.equal((await c.tierTerms('basic')).maxPages, 50, 'nothing was written');
+});
