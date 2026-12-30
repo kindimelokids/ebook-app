@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createApp } from '../src/server.js';
 
 const serve = async (t, fill) => {
@@ -14,7 +17,7 @@ const serve = async (t, fill) => {
 const good = { topic: 'Bees', pages: 24 };
 
 test('a failure reaches the page in words', async (t) => {
-  const { base, order } = await serve(t, async () => { throw new Error('Claude API error 401: invalid x-api-key'); });
+  const { base, order } = await serve(t, async () => { throw new Error('API error 401: invalid key'); });
   const { id } = await (await order(good)).json();
   const job = await (await fetch(`${base}/books/${id}`)).json();
   assert.equal(job.status, 'failed');
@@ -40,4 +43,39 @@ test('another site cannot place an order', async (t) => {
   assert.equal((await order(good, 'text/plain')).status, 415);
   const status = await new Promise((r) => request({ port, host: '127.0.0.1', path: '/', headers: { host: 'evil.example' } }, (res) => { res.resume(); r(res.statusCode); }).end());
   assert.equal(status, 403);
+});
+
+test('a finished book shows its result, and its PDF downloads', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'demo-server-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const pdf = join(dir, 'book.pdf');
+  await writeFile(pdf, '%PDF-1.7 sample');
+  const record = { title: 'Bees: a start', check: { ok: true, message: '24 pages, as ordered.' }, seconds: 3, tokens: { input: 10, output: 20 }, costUsd: 0.5 };
+  const { base, order } = await serve(t, async () => ({ pdf, record }));
+  const { id } = await (await order(good)).json();
+  let job;
+  for (let i = 0; i < 50 && job?.status !== 'ready'; i++) job = await (await fetch(`${base}/books/${id}`)).json();
+  assert.equal(job.status, 'ready');
+  assert.equal(job.share, 1);
+  assert.deepEqual(job.book, { title: record.title, check: record.check, seconds: 3, tokens: record.tokens, costUsd: 0.5 });
+  const res = await fetch(`${base}/books/${id}/pdf`);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'application/pdf');
+  assert.equal(res.headers.get('content-disposition'), 'attachment; filename="Bees-a-start.pdf"');
+  assert.equal(await res.text(), '%PDF-1.7 sample');
+});
+
+test('the PDF is not offered before the book is ready', async (t) => {
+  const { base, order } = await serve(t, () => new Promise(() => {}));
+  const { id } = await (await order(good)).json();
+  const res = await fetch(`${base}/books/${id}/pdf`);
+  assert.equal(res.headers.get('content-type'), 'application/json');
+  assert.equal((await res.json()).status, 'working');
+});
+
+test('the page can find the latest book again after a reload', async (t) => {
+  const { base, order } = await serve(t, () => new Promise(() => {}));
+  assert.deepEqual(await (await fetch(`${base}/books`)).json(), { id: null });
+  const { id } = await (await order(good)).json();
+  assert.deepEqual(await (await fetch(`${base}/books`)).json(), { id });
 });
