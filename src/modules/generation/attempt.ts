@@ -3,7 +3,7 @@ import { pageRange, versionTime, type BookContent, type BookType, type Part, typ
 import type { StyleGuide } from '../images/index.ts';
 import type { Overflow } from '../render/index.ts';
 import { WriterError, type Feedback, type Outline, type Written } from '../writer/index.ts';
-import { askFor, MAX_RENDERS, REGENERATIONS, wordsPerPage, wordTargets, type Asked, type Measure } from './fit.ts';
+import { askFor, firstPlan, MAX_RENDERS, REGENERATIONS, wordsPerPage, wordTargets, type Asked, type Measure } from './fit.ts';
 import { pictureCount, placesOf, type Place } from './places.ts';
 import { advance, begin, fail, step, type Progress } from './store.ts';
 import type { AttemptFailure, AttemptJob, AttemptResult, GenerationDeps, Stage } from './types.ts';
@@ -31,8 +31,11 @@ const image = (picture: Picture) => ({ asset: picture.assetId, source: 'generate
  * The book as schema 1.1 holds it: the writer's parts, each picture in its place (a section's with its heading as caption), the
  * copyright year read from the version time. The author is empty until a module holds the author's name.
  */
-function assemble(job: AttemptJob, createdAt: string, outline: Outline, chapters: Chapter[], backCover: Part, placed: Place[], pictures: Map<string, Picture>): BookContent {
-  const at = (placeRef: string) => (placed.some((p) => p.placeRef === placeRef) ? pictures.get(placeRef) : undefined);
+function assemble(job: AttemptJob, createdAt: string, outline: Outline, chapters: Chapter[], backCover: Part, placed: Place[], pictureOf: (place: Place) => Picture): BookContent {
+  const at = (placeRef: string) => {
+    const place = placed.find((p) => p.placeRef === placeRef);
+    return place ? pictureOf(place) : undefined;
+  };
   return {
     profile: job.spec.profile,
     cover: { title: outline.title, author: '', image: image(at('cover')!) },
@@ -100,27 +103,32 @@ export function createAttempt({ now, writer, images, layout, render }: Generatio
     await moveTo('chapters', { chaptersTotal: n, imagesTotal: m });
 
     const writing = { profile: spec.profile, chapterCap: spec.chapterCap, costRef, outline };
-    const write = async (chapter: number, revision: number, feedback?: Feedback): Promise<Written> => {
+    const write = async (chapter: number, revision: number, feedback: Feedback): Promise<Written> => {
       const partRef: PartRef = { kind: 'chapter', chapter };
-      return (await step(key, `chapter:${chapter}:${revision}`, async () => ({
-        value: await asWriter(partRef, () => (feedback ? writer.writePart(writing, partRef, feedback) : writer.writePart(writing, partRef))),
-      }))).value;
+      return (await step(key, `chapter:${chapter}:${revision}`, async () => ({ value: await asWriter(partRef, () => writer.writePart(writing, partRef, feedback)) }))).value;
     };
+    const planned = firstPlan(spec.profile.pagesOrdered, n);
     const written: Written[] = [];
     for (let chapter = 0; chapter < n; chapter++) {
-      written.push(await write(chapter, 0));
+      written.push(await write(chapter, 0, { targetWords: planned }));
       await moveTo('chapters', { chaptersDone: chapter + 1 });
     }
+    const left = written.map(() => REGENERATIONS);
+    /** A chapter's revision: 0 as first written, then one more at each regeneration. */
+    const revision = (chapter: number) => REGENERATIONS - left[chapter];
     const backCoverRef: PartRef = { kind: 'back-cover' };
     const backCover = (await step(key, 'back-cover', async () => ({ value: await asWriter(backCoverRef, () => writer.writePart(writing, backCoverRef)) }))).value.part;
 
     const type = TYPES[spec.profile.type];
     if (!type) throw new Error(`generation makes no ${spec.profile.type} book yet`);
     const frames = new Map(layout.imagePlaces(type, FORMAT).map((frame) => [frame.placeRef as string, frame]));
+    // A section's picture belongs to the chapter's revision it was drawn for: a rewritten chapter's sections get pictures of their own
     const pictures = new Map<string, Picture>();
+    const pictureKey = (place: Place) => (place.kind === 'section-figure' ? `${place.placeRef}@${revision(place.chapter! - 1)}` : place.placeRef);
+    const pictureOf = (place: Place) => pictures.get(pictureKey(place))!;
     let guide: StyleGuide | undefined;
     const makePicture = async (place: Place): Promise<void> => {
-      const made = await step<{ assetId: string; standIn: boolean }>(key, `picture:${place.placeRef}`, async () => {
+      const made = await step<{ assetId: string; standIn: boolean }>(key, `picture:${pictureKey(place)}`, async () => {
         guide ??= await images.styleGuide(spec.bookId, spec.presetId);
         const frame = frames.get(place.kind);
         if (!frame) throw new Error(`layout gives no frame for the place ${place.kind}`);
@@ -133,7 +141,7 @@ export function createAttempt({ now, writer, images, layout, render }: Generatio
         }
         throw new AttemptFailed({ stage, kind: 'picture', placeRef: place.placeRef, reason: `the picture of ${place.placeRef} could not be made in ${1 + REMAKES} tries: ${reason}` });
       });
-      pictures.set(place.placeRef, { ...made.value, bytes: made.bytes! });
+      pictures.set(pictureKey(place), { ...made.value, bytes: made.bytes! });
     };
     const chapters = () => written.map((w) => w.part as Chapter);
     let placed = placesOf({ title: outline.title, chapters: chapters() }, m);
@@ -145,25 +153,27 @@ export function createAttempt({ now, writer, images, layout, render }: Generatio
 
     await moveTo('checking');
     const range = pageRange(spec.profile.pagesOrdered);
-    const left = written.map(() => REGENERATIONS);
+    const fits = (pages: number) => pages >= range[0] && pages <= range[1];
     let perPage: number | null = null;
-    const asked: Asked[] = [];
     let last: Measure | null = null;
+    // Each fit change's word target and the words written for it, so a writer that writes long or short every time is asked accordingly
+    const asked: Asked[] = [];
     for (let renders = 1; ; renders++) {
-      const content = assemble(job, createdAt, outline, chapters(), backCover, placed, pictures);
-      const shown = new Map(placed.map((p) => [pictures.get(p.placeRef)!.assetId, pictures.get(p.placeRef)!.bytes]));
+      const content = assemble(job, createdAt, outline, chapters(), backCover, placed, pictureOf);
+      const shown = new Map(placed.map((p) => [pictureOf(p).assetId, pictureOf(p).bytes]));
+      // Only the render that fits is read back, so only its PDF is kept
       const rendered = await step<{ pages: number; overflows: Overflow[] }>(key, `render:${renders}`, async () => {
         const { bytes, pages, overflows } = await render(content, FORMAT, { costRef, pictures: shown });
-        return { value: { pages, overflows }, bytes };
+        return { value: { pages, overflows }, ...(fits(pages) ? { bytes } : {}) };
       });
       const { pages, overflows } = rendered.value;
-      if (pages >= range[0] && pages <= range[1]) {
+      if (fits(pages)) {
         return {
           ok: true,
           content,
           createdAt,
           rendered: { bytes: rendered.bytes!, pages, overflows },
-          marks: Object.fromEntries(placed.map((p) => [p.placeRef, { standIn: pictures.get(p.placeRef)!.standIn }])),
+          marks: Object.fromEntries(placed.map((p) => [p.placeRef, { standIn: pictureOf(p).standIn }])),
           regenerations: Object.fromEntries(left.flatMap((l, i) => (l < REGENERATIONS ? [[`chapter:${i}`, REGENERATIONS - l]] : []))),
           renders,
         };
@@ -179,11 +189,11 @@ export function createAttempt({ now, writer, images, layout, render }: Generatio
       for (const { chapter, targetWords } of targets) {
         left[chapter]--;
         const ask = askFor(targetWords, asked);
-        written[chapter] = await write(chapter, REGENERATIONS - left[chapter], { targetWords: ask });
+        written[chapter] = await write(chapter, revision(chapter), { targetWords: ask });
         asked.push({ words: ask, got: written[chapter].words });
       }
       placed = placesOf({ title: outline.title, chapters: chapters() }, m);
-      for (const place of placed) if (!pictures.has(place.placeRef)) await makePicture(place);
+      for (const place of placed) if (!pictures.has(pictureKey(place))) await makePicture(place);
       await moveTo('checking', { imagesDone: placed.length });
     }
   }

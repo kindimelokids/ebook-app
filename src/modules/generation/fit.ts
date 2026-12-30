@@ -4,17 +4,32 @@ export const MAX_RENDERS = 6;
 export const REGENERATIONS = 2;
 /** One change makes a chapter at most twice as long, or half as long. */
 const MAX_GROWTH = 2;
+/**
+ * The course theme's figures the first plan is made from (page-fit prototype §AC1, the English workbook): body words a page, and the
+ * pages no word changes, the front matter's and each chapter's (its opener, 1, and its extras, about 2).
+ */
+const BODY_WORDS_PER_PAGE = 269;
+const FRONT_PAGES = 6;
+const PAGES_PER_CHAPTER = 3;
+/** A chapter is first asked for one section's words at least (§AC1's sections are 150 words), however short N is. */
+const LEAST_CHAPTER_WORDS = 150;
+
+/** Each chapter's words at its first write, so the first render lands near N+1 pages: ((N+1) - (6 + 3n)) x 269 / n. */
+export function firstPlan(pagesOrdered: number, chapters: number): number {
+  const body = pagesOrdered + 1 - (FRONT_PAGES + PAGES_PER_CHAPTER * chapters);
+  return Math.max(LEAST_CHAPTER_WORDS, Math.round((body * BODY_WORDS_PER_PAGE) / chapters));
+}
 
 /** A render of the book: the chapters' words in it and its pages. */
 export type Measure = { words: number; pages: number };
 
 /**
- * How many more words make one more page, learnt from the renders themselves, so no theme's figure is assumed. At the first render,
- * the book's words a page: a low guess, as the contents, openers and pictures take pages of their own. Then the words a page
- * between the last two renders, once the pages moved.
+ * How many more words make one more page. At the first render, the body's words a page (§AC1), never the book's words over its pages,
+ * which the contents, openers and extras make far fewer. Then the words a page between the last two renders, once the pages moved;
+ * a change that moved no page leaves the figure as it was.
  */
 export function wordsPerPage(guess: number | null, last: Measure | null, now: Measure): number {
-  if (guess === null || last === null) return now.words / now.pages;
+  if (guess === null || last === null) return BODY_WORDS_PER_PAGE;
   const words = Math.abs(now.words - last.words);
   return now.pages !== last.pages && words > 0 ? words / Math.abs(now.pages - last.pages) : guess;
 }
