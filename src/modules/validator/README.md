@@ -16,11 +16,14 @@ fails a free check generation needs before delivery. Later cards add the other f
 
 ## The AI judge (`p6-f03-07`)
 
-`createValidator({ai}).judge(content, parts?, costRef, marks?)` scores each chapter (all, or `parts`) 1 to 5 on simplicity (for the book's language and
+`createValidator({ai, concurrency?}).judge(content, parts?, costRef, marks?)` scores each chapter (all, or `parts`) 1 to 5 on simplicity (for the book's language and
 reader level), accuracy, repetition and topic fit, through `ai-text`'s `judge` purpose, and lists the medical, legal or financial kinds found.
 A chapter passes only with 4 or more on each. Answers `{passed, chapters: [{partRef, scores, kinds, passed, reason}], images: [{placeRef, result}]}`.
 
 - An invalid answer is asked for once more; then, or on a provider failure, the report is `{passed: false, unavailable: true, reason, chapters: []}`.
+- `concurrency` is the chapters asked at once: default 6, a whole number 1 or more, else `createValidator` throws; 1 asks them one after another.
+  The report keeps the order asked. Once a chapter cannot be answered no new one is begun, the calls under way finish (up to `concurrency`
+  calls, each with its own retry), and the reason is the first such chapter's in the order asked.
 - `marks` is `{[placeRef]: {standIn}}`: a stand-in is `skipped: stand-in`, a real picture `not-checked` (no picture goes to a model here).
 - When `costRef.bookId` is set the report is stored in `validator_reports` with `kind: 'judge'` (the free checks' rows are `free-checks`); `failures`
   names each failing chapter with the judge's `reason`, `report` holds the whole answer. Migration 002 adds the `kind` and `report` columns.
