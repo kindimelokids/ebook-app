@@ -29,13 +29,14 @@ function generator(seed: number): () => number {
 
 const rgb = (hex: string): [number, number, number] => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
 
-/** What an SVG text cannot hold: a control character other than tab, newline, vertical tab, form feed and carriage return, U+FFFE, U+FFFF, or half a surrogate pair. */
-const UNDRAWABLE = /[\u0000-\u0008\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+/** What an SVG text cannot hold: a control character other than tab, newline and carriage return (so also vertical tab and form feed), U+FFFE, U+FFFF, or half a surrogate pair. */
+const UNDRAWABLE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
 /** Why this request's text cannot be drawn, or null when it can: the SVG parser rejects such a character, so it is a failure to answer, not an error to throw. */
-export function undrawable({ placeRef, description }: MakeRequest): string | null {
-  if (UNDRAWABLE.test(description)) return 'the description holds a control character a picture cannot carry';
-  if (UNDRAWABLE.test(placeRef)) return 'the place name holds a control character a picture cannot carry';
+export function undrawable({ placeRef, description, references }: MakeRequest): string | null {
+  if (UNDRAWABLE.test(description)) return 'the description holds a character a picture cannot carry';
+  if (UNDRAWABLE.test(placeRef)) return 'the place name holds a character a picture cannot carry';
+  if (references.some((r) => r.name !== undefined && UNDRAWABLE.test(r.name))) return 'a reference name holds a character a picture cannot carry';
   return null;
 }
 
