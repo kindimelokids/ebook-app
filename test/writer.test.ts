@@ -938,3 +938,70 @@ test('AC2: English sentences laid out to look like code are still refused, in a 
   assert.equal(m.length, 2);
   assert.match(m[1].prompt, /the extras\.mcqs is not in Hindi/);
 });
+
+test('AC1: loop and test lines whose names read as words are code: a Python keyword does not join the names around it into English', async () => {
+  const worksheet = {
+    title: 'लूप',
+    items: [
+      { kind: 'write', label: 'for item in items: print(item)' },
+      { kind: 'write', label: 'if total is not None: print(total)' },
+      { kind: 'write', label: 'for name in names: print(name)' },
+      { kind: 'write', label: 'while count < limit: count += 1' },
+    ],
+  };
+  const calls = await chapterCalls(withExtras(worksheet, chapterAnswer('hi', 0).extras.mcqs));
+  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
+});
+
+test('AC1: MCQ options that are values a program writes as a word (True, None, undefined) are code', async () => {
+  const mcqs = [
+    { question: 'bool(0) का मान?', options: ['True', 'False', 'None'], answer: 1 },
+    { question: 'bool(1) का मान?', options: ['True', 'False', 'None'], answer: 0 },
+    { question: 'typeof null का मान?', options: ['true', 'false', 'null', 'undefined'], answer: 2 },
+    { question: 'Boolean(0) का मान?', options: ['true', 'false', 'null', 'undefined'], answer: 1 },
+    { question: 'print(None) का मान?', options: ['True', 'False', 'None'], answer: 2 },
+  ];
+  const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
+  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
+});
+
+test('AC1: Hindi in the same text as a line of code still counts: only the code beside it is left out', async () => {
+  const worksheet = {
+    title: 'Practice',
+    items: [
+      { kind: 'write', label: 'इस कोड का आउटपुट लिखें: print(x + 1)' },
+      { kind: 'write', label: 'इस कोड का आउटपुट लिखें: print(x * 2)' },
+      { kind: 'write', label: 'इस कोड का आउटपुट लिखें: print(x - 3)' },
+    ],
+  };
+  const calls = await chapterCalls(withExtras(worksheet, chapterAnswer('hi', 0).extras.mcqs));
+  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
+});
+
+test('AC2: English inside string literals is English: a worksheet of print("…") lines in English is refused', async () => {
+  const worksheet = {
+    title: 'अभ्यास',
+    items: [
+      { kind: 'write', label: 'print("Write the output of this program in your own words")' },
+      { kind: 'write', label: 'print("Explain what this loop does and why it stops")' },
+      { kind: 'write', label: 'print("Read the question carefully before you start writing")' },
+    ],
+  };
+  const calls = await chapterCalls(withExtras(worksheet, chapterAnswer('hi', 0).extras.mcqs));
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].prompt, /the extras\.worksheet is not in Hindi/);
+});
+
+test('AC2: a keyword is passed over, not a break: English full of short words, laid out as code, is still refused', async () => {
+  const worksheet = {
+    title: 'अभ्यास',
+    items: [
+      { kind: 'write', label: 'answer = if you are not sure, write it in the box' },
+      { kind: 'write', label: 'note = this is not in the book and it is for you' },
+      { kind: 'write', label: 'tip = do it with care or ask for help as you go' },
+    ],
+  };
+  const calls = await chapterCalls(withExtras(worksheet, chapterAnswer('hi', 0).extras.mcqs));
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].prompt, /the extras\.worksheet is not in Hindi/);
+});
