@@ -15,12 +15,15 @@ export const bookSchema: Readonly<Json> = bookSchemaFile;
 const contentSchema: Json = { $ref: '#/$defs/BookContent', $defs: bookSchema.$defs };
 
 /**
- * A chapter's parts in the order the book shows them: a Course chapter's (feature-05 §B: opener, sections, summary, extras), and a case
- * book's (§C, AC11: its title in a bar on the first case page, its cases, then its extras).
+ * A chapter's parts in the order the book shows them: a Course chapter's (feature-05 §B: opener, sections, summary, extras), a case
+ * book's (§C, AC11: its title in a bar on the first case page, its cases, then its extras), and a how-to's (§D, AC14: its title, what you
+ * will achieve, what you need, the numbered steps, common mistakes, how to check it worked, then its extras). `HowToBody`'s chapters hold
+ * these keys, in this order.
  */
 const SECTIONS: Record<SectionsType, SectionList> = {
   course: ['title', 'intro', 'openerImage', 'sections', 'summary', 'extras'],
   'reference-case-book': ['titleBar', 'cases', 'extras'],
+  'how-to-guide': ['title', 'achieve', 'needs', 'steps', 'mistakes', 'check', 'extras'],
 };
 
 export const sectionsOf = (type: SectionsType): SectionList => SECTIONS[type];
