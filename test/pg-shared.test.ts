@@ -455,9 +455,12 @@ syncBuiltinESMExports();`,
   return { owner, waiter };
 };
 
-test('Low 1 (flake): a peer that read no error just before the owner wrote it and exited still gets the start\'s error', { timeout: 120000 }, async () => {
-  // Before: the waiter read `lock/error` (not there yet), then found the owner dead, took the folder for a dead run's and
-  // removed it, error and `data` file with it; a second owner then started in a folder with nothing wrong and succeeded.
+/**
+ * The staging of `peerRace` on a run folder whose start fails: an owner started by hand, and a peer caller of its run.
+ * `late`: the peer is spawned only once the owner has failed and stamped its error's time (`at`, in `lock/error.tmp`, the
+ * rename still held by the gate), and the clock has passed that time; so the peer's call begins after the error's `at`.
+ */
+async function stagedPeer(late: boolean) {
   const runner = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
   started.push(runner);
   const runDir = join(tmpdir(), `ebook-pg-run-p${runner.pid}`);
@@ -467,12 +470,61 @@ test('Low 1 (flake): a peer that read no error just before the owner wrote it an
   const spies = peerRace();
   const { proc, exited } = ownerOf(runDir, runner.pid!, { preload: spies.owner, log: '' });
   writeFileSync(join(runDir, 'lock', 'pid'), String(proc.pid));
+  if (late) {
+    const stamped = (): number | null => {
+      try {
+        return (JSON.parse(readFileSync(join(runDir, 'lock', 'error.tmp'), 'utf8')) as { at: number }).at;
+      } catch {
+        return null;
+      }
+    };
+    await waitFor('the owner to stamp its error', () => stamped() !== null, 60000);
+    const at = stamped()!;
+    await waitFor('the clock to pass the error\'s time', () => Date.now() > at);
+  }
   const peer = await child('peer', { PEER_RUN: `p${runner.pid}`, NODE_OPTIONS: `--require=${spies.waiter}` });
   await peer.exited;
   await exited;
   runner.kill('SIGTERM');
-  assert.match(peer.said.error ?? '', /could not start/, `the call answered: ${peer.said.error ?? peer.said.url}`);
-  assert.equal(peer.said.left, false, 'the run folder was left after the failed start');
+  return { runDir, said: peer.said };
+}
+
+test('Low 1 (flake): a peer that read no error just before the owner wrote it and exited still gets the start\'s error', { timeout: 120000 }, async () => {
+  // Before: the waiter read `lock/error` (not there yet), then found the owner dead, took the folder for a dead run's and
+  // removed it, error and `data` file with it; a second owner then started in a folder with nothing wrong and succeeded.
+  const { runDir, said } = await stagedPeer(false);
+  assert.match(said.error ?? '', /could not start/, `the call answered: ${said.error ?? said.url}`);
+  assert.equal(said.left, false, 'the run folder was left after the failed start');
+  await gone(runDir);
+});
+
+test('Low 1 (flake, late peer): a peer whose call began after the owner stamped its error, and saw the owner, gets that error', { timeout: 120000 }, async () => {
+  // bug-pg-shared-start-error-flake-recurs (CI run 52834802919): under load the owner failed, and stamped its error's `at`,
+  // before the peer's call began. The peer saw the owner alive, then dead with an error older than its own start, took the
+  // error for one from before the call, removed the folder and its `data` file, and a second owner started and served it.
+  const { runDir, said } = await stagedPeer(true);
+  assert.match(said.error ?? '', /could not start/, `the call answered: ${said.error ?? said.url}`);
+  assert.equal(said.left, false, 'the run folder was left after the failed start');
+  await gone(runDir);
+});
+
+test('Low 1 (flake, reused pid): an error whose owner pid is alive again, as another process, is an old one', { timeout: 120000 }, async () => {
+  // Review round 1, Low 1: an owner failed and its error was never read; its pid now belongs to another live process. A new
+  // call that finds that pid in `lock/pid`, alive, must not take the old error for its own: it starts a fresh owner.
+  const runner = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  const reused = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  started.push(runner, reused);
+  const runDir = join(tmpdir(), `ebook-pg-run-p${runner.pid}`);
+  made.push(runDir);
+  mkdirSync(join(runDir, 'lock'), { recursive: true });
+  writeFileSync(join(runDir, 'lock', 'pid'), String(reused.pid));
+  writeFileSync(join(runDir, 'lock', 'error'), JSON.stringify({ at: Date.now() - 60_000, owner: reused.pid, message: 'an old failure' }));
+  const peer = await child('peer', { PEER_RUN: `p${runner.pid}` });
+  reused.kill('SIGTERM');
+  runner.kill('SIGTERM');
+  await peer.exited;
+  assert.equal(peer.said.error, undefined, `the call reported the old error: ${peer.said.error}`);
+  assert.match(peer.said.url ?? '', /^postgres:/);
   await gone(runDir);
 });
 
