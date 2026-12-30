@@ -212,7 +212,33 @@ const show = (v: unknown) => JSON.stringify(v);
  * included (`pattern`, `format`, `minimum`, `oneOf`, `$ref`, ...). `schema` is the whole schema: `$ref` is read from it.
  */
 export function schemaProblem(value: unknown, schema: JsonSchema): string | null {
+  return problemsOf(value, schema, false)[0] ?? null;
+}
+
+/**
+ * Every way `value` breaks `schema`, in the order they are met, or []. It reads the same keywords as `schemaProblem` and gives it
+ * as its first answer; past that it goes on into each further property and item, so a defect in one is not hidden by another.
+ * An identical problem (same place, same words) is given once. A node still gives one problem at most (a missing property, or a wrong type, ends that node), and a shape tried as an alternative
+ * (`anyOf`, `oneOf`, `not`, `if`, `contains`) is judged whole, as `schemaProblem` judges it.
+ */
+export function schemaProblems(value: unknown, schema: JsonSchema): string[] {
+  return problemsOf(value, schema, true);
+}
+
+function problemsOf(value: unknown, schema: JsonSchema, all: boolean): string[] {
   const root = schema as Schema;
+  /** While set, a property's or an item's problem is kept here and the walk goes on; null when only the first problem is wanted. */
+  let found: string[] | null = all ? [] : null;
+  /** Judges `v` by `node` as a whole, as an alternative is: no problem inside it is collected, only whether there is one. */
+  const alternative = (v: unknown, node: Schema, path: string): string | null => {
+    const saved = found;
+    found = null;
+    try {
+      return check(v, node, path);
+    } finally {
+      found = saved;
+    }
+  };
   const check = (v: unknown, node: Schema, path: string): string | null => {
     if (node === true) return null;
     if (node === false) return `${path} is not allowed here`;
@@ -231,15 +257,15 @@ export function schemaProblem(value: unknown, schema: JsonSchema): string | null
       const p = check(v, sub, path);
       if (p) return p;
     }
-    if (s.anyOf && !s.anyOf.some((sub: Schema) => check(v, sub, path) === null)) return `${path} matches none of the allowed shapes`;
+    if (s.anyOf && !s.anyOf.some((sub: Schema) => alternative(v, sub, path) === null)) return `${path} matches none of the allowed shapes`;
     if (s.oneOf) {
-      const matches = s.oneOf.filter((sub: Schema) => check(v, sub, path) === null).length;
+      const matches = s.oneOf.filter((sub: Schema) => alternative(v, sub, path) === null).length;
       if (matches === 0) return `${path} matches none of the allowed shapes`;
       if (matches > 1) return `${path} matches more than one of the shapes, which must be exclusive`;
     }
-    if (s.not !== undefined && check(v, s.not, path) === null) return `${path} matches a shape it must not match`;
+    if (s.not !== undefined && alternative(v, s.not, path) === null) return `${path} matches a shape it must not match`;
     if (s.if !== undefined) {
-      const branch = check(v, s.if, path) === null ? s.then : s.else;
+      const branch = alternative(v, s.if, path) === null ? s.then : s.else;
       if (branch !== undefined) {
         const p = check(v, branch, path);
         if (p) return p;
@@ -266,11 +292,14 @@ export function schemaProblem(value: unknown, schema: JsonSchema): string | null
       if (s.items !== undefined) {
         for (let i = 0; i < v.length; i++) {
           const p = check(v[i], s.items, `${path}[${i}]`);
-          if (p) return p;
+          if (p) {
+            if (!found) return p;
+            found.push(p);
+          }
         }
       }
       if (s.contains !== undefined) {
-        const found = v.filter((x) => check(x, s.contains, path) === null).length;
+        const found = v.filter((x) => alternative(x, s.contains, path) === null).length;
         const least = s.minContains ?? 1;
         if (found < least) return `${path} must contain at least ${least} matching item${least === 1 ? '' : 's'}, it has ${found}`;
         if (s.maxContains !== undefined && found > s.maxContains) return `${path} may contain at most ${s.maxContains} matching items, it has ${found}`;
@@ -288,12 +317,17 @@ export function schemaProblem(value: unknown, schema: JsonSchema): string | null
         if (sub === undefined) continue;
         if (!Object.hasOwn(props, key) && sub === false) return `${path} has an unexpected ${key}`;
         const p = check(object[key], sub, `${path}.${key}`);
-        if (p) return p;
+        if (p) {
+          if (!found) return p;
+          found.push(p);
+        }
       }
     }
     return null;
   };
-  return check(value, root, 'the answer');
+  const last = check(value, root, 'the answer');
+  // Two shapes of one schema can refuse the same place in the same words (a body that is not an object): that problem is given once.
+  return [...new Set([...(found ?? []), ...(last ? [last] : [])])];
 }
 
 // The keywords DeepSeek strict mode accepts (https://api-docs.deepseek.com/guides/tool_calls, read 2026-12-29).

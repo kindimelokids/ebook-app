@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import * as aiText from '../src/modules/ai-text/index.ts';
-import { validate, versionTime, sectionsOf, pageRange, type Profile } from '../src/modules/book-model/index.ts';
+import { validate, schemaProblem, bookSchema, versionTime, sectionsOf, pageRange, type Profile } from '../src/modules/book-model/index.ts';
 import { CREATED_AT, sampleContent } from './helpers/course-book.ts';
 
 const problemsOf = (content: unknown, createdAt = CREATED_AT) => {
@@ -15,6 +15,51 @@ const problemsOf = (content: unknown, createdAt = CREATED_AT) => {
 test('AC2: validate accepts the schema 1.1 sample Course books in English and in Hindi', () => {
   assert.deepEqual(validate(sampleContent('en'), CREATED_AT), { valid: true });
   assert.deepEqual(validate(sampleContent('hi'), CREATED_AT), { valid: true });
+});
+
+test('m1 AC1: validate reports every schema problem, each naming its part: three chapters with three defects give three problems', () => {
+  const content = sampleContent('en');
+  delete content.body.chapters[0].summary;
+  content.body.chapters[1].extras.mcqs = 'x';
+  content.body.chapters[2].title = 7;
+  const problems = problemsOf(content);
+  assert.deepEqual(
+    problems.map((p) => p.part),
+    ['body.chapters[0]', 'body.chapters[1].extras.mcqs', 'body.chapters[2].title'],
+  );
+  assert.match(problems[0].problem, /missing summary/);
+  assert.match(problems[2].problem, /not of type string/);
+});
+
+test('m1 AC1: a defect the schema finds and the rules it cannot check are reported together, and no problem is repeated', () => {
+  const content = sampleContent('en');
+  content.body.chapters[0].title = 7;
+  content.body.chapters[3].title = 7;
+  delete content.body.chapters[1].intro;
+  content.body.chapters[1].extras.worksheet.items[3].rows[2] = ['Wed', '', 'one more'];
+  const problems = problemsOf(content);
+  assert.deepEqual(
+    problems.map((p) => p.part).sort(),
+    ['body.chapters[0].title', 'body.chapters[1].intro', 'body.chapters[1].extras.worksheet.items[3].rows[2]', 'body.chapters[3].title'].sort(),
+  );
+  assert.equal(new Set(problems.map((p) => `${p.part}|${p.problem}`)).size, problems.length);
+});
+
+test('m1 AC1: a body that is not an object is reported once, the problem the two shapes that refuse it share is not repeated', () => {
+  const content = sampleContent('en');
+  content.body = null;
+  const problems = problemsOf(content);
+  assert.equal(problems.filter((p) => p.part === 'body').length, 1);
+  assert.equal(new Set(problems.map((p) => `${p.part}|${p.problem}`)).size, problems.length);
+});
+
+test('m1 AC1: the first problem is the one schemaProblem gives, which still answers only that one', () => {
+  const content = sampleContent('en');
+  content.body.chapters[0].title = 7;
+  content.body.chapters[2].title = 7;
+  const problems = problemsOf(content);
+  assert.equal(problems.length, 2);
+  assert.equal(problems[0].problem, schemaProblem(content, { $ref: '#/$defs/BookContent', $defs: bookSchema.$defs } as never));
 });
 
 test('AC2: validate refuses a table row whose cells differ from its columns, naming the table', () => {
