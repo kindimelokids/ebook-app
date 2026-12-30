@@ -11,6 +11,7 @@ Failing tests, written before `jobs`, `billing` or the order's acceptance exist.
 3. Output contract
 4. Settled interfaces
 5. Run
+6. Test counts
 
 ## Fixtures
 
@@ -77,7 +78,7 @@ prints the seed and the event sequence.
 12. **A capture for another amount or currency is never confirmed** (decision a, HANDOFF §Decisions 2026-12-29): the
     payment is recorded `captured` (never `unclaimed`, `delivered` or `refund-*`), nothing is published, it cannot be
     claimed, nothing is refunded (no refund on the payment, no refund row, no entry on `billing.refunds`), and one owner
-    alert (`reason: 'capture-mismatch'`, key `alert:<id>:capture-mismatch`, the id the payment's own and never empty) goes
+    alert (`reason: 'capture-mismatch'`, key `alert:<provider key>:capture-mismatch`, the provider key non-empty and never the same for two payments) goes
     out however often the event is sent again; two payments never share a key, or the owner hears of the first only.
 
 ## Output contract
@@ -85,14 +86,14 @@ prints the seed and the event sequence.
 Taken from `module-map.md` as it stands (`p6-f02-map-sync`, 2026-12-29): `createJobs({now, role, pollingIntervalSeconds?,
 retryDelaySecondsForTests?})` with `defineQueue(name, owner, handler, {retryLimit, retryDelaySeconds, concurrency,
 giveUp})` (refused without `retryLimit`), `start`, `stop`, `sweepLost`, `enqueue(name, payload, {runAt?, key?})`;
-`createBilling({now, jobs, catalog, provider})` and `createFakeProvider({now, onCall?})` from `billing/index.ts`, with
-`pay` → `{paymentId}` or `{refused: 'quote' | 'amount'}`, `payment(id)`, `handleProviderEvent(request) → Response`,
-`claim`, `unclaimed(userId)`, event subscription; `createCatalog({now})`, `seedLocal()`, `quote`,
+`createBilling({now, jobs, catalog, provider, messaging, config: {OWNER_ALERT_EMAIL}})` and `createFakeProvider({now, onCall?})` from `billing/index.ts`, with
+`pay` → `{paymentId}` or `{refused: 'quote' | 'amount'}`, `payment(id)`, `handleProviderEvent(request) → Response` (never throws outside a caller's `db.tx`: an event it cannot enqueue is answered, not raised, and the answer is not 2xx),
+`claim`, `unclaimed(userId)`, `on(eventName, handler)` for `PaymentConfirmed {paymentId, ref}` and `PaymentFailed {paymentId, ref}`; the owner alert is `messaging.send(OWNER_ALERT_EMAIL, 'en', 'owner-alert', {reason, paymentId, providerPaymentId, rowState}, {key: 'alert:<provider key>:<reason>'})`; `createCatalog({now})`, `seedLocal()`, `quote`,
 `quoteById`, `setTier` (every `catalog` call awaited); `createOrders({now, catalog, accounts, billing?, contentPolicy})` (the last is the one assumption, see §Settled interfaces) with
 `onPaymentConfirmed`, `onPaymentFailed` (which `app` registers with `billing.on`, A19), `draft(form, {userId})`, `summary(orderId) → {form, quote}`, `accept(orderId, 'money') → {paymentId, quote} | {reshow}`,
 `order`, `listFor`; modules export `setup()` where they own tables (A17); tables `billing_payments`, `orders_orders`,
 `jobs_keys`, `jobs_lost`; queue `billing.events`; `db.connect/close/tx/query/migrate`. `claim` moves `unclaimed` to
-`delivered`. The fake's `webhook(providerOrderId, 'completed' | 'failed' | 'cancelled', {eventId}) → Request` and
+`delivered`. The fake's `webhook(providerOrderId, 'completed' | 'failed' | 'cancelled', {eventId, amount?, currency?}) → Request` and
 `orders() → [{providerOrderId, paymentId, ref, amount}]` are the map's.
 
 Static rules asserted: nothing in `jobs` calls `deleteAllJobs`, `deleteQueue`, `deleteQueuedJobs`, `redrive`, `.fail(`,
@@ -125,7 +126,13 @@ rows 5-19) that the suite follows:
 | Retry timing in tests | `createJobs({retryDelaySecondsForTests})`, set in every process of a test that waits for a retry | files' `lazyWorld` |
 | Setup | `billing.setup()`, `orders.setup()` after `db.connect`; `jobs.start()` keeps its own migration | `support.ts` |
 
-Still the suite's own choice, not in the map: the event payload `{paymentId, ref, ...}`.
+The event payload is the map's: `PaymentConfirmed {paymentId, ref}` and `PaymentFailed {paymentId, ref}` (the suite reads `paymentId` and counts deliveries; any further field is ignored).
+
+The owner alert's key is the map's `alert:<provider key>:<reason>`. Which provider key (billing's own payment id or the provider's payment id) is for `p6-f09-03` to define, so the suite asks of the key a non-empty provider key and a different key for each payment and reason, and not that it hold billing's `paymentId`. The alert's `lang` is `'en'`, `paymentId` is billing's, `providerPaymentId` a non-empty string and `rowState` the held row's state, `'captured'`.
+
+Still the suite's own choice, not in the map: the form builder in `orders-pay.test.ts` (`form`, filled with an author since `p6-f02-18`).
+
+The sweep's schedule is proved twice: `jobs.test.ts` reads the schedule row, feeds `jobs.lost` by hand to show the worker sweeps what it is given, and then lets the schedule send by itself: it brings the 10-minute cron to every minute in `pgboss.schedule` (restored in `finally`) and waits up to 150 seconds for a lost entry's last step with no enqueue and no `sweepLost()` call. A runner built with no scheduler fails that last test (checked by mutant, 2026-12-30). The counts of `jobs_keys` in that file are of one test's own queue (`<queue>:%`), because the schedule's `jobs:lost:<slot>` keys enter the table every 10 minutes.
 
 ## Run
 
@@ -139,3 +146,20 @@ the hook through `execArgv` (Decision 5; `support.ts` `childExecArgv`). Needs a 
 free port in a temp folder) or any Postgres 17 named by `F02_PAY_DATABASE_URL`. `worker-kill.test.ts` waits out ADR
 0002's restart bound and takes a few minutes. One worker stack runs per database at a time. No key, no network, no paid
 call.
+
+## Test counts
+
+`test(` calls per file, as of `p6-f02-04-pay-tests.m1-gathered` (2026-12-30). This table replaces the counts in the closed
+cards' Pre-flight tables (`p6-f02-04-pay-tests` said "about 24", "(8)", "(8)"; those were round 1's, and the fix card
+`.f1-refunds-out-and-alert-key` moved them by dropping the two `refundUnclaimed` tests and adding one `jobs.lost`
+test and one rule 9 test through `accept`). A loop inside a test is one test.
+
+| File | Tests | Covers |
+|---|---|---|
+| `billing-pay.test.ts` | 26 | `p6-f02-07` AC2 (21), AC5 (1), f02 AC16 (3), map rule 9 (1) |
+| `billing-events.test.ts` | 6 | ADR 0002 Decision 3 (event and record in one transaction) |
+| `billing-invariants.test.ts` | 3 | seeded event sequences and the quote amount (invariants 1, 2, 6) |
+| `jobs.test.ts` | 20 | `p6-f02-07` AC3 (2), AC4 (7, the sweep's schedule among them), AC5 (2); ADR 0002 (8); map rule 3 (1) |
+| `orders-pay.test.ts` | 12 | `p6-f02-11` AC2 (3), AC3 (2), AC4 (6); map rule 9 (1) |
+| `worker-kill.test.ts` | 2 | `p6-f02-11` AC5, the kill-and-resume half |
+| Total | 69 | |
