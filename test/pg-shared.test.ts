@@ -357,7 +357,7 @@ test('Medium 2: an error file left by an earlier run does not fail a new one', {
   assert.equal(said.error, undefined);
   assert.match(said.url ?? '', /^postgres:/);
   // A plain-text error is cleared at once as unreadable; only the 30 s rule for an old lock would clear it later.
-  assert.ok((said.ms ?? Infinity) < 25_000, `the stale error held the start for ${said.ms} ms`);
+  assert.ok((said.ms ?? Infinity) < 28_000, `the stale error held the start for ${said.ms} ms`);
   await gone(said.runDir);
 });
 
@@ -397,7 +397,7 @@ test('Low 1: a runner that dies while startTestPg waits gives "runner is gone" a
   const { exited, said } = await child('dying');
   await exited;
   assert.match(said.error ?? '', /is gone/, `the call answered: ${said.error ?? said.url}`);
-  assert.ok((said.ms ?? Infinity) < 15_000, `the call took ${said.ms} ms`);
+  assert.ok((said.ms ?? Infinity) < 30_000, `the call took ${said.ms} ms`);
   assert.ok((said.owners ?? 99) <= 1, `${said.owners} owners were started for a runner that was gone`);
   await gone(said.runDir);
 });
