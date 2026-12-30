@@ -206,6 +206,30 @@ test('AC3: when the clean-up of the stored picture itself fails, make rejects wi
   assert.equal((await query('select count(*)::int as n from images_assets'))[0].n, 0);
 });
 
+test('AC1: the clean-up error that was swallowed stays on the rejected database error as its cause', async () => {
+  const inner = blobs.localFolder(dir);
+  const failure = new Error('the blob store could not remove it');
+  blobs.close();
+  blobs.connect({ ...inner, async remove() { throw failure; } });
+  const guide = await images.styleGuide('book-1', null);
+  await query('drop table metering_usage');
+  await assert.rejects(images.make(guide, request(), costRef), (error: Error) => /metering_usage/.test(error.message) && error.cause === failure);
+});
+
+test('AC2: a control character after the drawn words does not refuse the picture; a NUL anywhere still does', async () => {
+  const guide = await images.styleGuide('book-1', null);
+  const words = Array.from({ length: 26 }, (_, i) => `w${i}`).join(' ');
+  const drawn = await images.make(guide, request({ description: `${words} \u0001` }), costRef);
+  assert.equal(drawn.ok, true, '26 words then U+0001');
+  const eighth = await images.make(guide, request({ description: 'a b c d e f g h\u000Bi' }), costRef);
+  assert.equal(eighth.ok, true, 'a vertical tab between the 8th and 9th word');
+  const inside = await images.make(guide, request({ description: 'a b\u0001c d' }), costRef);
+  assert.equal(inside.ok, false, 'a control character inside the drawn words');
+  const nul = await images.make(guide, request({ description: `${words} \u0000` }), costRef);
+  assert.equal(nul.ok, false, 'a NUL past the drawn words cannot be stored');
+  if (!nul.ok) assert.equal(nul.failure.kind, 'failed');
+});
+
 test('AC1: a description with a control character the picture cannot carry answers a typed failure, never a throw, and stores and meters nothing', async () => {
   const guide = await images.styleGuide('book-1', null);
   for (const description of ['ctrl \u0001 char', 'nul \u0000 char', 'bell \u0007 and escape \u001b', 'not a character \uFFFE', 'half a pair \uD800 here']) {
