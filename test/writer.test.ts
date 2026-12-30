@@ -751,3 +751,17 @@ test('AC2: a formula alone, an error value alone or a code-shaped token alone is
   await t.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
   assert.equal(t.calls.length, 1, 'section headings with a formula and an error value among Hindi headings are accepted');
 });
+
+test('AC2: MCQs in Hindi whose options are bare function names are accepted: a code-only text beside Hindi in its group counts for nothing', async () => {
+  const chapter = chapterAnswer('hi', 0);
+  chapter.extras.mcqs = [
+    { question: 'निम्न में से कौन सा लुकअप फ़ंक्शन नहीं है?', options: ['VLOOKUP', 'HLOOKUP', 'XLOOKUP', 'SUMPRODUCT'], answer: 3 },
+    { question: 'किसी रेंज का कुल योग निकालने के लिए कौन सा फ़ंक्शन है?', options: ['SUM', 'SUMIF', 'SUMIFS', 'SUMPRODUCT'], answer: 0 },
+    { question: 'खाली सेल गिनने के लिए कौन सा फ़ंक्शन है?', options: ['COUNT', 'COUNTA', 'COUNTIF', 'COUNTBLANK'], answer: 3 },
+    { question: 'आज की तारीख़ कौन सा फ़ंक्शन देता है?', options: ['TODAY', 'NOW', 'DATE', 'DATEVALUE'], answer: 0 },
+    { question: 'सबसे बड़ी संख्या कौन सा फ़ंक्शन बताता है?', options: ['MAX', 'MAXA', 'MAXIFS', 'LARGE'], answer: 0 },
+  ];
+  const t = setup((request, n) => (n === 0 ? chapter : chapterAnswer('hi', 0)));
+  await t.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
+  assert.equal(t.calls.length, 1, 'the MCQs are accepted in 1 call');
+});
