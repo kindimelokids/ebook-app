@@ -94,7 +94,7 @@ export async function addVersion(
   let kept = false;
   try {
     const answer = await tx(async (): Promise<AddVersionAnswer> => {
-      const [book] = await query('select disclaimer_rev from library_books where book_id = $1 for update', [bookId]);
+      const [book] = await query('select disclaimer_rev, profile = $2::jsonb as same_profile from library_books where book_id = $1 for update', [bookId, JSON.stringify(content.profile ?? null)]);
       if (!book) return { sealed: true };
       const earlier = await keptFor(bookId, originRef);
       if (earlier) return earlier;
@@ -102,7 +102,7 @@ export async function addVersion(
       if (seal) return { sealed: true };
       if (Number(book.disclaimer_rev) !== disclaimerRev) return { refused: true, rule: 'disclaimer' };
       const [first] = await query(`select content -> 'profile' = $2::jsonb as same from library_versions where book_id = $1 and number = 1`, [bookId, JSON.stringify(content.profile ?? null)]);
-      if (first && first.same !== true) return { refused: true, rule: 'profile' };
+      if (first ? first.same !== true : book.same_profile !== true) return { refused: true, rule: 'profile' };
       const [next] = await query('select coalesce(max(number), 0) + 1 as number from library_versions where book_id = $1', [bookId]);
       const number = Number(next.number);
       const versionId = randomUUID();
@@ -117,7 +117,24 @@ export async function addVersion(
     });
     return answer;
   } finally {
-    if (!kept) await remove(PREFIX, key).catch(() => {});
+    if (!kept) await removeOrRecord(key);
+  }
+}
+
+/**
+ * Removes a file this save put and did not keep. If the store will not, the key goes into `library_stray_files` and the save still
+ * answers what it earned: a failed cleanup never turns a kept version (a repeat's, or the winner's of a race) into an error. If the
+ * record cannot be written either, the key and both errors go to the log, the last place left.
+ */
+async function removeOrRecord(key: string): Promise<void> {
+  try {
+    await remove(PREFIX, key);
+  } catch (removal) {
+    try {
+      await query('insert into library_stray_files (blob_key, reason) values ($1, $2) on conflict do nothing', [key, String(removal instanceof Error ? removal.message : removal)]);
+    } catch (recording) {
+      console.error(`library: the file ${key} was put and not kept, and neither its removal nor a record of it succeeded:`, removal, recording);
+    }
   }
 }
 
