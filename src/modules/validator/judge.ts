@@ -6,6 +6,9 @@ import type { CostRef } from '../metering/index.ts';
 /** A chapter passes only with this score or more on every criterion (feature-04 AC16, SPEC N6). */
 export const PASS_SCORE = 4;
 
+/** The chapters `judge` asks at once when `createValidator` is given no number: `generation`'s default too. */
+export const DEFAULT_JUDGE_CONCURRENCY = 6;
+
 /** Each picture's stand-in mark from `images.make`, by `placeRef`: a stand-in is not judged (ADR 0005 Decision 7). */
 export type Marks = Record<string, { standIn: boolean }>;
 
@@ -92,6 +95,33 @@ async function ask(ai: AiText, profile: Profile, index: number, chapter: Json, c
   return `the judge could not answer for chapter ${index + 1}`;
 }
 
+/**
+ * Runs `work` on each of `items`, at most `limit` at once, and answers each outcome in the items' order, whatever order they finish in.
+ * Once an answer `ends` the run, or a call throws, no item not yet begun is begun: those under way finish. Every item before the first
+ * that ended the run was begun, so the outcomes are whole up to there. With `limit` 1 the items run one after another, as a `for` loop
+ * runs them. The shape of `generation`'s `atMost`, written here because `validator` does not depend on `generation`.
+ */
+async function atMost<T, R>(limit: number, items: readonly T[], work: (item: T) => Promise<R>, ends: (answer: R) => boolean): Promise<PromiseSettledResult<R>[]> {
+  const outcomes: PromiseSettledResult<R>[] = new Array(items.length);
+  let next = 0;
+  let ended = false;
+  const lane = async () => {
+    while (next < items.length && !ended) {
+      const i = next++;
+      try {
+        const value = await work(items[i]);
+        outcomes[i] = { status: 'fulfilled', value };
+        if (ends(value)) ended = true;
+      } catch (reason) {
+        outcomes[i] = { status: 'rejected', reason };
+        ended = true;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, lane));
+  return outcomes;
+}
+
 /** The report kept in `validator_reports` for the book, job and attempt of `costRef`, with each failing chapter named by its reason. */
 async function store(report: JudgeReport, ref: CostRef): Promise<void> {
   if (ref.bookId === undefined) return;
@@ -111,10 +141,19 @@ async function store(report: JudgeReport, ref: CostRef): Promise<void> {
 
 /**
  * Scores each chapter (all of them, or `parts`) on simplicity for the book's language and reader level, accuracy, repetition and fit to the topic,
- * through `ai-text`'s `judge` purpose, and passes a chapter only with 4 or more on each. Chapters are asked one after another and the first the
- * judge cannot answer ends the report as `unavailable`. Stand-in pictures, by `marks`, are not judged. When `costRef` names a book the report is stored.
+ * through `ai-text`'s `judge` purpose, and passes a chapter only with 4 or more on each. Chapters are asked `concurrency` at a time, in the order
+ * asked, and reported in that order. Once a chapter cannot be answered no other is begun, the calls under way finish, and the report is
+ * `unavailable` with the reason of the first such chapter in the order asked. Stand-in pictures, by `marks`, are not judged. When `costRef`
+ * names a book the report is stored, once a call.
  */
-export async function judge(ai: AiText, content: BookContent, parts: readonly PartRef[] | undefined, costRef: CostRef, marks?: Marks): Promise<JudgeReport> {
+export async function judge(
+  ai: AiText,
+  content: BookContent,
+  parts: readonly PartRef[] | undefined,
+  costRef: CostRef,
+  marks?: Marks,
+  concurrency: number = DEFAULT_JUDGE_CONCURRENCY,
+): Promise<JudgeReport> {
   const images = imagesOf(marks);
   const chapters: unknown[] = Array.isArray(content?.body?.chapters) ? content.body.chapters : [];
   const wanted: PartRef[] = parts ? [...parts] : chapters.map((_, chapter) => ({ kind: 'chapter', chapter }));
@@ -126,10 +165,18 @@ export async function judge(ai: AiText, content: BookContent, parts: readonly Pa
     }
   }
   if (!report) {
+    const indexOf = (part: PartRef) => (part as { chapter: number }).chapter;
+    const outcomes = await atMost(
+      concurrency,
+      wanted,
+      (part) => ask(ai, content.profile, indexOf(part), chapters[indexOf(part)] as Json, costRef),
+      (answer) => typeof answer === 'string',
+    );
     const judged: ChapterJudgement[] = [];
-    for (const part of wanted) {
-      const index = (part as { chapter: number }).chapter;
-      const answer = await ask(ai, content.profile, index, chapters[index] as Json, costRef);
+    for (const [i, part] of wanted.entries()) {
+      const outcome = outcomes[i];
+      if (outcome.status === 'rejected') throw outcome.reason;
+      const answer = outcome.value;
       if (typeof answer === 'string') {
         report = unavailable(answer, images);
         break;
