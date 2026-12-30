@@ -108,9 +108,12 @@ export type GenerationJobs = {
 
 /**
  * What `generation` calls, injected (A16): the clock its version time is read from, the job runner, the modules' instances an attempt
- * calls, the AI judge as `createValidator` returns it, and `validator`'s free checks, a plain function passed apart.
+ * calls, the AI judge as `createValidator` returns it, and `validator`'s free checks, a plain function passed apart. `concurrency` is
+ * how many chapters an attempt writes, pictures it makes and chapters it writes again at once (`settingsFromEnv`'s, default 6; 1 makes
+ * them one after another), checked when `createGeneration` runs, at start-up.
  */
 export type GenerationDeps = {
+  concurrency?: number;
   now: () => number;
   jobs: GenerationJobs;
   validator: { judge: (content: BookContent, parts: readonly PartRef[] | undefined, costRef: CostRef, marks?: Marks) => Promise<JudgeReport> };

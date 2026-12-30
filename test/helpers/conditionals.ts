@@ -1,106 +1,466 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, relative, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
+import { en, hi } from '../../src/modules/languages/catalogue/index.ts';
 import type { Key } from '../../src/modules/languages/index.ts';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 
-/** A place in a `.tsx` file where what a visitor sees depends on a condition: `where` is `file: condition`. */
-export type Conditional = { file: string; condition: string; line: number };
-
-const tsxFiles = (dir: string): string[] =>
-  readdirSync(dir).flatMap((name) => {
-    const p = join(dir, name);
-    return statSync(p).isDirectory() ? tsxFiles(p) : p.endsWith('.tsx') ? [p] : [];
-  });
-
-/** Does this branch draw something: a JSX element or fragment, or a call to `t(...)` (a word from the catalogue)? */
-function draws(node: ts.Node): boolean {
-  let found = false;
-  const visit = (n: ts.Node) => {
-    if (found) return;
-    if (ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n) || ts.isJsxFragment(n)) found = true;
-    else if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 't') found = true;
-    else ts.forEachChild(n, visit);
-  };
-  visit(node);
-  return found;
-}
+/** Every catalogue key. */
+export const KEYS: readonly string[] = Object.keys(en);
 
 /**
- * Every `a && <X/>`, `a ? <X/> : <Y/>` and `if (a) return <X/>` in the `.tsx` files under `src`, where a branch draws
- * something. The condition is the text of `a`, with white space folded. A condition that depends on state the visitor
- * changes is one the rendered check has to reach; the list of these is compared with what the check saw.
+ * A place where what a visitor sees depends on a condition: the file (a path from the repo), the condition's text with white space
+ * folded, its line, and `owns`: the catalogue keys its branches can draw.
  */
-export function findConditionals(): Conditional[] {
-  const out: Conditional[] = [];
-  for (const path of tsxFiles(join(root, 'src'))) {
-    const file = relative(root, path).split(sep).join('/');
-    const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.ES2023, true, ts.ScriptKind.TSX);
-    const add = (cond: ts.Node) =>
-      out.push({
-        file,
-        condition: cond.getText(source).replace(/\s+/g, ' '),
-        line: source.getLineAndCharacterOfPosition(cond.getStart(source)).line + 1,
-      });
+export type Conditional = { file: string; condition: string; line: number; owns: string[] };
+
+/**
+ * An entry of a module's list: the file (a path from the list's folder), the condition, and the catalogue keys it shows, which the
+ * rendered check must see. `unreached` instead names why the drive cannot reach it (only a request sent by hand gets the answer, say),
+ * and which test reads its words: the rendered check then fails if it does see them, so the mark comes off once the drive gets there.
+ */
+export type Entry = { file: string; condition: string; reaches: string[]; unreached?: string };
+
+/** A list as it is on disk: where it is (a path from the repo) and its entries. */
+export type Listed = { list: string; entries: Entry[] };
+
+/** The name of a module's list of its conditionals. */
+export const LIST_NAME = 'conditionals.known.ts';
+
+const posix = (base: string, path: string) => relative(base, path).split(sep).join('/');
+
+/**
+ * The folder whose list holds the conditionals of `file` (a path from the repo): its module (`src/modules/<m>`), or its route folder
+ * (`src/app/<route>`, ADR 0013); none for a file at `src/app`'s root or outside both.
+ */
+export function listFolderOf(file: string): string | null {
+  const m = /^src\/modules\/[^/]+\//.exec(file) ?? /^src\/app\/[^/]+\//.exec(file);
+  return m ? m[0].slice(0, -1) : null;
+}
+
+const sourceFiles = (dir: string): string[] =>
+  readdirSync(dir).flatMap((name) => {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) return sourceFiles(p);
+    return /\.tsx?$/.test(name) && !name.endsWith('.d.ts') && name !== LIST_NAME ? [p] : [];
+  });
+
+/** Attributes of an HTML element that a visitor sees or hears. */
+const SHOWN_ATTRIBUTES = new Set([
+  'title', 'alt', 'placeholder', 'label', 'value', 'content',
+  'aria-label', 'aria-description', 'aria-roledescription', 'aria-placeholder', 'aria-valuetext', 'aria-braillelabel',
+]);
+
+const OR_LIKE = [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken];
+
+/** A branch that draws nothing wherever it stands: `null`, `undefined`, `true`, `false`, `''`. */
+const isNothing = (n: ts.Node) =>
+  n.kind === ts.SyntaxKind.NullKeyword ||
+  n.kind === ts.SyntaxKind.TrueKeyword ||
+  n.kind === ts.SyntaxKind.FalseKeyword ||
+  (ts.isIdentifier(n) && n.text === 'undefined') ||
+  ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) && n.text === '');
+
+const unwrap = (n: ts.Node): ts.Node => (ts.isParenthesizedExpression(n) ? unwrap(n.expression) : n);
+
+type Fn = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression | ts.MethodDeclaration;
+
+/**
+ * Reads the `.ts` and `.tsx` files under `base/src` with the TypeScript parser and checker. A conditional is an `a && X`, `a ? X : Y`
+ * or `if (a) X else Y` whose branch draws something:
+ *  - a JSX element, a call to `t(...)`, or a variable or a function of this code that does (followed to where it is declared);
+ *  - any value but a number or a boolean, where the branch stands in a JSX place that is shown: a child of an element, an attribute a
+ *    visitor sees (`title`, `alt`, `placeholder`, ...), or a prop of a component that the component shows (so a plain string
+ *    `{c && 'x'}` and a variable `{c && msg}` are found);
+ * in every `.tsx` file, and in every `.ts` file that one of them imports (not for its types only) from its own module or route folder,
+ * directly or through another such file. The `languages` module is not read: its catalogue is the words, not a screen.
+ */
+export function findConditionals(base = root, keys: readonly string[] = KEYS): Conditional[] {
+  const src = join(base, 'src');
+  const program = ts.createProgram(sourceFiles(src), {
+    jsx: ts.JsxEmit.ReactJSX,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    target: ts.ScriptTarget.ES2023,
+    allowImportingTsExtensions: true,
+    strict: true,
+    noEmit: true,
+    skipLibCheck: true,
+  });
+  const checker = program.getTypeChecker();
+  const own = (sf: ts.SourceFile) => {
+    const path = posix(base, sf.fileName);
+    return path.startsWith('src/') && !sf.isDeclarationFile && !path.startsWith('src/modules/languages/');
+  };
+
+  /** The declarations in this code (not a library's, not the catalogue's) of what a name stands for. */
+  const declarationsOf = (id: ts.Node): ts.Declaration[] => {
+    let symbol =
+      ts.isShorthandPropertyAssignment(id.parent) && id.parent.name === id
+        ? checker.getShorthandAssignmentValueSymbol(id.parent)
+        : checker.getSymbolAtLocation(id);
+    if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+    return (symbol?.declarations ?? []).filter((d) => own(d.getSourceFile()));
+  };
+
+  /** The function a declaration stands for, when it is one: a function, or a variable that holds one. */
+  const functionOf = (d: ts.Node): Fn | undefined => {
+    const n = ts.isVariableDeclaration(d) && d.initializer ? unwrap(d.initializer) : d;
+    return ts.isFunctionDeclaration(n) || ts.isArrowFunction(n) || ts.isFunctionExpression(n) || ts.isMethodDeclaration(n) ? n : undefined;
+  };
+
+  /** Where each function or component of this code is called or drawn, by the function. */
+  const sites = new Map<ts.Node, (ts.CallExpression | ts.JsxOpeningLikeElement)[]>();
+  for (const sf of program.getSourceFiles().filter(own)) {
     const visit = (n: ts.Node) => {
-      if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && draws(n.right)) add(n.left);
-      else if (ts.isConditionalExpression(n) && (draws(n.whenTrue) || draws(n.whenFalse))) add(n.condition);
-      else if (ts.isIfStatement(n) && draws(n.thenStatement)) add(n.expression);
+      const callee = ts.isCallExpression(n) ? n.expression : ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n) ? n.tagName : undefined;
+      if (callee && (ts.isIdentifier(callee) || ts.isPropertyAccessExpression(callee))) {
+        for (const d of declarationsOf(ts.isPropertyAccessExpression(callee) ? callee.name : callee)) {
+          const fn = functionOf(d);
+          if (fn) sites.set(fn, [...(sites.get(fn) ?? []), n as ts.CallExpression | ts.JsxOpeningLikeElement]);
+        }
+      }
       ts.forEachChild(n, visit);
     };
-    visit(source);
+    visit(sf);
+  }
+
+  /** A parameter, or a name taken out of one (`{ hint }`, `const { rail } = props`), with the prop it stands for, if any. */
+  const parameterOf = (d: ts.Node): { param: ts.ParameterDeclaration; prop?: string } | undefined => {
+    if (ts.isParameter(d)) return { param: d };
+    if (!ts.isBindingElement(d) || !ts.isObjectBindingPattern(d.parent)) return undefined;
+    const prop = d.propertyName && ts.isIdentifier(d.propertyName) ? d.propertyName.text : ts.isIdentifier(d.name) ? d.name.text : undefined;
+    const holder = d.parent.parent;
+    if (ts.isParameter(holder)) return { param: holder, prop };
+    if (ts.isVariableDeclaration(holder) && holder.initializer && ts.isIdentifier(unwrap(holder.initializer))) {
+      for (const p of declarationsOf(unwrap(holder.initializer))) if (ts.isParameter(p)) return { param: p, prop };
+    }
+    return undefined;
+  };
+
+  /**
+   * What a parameter is given where its function is called or drawn: the argument, or the prop's attribute (and children). A callback
+   * (`text.split(...).map((part) => ...)`) is given what comes from the value its method is called on.
+   */
+  const givenTo = (param: ts.ParameterDeclaration, prop: string | undefined): ts.Node[] => {
+    const fn = param.parent;
+    const index = fn.parameters.indexOf(param);
+    const out: ts.Node[] = [];
+    for (const site of sites.get(fn) ?? []) {
+      if (ts.isCallExpression(site)) {
+        if (site.arguments[index]) out.push(site.arguments[index]);
+        continue;
+      }
+      if (index !== 0) continue;
+      for (const a of site.attributes.properties) {
+        if (ts.isJsxSpreadAttribute(a)) out.push(a.expression);
+        else if (a.initializer && (prop === undefined || a.name.getText() === prop)) out.push(a.initializer);
+      }
+      if ((prop === undefined || prop === 'children') && ts.isJsxOpeningElement(site)) out.push(...site.parent.children);
+    }
+    if (out.length === 0 && (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) && ts.isCallExpression(fn.parent)) {
+      const callee = fn.parent.expression;
+      if (ts.isPropertyAccessExpression(callee)) out.push(callee.expression);
+    }
+    return out;
+  };
+
+  /**
+   * The catalogue keys a part of the code can draw: each key written in it (a template such as `order.stage.${s}` stands for every key
+   * it can make); those of each variable it names and of each function it calls, followed to where they are declared (the arguments of
+   * the call are part of what is read already), in the same module or route folder; and those of each parameter it names, followed to
+   * what the callers give it, one caller deep (a component's prop is the words its pages pass; further up is the page's data, not words).
+   */
+  const keysOf = (start: ts.Node): string[] => {
+    const found = new Set<string>();
+    const seen = new Map<ts.Node, number>();
+    const called = new Set<ts.Node>();
+    const walk = (n: ts.Node, hops: number) => {
+      if ((seen.get(n) ?? Infinity) <= hops) return;
+      seen.set(n, hops);
+      if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) {
+        if (keys.includes(n.text)) found.add(n.text);
+        return;
+      }
+      if (ts.isTemplateExpression(n)) {
+        const parts = [n.head.text, ...n.templateSpans.map((s) => s.literal.text)].map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+        const pattern = new RegExp(`^${parts.join('[^.]+')}$`);
+        for (const k of keys) if (pattern.test(k)) found.add(k);
+      }
+      if (ts.isIdentifier(n)) {
+        if (ts.isPropertyAccessExpression(n.parent) && n.parent.name === n) return;
+        const used = ts.isPropertyAccessExpression(n.parent) && n.parent.expression === n ? n.parent.name.text : undefined;
+        const isCallee = ts.isCallExpression(n.parent) && n.parent.expression === n;
+        const folder = listFolderOf(posix(base, n.getSourceFile().fileName));
+        for (const d of declarationsOf(n)) {
+          const p = parameterOf(d);
+          if (!p && listFolderOf(posix(base, d.getSourceFile().fileName)) !== folder) continue;
+          if (p) {
+            if (called.has(p.param.parent) || hops >= 1) continue;
+            for (const given of givenTo(p.param, p.prop ?? used)) walk(given, hops + (sites.has(p.param.parent) ? 1 : 0));
+          } else if (ts.isBindingElement(d)) {
+            let holder: ts.Node = d;
+            while (ts.isBindingElement(holder) || ts.isObjectBindingPattern(holder) || ts.isArrayBindingPattern(holder)) holder = holder.parent;
+            if (ts.isVariableDeclaration(holder) && holder.initializer) walk(holder.initializer, hops);
+          } else if (ts.isVariableDeclaration(d) && d.initializer && !functionOf(d)) walk(d.initializer, hops);
+          else {
+            const fn = functionOf(d);
+            if (fn?.body && isCallee) {
+              called.add(fn);
+              walk(fn.body, hops);
+            }
+          }
+        }
+        return;
+      }
+      ts.forEachChild(n, (c) => walk(c, hops));
+    };
+    walk(start, 0);
+    return [...found].sort();
+  };
+
+  /**
+   * Whether a part of the code draws: JSX, `t(...)`, or a variable or a function of this code that it uses and that does. Two functions
+   * that call each other: a `false` reached while one of them was still being read stands only for the cycle's own way back, not for the
+   * function, so it is kept only once the outermost read is done (a `true` is always kept).
+   */
+  const drawsCache = new Map<ts.Node, boolean>();
+  const reading = new Set<ts.Node>();
+  let backToReading = false;
+  const draws = (start: ts.Node): boolean => {
+    const known = drawsCache.get(start);
+    if (known !== undefined) return known;
+    if (reading.has(start)) {
+      backToReading = true;
+      return false;
+    }
+    reading.add(start);
+    const outer = backToReading;
+    backToReading = false;
+    let found = false;
+    const visit = (n: ts.Node) => {
+      if (found) return;
+      if (ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n) || ts.isJsxFragment(n)) found = true;
+      else if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 't') found = true;
+      else if (ts.isIdentifier(n)) {
+        if (ts.isPropertyAccessExpression(n.parent) && n.parent.name === n) return;
+        const called = ts.isCallExpression(n.parent) && n.parent.expression === n;
+        for (const d of declarationsOf(n)) {
+          const fn = functionOf(d);
+          if (fn ? called && fn.body !== undefined && draws(fn.body) : ts.isVariableDeclaration(d) && d.initializer !== undefined && draws(d.initializer)) found = true;
+        }
+      } else ts.forEachChild(n, visit);
+    };
+    visit(start);
+    reading.delete(start);
+    if (found || !backToReading || reading.size === 0) drawsCache.set(start, found);
+    backToReading ||= outer;
+    return found;
+  };
+
+  /** Whether a value of this type is drawn as words: anything but a number, a boolean, `null` or `undefined`. */
+  const wordy = (n: ts.Node) => {
+    const type = checker.getTypeAtLocation(n);
+    const quiet = ts.TypeFlags.NumberLike | ts.TypeFlags.BigIntLike | ts.TypeFlags.BooleanLike | ts.TypeFlags.Null | ts.TypeFlags.Undefined | ts.TypeFlags.Void;
+    return !(type.isUnion() ? type.types : [type]).every((p) => p.flags & quiet);
+  };
+
+  /** The JSX place an expression ends up in, through brackets and the branches of conditionals around it. */
+  const placeOf = (n: ts.Node): ts.JsxExpression | undefined => {
+    let at: ts.Node = n;
+    while (
+      ts.isParenthesizedExpression(at.parent) ||
+      (ts.isConditionalExpression(at.parent) && at.parent.condition !== at) ||
+      (ts.isBinaryExpression(at.parent) && at.parent.right === at && OR_LIKE.includes(at.parent.operatorToken.kind))
+    ) at = at.parent;
+    return ts.isJsxExpression(at.parent) ? at.parent : undefined;
+  };
+
+  /** Whether a value in this JSX place is shown: a child, an attribute a visitor sees, or a prop that the component shows. */
+  const shownAt = (place: ts.JsxExpression, depth = 0): boolean => {
+    if (ts.isJsxElement(place.parent) || ts.isJsxFragment(place.parent)) return true;
+    if (!ts.isJsxAttribute(place.parent) || depth > 3) return false;
+    const attr = place.parent;
+    const tag = attr.parent.parent.tagName;
+    if (ts.isIdentifier(tag) && /^[a-z]/.test(tag.text)) return SHOWN_ATTRIBUTES.has(attr.name.getText());
+    return componentShows(tag, attr.name.getText(), depth + 1);
+  };
+
+  /** Whether a component shows its prop `prop`: some use of it in its body stands in a JSX place that is shown. */
+  const componentShows = (tag: ts.JsxTagNameExpression, prop: string, depth: number): boolean =>
+    declarationsOf(ts.isPropertyAccessExpression(tag) ? tag.name : tag).some((d) => {
+      const fn = functionOf(d);
+      const param = fn?.parameters[0];
+      if (!fn?.body || !param) return false;
+      let shown = false;
+      const uses = (n: ts.Node) => {
+        if (shown) return;
+        const isProp =
+          (ts.isPropertyAccessExpression(n) && n.name.text === prop && ts.isIdentifier(n.expression) && declarationsOf(n.expression).includes(param)) ||
+          (ts.isIdentifier(n) &&
+            !(ts.isPropertyAccessExpression(n.parent) && n.parent.name === n) &&
+            declarationsOf(n).some((x) => {
+              const p = parameterOf(x);
+              return p?.param === param && p.prop === prop;
+            }));
+        if (isProp) {
+          const place = placeOf(n);
+          if (place && shownAt(place, depth)) shown = true;
+        }
+        ts.forEachChild(n, uses);
+      };
+      uses(fn.body);
+      return shown;
+    });
+
+  /** Whether a branch draws: anything worded, as a value in a shown JSX place; elsewhere, what `draws` says. */
+  const branchDraws = (branch: ts.Node, whole: ts.Node): boolean => {
+    const b = unwrap(branch);
+    if (isNothing(b)) return false;
+    const place = placeOf(whole);
+    if (place && shownAt(place) && wordy(b)) return true;
+    return draws(b);
+  };
+
+  /** The files read: every `.tsx`, and the `.ts` files they import from their own module or route folder, and those import. */
+  const read = new Set(program.getSourceFiles().filter((sf) => own(sf) && sf.fileName.endsWith('.tsx')));
+  const queue = [...read];
+  while (queue.length > 0) {
+    const sf = queue.pop()!;
+    const folder = listFolderOf(posix(base, sf.fileName));
+    for (const st of sf.statements) {
+      const spec = ts.isImportDeclaration(st) || ts.isExportDeclaration(st) ? st.moduleSpecifier : undefined;
+      const typesOnly = ts.isImportDeclaration(st) ? st.importClause?.isTypeOnly === true : ts.isExportDeclaration(st) && st.isTypeOnly;
+      if (!spec || typesOnly || !ts.isStringLiteral(spec) || !spec.text.startsWith('.') || folder === null) continue;
+      const target = program.getSourceFile(join(dirname(sf.fileName), spec.text));
+      if (!target || !own(target) || read.has(target) || listFolderOf(posix(base, target.fileName)) !== folder) continue;
+      read.add(target);
+      queue.push(target);
+    }
+  }
+
+  const out: Conditional[] = [];
+  for (const sf of [...read].sort((a, b) => a.fileName.localeCompare(b.fileName))) {
+    const file = posix(base, sf.fileName);
+    const add = (cond: ts.Node, ...branches: (ts.Node | undefined)[]) =>
+      out.push({
+        file,
+        condition: cond.getText(sf).replace(/\s+/g, ' '),
+        line: sf.getLineAndCharacterOfPosition(cond.getStart(sf)).line + 1,
+        owns: [...new Set(branches.flatMap((b) => (b ? keysOf(b) : [])))].sort(),
+      });
+    const visit = (n: ts.Node) => {
+      if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && branchDraws(n.right, n)) add(n.left, n.right);
+      else if (ts.isConditionalExpression(n) && (branchDraws(n.whenTrue, n) || branchDraws(n.whenFalse, n))) add(n.condition, n.whenTrue, n.whenFalse);
+      else if (ts.isIfStatement(n)) {
+        const otherwise = n.elseStatement && !ts.isIfStatement(n.elseStatement) ? n.elseStatement : undefined;
+        if (draws(n.thenStatement) || (otherwise && draws(otherwise))) add(n.expression, n.thenStatement, otherwise);
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
   }
   return out;
 }
 
+/** Every list under `base/src`, as a path from `base`. */
+export function listsOn(base = root): string[] {
+  const walk = (dir: string): string[] =>
+    readdirSync(dir).flatMap((name) => {
+      const p = join(dir, name);
+      return statSync(p).isDirectory() ? walk(p) : name === LIST_NAME ? [posix(base, p)] : [];
+    });
+  return existsSync(join(base, 'src')) ? walk(join(base, 'src')).sort() : [];
+}
+
+/** Every list of the app, loaded. */
+export const LISTS: Listed[] = await Promise.all(
+  listsOn().map(async (list) => ({ list, entries: (await import(pathToFileURL(join(root, list)).href)).KNOWN as Entry[] })),
+);
+
+/** Every entry of every list, its file a path from the repo: the words the rendered check must see. */
+export const KNOWN: { file: string; condition: string; reaches: Key[]; unreached?: string }[] = LISTS.flatMap(({ list, entries }) =>
+  entries.map((e) => ({ ...e, file: `${dirname(list)}/${e.file}`, reaches: e.reaches as Key[] })),
+);
+
+/** The test files a reason names: `test/<name>.test.ts`. */
+const namedTests = (reason: string) => [...new Set(reason.match(/\btest\/[\w./-]+\.test\.ts\b/g) ?? [])];
+
 /**
- * The conditionals the rendered check is known to reach, each with the catalogue keys whose words it shows. The check
- * fails for a conditional in the source that is not listed (add it here, with the words it shows, so the drive has to
- * show them), for a listed one that is gone, and for a listed one whose words the drive never saw in Hindi.
+ * Whether a test's source reads the words of a key: it writes the key, or the words of the key in English or in Hindi (each fixed part
+ * between the `{name}`s of the words, in this order). A test that reads every key at once (a walk of the catalogue) reads none by name.
  */
-export const KNOWN: { file: string; condition: string; reaches: Key[] }[] = [
-  { file: 'src/modules/orders/order-form.tsx', condition: "extra === 'checklist'", reaches: ['extra.checklist.hint'] },
-  { file: 'src/modules/orders/order-form.tsx', condition: "form.type === 'picture'", reaches: ['form.picture.notice.title'] },
-  { file: 'src/modules/orders/order-form.tsx', condition: "told?.kind === 'problems'", reaches: ['form.error.title', 'form.error.note'] },
-  { file: 'src/modules/orders/order-form.tsx', condition: "told?.kind === 'topic'", reaches: ['form.refused.title'] },
-  { file: 'src/modules/orders/order-form.tsx', condition: "told?.kind === 'try-again'", reaches: ['form.unavailable.title'] },
-  {
-    file: 'src/modules/orders/order-form.tsx',
-    condition: "told?.kind === 'not-yet'",
-    reaches: ['form.notYet.title', 'form.notYet.note', 'form.notYet.topic', 'form.notYet.sensitive', 'form.notYet.type', 'form.notYet.language'],
-  },
-  { file: 'src/modules/orders/order-form.tsx', condition: 'sensitiveError', reaches: ['form.notYet.sensitive'] },
-  { file: 'src/modules/ui-kit/components.tsx', condition: 'nav.length > 0', reaches: ['nav.newBook'] },
-  { file: 'src/modules/ui-kit/components.tsx', condition: 'rail', reaches: ['rail.idea'] },
-  { file: 'src/modules/ui-kit/components.tsx', condition: 'nav.length > 0', reaches: ['nav.newBook'] },
-  { file: 'src/modules/ui-kit/components.tsx', condition: 'props.hint', reaches: ['form.topic.hint', 'form.author.hint'] },
-  { file: 'src/modules/ui-kit/components.tsx', condition: 'props.hint', reaches: ['form.sensitive.hint'] },
-  { file: 'src/modules/ui-kit/components.tsx', condition: 'props.error', reaches: ['form.error.topic', 'form.error.author', 'form.error.language', 'form.error.pages', 'form.error.pages.whole', 'form.error.pages.min'] },
-  { file: 'src/modules/orders/order-form.tsx', condition: 'typeError', reaches: ['form.error.type'] },
-  { file: 'src/modules/orders/order-form.tsx', condition: 'tierError', reaches: ['form.error.tier'] },
-  // p6-f02-17: "Make my book" once the order went on (local mode), and what it says on the local stand-in text AI.
-  { file: 'src/modules/orders/order-form.tsx', condition: "told?.kind === 'on' && makeBook", reaches: ['form.make.title', 'form.make.body', 'form.make.button'] },
-  { file: 'src/modules/orders/order-form.tsx', condition: "told?.kind === 'stand-in-ai'", reaches: ['form.make.standIn.title', 'form.make.standIn.body'] },
-  { file: 'src/modules/orders/order-form.tsx', condition: 'i % 2 === 1', reaches: ['form.make.standIn.body'] },
-  // p6-f02-17: the order's page, read at the sample orders `seedOrders` makes (being made, made, failed on a check).
-  {
-    file: 'src/modules/orders/order-screen.tsx',
-    condition: "state === 'running'",
-    reaches: [
-      'order.stage.contents', 'order.stage.chapters', 'order.stage.images', 'order.stage.checking', 'order.stage.files', 'order.stage.ready',
-      'order.mark.done', 'order.mark.now', 'order.mark.next',
-    ],
-  },
-  { file: 'src/modules/orders/order-screen.tsx', condition: 'row.count', reaches: ['order.count'] },
-  { file: 'src/modules/orders/order-screen.tsx', condition: "state === 'succeeded'", reaches: ['order.ready.title', 'order.ready.body', 'order.ready.download'] },
-  {
-    file: 'src/modules/orders/order-screen.tsx',
-    condition: "state === 'ended'",
-    reaches: ['order.failed.title', 'order.failed.kind.check', 'order.failed.stage', 'order.failed.check', 'order.check.judge', 'order.failed.part', 'order.part.chapter', 'order.failed.note'],
-  },
-];
+function readsKey(source: string, key: string): boolean {
+  if (source.includes(key)) return true;
+  return [en, hi].some((words) => {
+    const text = (words as Record<string, string | undefined>)[key];
+    if (text === undefined) return false;
+    let at = 0;
+    for (const part of text.split(/\{\w+\}/).map((p) => p.trim()).filter((p) => p !== '')) {
+      const i = source.indexOf(part, at);
+      if (i < 0) return false;
+      at = i + part.length;
+    }
+    return text.replace(/\{\w+\}/g, '').trim() !== '';
+  });
+}
+
+/**
+ * What is wrong between the conditionals found and the lists: a list where no list may be (anywhere but at the top of a module or of a
+ * route folder: never at `src/app`'s root), a conditional in a file no list can hold, one found and not in its folder's list, one listed
+ * and gone, an entry that names no key, a key not in the catalogue, a key its branch does not draw, or an `unreached` with no reason,
+ * or whose reason names no test file, names one that is not under `base` (the app repo), or names tests that read the words of none of
+ * a key it reaches (`readsKey`).
+ */
+export function listProblems(found: Conditional[], lists: Listed[], keys: readonly string[] = KEYS, base = root): string[] {
+  const problems: string[] = [];
+  const at = (c: { file: string; condition: string }) => `${c.file}: ${c.condition}`;
+  const placed = (list: string) => listFolderOf(list) === dirname(list);
+  for (const { list } of lists.filter(({ list }) => !placed(list))) {
+    problems.push(`${list}: a list goes at the top of a module (src/modules/<m>/${LIST_NAME}) or of a route folder (src/app/<route>/${LIST_NAME}), never at src/app's root`);
+  }
+  for (const c of found.filter((c) => listFolderOf(c.file) === null)) {
+    problems.push(`${c.file}:${c.line} (${c.condition}): no list can hold it: a screen's code goes in a module or a route folder`);
+  }
+  const listed = lists.filter(({ list }) => placed(list)).flatMap(({ list, entries }) => entries.map((e) => ({ ...e, file: `${dirname(list)}/${e.file}` })));
+  const count = (xs: { file: string; condition: string }[]) => xs.reduce((m, x) => m.set(at(x), (m.get(at(x)) ?? 0) + 1), new Map<string, number>());
+  const foundCount = count(found.filter((c) => listFolderOf(c.file) !== null));
+  const listedCount = count(listed);
+  for (const [where, n] of foundCount) {
+    if ((listedCount.get(where) ?? 0) < n) {
+      const c = found.find((x) => at(x) === where)!;
+      problems.push(`${where} (line ${c.line}) is not in ${listFolderOf(c.file)}/${LIST_NAME}: list it there with the keys it shows`);
+    }
+  }
+  for (const [where, n] of listedCount) if ((foundCount.get(where) ?? 0) < n) problems.push(`${where} is listed and is not in the code: take it off its list`);
+  for (const e of listed) {
+    if (e.reaches.length === 0) problems.push(`${at(e)}: names no key: an entry names the words its branch shows, which the rendered check must see`);
+    if (e.unreached !== undefined && e.unreached.trim().length < 40) {
+      problems.push(`${at(e)}: says too little about why the drive cannot reach it, and which test reads its words instead`);
+    } else if (e.unreached !== undefined) {
+      const named = namedTests(e.unreached);
+      const sources: string[] = [];
+      for (const file of named) {
+        if (existsSync(join(base, file))) sources.push(readFileSync(join(base, file), 'utf8'));
+        else problems.push(`${at(e)}: ${file} does not exist`);
+      }
+      if (named.length === 0) problems.push(`${at(e)}: names no test file (test/<name>.test.ts) that reads its words`);
+      else {
+        for (const k of e.reaches) {
+          if (!sources.some((source) => readsKey(source, k))) problems.push(`${at(e)}: "${k}": no test it names reads its words (by key, or by the words)`);
+        }
+      }
+    }
+    const owns = new Set(found.filter((c) => at(c) === at(e)).flatMap((c) => c.owns));
+    for (const k of e.reaches) {
+      if (!keys.includes(k)) problems.push(`${at(e)}: "${k}" is not a catalogue key`);
+      else if (foundCount.has(at(e)) && !owns.has(k)) problems.push(`${at(e)}: "${k}" is not a word its branch draws`);
+    }
+  }
+  return problems;
+}
 
 /**
  * A key whose words, filled in, read the same as the words of a key the page always draws: the page-count message "At least {min} pages."

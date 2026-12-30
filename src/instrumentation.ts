@@ -132,9 +132,10 @@ export const SETUP_MODULES = ['metering', 'catalog', 'content-policy', 'orders',
 
 /**
  * The file under `src/modules` of each module of `SETUP_MODULES` for a loader with no `.tsx` support, the worker's (Node itself): its
- * `index.ts`, but `orders`' `orders.ts`, as that index re-exports `.tsx` screens. `register` loads every index through the bundler instead.
+ * `index.ts`, but `orders`' `server.ts`, the `.tsx`-free entry its index re-exports beside the screens (module-map rule 1), so both
+ * processes run one `setup`. `register` loads every index through the bundler instead.
  */
-const NATIVE_FILE = (module: (typeof SETUP_MODULES)[number]) => (module === 'orders' ? 'orders/orders.ts' : `${module}/index.ts`);
+const NATIVE_FILE = (module: (typeof SETUP_MODULES)[number]) => (module === 'orders' ? 'orders/server.ts' : `${module}/index.ts`);
 
 /** Runs each `setup()` of `SETUP_MODULES`, in order, each module loaded by `load` from its file under `src/modules` (after `db.connect`). */
 export async function setUpModules(load: (file: string) => Promise<Setup>): Promise<void> {
