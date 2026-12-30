@@ -686,6 +686,8 @@ test('m2 AC1: a stray row recorded before its user was kept gets the user of its
   await query(`insert into library_books (book_id, user_id, profile) values ('b-1', 'user-1', '{}'::jsonb), ('b-10', 'user-2', '{}'::jsonb)`);
   await query(`insert into library_stray_files (blob_key, reason) values ('b-1/a.pdf', 'refused'), ('b-10/b.pdf', 'refused'), ('b-gone/c.pdf', 'refused')`);
   await library.setup();
+  const users = Object.fromEntries((await rows('library_stray_files')).map((r) => [String(r.blob_key), r.user_id]));
+  assert.deepEqual(users, { 'b-1/a.pdf': 'user-1', 'b-10/b.pdf': 'user-2', 'b-gone/c.pdf': null }, 'each row gets its own book\'s user, whatever order the rows match in');
   assert.deepEqual(await library.eraseStrayFiles('user-1'), { removed: 1 });
   assert.deepEqual((await strayKeys()).sort(), ['b-10/b.pdf', 'b-gone/c.pdf'], 'b-1/ does not match the start of b-10/');
 });
