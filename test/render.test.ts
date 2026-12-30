@@ -1665,3 +1665,37 @@ test('real engine, p6-f03-05b.m1 AC6: the cover and title page titles are balanc
     }
   }
 });
+
+// ---- p6-f03-05b.m1 round 1: the answer key's columns balanced (High 1), the back cover's title balanced (Low 2) ----
+
+/** The answer key's chapter headings as drawn, in order: the key is one page, and a heading's x says which column it is in. */
+async function keyColumns(content: Json) {
+  const input = compose(content as unknown as BookContent, 'screen');
+  const runs = textRuns((await (await realRender())(content as unknown as BookContent, 'screen', { costRef })).bytes);
+  const key = input.parts.find((p) => p.kind === 'answer-key')!;
+  const heads = key.chapters.map((c) => runOf(runs, c.title.text, input.styles.answerKeyHeading.sizePt));
+  assert.equal(new Set(heads.map((h) => h.page)).size, 1, `the key is one page: ${heads.map((h) => h.page)}`);
+  const left = Math.min(...heads.map((h) => h.x));
+  return heads.map((h) => (Math.abs(h.x - left) < 0.5 ? 'left' : 'right'));
+}
+
+test('real engine, p6-f03-05b.m1 round 1 High 1: the answer key\'s columns are balanced: the sample 2+2, the sample with longer first answers 2+2, three chapters on both columns', onRealEngine, async () => {
+  // The sample: four groups of about the same height, two a column. Unbalanced (the room taken as nothing, or as too little),
+  // the first column takes three and the second one.
+  assert.deepEqual(await keyColumns(sampleContent('en')), ['left', 'left', 'right', 'right'], 'the sample');
+  // The review's case: one sentence more in the first model answer of chapters 1 and 2 puts the best split at about 389 pt, which
+  // the room measured with the head set word by word (380 pt) refused, so the key came out 3+1.
+  const longer = sampleContent('en');
+  for (const c of longer.body.chapters.slice(0, 2)) c.extras.qna[0].modelAnswer += ' Keep a short note of it on the fridge door.';
+  assert.deepEqual(await keyColumns(longer), ['left', 'left', 'right', 'right'], 'the sample with longer first answers');
+  // Three chapters: no column is left empty.
+  const three = sampleContent('en');
+  three.body.chapters = three.body.chapters.slice(0, 3);
+  const columns = await keyColumns(three);
+  assert.ok(columns.includes('left') && columns.includes('right'), `three chapters on both columns: ${columns}`);
+});
+
+test('real engine, p6-f03-05b.m1 round 1 Low 2: the back cover\'s title is balanced as the sample breaks it', onRealEngine, async () => {
+  const { input, runs, pages } = await drawnEnglish();
+  assert.deepEqual(runs.filter((r) => r.page === pages && r.size === input.styles.backCoverTitle.sizePt).map((r) => r.text), ['Organise Your', 'Home in Small Steps']);
+});
