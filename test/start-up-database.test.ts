@@ -55,7 +55,7 @@ test('AC4: in local mode with no DATABASE_URL (or an empty one), start-up starts
   }
 });
 
-test('AC4, p6-f03-17a AC3: setup() runs for exactly metering, catalog, content-policy, orders, validator, library, images, in that order (the worker runs the same list)', { timeout: 120_000 }, async () => {
+test('AC4, p6-f03-17a AC3, p6-f03-17 AC4: setup() runs for exactly metering, catalog, content-policy, orders, validator, library, images, generation, in that order (the worker runs the same list)', { timeout: 120_000 }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'ebook-up-'));
   try {
     await withEnv({ APP_MODE: 'local', LOCAL_PG_DIR: dir, LOCAL_PG_PORT: String(await freePort()) }, async () => {
@@ -63,7 +63,7 @@ test('AC4, p6-f03-17a AC3: setup() runs for exactly metering, catalog, content-p
       const done = await rows(process.env.DATABASE_URL ?? '', 'select module from db_migrations order by applied_at, file');
       const order: string[] = [];
       for (const r of done) if (order[order.length - 1] !== r.module) order.push(String(r.module));
-      assert.deepEqual(order, ['metering', 'catalog', 'content-policy', 'orders', 'validator', 'library', 'images']);
+      assert.deepEqual(order, ['metering', 'catalog', 'content-policy', 'orders', 'validator', 'library', 'images', 'generation']);
     });
   } finally {
     await stopLocalPg(dir);

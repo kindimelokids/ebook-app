@@ -3,9 +3,13 @@ import type { MakeAnswer, MakeRequest, StyleGuide } from '../images/index.ts';
 import type { Format, ImagePlace } from '../layout/index.ts';
 import type { CostRef } from '../metering/index.ts';
 import type { Rendered, RenderRequest } from '../render/index.ts';
+import type { FreeChecksContext, FreeChecksReport, JudgeReport, Marks, Overflow as CheckedOverflow, PageCounts } from '../validator/index.ts';
 import type { Writer } from '../writer/index.ts';
 
-/** An order job's spec (plan §Generation interface): `imageCount` is the tier's T and `chapterCap` its K, both admin-set catalog data. */
+/**
+ * An order job's spec (plan §Generation interface): `imageCount` is the tier's T and `chapterCap` its K, both admin-set catalog data;
+ * `author` the order's author name, required and not blank, put on the cover (feature-02 D4, feature-05 AC4-AC6, D8).
+ */
 export type JobSpec = {
   owner: 'orders';
   ownerRef: string;
@@ -15,20 +19,30 @@ export type JobSpec = {
   imageCount: number;
   chapterCap: number;
   presetId?: string | null;
+  author: string;
 };
+
+/** The caller's retry and deadline policy (map A4). Kept with the job; one-attempt generation runs attempt 1 only and acts on no time. */
+export type Policy = { maxAttempts: number; lateAt: Date; endAt: Date };
 
 /** One attempt of a job, as the queue's handler runs it. */
 export type AttemptJob = { jobId: string; attempt: number; spec: JobSpec };
 
 export type Stage = 'contents' | 'chapters' | 'images' | 'checking' | 'files' | 'ready';
 
-/** Why an attempt failed: the stage it was at, what failed, and the part or the picture place it failed on. */
+/**
+ * Why an attempt failed: the stage it was at, what failed, and the part or the picture place it failed on. A check names the check
+ * (a free check's name, `judge`, or `sensitive` for a kind the judge found) and keeps the free checks' failures; `crash` is an attempt
+ * whose last crash retry was used; `save` one the library refused.
+ */
 export type AttemptFailure = {
   stage: Stage;
-  kind: 'writer' | 'picture' | 'page-fit';
+  kind: 'writer' | 'picture' | 'page-fit' | 'check' | 'crash' | 'save';
   reason: string;
-  partRef?: PartRef;
+  partRef?: PartRef | string;
   placeRef?: string;
+  check?: string;
+  failures?: FreeChecksReport['failures'];
 };
 
 /**
@@ -56,9 +70,36 @@ export type AttemptStatus = {
   failure?: AttemptFailure;
 };
 
-/** What an attempt calls, injected (A16): the modules' instances and the clock its version time is read from. */
+/** A job's status (plan §Generation interface), with the failure that ended its latest attempt, if one did. */
+export type JobStatus = Omit<AttemptStatus, 'failure'> & {
+  state: 'running' | 'succeeded' | 'ended';
+  maxAttempts: number;
+  late: boolean;
+  endedReason?: 'attempts-failed';
+  versionId?: string;
+  failure?: AttemptFailure;
+};
+
+/** The job runner as `generation` uses it: its own queue, and an entry enqueued in the caller's `db.tx`. */
+export type GenerationJobs = {
+  defineQueue: (
+    name: string,
+    owner: string,
+    handler: (payload: any) => Promise<void>,
+    settings: { retryLimit: number; retryDelaySeconds: number; expireSeconds?: number; concurrency: number; giveUp?: (payload: any) => Promise<void> },
+  ) => Promise<void>;
+  enqueue: (name: string, payload: object, options?: { key?: string }) => Promise<void>;
+};
+
+/**
+ * What `generation` calls, injected (A16): the clock its version time is read from, the job runner, the modules' instances an attempt
+ * calls, the AI judge as `createValidator` returns it, and `validator`'s free checks, a plain function passed apart.
+ */
 export type GenerationDeps = {
   now: () => number;
+  jobs: GenerationJobs;
+  validator: { judge: (content: BookContent, parts: readonly PartRef[] | undefined, costRef: CostRef, marks?: Marks) => Promise<JudgeReport> };
+  freeChecks: (content: BookContent, pageCounts: PageCounts, overflows: readonly CheckedOverflow[], ctx: FreeChecksContext) => Promise<FreeChecksReport>;
   writer: Writer;
   images: {
     styleGuide: (bookId: string, presetId?: string | null) => Promise<StyleGuide>;

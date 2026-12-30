@@ -1,5 +1,7 @@
 // p6-f03-10: one attempt of an order job writes, illustrates and renders a Course book within N to N+2 pages. The attempt is called
 // directly, on fakes (the queues and the policy are p6-f03-17's and p6-f03-12's), against a real database for its steps and progress.
+// p6-f03-17: `createGeneration` also takes the job runner and the checks, and `status` answers for a started job: the fakes below
+// give an idle runner and checks the attempt never reaches, and every JobSpec carries the order's author (AC6).
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -79,10 +81,22 @@ type Options = {
   writer?: unknown;
 };
 
+/**
+ * What `createGeneration` takes beyond the attempt's own fakes: a job runner that runs nothing, and checks no attempt here reaches
+ * (they run in the queue's handler, `test/generation-one-attempt.test.ts`).
+ */
+const UNREACHED = {
+  jobs: { defineQueue: async () => {}, enqueue: async () => {} },
+  validator: { judge: async () => assert.fail('the judge runs in the queue\'s handler, not in an attempt') },
+  freeChecks: async () => assert.fail('the free checks run in the queue\'s handler, not in an attempt'),
+};
+/** A policy for a started job: nothing in an attempt reads it. */
+const POLICY = { maxAttempts: 4, lateAt: new Date(NOW + 1_800_000), endAt: new Date(NOW + 86_400_000) };
+
 const wordsOf = (chapter: Json): number => Number(/\((\d+) words\)/.exec(chapter.intro)?.[1] ?? 0);
 const modelPages = (content: Json): number => FRONT + content.body.chapters.reduce((n: number, c: Json) => n + Math.ceil(wordsOf(c) / WPP), 0);
 
-function world(o: Options = {}) {
+async function world(o: Options = {}) {
   const calls: Call[] = [];
   const seen = new Map<string, number>();
   const count = (key: string) => {
@@ -143,7 +157,7 @@ function world(o: Options = {}) {
     return { bytes: new TextEncoder().encode(`pdf ${n}`), pages, overflows: [] };
   };
   // The fakes answer as the modules do, typed loosely; the real modules' types are checked by the last AC5 test.
-  const gen = generation.createGeneration({ now: () => NOW, writer: o.writer ?? writer, images: imgs, layout, render } as unknown as generation.GenerationDeps);
+  const gen = await generation.createGeneration({ now: () => NOW, writer: o.writer ?? writer, images: imgs, layout, render, ...UNREACHED } as unknown as generation.GenerationDeps);
   const job = (attempt = 1, jobId: string = randomUUID()) => ({
     jobId,
     attempt,
@@ -156,15 +170,16 @@ function world(o: Options = {}) {
       imageCount: o.imageCount ?? 5,
       chapterCap: o.chapterCap ?? 7,
       presetId: 'preset-1',
+      author: 'Test Author',
     },
   });
   const of = (step: Call['step']) => calls.filter((c) => c.step === step);
   return { gen, calls, of, job };
 }
 
-const placesOf = (w: ReturnType<typeof world>) => w.of('image').map((c) => c.request.placeRef);
+const placesOf = (w: Awaited<ReturnType<typeof world>>) => w.of('image').map((c) => c.request.placeRef);
 /** The writes of a chapter after its first: each a regeneration. */
-const regenerationsOf = (w: ReturnType<typeof world>) => w.of('part').filter((c) => c.ref.kind === 'chapter' && c.n > 1);
+const regenerationsOf = (w: Awaited<ReturnType<typeof world>>) => w.of('part').filter((c) => c.ref.kind === 'chapter' && c.n > 1);
 /** A writer that writes `first` words at a chapter's first write, whatever it is asked, and then the words asked for. */
 const firstThen = (first: number) => (_chapter: number, feedback: Json | undefined, n: number) => (n === 1 ? first : feedback!.targetWords);
 /** The first plan's words a chapter, in the writer's count of a whole chapter: ((N+1) - (6 + 3.5n)) x 580 / n, at least 490. */
@@ -179,7 +194,7 @@ const coursePages = (content: Json): number => 6 + content.body.chapters.reduce(
 // ---- AC1 ------------------------------------------------------------------------------------------------------------------------
 
 test('AC1: an attempt writes the outline, each chapter and the back cover, makes the cover and every opener first, then renders the screen PDF', async () => {
-  const w = world({ chapters: 3, imageCount: 5 });
+  const w = await world({ chapters: 3, imageCount: 5 });
   const job = w.job();
   const made = await w.gen.attempt(job);
   assert.equal(made.ok, true);
@@ -237,7 +252,7 @@ test('AC1: an attempt writes the outline, each chapter and the back cover, makes
 });
 
 test('AC1: with more pictures than required places, section pictures follow in book order up to m, and no more', async () => {
-  const w = world({ chapters: 2, imageCount: 7, pagesOf: () => 24 });
+  const w = await world({ chapters: 2, imageCount: 7, pagesOf: () => 24 });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true);
   assert.deepEqual(placesOf(w), ['cover', 'chapter-opener:1', 'chapter-opener:2', 'section-figure:1.1', 'section-figure:1.2', 'section-figure:1.3', 'section-figure:2.1']);
@@ -247,14 +262,14 @@ test('AC1: with more pictures than required places, section pictures follow in b
 });
 
 test('AC1: with T below the required places, every required place still gets its picture: m = 1 + chapters', async () => {
-  const w = world({ chapters: 4, imageCount: 2, pagesOf: () => 24 });
+  const w = await world({ chapters: 4, imageCount: 2, pagesOf: () => 24 });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true);
   assert.deepEqual(placesOf(w), ['cover', 'chapter-opener:1', 'chapter-opener:2', 'chapter-opener:3', 'chapter-opener:4']);
 });
 
 test('AC1: an outline over the chapter cap fails the attempt before any chapter is written', async () => {
-  const w = world({ chapters: 4, chapterCap: 3 });
+  const w = await world({ chapters: 4, chapterCap: 3 });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, false);
   if (made.ok) return;
@@ -264,7 +279,7 @@ test('AC1: an outline over the chapter cap fails the attempt before any chapter 
 });
 
 test("AC1: a writer's typed failure fails the attempt and names the stage and the part; nothing after it runs", async () => {
-  const w = world({ writeError: (ref) => (ref.kind === 'chapter' && ref.chapter === 1 ? new WriterError('invalid-answer', 'no valid answer') : undefined) });
+  const w = await world({ writeError: (ref) => (ref.kind === 'chapter' && ref.chapter === 1 ? new WriterError('invalid-answer', 'no valid answer') : undefined) });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, false);
   if (made.ok) return;
@@ -277,7 +292,7 @@ test('AC1: after a crash a finished step is not run again; its result, each pict
   let crashes = 0;
   const crash = (when: boolean) => (when && crashes++ < 1 ? new Error('the worker died') : undefined);
   let renderCrashes = 0;
-  const w = world({
+  const w = await world({
     words: () => 1500,
     writeError: (ref) => crash(ref.kind === 'chapter' && ref.chapter === 1),
     image: (placeRef) => ({ standIn: placeRef !== 'chapter-opener:2' }),
@@ -308,7 +323,7 @@ test('AC1: after a crash a finished step is not run again; its result, each pict
 // ---- AC2 ------------------------------------------------------------------------------------------------------------------------
 
 test('AC2: a render under N pages gives the writer per-chapter word targets from the last chapter, and renders again until N to N+2', async () => {
-  const w = world({ chapters: 3, pages: 24, words: firstThen(1000) });
+  const w = await world({ chapters: 3, pages: 24, words: firstThen(1000) });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true);
   if (!made.ok) return;
@@ -328,7 +343,7 @@ test('AC2: a render under N pages gives the writer per-chapter word targets from
 });
 
 test('AC2: a render over N+2 pages asks for shorter chapters', async () => {
-  const w = world({ chapters: 3, pages: 24, words: firstThen(2500) });
+  const w = await world({ chapters: 3, pages: 24, words: firstThen(2500) });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true);
   if (!made.ok) return;
@@ -339,7 +354,7 @@ test('AC2: a render over N+2 pages asks for shorter chapters', async () => {
 test('AC2: a change moves as few chapters as can take the pages missing, by whole pages of words, at most 3 pages each', async () => {
   // A writer that writes what it is asked; the first render is 7 pages short. At 580 words a page, before any render says more:
   // 3 + 2 + 2 pages, from the last chapter, as all have their 2 regenerations and the same words
-  const w = world({ chapters: 3, pages: 24, words: (_c, f) => f!.targetWords, pagesOf: (_content, n) => (n === 1 ? 18 : 25) });
+  const w = await world({ chapters: 3, pages: 24, words: (_c, f) => f!.targetWords, pagesOf: (_content, n) => (n === 1 ? 18 : 25) });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true);
   assert.equal(plan(24, 3), 1643);
@@ -349,7 +364,7 @@ test('AC2: a change moves as few chapters as can take the pages missing, by whol
 test('AC2: 2 pages missing move one chapter; the next change takes the chapters with the most regenerations left, the shortest first', async () => {
   // N = 40 in 4 chapters, first written with 2400, 2500, 3000 and 1000 words; each render 2 pages short until the third
   const first = [2400, 2500, 3000, 1000];
-  const w = world({ chapters: 4, pages: 40, words: (c, f, n) => (n === 1 ? first[c] : f!.targetWords), pagesOf: (_content, n) => (n < 3 ? 39 : 41) });
+  const w = await world({ chapters: 4, pages: 40, words: (c, f, n) => (n === 1 ? first[c] : f!.targetWords), pagesOf: (_content, n) => (n < 3 ? 39 : 41) });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true);
   const changes = regenerationsOf(w).map((r) => [r.ref.chapter, r.feedback.targetWords]);
@@ -360,7 +375,7 @@ test('AC2: 2 pages missing move one chapter; the next change takes the chapters 
 
 test('AC2: a change never asks a chapter for less than half its words, so pages to lose from short chapters take more of them', async () => {
   // N = 24 in 3 chapters of 1,100 words, 2 pages over: each can lose 1 page at 580 words a page, down to 550 words
-  const w = world({ chapters: 3, pages: 24, words: firstThen(1100), pagesOf: (_content, n) => (n === 1 ? 27 : 25) });
+  const w = await world({ chapters: 3, pages: 24, words: firstThen(1100), pagesOf: (_content, n) => (n === 1 ? 27 : 25) });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true);
   assert.deepEqual(regenerationsOf(w).map((r) => [r.ref.chapter, r.feedback.targetWords]), [[2, 550], [1, 550]]);
@@ -368,7 +383,7 @@ test('AC2: a change never asks a chapter for less than half its words, so pages 
 
 test('AC2: still too long once a fit change asked every chapter for the least words, the attempt fails: the book cannot be shorter', async () => {
   // N = 24 in 2 chapters of 980 words; the book has 30 pages whatever its words. The first change asks both for 490
-  const w = world({ chapters: 2, pages: 24, words: firstThen(980), pagesOf: () => 30 });
+  const w = await world({ chapters: 2, pages: 24, words: firstThen(980), pagesOf: () => 30 });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, false);
   if (made.ok) return;
@@ -379,7 +394,7 @@ test('AC2: still too long once a fit change asked every chapter for the least wo
 test('AC2: a fit change that leaves the page count unchanged makes words a page larger, at most threefold, never smaller', async () => {
   // review round 1, High 1: N = 28, 4 chapters; the first two renders give 27 pages. 2 pages missing at 580 words a page; 1,160 words
   // more moved no page, so a page takes more words than that: by least squares 2,900, at most 3 x 580 = 1,740
-  const w = world({ chapters: 4, pages: 28, words: (_c, f) => f!.targetWords, pagesOf: (_content, n) => (n <= 2 ? 27 : 29) });
+  const w = await world({ chapters: 4, pages: 28, words: (_c, f) => f!.targetWords, pagesOf: (_content, n) => (n <= 2 ? 27 : 29) });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true);
   assert.equal(plan(28, 4), 1305);
@@ -391,7 +406,7 @@ const themePages = (content: Json): number => FRONT + content.body.chapters.redu
 for (const [pages, chapters, first] of [[28, 4, 568], [28, 2, null], [24, 2, null]] as const) {
   test(`AC2: N = ${pages} in ${chapters} chapters${first ? `, each first written with ${first} words whatever was asked` : ''}, lands in N to N+2 from the first plan`, async () => {
     // review round 1, Highs 1-2: the writer picks fewer chapters than about N/7; the first write asks for the first plan's words
-    const w = world({ chapters, pages, words: (_c, f, n) => (first && n === 1 ? first : f?.targetWords ?? 600), pagesOf: themePages });
+    const w = await world({ chapters, pages, words: (_c, f, n) => (first && n === 1 ? first : f?.targetWords ?? 600), pagesOf: themePages });
     const made = await w.gen.attempt(w.job());
     assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
     if (!made.ok) return;
@@ -403,7 +418,7 @@ for (const [pages, chapters, first] of [[28, 4, 568], [28, 2, null], [24, 2, nul
 test('AC2: when N leaves no room for the chapters\' bodies, each chapter is first asked for the least words of a whole chapter, 490', async () => {
   // review round 2, Medium 4: N = 24 in 7 chapters, (25 - (6 + 24.5)) x 580 / 7 is below 0. The writer counts the whole chapter, its
   // extras too (296 words in the sample's), so 490 is a chapter of one short section, not one section's words
-  const w = world({ chapters: 7, pages: 24, pagesOf: () => 24 });
+  const w = await world({ chapters: 7, pages: 24, pagesOf: () => 24 });
   assert.equal((await w.gen.attempt(w.job())).ok, true);
   assert.deepEqual(new Set(w.of('part').filter((c) => c.ref.kind === 'chapter').map((c) => c.feedback.targetWords)), new Set([490]));
 });
@@ -425,7 +440,7 @@ test('AC2: on the real writer, a chapter asked for the least words and answered 
       throw new Error('no network in tests');
     }) as typeof globalThis.fetch,
   });
-  const w = world({ chapters: 7, pages: 24, pagesOf: () => 24, writer: createWriter({ ai }) });
+  const w = await world({ chapters: 7, pages: 24, pagesOf: () => 24, writer: createWriter({ ai }) });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
   assert.equal(chapterCalls, 7, 'one AI call a chapter');
@@ -434,7 +449,7 @@ test('AC2: on the real writer, a chapter asked for the least words and answered 
 for (const bias of [1.76, 0.71]) {
   test(`AC2: a writer that writes ${Math.round((bias - 1) * 100)}% off every word target still lands in N to N+2: words a page are learnt from the renders`, async () => {
     // p4-08's measured length errors reach -29% and +76% (known-issues-architecture.md §p4-12 round 2, finding 1)
-    const w = world({ chapters: 4, pages: 40, words: (_c, f) => Math.round(f!.targetWords * bias) });
+    const w = await world({ chapters: 4, pages: 40, words: (_c, f) => Math.round(f!.targetWords * bias) });
     const made = await w.gen.attempt(w.job());
     assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
     if (!made.ok) return;
@@ -449,7 +464,7 @@ for (const [front, perPage, first, pages] of [[20, 400, 400, 30], [16, 400, 1600
   test(`AC2: a book whose fixed pages are many (${front}) still lands in N to N+2 (N ${pages}, ${perPage} words a page, chapters of ${first})`, async () => {
     // The contents, openers, pictures and extras take pages no word changes, as the real theme's do: the book's words a page are
     // then far fewer than a body page's, and the fit learns the body's from its own renders
-    const w = world({
+    const w = await world({
       chapters: 4,
       pages,
       words: firstThen(first),
@@ -462,7 +477,7 @@ for (const [front, perPage, first, pages] of [[20, 400, 400, 30], [16, 400, 1600
 
 test('AC2: N = 34 in 4 chapters, each first written with 568 words, fits on a theme whose chapters round their last pages together', async () => {
   // review round 2, finding 2: changes of many words moved few pages, and the book overshot with no regeneration left
-  const w = world({ chapters: 4, pages: 34, words: firstThen(568), pagesOf: coursePages });
+  const w = await world({ chapters: 4, pages: 34, words: firstThen(568), pagesOf: coursePages });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
   if (!made.ok) return;
@@ -479,7 +494,7 @@ for (const [perPage, front, chapterPages] of [[300, 6, 3], [400, 14, 2], [800, 1
   ] as const) {
     test(`AC2: words a page come from the book's renders: on a theme of ${perPage} words a page and ${chapterPages} pages a chapter, a writer that ${writer} fits N = 40 in 5 chapters`, async () => {
       const pagesOf = (content: Json) => front + content.body.chapters.reduce((n: number, c: Json) => n + chapterPages + Math.ceil(wordsOf(c) / perPage), 0);
-      const w = world({ chapters: 5, pages: 40, words, pagesOf });
+      const w = await world({ chapters: 5, pages: 40, words, pagesOf });
       const made = await w.gen.attempt(w.job());
       assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
       if (!made.ok) return;
@@ -495,7 +510,7 @@ for (const [writer, words, renders, rewrites] of [
 ] as const) {
   test(`AC2: an outline of more chapters than N holds fails after ${renders} render${renders > 1 ? 's' : ''}, each chapter rewritten at most once: a writer that ${writer}`, async () => {
     // review round 2, Medium 3: N = 27 in 6 chapters (round(27/7) is 4) is 30 pages at least on the course theme
-    const w = world({ chapters: 6, pages: 27, words, pagesOf: coursePages });
+    const w = await world({ chapters: 6, pages: 27, words, pagesOf: coursePages });
     const made = await w.gen.attempt(w.job());
     assert.equal(made.ok, false);
     if (made.ok) return;
@@ -509,7 +524,7 @@ for (const [writer, words, renders, rewrites] of [
 
 test('AC2: still outside N to N+2 after 6 fit renders, the attempt fails and never answers a book', async () => {
   // A book that swings from one side of N to N+2 to the other at every render
-  const w = world({ chapters: 4, pages: 40, words: (_c, f) => f!.targetWords, pagesOf: (_content, n) => (n % 2 ? 43 : 39) });
+  const w = await world({ chapters: 4, pages: 40, words: (_c, f) => f!.targetWords, pagesOf: (_content, n) => (n % 2 ? 43 : 39) });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, false);
   if (made.ok) return;
@@ -522,7 +537,7 @@ test('AC2: still outside N to N+2 after 6 fit renders, the attempt fails and nev
 });
 
 test('AC2: with no regeneration left to spend, the attempt fails at once, before the 6th render', async () => {
-  const w = world({ chapters: 1, pages: 24, pagesOf: () => 40 });
+  const w = await world({ chapters: 1, pages: 24, pagesOf: () => 40 });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, false);
   assert.equal(regenerationsOf(w).length, 2);
@@ -531,7 +546,7 @@ test('AC2: with no regeneration left to spend, the attempt fails at once, before
 
 test('AC2: of the fit renders, only the one in N to N+2, the one read back, keeps its PDF', async () => {
   // review round 1, Medium 4
-  const w = world({ chapters: 3, pages: 24, words: firstThen(1000) });
+  const w = await world({ chapters: 3, pages: 24, words: firstThen(1000) });
   const job = w.job();
   const made = await w.gen.attempt(job);
   assert.equal(made.ok, true);
@@ -548,14 +563,14 @@ for (const [label, after, imageCount, figures, held] of [
 ] as const) {
   test(`AC2: a fit rewrite whose chapter ${label} sections places the section pictures again in book order, up to m`, async () => {
     // Chapter 1 has 1 section; chapter 2, the one the fit rewrites, has 4 - after sections at its first write and `after` after it
-    const w = world({
+    const w = await world({
       chapters: 2,
       imageCount,
       words: firstThen(1000),
       sections: (chapter, n) => (chapter === 0 ? 1 : n === 1 ? 4 - after : after),
       pagesOf: (_content, n) => (n === 1 ? 22 : 24),
     });
-    const job = w.job();
+    const job = w.job(1, await w.gen.start(w.job().spec, POLICY));
     const made = await w.gen.attempt(job);
     assert.equal(made.ok, true);
     if (!made.ok) return;
@@ -581,7 +596,7 @@ for (const [label, after, imageCount, figures, held] of [
 // ---- AC3 ------------------------------------------------------------------------------------------------------------------------
 
 test('AC3: a picture that fails is made again, up to 2 times; made on its third try, the attempt goes on', async () => {
-  const w = world({ image: (placeRef, n) => (placeRef === 'chapter-opener:2' && n < 3 ? 'fail' : undefined) });
+  const w = await world({ image: (placeRef, n) => (placeRef === 'chapter-opener:2' && n < 3 ? 'fail' : undefined) });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true);
   const tries = w.of('image').filter((c) => c.request.placeRef === 'chapter-opener:2').map((c) => c.request.attempt);
@@ -589,7 +604,7 @@ test('AC3: a picture that fails is made again, up to 2 times; made on its third 
 });
 
 test('AC3: a picture still failing after 2 more tries fails the attempt; no book goes on with a picture missing', async () => {
-  const w = world({ image: (placeRef) => (placeRef === 'chapter-opener:2' ? 'fail' : undefined) });
+  const w = await world({ image: (placeRef) => (placeRef === 'chapter-opener:2' ? 'fail' : undefined) });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, false);
   if (made.ok) return;
@@ -605,8 +620,8 @@ test('AC3: a picture still failing after 2 more tries fails the attempt; no book
 test('AC4: as each step runs, status gives its stage and counts: chapters k of n, pictures k of m, m fixed once the outline is written', async () => {
   const seen: string[] = [];
   let jobId = '';
-  let gen: ReturnType<typeof world>['gen'];
-  const w = world({
+  let gen: Awaited<ReturnType<typeof world>>['gen'];
+  const w = await world({
     chapters: 3,
     imageCount: 5,
     hook: async (call) => {
@@ -617,9 +632,9 @@ test('AC4: as each step runs, status gives its stage and counts: chapters k of n
     },
   });
   gen = w.gen;
-  const job = w.job();
-  jobId = job.jobId;
-  assert.equal(await gen.status(jobId), null, 'no attempt, no status');
+  assert.equal(await gen.status(randomUUID()), null, 'a job nobody started has no status');
+  jobId = await gen.start(w.job().spec, POLICY);
+  const job = w.job(1, jobId);
   await gen.attempt(job);
   assert.deepEqual(seen, [
     'outline 1 contents 0/0 0/0',
@@ -634,20 +649,24 @@ test('AC4: as each step runs, status gives its stage and counts: chapters k of n
     'section-figure:1.1 1 images 3/3 4/5',
     'render 1 checking 3/3 5/5',
   ]);
-  assert.deepEqual(await gen.status(jobId), { attempt: 1, stage: 'checking', chapters: { done: 3, total: 3 }, images: { done: 5, total: 5 } });
+  const running = { state: 'running', maxAttempts: 4, late: false };
+  assert.deepEqual(await gen.status(jobId), { ...running, attempt: 1, stage: 'checking', chapters: { done: 3, total: 3 }, images: { done: 5, total: 5 } });
 
   seen.length = 0;
   await gen.attempt(w.job(2, jobId));
   assert.equal(seen[0], 'outline 2 contents 0/0 0/0', 'attempt 2 starts its stages and counts again');
-  assert.deepEqual(await gen.status(jobId), { attempt: 2, stage: 'checking', chapters: { done: 3, total: 3 }, images: { done: 5, total: 5 } });
+  assert.deepEqual(await gen.status(jobId), { ...running, attempt: 2, stage: 'checking', chapters: { done: 3, total: 3 }, images: { done: 5, total: 5 } });
 });
 
 test('AC4: a failed attempt keeps its stage and counts, and status names what failed', async () => {
-  const w = world({ image: (placeRef) => (placeRef === 'chapter-opener:1' ? 'fail' : undefined) });
-  const job = w.job();
+  const w = await world({ image: (placeRef) => (placeRef === 'chapter-opener:1' ? 'fail' : undefined) });
+  const job = w.job(1, await w.gen.start(w.job().spec, POLICY));
   await w.gen.attempt(job);
   const s = await w.gen.status(job.jobId);
   assert.deepEqual({ ...s, failure: { ...s!.failure, reason: '' } }, {
+    state: 'running',
+    maxAttempts: 4,
+    late: false,
     attempt: 1,
     stage: 'images',
     chapters: { done: 3, total: 3 },
@@ -667,7 +686,7 @@ test('AC4: a run after a crash, reading back its finished steps, never moves a s
   await query('create trigger log_attempt after update on generation_attempts for each row execute function log_attempt()');
   let writeCrashes = 0;
   let renderCrashes = 0;
-  const w = world({
+  const w = await world({
     words: () => 1500,
     writeError: (ref) => (ref.kind === 'chapter' && ref.chapter === 2 && writeCrashes++ < 1 ? new Error('the worker died') : undefined),
     renderError: () => (renderCrashes++ < 1 ? new Error('the engine was killed') : undefined),
@@ -693,7 +712,7 @@ test('AC1: two runs of one attempt at once (a redelivery) go on with the same re
   let asked = 0;
   let both: () => void = () => {};
   const met = new Promise<void>((resolve) => (both = resolve));
-  const w = world({
+  const w = await world({
     outline: (n) => ({ ...outlineAnswer('en', 3), title: `Book ${n}` }),
     hook: async (call) => {
       if (call.step !== 'outline') return;
@@ -715,7 +734,7 @@ test('AC1: two runs of one attempt at once (a redelivery) go on with the same re
 // ---- AC5 ------------------------------------------------------------------------------------------------------------------------
 
 test('AC5: every AI call, picture and render carries costRef {bookId, jobId, attempt}, and none runs inside a db.tx', async () => {
-  const w = world({ words: firstThen(1000) });
+  const w = await world({ words: firstThen(1000) });
   const job = w.job(3);
   const made = await w.gen.attempt(job);
   assert.equal(made.ok, true);
@@ -727,7 +746,7 @@ test('AC5: every AI call, picture and render carries costRef {bookId, jobId, att
 });
 
 test('AC5: an attempt called inside a db.tx is refused before any step runs', async () => {
-  const w = world();
+  const w = await world();
   await assert.rejects(tx(() => w.gen.attempt(w.job())), /db\.tx/);
   assert.equal(w.calls.length, 0);
 });
@@ -757,10 +776,10 @@ test('AC5: on the real writer (a fake text AI) and the real placeholder pictures
     await metering.record(request.costRef, 'render', { format, pages: 24 }, 0);
     return { bytes: Uint8Array.of(37, 80, 68, 70), pages: 24, overflows: [] };
   };
-  const gen = generation.createGeneration({ now: () => NOW, writer: createWriter({ ai }), images, layout: { imagePlaces }, render });
+  const gen = await generation.createGeneration({ now: () => NOW, writer: createWriter({ ai }), images, layout: { imagePlaces }, render, ...UNREACHED });
   const jobId = randomUUID();
   const bookId = randomUUID();
-  const spec = { owner: 'orders' as const, ownerRef: 'order-9', userId: 'user-9', bookId, profile: profileOf('en') as any, imageCount: 2, chapterCap: 7, presetId: null };
+  const spec = { owner: 'orders' as const, ownerRef: 'order-9', userId: 'user-9', bookId, profile: profileOf('en') as any, imageCount: 2, chapterCap: 7, presetId: null, author: 'Test Author' };
   const made = await gen.attempt({ jobId, attempt: 1, spec: { ...spec, profile: { ...spec.profile, pagesOrdered: 24 } } });
   assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
   const rows = await query('select kind, cost_ref from metering_usage where book_id = $1 order by id', [bookId]);
@@ -841,9 +860,9 @@ async function realAttempt(pages: number, chapters: number, words: (asked: numbe
     renders.push(made.pages);
     return made;
   };
-  const gen = generation.createGeneration({ now: () => NOW, writer: writer as never, images, layout: { imagePlaces }, render });
+  const gen = await generation.createGeneration({ now: () => NOW, writer: writer as never, images, layout: { imagePlaces }, render, ...UNREACHED });
   const profile = { ...profileOf('en'), pagesOrdered: pages } as any;
-  const made = await gen.attempt({ jobId: randomUUID(), attempt: 1, spec: { owner: 'orders', ownerRef: 'o', userId: 'u', bookId: randomUUID(), profile, imageCount: 7, chapterCap: 12, presetId: null } });
+  const made = await gen.attempt({ jobId: randomUUID(), attempt: 1, spec: { owner: 'orders', ownerRef: 'o', userId: 'u', bookId: randomUUID(), profile, imageCount: 7, chapterCap: 12, presetId: null, author: 'Test Author' } });
   return { made, renders, rewrites: [...written.values()].reduce((a, n) => a + n - 1, 0) };
 }
 
