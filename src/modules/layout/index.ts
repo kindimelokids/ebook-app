@@ -1,6 +1,7 @@
 import type { BookContent, BookType } from '../book-model/index.ts';
 import { composeCourse } from './templates/course.ts';
-import { frames, px } from './themes/course.ts';
+import { px } from './front-matter.ts';
+import { frames } from './themes/course.ts';
 import type { Format, ImagePlace, PlaceRef, RenderInput } from './types.ts';
 
 export type {
