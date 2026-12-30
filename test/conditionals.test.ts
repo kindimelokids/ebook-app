@@ -222,6 +222,20 @@ test('p6-f02-01 m5 AC1: the reviewer\'s probe: form.back said to be read by test
   assert.match(listProblems(cs, lists([entry], 'src/modules/orders/conditionals.known.ts')).join('\n'), /"form\.back": no test it names reads/);
 });
 
+test('p6-f02-01 m5 round 1 L1: this file writes no catalogue key whole but the two its m3 test reads, so a reason naming it proves no other key', () => {
+  const readHere = ['form.error.language.notOffered', 'form.error.tier.notForSale'];
+  const others = Object.keys(en).filter((k) => !readHere.includes(k));
+  const cs = [{ file: 'src/modules/orders/order-form.tsx', condition: 'quoteError', line: 1, owns: others }];
+  const entry = { file: 'order-form.tsx', condition: 'quoteError', reaches: others, unreached: 'only a quote the server refuses gets this; test/conditionals.test.ts reads its words' };
+  const unread = new Set(
+    listProblems(cs, lists([entry], 'src/modules/orders/conditionals.known.ts'))
+      .map((p) => /"([^"]+)": no test it names reads/.exec(p)?.[1])
+      .filter((k) => k !== undefined),
+  );
+  assert.deepEqual(others.filter((k) => !unread.has(k)), [], 'catalogue keys this file writes whole: build a fixture\'s key so it is not one string');
+  assert.ok(unread.has(['form', 'back'].join('.')), 'the reviewer\'s probe naming this file must fail too');
+});
+
 test('p6-f02-01 m5 AC2: a key in a comment, a key that is only the start of a longer key, or one in a template with a hole, is not read', () => {
   for (const source of [
     '// m.hello',
@@ -370,4 +384,41 @@ test('p6-f02-01 m5 AC4: a recursive helper reached through many paths is read on
   // Each function body and each branch is read at most once: about 2 per helper and a few more, never 2^20.
   assert.ok(reads > 0 && reads <= 4 * (2 * layers + 1) + 10, `draws read ${reads} times for ${2 * layers + 1} helpers`);
   assert.ok(Date.now() - started < 60_000, `the probe took ${Date.now() - started} ms`);
+});
+
+test('p6-f02-01 m5 round 1 L2: a cycle and a self-recursion that draw nothing are not reported, whichever read reaches them first', () => {
+  // T draws and calls S first; S only calls itself. U and V call each other and draw nothing; R counts down.
+  const quiet = `export function Screen({ c, d, e, f }: { c: boolean; d: boolean; e: boolean; f: boolean }) {
+  return (
+    <div>
+      {d && T()}
+      {c && S()}
+      {e && U()}
+      {f && R(3)}
+    </div>
+  );
+}
+const render = (_: unknown): void => {};
+function T(): number {
+  S();
+  render(<i>x</i>);
+  return 1;
+}
+function S(): number {
+  S();
+  return 1;
+}
+function U(): number {
+  V();
+  return 1;
+}
+function V(): number {
+  U();
+  return 1;
+}
+function R(n: number): number {
+  return n > 0 ? R(n - 1) : 0;
+}
+`;
+  assert.deepEqual(conditions(probe({ 'src/modules/m/quiet.tsx': quiet }, KEYS)), ['src/modules/m/quiet.tsx: d']);
 });
