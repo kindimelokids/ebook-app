@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -48,6 +48,13 @@ test('AC19: npm test runs every test file under test/ and under tests/, and no h
   });
   assert.equal(run.status, 0, run.output);
   assert.deepEqual(run.ran, ['test/a.test.ts', 'tests/d/deeper/probe.test.ts', 'tests/d/probe.test.ts']);
+});
+
+test('p6-f02-01 m2 Low 8: running the script leaves nothing in the checkout: its files are written in a temporary folder, not under tests/', () => {
+  const before = readdirSync(root).sort();
+  const run = runNpmTest({ 'tests/d/probe.test.ts': passes });
+  assert.deepEqual(run.ran, ['tests/d/probe.test.ts'], run.output);
+  assert.deepEqual(readdirSync(root).sort(), before, 'a run of the script left a file or folder in the checkout');
 });
 
 test('AC1: npm test skips every test file under a directory listed in tests/PENDING and runs every other suite', () => {

@@ -33,7 +33,7 @@ before(async () => {
   app = await startApp();
   chrome = await launchChrome();
   const orders = await seedOrders(app.pgPort);
-  samples = { '/orders/[orderId]': [orders.running, orders.ready, orders.failed, orders.others].map((id) => `/orders/${id}`) };
+  samples = { '/orders/[orderId]': [orders.running, orders.ready, orders.failed, orders.failedCover, orders.others].map((id) => `/orders/${id}`) };
 }, { timeout: 180_000 });
 
 /** Every page's address: a route as it is, or a dynamic one at each of its sample addresses. */
@@ -169,9 +169,9 @@ test('AC15: every step of every form is reached, by a button, with a plausible v
   for (const r of withSteps) assert.ok(r.readings.length > r.steps.length * 3, `${r.route}: the drive changed almost nothing (${r.readings.length} readings)`);
 });
 
-test('AC15: every conditional that draws words is reached, and its words were seen in Hindi', { timeout: 900_000 }, async () => {
+test('AC15: every conditional that draws words is reached, and its words were seen in Hindi; one named as unreached is not seen', { timeout: 900_000 }, async () => {
   const readings = (await everything()).filter((r) => r.lang === 'hi').flatMap((r) => r.readings);
-  const entries = KNOWN.flatMap((k) => k.reaches.map((key) => ({ where: `${k.file}: ${k.condition}`, key })));
+  const entries = KNOWN.filter((k) => k.unreached === undefined).flatMap((k) => k.reaches.map((key) => ({ where: `${k.file}: ${k.condition}`, key })));
   /**
    * The fixed parts of a key's Hindi words, a `{name}` in them standing for whatever was filled in (a tier's name, a number, a name typed
    * as is). Searched part by part, in order, in one pass, so a key never seen that starts with a `{name}` (p6-f02-17's "{total} of {done}"
@@ -207,6 +207,9 @@ test('AC15: every conditional that draws words is reached, and its words were se
     );
   const unseen = entries.filter((e) => !wasSeen(e.key)).map((e) => `${e.where} shows "${e.key}", never seen`);
   assert.deepEqual([...new Set(unseen)], [], 'a conditional the drive does not reach: drive it, or fix test/helpers/explore.ts');
+  // p6-f02-01 m2: an entry named as one the drive cannot reach, whose words the drive does see after all, takes the mark off.
+  const reachedAfterAll = KNOWN.filter((k) => k.unreached !== undefined && k.reaches.every(wasSeen)).map((k) => `${k.file}: ${k.condition}`);
+  assert.deepEqual(reachedAfterAll, [], 'named as unreached, and the drive shows its words: take `unreached` off its entry');
 });
 
 test('AC15: a key listed as reading like an always-drawn key does read like it, in Hindi', () => {
