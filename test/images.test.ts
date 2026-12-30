@@ -222,9 +222,28 @@ test('AC1: a description with a control character the picture cannot carry answe
   assert.deepEqual(existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()) : [], [], 'no picture was stored');
 });
 
+test('AC1: a place name or a reference name with a character the picture cannot carry answers a typed failure, never a throw, and stores and meters nothing', async () => {
+  const guide = await images.styleGuide('book-1', null);
+  const asked = [
+    request({ placeRef: 'cover\u000B' }),
+    request({ placeRef: 'a\u000Cb' }),
+    request({ references: [{ kind: 'character', name: 'Ann\u0001' }] }),
+    request({ references: [{ kind: 'character', name: 'Ann\u000B' }] }),
+    request({ description: 'a\u000Cb' }),
+  ];
+  for (const one of asked) {
+    const made = await images.make(guide, one, costRef);
+    assert.equal(made.ok, false, JSON.stringify(one));
+    if (!made.ok) assert.equal(made.failure.kind, 'failed');
+  }
+  assert.equal((await query('select count(*)::int as n from images_assets'))[0].n, 0);
+  assert.equal((await query('select count(*)::int as n from metering_usage'))[0].n, 0);
+  assert.deepEqual(existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()) : [], [], 'no picture was stored');
+});
+
 test('AC1: a description with tabs, newlines and other white space is still drawn', async () => {
   const guide = await images.styleGuide('book-1', null);
-  const made = await images.make(guide, request({ description: 'tab\there and\nnewline\vand\fform\rfeed' }), costRef);
+  const made = await images.make(guide, request({ description: 'tab\there and\nnewline and\rcarriage return' }), costRef);
   assert.equal(made.ok, true);
 });
 
