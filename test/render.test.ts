@@ -3,8 +3,9 @@
 // Most tests run a stand-in engine, passed to the start-up check through its expected-sha256 argument (AC5). The tests at the
 // end need the real engine and the theme's fonts, the owner's one-time step (milestones §A): they run only when
 // RENDER_TYPST_PATH and RENDER_FONT_DIR name them, and are skipped otherwise, saying why.
-import { after, test } from 'node:test';
+import { after, afterEach, test as nodeTest, type TestContext, type TestOptions } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -40,6 +41,24 @@ after(() => {
   for (const dir of made) rmSync(dir, { recursive: true, force: true });
 });
 
+/**
+ * Each test has a time bound, so a regression that leaves a render waiting fails here, naming its test, instead of holding
+ * `npm test` for ever (p6-f03-05-render-screen-pdf.m1-gathered AC3). A stand-in that hangs ends only when the code under test
+ * stops it; if that code is broken, the bound ends the test, and `afterEach` then kills the stand-ins the test left running.
+ * The bound decides no outcome: the slowest stand-in test here takes about 3 s, and 7 s with three copies of this file running
+ * at once.
+ */
+const BOUND_MS = 60_000;
+/** The slowest real-engine test takes about 17 s, and 20 s with three copies running; this bound is below the render's 300 s. */
+const REAL_BOUND_MS = 180_000;
+type Body = (t: TestContext) => void | Promise<void>;
+function test(name: string, body: Body): void;
+function test(name: string, options: TestOptions, body: Body): void;
+function test(name: string, ...rest: [Body] | [TestOptions, Body]): void {
+  const [options, body] = rest.length === 1 ? [{}, rest[0]] : rest;
+  void nodeTest(name, { timeout: BOUND_MS, ...options }, body);
+}
+
 /** A PDF of `pages` empty pages, as plain as a PDF gets. */
 function plainPdf(pages: number): string {
   const kids = Array.from({ length: pages }, (_, i) => `${i + 3} 0 R`).join(' ');
@@ -51,6 +70,38 @@ function plainPdf(pages: number): string {
 type Call = { args: string[]; cwd: string; pid: number; files: string };
 type StandIn = { path: string; sha256: string; configure(config: Json): void; calls(): Call[]; ready(command: string): Promise<number> };
 
+/** Each stand-in's folder: a stand-in writes its pid to `pids/` there before anything else, so a test's leftovers can be found. */
+const standIns: { dir: string; path: string }[] = [];
+/**
+ * Kills stand-ins still running: only a pid a stand-in wrote, and only while that pid is still the stand-in's own process (its
+ * command line names the stand-in's script), so no other process is ever signalled.
+ */
+function killStandIns(list: { dir: string; path: string }[]) {
+  for (const { dir, path } of list) {
+    for (const pid of readdirSync(join(dir, 'pids')).map(Number)) {
+      let command = '';
+      try {
+        command = execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8' });
+      } catch {
+        continue; // ended already
+      }
+      if (command.includes(path)) process.kill(pid, 'SIGKILL');
+    }
+  }
+}
+/** The stand-ins a test left running are killed when it ends, passed, failed or out of time. */
+afterEach(() => killStandIns(standIns.splice(0)));
+/**
+ * A run killed from outside ends this file's process too: if the test runner that started it is gone, it kills its stand-ins and
+ * exits, rather than wait for a test's bound. A stand-in whose own parent is gone ends itself (`makeStandIn`).
+ */
+const runner = process.ppid;
+setInterval(() => {
+  if (process.ppid === runner) return;
+  killStandIns(standIns);
+  process.exit(1);
+}, 200).unref();
+
 /**
  * A stand-in for the engine: a script that copies the folder it runs in for the test to read, then for `compile` writes the PDF
  * its config says (a plain PDF of `pages` pages by default) to its last argument, and for `eval` prints the config's overflow marks.
@@ -61,13 +112,16 @@ type StandIn = { path: string; sha256: string; configure(config: Json): void; ca
 function makeStandIn(): StandIn {
   const dir = tempDir('render-standin-');
   mkdirSync(join(dir, 'calls'));
+  mkdirSync(join(dir, 'pids'));
   const path = join(dir, 'engine');
+  standIns.push({ dir, path });
   writeFileSync(join(dir, 'config.json'), JSON.stringify({ pages: 3 }));
   writeFileSync(
     path,
     `#!${process.execPath}
 const fs = require('fs'), path = require('path');
 const dir = ${JSON.stringify(dir)};
+fs.writeFileSync(path.join(dir, 'pids', String(process.pid)), '');
 const config = JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8'));
 if (config.onTerm === 'ignore') process.on('SIGTERM', () => {});
 const args = process.argv.slice(2);
@@ -88,7 +142,9 @@ const answer = () => {
 if ((config.hang || []).includes(args[0])) {
   if (config.onTerm === 'exit0') process.on('SIGTERM', () => { answer(); process.exit(0); });
   fs.writeFileSync(path.join(dir, 'ready-' + args[0]), String(process.pid));
-  setInterval(() => {}, 1 << 30);
+  // Waits for a signal; a stand-in whose test run has died (its parent is gone) ends itself, so none is ever left behind.
+  const parent = process.ppid;
+  setInterval(() => { if (process.ppid !== parent) process.exit(1); }, 100);
 } else {
   answer();
   fs.writeFileSync(path.join(dir, 'ready-' + args[0]), String(process.pid));
@@ -107,8 +163,9 @@ if ((config.hang || []).includes(args[0])) {
         .map((n) => ({ ...JSON.parse(readFileSync(join(dir, 'calls', n, 'call.json'), 'utf8')), files: join(dir, 'calls', n, 'files') })),
     ready: async (command) => {
       const file = join(dir, `ready-${command}`);
-      // Polls for the file; the bound only turns a stand-in that never starts into a failure, it decides no outcome.
-      for (let i = 0; i < 6_000 && !existsSync(file); i++) await new Promise((r) => setTimeout(r, 10));
+      // Polls for the file; the bound only turns a stand-in that never starts into a failure, it decides no outcome. It is
+      // shorter than the test's own bound, so the poll has ended by the time that bound ends the test.
+      for (let i = 0; i < 4_000 && !existsSync(file); i++) await new Promise((r) => setTimeout(r, 10));
       assert.ok(existsSync(file), `the stand-in never got ready for ${command}`);
       return Number(readFileSync(file, 'utf8'));
     },
@@ -406,14 +463,16 @@ test('an engine that runs past the time limit is stopped and the render fails, r
 
 test('the time limit is for the whole render, not for each engine run (ADR 0002: no step over 300 s)', async () => {
   // One limit is asked for per render, with the render's timeoutMs, and it still holds once compile is done: passed while eval
-  // runs, it stops eval.
+  // runs, it stops eval. The timeoutMs is far longer than the test's bound, so only the render's own limit can stop eval in
+  // time: an eval run given a new limit of its own instead (mutant a5) is still running when the bound ends the test.
   const limit = handLimit();
-  const { standIn, outcome, recorded } = await limited({ pages: 1, hang: ['eval'] }, { timeoutMs: 1_234, timeLimit: limit.timeLimit });
+  const timeoutMs = 3_600_000;
+  const { standIn, outcome, recorded } = await limited({ pages: 1, hang: ['eval'] }, { timeoutMs, timeLimit: limit.timeLimit });
   await standIn.ready('eval');
   limit.pass();
-  assert.match(String((await outcome)?.message), /Typst eval was stopped: the render passed its time limit of 1234 ms/);
+  assert.match(String((await outcome)?.message), new RegExp(`Typst eval was stopped: the render passed its time limit of ${timeoutMs} ms`));
   assert.deepEqual(standIn.calls().map((c) => c.args[0]), ['compile', 'eval']);
-  assert.deepEqual(limit.asked, [1_234]);
+  assert.deepEqual(limit.asked, [timeoutMs]);
   assert.equal(recorded.length, 0);
 });
 
@@ -486,6 +545,8 @@ const absent =
   realSettings.binaryPath && realSettings.fontDir && existsSync(realSettings.binaryPath)
     ? false
     : 'needs the real Typst 0.15.1 and the course theme fonts (milestones §A, the owner\'s setup): set RENDER_TYPST_PATH and RENDER_FONT_DIR';
+/** A real-engine test: skipped, saying why, with no engine; bounded by REAL_BOUND_MS. */
+const onRealEngine: TestOptions = { skip: absent, timeout: REAL_BOUND_MS };
 
 let real: Promise<{ engine: Engine }> | null = null;
 const realEngine = () => (real ??= checkEngine(realSettings).then((engine) => ({ engine })));
@@ -508,8 +569,9 @@ function streamOf(bytes: Uint8Array, n: string): Buffer {
  * What each page of the PDF draws, in page and stream order. A run is a line of text: its page (1-based), the face it is set in,
  * its size, its text read through the font's ToUnicode map, and where its baseline starts, in mm from the page's left and bottom
  * edges. A shape is a painted path or an image: its colour (#rrggbb; images have none), whether it is filled, stroked with a dash,
- * or an image, and its box in mm. Enough of PDF 1.7 §8.4-8.5, §8.9, §9.4 and §9.10 for the engine's output: literal strings of
- * 2-byte glyph ids, colours as three components, transforms by `cm`.
+ * or an image, and its box in mm. A run also has the clip it is drawn in, the box of the clipping paths around it (§8.5.4), or
+ * null. Enough of PDF 1.7 §8.4-8.5, §8.9, §9.4 and §9.10 for the engine's output: literal strings of 2-byte glyph ids, colours as
+ * three components, transforms by `cm`, clipping paths as boxes.
  */
 /** The tokens of a content stream (PDF 1.7 §7.2, §7.3): a literal string may hold balanced parentheses unescaped. */
 function* tokens(content: string): Generator<string> {
@@ -542,7 +604,8 @@ function* tokens(content: string): Generator<string> {
     }
   }
 }
-type TextRun = { page: number; face: string; size: number; text: string; x: number; y: number };
+type Clip = { left: number; right: number; bottom: number; top: number };
+type TextRun = { page: number; face: string; size: number; text: string; x: number; y: number; clip: Clip | null };
 type Shape = { page: number; kind: 'fill' | 'stroke' | 'image'; colour: string | null; dashed: boolean; left: number; right: number; bottom: number; top: number };
 const PT = 72 / 25.4;
 function pageMarks(bytes: Uint8Array): { runs: TextRun[]; shapes: Shape[] } {
@@ -586,8 +649,17 @@ function pageMarks(bytes: Uint8Array): { runs: TextRun[]; shapes: Shape[] } {
     const page = objectText(pdf, kid);
     const fonts = Object.fromEntries([...objectText(pdf, ref(page, 'Resources')!).match(/\/Font\s*<<([^>]*)>>/)?.[1].matchAll(/\/(\w+)\s+(\d+)\s+0\s+R/g) ?? []].map((m) => [m[1], m[2]]));
     const content = streamOf(bytes, ref(page, 'Contents')!).toString('latin1');
-    type State = { ctm: M; fill: number[]; stroke: number[]; dashed: boolean };
-    let state: State = { ctm: [1, 0, 0, 1, 0, 0], fill: [0, 0, 0], stroke: [0, 0, 0], dashed: false };
+    type State = { ctm: M; fill: number[]; stroke: number[]; dashed: boolean; clip: Clip | null };
+    let state: State = { ctm: [1, 0, 0, 1, 0, 0], fill: [0, 0, 0], stroke: [0, 0, 0], dashed: false, clip: null };
+    // A W or W* makes the current path a clip once the path is ended (§8.5.4): the clip is then the box it shares with the old one.
+    let clipping = false;
+    const clipTo = (pts: number[][]) => {
+      if (!clipping || !pts.length) return;
+      clipping = false;
+      const xs = pts.map((p) => p[0] / PT), ys = pts.map((p) => p[1] / PT);
+      const old = state.clip ?? { left: -Infinity, right: Infinity, bottom: -Infinity, top: Infinity };
+      state.clip = { left: Math.max(old.left, Math.min(...xs)), right: Math.min(old.right, Math.max(...xs)), bottom: Math.max(old.bottom, Math.min(...ys)), top: Math.min(old.top, Math.max(...ys)) };
+    };
     const saved: State[] = [];
     let points: number[][] = [];
     let font = { ref: '', size: 0 };
@@ -610,9 +682,10 @@ function pageMarks(bytes: Uint8Array): { runs: TextRun[]; shapes: Shape[] } {
       else if (t === 'c') for (const i of [6, 4, 2]) points.push(apply(state.ctm, num(i), num(i - 1)));
       else if (t === 'v' || t === 'y') for (const i of [4, 2]) points.push(apply(state.ctm, num(i), num(i - 1)));
       else if (t === 're') { const [x, y, w, h] = [num(4), num(3), num(2), num(1)]; points.push(apply(state.ctm, x, y), apply(state.ctm, x + w, y + h)); }
-      else if (/^(f\*?|F|b\*?|B\*?)$/.test(t)) { if (points.length) box(points, 'fill', hex(state.fill)); points = []; }
-      else if (t === 'S' || t === 's') { if (points.length) box(points, 'stroke', hex(state.stroke)); points = []; }
-      else if (t === 'n') points = [];
+      else if (t === 'W' || t === 'W*') clipping = true;
+      else if (/^(f\*?|F|b\*?|B\*?)$/.test(t)) { if (points.length) box(points, 'fill', hex(state.fill)); clipTo(points); points = []; }
+      else if (t === 'S' || t === 's') { if (points.length) box(points, 'stroke', hex(state.stroke)); clipTo(points); points = []; }
+      else if (t === 'n') { clipTo(points); points = []; }
       else if (t === 'Do') box([apply(state.ctm, 0, 0), apply(state.ctm, 1, 1)], 'image', null);
       else if (t === 'BT') tm = [1, 0, 0, 1, 0, 0];
       else if (t === 'Tf') font = { ref: fonts[args[args.length - 2].slice(1)], size: num(1) };
@@ -624,7 +697,7 @@ function pageMarks(bytes: Uint8Array): { runs: TextRun[]; shapes: Shape[] } {
         for (let i = 0; i + 1 < ids.length; i += 2) text += map.get(ids[i] * 256 + ids[i + 1]) ?? '\uFFFD';
         const face = /\/BaseFont\s*\/(?:[A-Z]{6}\+)?([\w-]+)/.exec(objectText(pdf, font.ref))![1];
         const [x, y] = apply(times(tm, state.ctm), 0, 0);
-        runs.push({ page: k + 1, face, size: font.size, text: text.replace(/\s+/g, ' ').trim(), x: x / PT, y: y / PT });
+        runs.push({ page: k + 1, face, size: font.size, text: text.replace(/\s+/g, ' ').trim(), x: x / PT, y: y / PT, clip: state.clip });
       }
       args = [];
     }
@@ -639,7 +712,7 @@ function firstLine(runs: TextRun[], text: string, from = 0): number {
   return at;
 }
 
-test('real engine, AC1-AC3: an English Course book renders; its pages are the PDF\'s, twice the same; /Lang and direction from the book', { skip: absent }, async () => {
+test('real engine, AC1-AC3: an English Course book renders; its pages are the PDF\'s, twice the same; /Lang and direction from the book', onRealEngine, async () => {
   const make = await realRender();
   const first = await make(english(), 'screen', { costRef });
   const second = await make(english(), 'screen', { costRef });
@@ -654,7 +727,7 @@ test('real engine, AC1-AC3: an English Course book renders; its pages are the PD
   assert.deepEqual(first.overflows, []);
 });
 
-test('real engine, AC4: the heading face is Avenir Next Heavy, every face used is embedded, the PDF is sRGB with bookmarks', { skip: absent }, async () => {
+test('real engine, AC4: the heading face is Avenir Next Heavy, every face used is embedded, the PDF is sRGB with bookmarks', onRealEngine, async () => {
   const make = await realRender();
   const content = sampleContent('en');
   const pictures = new Map([[content.cover.image.asset, await picture({ r: 30, g: 120, b: 200 })]]);
@@ -680,7 +753,7 @@ test('real engine, AC4: the heading face is Avenir Next Heavy, every face used i
   for (const chapter of content.body.chapters) assert.ok(pdf.includes(`/Title(${chapter.title})`) || pdf.includes('/Title<FEFF'), `bookmark for ${chapter.title}`);
 });
 
-test('real engine, AC4: every chapter title and section heading is set in Avenir Next Heavy at its size, not Bold', { skip: absent }, async () => {
+test('real engine, AC4: every chapter title and section heading is set in Avenir Next Heavy at its size, not Bold', onRealEngine, async () => {
   const make = await realRender();
   const content = sampleContent('en');
   const styles = compose(content as unknown as BookContent, 'screen').styles;
@@ -701,7 +774,7 @@ test('real engine, AC4: every chapter title and section heading is set in Avenir
   }
 });
 
-test('real engine: a picture given is drawn as an image, and a book without pictures draws none', { skip: absent }, async () => {
+test('real engine: a picture given is drawn as an image, and a book without pictures draws none', onRealEngine, async () => {
   const make = await realRender();
   const content = sampleContent('en');
   const images = (bytes: Uint8Array) => (latin1(bytes).match(/\/Subtype\s*\/Image\b/g) ?? []).length;
@@ -714,7 +787,7 @@ test('real engine: a picture given is drawn as an image, and a book without pict
   assert.equal(images(both), 2);
 });
 
-test('real engine: a quiz question is on the page of its options, and a table row is never on a page without its header', { skip: absent }, async () => {
+test('real engine: a quiz question is on the page of its options, and a table row is never on a page without its header', onRealEngine, async () => {
   const make = await realRender();
   const content = sampleContent('en');
   const runs = textRuns((await make(content as unknown as BookContent, 'screen', { costRef })).bytes);
@@ -762,7 +835,7 @@ function sweepBook(): Json {
   return content;
 }
 
-test('real engine: a table that fits on a page is never split, and an extras heading is never the last thing on its page', { skip: absent }, async () => {
+test('real engine: a table that fits on a page is never split, and an extras heading is never the last thing on its page', onRealEngine, async () => {
   const make = await realRender();
   const content = sweepBook();
   const input = compose(content as unknown as BookContent, 'screen');
@@ -792,7 +865,7 @@ test('real engine: a table that fits on a page is never split, and an extras hea
   assert.equal(seen, 12 * headings.size);
 });
 
-test('real engine: a table longer than a page repeats its header on every page it runs onto', { skip: absent }, async () => {
+test('real engine: a table longer than a page repeats its header on every page it runs onto', onRealEngine, async () => {
   const make = await realRender();
   const content = sampleContent('en');
   const table = content.body.chapters[0].extras.worksheet.items.find((item: Json) => item.kind === 'table');
@@ -803,7 +876,7 @@ test('real engine: a table longer than a page repeats its header on every page i
   for (const page of pages) assert.ok(runs.some((r) => r.page === page && r.text === table.columns[0]), `page ${page} holds the header "${table.columns[0]}"`);
 });
 
-test('real engine, AC1: a back cover text taller than its fixed box is reported as an overflow', { skip: absent }, async () => {
+test('real engine, AC1: a back cover text taller than its fixed box is reported as an overflow', onRealEngine, async () => {
   const make = await realRender();
   const content = sampleContent('en');
   content.backCover.description = Array.from({ length: 30 }, () => content.backCover.description[0]);
@@ -811,6 +884,24 @@ test('real engine, AC1: a back cover text taller than its fixed box is reported 
   assert.equal(overflows.length, 1, JSON.stringify(overflows));
   assert.deepEqual(overflows[0].partRef, { kind: 'back-cover' });
   assert.ok(overflows[0].neededPt > overflows[0].boxPt, JSON.stringify(overflows[0]));
+});
+
+test('real engine (p6-f03-05-render-screen-pdf.m1-gathered AC2): a back cover text taller than its fixed box is clipped, so nothing is drawn below the box', onRealEngine, async () => {
+  const content = sampleContent('en');
+  content.backCover.description = Array.from({ length: 30 }, () => content.backCover.description[0]);
+  const input = compose(content as unknown as BookContent, 'screen');
+  const made = await (await realRender())(content as unknown as BookContent, 'screen', { costRef });
+  assert.equal(made.overflows.length, 1, 'the text is taller than its box');
+  // The box is the back cover page inside the theme's s7 all round, so its bottom edge is s7 above the page's; the back cover is
+  // the last page.
+  const edge = input.spacingMm.steps[6];
+  const runs = textRuns(made.bytes).filter((r) => r.page === made.pages);
+  assert.ok(runs.some((r) => r.y < edge), 'the text runs on below the box, where only a clip keeps it from being drawn');
+  for (const r of runs) {
+    // What a run can draw reaches down to a size below its baseline at most, and to its clip's bottom at least.
+    const lowest = Math.max(r.y - r.size / PT, r.clip?.bottom ?? -Infinity);
+    assert.ok(lowest >= edge - 0.01, `"${r.text.slice(0, 30)}…" at ${r.y.toFixed(1)} mm is drawn below the box's bottom edge at ${edge} mm (clip ${JSON.stringify(r.clip)})`);
+  }
 });
 
 // ---- p6-f03-05b: the arrangement of the approved sample, design/book-themes/course-workbook/sample-screen.pdf ----
@@ -842,7 +933,7 @@ const indexOf = (runs: TextRun[], text: string, from = 0) => {
 const under = (shapes: Shape[], run: TextRun, colour: string, depth: number) =>
   shapes.filter((s) => s.page === run.page && s.colour === colour && s.kind !== 'image' && s.top <= run.y + 0.01 && s.top >= run.y - depth);
 
-test('real engine, AC2 (p6-f03-05b): the English sample makes the approved 26 pages, on the sample\'s page map', { skip: absent }, async () => {
+test('real engine, AC2 (p6-f03-05b): the English sample makes the approved 26 pages, on the sample\'s page map', onRealEngine, async () => {
   const { input, runs, pages } = await drawnEnglish();
   assert.equal(pages, 26);
   const chapters = chapterParts(input);
@@ -854,7 +945,7 @@ test('real engine, AC2 (p6-f03-05b): the English sample makes the approved 26 pa
   assert.equal(runOf(runs, key.title.text, input.styles.answerKeyTitle.sizePt).page, 25, 'the answer key is one page');
 });
 
-test('real engine, AC1 (p6-f03-05b): the cover sets its title first, then its subtitle and picture, and the author at the foot', { skip: absent }, async () => {
+test('real engine, AC1 (p6-f03-05b): the cover sets its title first, then its subtitle and picture, and the author at the foot', onRealEngine, async () => {
   const content = sampleContent('en');
   const input = compose(content as unknown as BookContent, 'screen');
   const pictures = new Map([[content.cover.image.asset, await picture({ r: 30, g: 120, b: 200 })]]);
@@ -870,7 +961,7 @@ test('real engine, AC1 (p6-f03-05b): the cover sets its title first, then its su
   assert.ok(author.y < image.bottom, `the author (${author.y}) is below the picture (bottom ${image.bottom})`);
 });
 
-test('real engine, AC1 (p6-f03-05b): callouts are in the side column on the outer side of their page, the text beside them', { skip: absent }, async () => {
+test('real engine, AC1 (p6-f03-05b): callouts are in the side column on the outer side of their page, the text beside them', onRealEngine, async () => {
   const { input, runs } = await drawnEnglish();
   const { page } = input;
   const m = page.margins, cols = page.columns;
@@ -889,7 +980,7 @@ test('real engine, AC1 (p6-f03-05b): callouts are in the side column on the oute
     }
 });
 
-test('real engine, AC1 (p6-f03-05b): the contents title, each section heading and each extras heading has an accent rule under it', { skip: absent }, async () => {
+test('real engine, AC1 (p6-f03-05b): the contents title, each section heading and each extras heading has an accent rule under it', onRealEngine, async () => {
   const { input, runs, shapes } = await drawnEnglish();
   const accent = input.colours.accent.rgb.toUpperCase();
   const contents = input.parts.find((p) => p.kind === 'contents')!;
@@ -908,7 +999,7 @@ test('real engine, AC1 (p6-f03-05b): the contents title, each section heading an
   }
 });
 
-test('real engine, AC1 (p6-f03-05b): writing areas are grey fields, one write line high in a worksheet and three under a question', { skip: absent }, async () => {
+test('real engine, AC1 (p6-f03-05b): writing areas are grey fields, one write line high in a worksheet and three under a question', onRealEngine, async () => {
   const { input, runs, shapes } = await drawnEnglish();
   const grey = input.colours.write.rgb.toUpperCase();
   const line = input.spacingMm.writeLine;
@@ -932,7 +1023,7 @@ test('real engine, AC1 (p6-f03-05b): writing areas are grey fields, one write li
   assert.equal(fields, 4 * (3 + 3));
 });
 
-test('real engine, AC1 (p6-f03-05b): quiz options are in two columns, and so is the answer key', { skip: absent }, async () => {
+test('real engine, AC1 (p6-f03-05b): quiz options are in two columns, and so is the answer key', onRealEngine, async () => {
   const { input, runs } = await drawnEnglish();
   for (const c of chapterParts(input)) {
     const quiz = c.extras.find((e) => e.kind === 'mcqs');
@@ -953,7 +1044,7 @@ test('real engine, AC1 (p6-f03-05b): quiz options are in two columns, and so is 
   assert.ok(Math.max(...xs) - Math.min(...xs) >= input.page.columns.mainMm / 2, `two columns: the chapter headings start at ${xs.map((x) => x.toFixed(1))} mm`);
 });
 
-test('real engine, AC1 (p6-f03-05b): the contents have dotted leaders and, after each chapter\'s sections, an extras line with its page', { skip: absent }, async () => {
+test('real engine, AC1 (p6-f03-05b): the contents have dotted leaders and, after each chapter\'s sections, an extras line with its page', onRealEngine, async () => {
   const { input, runs, shapes } = await drawnEnglish();
   const contents = input.parts.find((p) => p.kind === 'contents');
   assert.ok(contents?.kind === 'contents');
@@ -990,7 +1081,7 @@ function tableSweep(cases: { rows: number; blankRows?: number; tips: number; tit
   return content;
 }
 
-test('real engine, AC3 (p6-f03-05b): a worksheet table that fits on a page but not below its heading moves with the heading, or breaks with its header', { skip: absent }, async () => {
+test('real engine, AC3 (p6-f03-05b): a worksheet table that fits on a page but not below its heading moves with the heading, or breaks with its header', onRealEngine, async () => {
   // Tables of 33 to 38 rows, a little less than a page, after 1 to 3 tips, with and without a title and instructions; then the
   // review's case: 1 row and 16 or 17 blank rows.
   const cases = [
@@ -1021,7 +1112,7 @@ test('real engine, AC3 (p6-f03-05b): a worksheet table that fits on a page but n
   assert.ok(moved.length >= 1, 'a table that fits on a page but not below its heading where it falls is moved with its heading');
 });
 
-test('real engine, AC4 (p6-f03-05b): a tip, a question or a callout taller than a page breaks across pages, and none of its text runs off the page', { skip: absent }, async () => {
+test('real engine, AC4 (p6-f03-05b): a tip, a question or a callout taller than a page breaks across pages, and none of its text runs off the page', onRealEngine, async () => {
   const content = sampleContent('en');
   // About 2.9 pages (t, q, k), and between one and two pages (u, r): a group just over a page tall may not be kept whole either.
   const counts: Record<string, number> = { t: 1600, q: 1600, k: 1600, u: 700, r: 700 };
@@ -1045,7 +1136,7 @@ test('real engine, AC4 (p6-f03-05b): a tip, a question or a callout taller than 
   }
 });
 
-test('real engine, AC1 (p6-f03-05b): a block is at least as tall as its side column, so the next callout starts below it', { skip: absent }, async () => {
+test('real engine, AC1 (p6-f03-05b): a block is at least as tall as its side column, so the next callout starts below it', onRealEngine, async () => {
   const content = sampleContent('en');
   const [first, second] = content.body.chapters[0].sections;
   first.paragraphs = ['Start small.'];
