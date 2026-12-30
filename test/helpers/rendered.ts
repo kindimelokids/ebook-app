@@ -15,6 +15,18 @@ export const LATIN_ALLOWED: ReadonlyMap<string, string> = new Map([
   ['QnA', 'the spec names open questions with model answers "QnA" (feature-02 AC6); the Hindi entry keeps the name in brackets'],
 ]);
 
+/**
+ * A name to type as it is, one run with no space: a setting with its value (`AI_LIVE=on`: a name of letters, digits or `_`, then `=`),
+ * a setting's name in capitals with a `_` in it (`DATABASE_URL`), a path that starts at `/`, `./`, `../` or `~/` (`/sign-in`), or a
+ * dotfile (a dot, then letters, digits or `_`, `.env.local`). A `/` or `_` inside a word (`and/or`, `either_or`), a hyphenated or
+ * dotted word (`e-book`, `e.book`) and a phrase are words, and are read.
+ */
+export const TYPED_NAME =
+  /^(?:[\p{L}_][\p{L}\p{N}_]*=\S*|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|(?:\.{1,2}|~)?\/\S*|\.[\p{L}\p{N}_]+(?:\.[\p{L}\p{N}_]+)*)$/u;
+
+/** Whether `text` is a name to type (`TYPED_NAME`), which the "no English" check does not read as words. */
+export const isTypedName = (text: string): boolean => TYPED_NAME.test(text);
+
 /** What a visitor sees on the page, as strings: where each came from, and the text. */
 export type Seen = { where: string; text: string };
 
@@ -26,13 +38,12 @@ export type Seen = { where: string; text: string };
  *
  * One thing is left out: a name the reader types as it is, a setting or a file (`AI_LIVE=on`, `.env.local`), which no language
  * translates. It is an element marked `translate="no"` (HTML's own mark for text not to be translated) that holds one text and
- * nothing else, one run with no space, shaped as a setting or a path (it holds `=`, `_` or `/`) or a dotfile (a dot, then letters, digits or
- * `_`): so no word, no phrase and no hyphenated or dotted word (`e-book`, `e.book`) passes as one.
+ * nothing else, shaped as `TYPED_NAME` says.
  * Its text is emptied while the page is read and put back in the same turn, before the page can draw again.
  */
 export const COLLECT_SEEN = `(() => {
   const names = [...document.querySelectorAll('[translate=no]')]
-    .filter((el) => el.childNodes.length === 1 && el.firstChild.nodeType === Node.TEXT_NODE && /^(?:\\S*[=_\/]\\S*|\\.[\\p{L}\\p{N}_]+(?:\\.[\\p{L}\\p{N}_]+)*)$/u.test(el.firstChild.data))
+    .filter((el) => el.childNodes.length === 1 && el.firstChild.nodeType === Node.TEXT_NODE && ${TYPED_NAME}.test(el.firstChild.data))
     .map((el) => [el.firstChild, el.firstChild.data]);
   for (const [node] of names) node.data = '';
   try {

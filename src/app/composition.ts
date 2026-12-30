@@ -24,16 +24,19 @@ let databaseConnected = false;
 let filesConnected = false;
 
 /**
- * The composition this process last built, kept where a later copy of this file can find it. Under `npm run dev` a change to a file this
- * one imports loads this file again, with variables of its own: its `composition()` would start another `jobs` instance, with a pool of
- * its own, and nothing would stop the old one, so connections pile up until the server restarts. A copy that loads while an earlier
- * one's composition is kept therefore stops it first. One copy of this file is live at a time (the app's routes share it).
+ * The compositions this process built, one for each copy of the `db` module, kept where a later copy of this file can find them. Under
+ * `npm run dev` a change to a file this one imports loads this file again, with variables of its own: its `composition()` would start
+ * another `jobs` instance, and nothing would stop the old one, so they pile up until the server restarts. Such a reload shares the `db`
+ * module of the copy it replaces, so a copy that loads stops the composition kept for its own `db` first. More than one copy of this file
+ * is live at a time, though: the built app gives the PDF route a runtime of its own beside the pages' and server actions', each with its
+ * own copy of every module, `db` included, and one `globalThis`. A copy on another `db` is live, and its web `jobs` is still in use, so it
+ * is never stopped. A dev reload that also loads `db` again leaves the old composition running, as it leaves the old `db`'s pool.
  */
-const KEY = Symbol.for('ebook-app.composition');
-const globals = globalThis as typeof globalThis & { [KEY]?: { kept?: Promise<Composition> } };
-const slot = (globals[KEY] ??= {});
-const replaced = slot.kept;
-slot.kept = undefined;
+const KEY = Symbol.for('ebook-app.compositions');
+const globals = globalThis as typeof globalThis & { [KEY]?: WeakMap<typeof connect, Promise<Composition>> };
+const kept = (globals[KEY] ??= new WeakMap());
+const replaced = kept.get(connect);
+kept.delete(connect);
 void replaced?.then((c) => c.stop()).catch(() => {});
 
 /** Connects the database from `DATABASE_URL` once per process (start-up made its tables and left its address in the environment). */
@@ -113,11 +116,11 @@ export function composition(): Promise<Composition> {
     connectDatabase();
     return composeFor(process.env);
   })().catch((e) => {
+    if (kept.get(connect) === composed) kept.delete(connect);
     composed = undefined;
-    slot.kept = undefined;
     throw e;
   });
-  slot.kept = composed;
+  kept.set(connect, composed);
   return composed;
 }
 
