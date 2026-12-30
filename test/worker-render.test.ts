@@ -8,7 +8,6 @@ import { spawn } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import type { BookContent } from '../src/modules/book-model/index.ts';
 import * as db from '../src/modules/db/index.ts';
@@ -19,7 +18,7 @@ import { STUB_TYPST, stubTypstSha256 } from './helpers/worker-stub-entry.ts';
 
 type Env = Record<string, string | undefined>;
 
-const root = fileURLToPath(new URL('..', import.meta.url));
+const root = join(import.meta.dirname, '..');
 const entry = join(root, 'src', 'worker', 'index.ts');
 const stubEntry = join(root, 'test', 'helpers', 'worker-stub-entry.ts');
 const FONTS = ['Charter.ttc', 'Avenir Next.ttc'];
@@ -73,7 +72,7 @@ async function tables(url: string): Promise<string[]> {
  */
 async function startRefused(file: string, cwd: string, env: Env = {}, args: string[] = []): Promise<{ code: number | null; output: string }> {
   const all: Env = { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR, NODE_ENV: 'test', ...env };
-  const clean = Object.fromEntries(Object.entries(all).filter((e): e is [string, string] => e[1] !== undefined));
+  const clean = Object.fromEntries(Object.entries(all).filter((e): e is [string, string] => e[1] !== undefined)) as NodeJS.ProcessEnv;
   const child = spawn(process.execPath, [file, ...args], { cwd, env: clean, stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '';
   child.stdout.on('data', (d) => (output += d));
