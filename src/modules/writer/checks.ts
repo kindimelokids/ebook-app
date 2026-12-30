@@ -166,13 +166,33 @@ const PLACED: Record<string, (extra: Json) => Placed[]> = {
   mcqs: (mcqs) => mcqs.flatMap((mcq: Json) => [...prosePlaced(mcq.question), ...codePlaced(mcq.options), ...prosePlaced(mcq.explanation)]),
 };
 
+/** Each extra on its own, as `extras.<name>`: a worksheet and MCQs with their texts' places, the others as written. */
+export const extrasGroups = (extras: Json): Record<string, Group> =>
+  Object.fromEntries(Object.entries(extras).map(([name, extra]) => [`extras.${name}`, PLACED[name] ? { placed: PLACED[name](extra as Json) } : prose(extra)]));
+
 /** A chapter's texts in the groups `languageProblem` judges: its title, its section headings, its running text and each extra on its own. */
 export const chapterGroups = (chapter: Json): Record<string, Group> => ({
   title: [chapter.title],
   'section headings': chapter.sections.map((s: Json) => s.heading),
   'running text': [chapter.intro, ...chapter.sections.flatMap((s: Json) => [...s.paragraphs, ...s.callouts.map((c: Json) => c.text)]), ...chapter.summary],
-  ...Object.fromEntries(Object.entries(chapter.extras).map(([name, extra]) => [`extras.${name}`, PLACED[name] ? { placed: PLACED[name](extra as Json) } : prose(extra)])),
+  ...extrasGroups(chapter.extras),
 });
+
+/** A case's texts: its title, and its seven parts as one running text (a table's cells and a list's lines included). */
+export const caseGroups = (written: { title: string; parts: unknown[] }): Record<string, string[]> => ({
+  title: [written.title],
+  'running text': prose(written.parts),
+});
+
+/** A case book's outline: its title, its chapter titles and its case titles. */
+export const caseOutlineGroups = (outline: { title: string; chapters: { title: string; cases: { title: string }[] }[] }): Record<string, string[]> => ({
+  title: [outline.title],
+  'chapter titles': outline.chapters.map((c) => c.title),
+  'case titles': outline.chapters.flatMap((c) => c.cases.map((x) => x.title)),
+});
+
+/** A title as two titles are compared: case, outer white space and runs of white space do not make a title new. */
+export const titleKey = (title: string): string => title.normalize('NFC').trim().replace(/\s+/gu, ' ').toLowerCase();
 
 /** The outline's book title and its chapter titles. */
 export const outlineGroups = (outline: { title: string; chapters: { title: string }[] }): Record<string, string[]> => ({

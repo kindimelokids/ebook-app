@@ -85,20 +85,25 @@ async function ensureCluster(): Promise<number> {
     if (!(watch > 1) || !alive(watch)) {
       throw new Error(`The test runner (pid ${watch}) is gone: no shared test Postgres is started or joined for it.`);
     }
+    // The order matters for a caller that is not the owner's parent: what the owner leaves behind (cluster.json, the
+    // error) is read only after its liveness is seen, so an owner seen dead has already written it; and whether the
+    // error file exists is seen before its text is read, so a file that is there but unreadable is an old one's.
+    const starter = readPid(join(runDir, 'lock', 'pid'));
+    const starterGone = starter !== null && !alive(starter);
     const cluster = readCluster(runDir);
     if (cluster && alive(cluster.owner)) return cluster.port;
+    const errorSeen = modified(join(runDir, 'lock', 'error')) > 0;
     const failure = readFailure(runDir);
     if (failure && failure.at >= startedAt) {
       rmSync(runDir, { recursive: true, force: true });
       throw new Error(`The shared test Postgres could not start: ${failure.message}`);
     }
-    const starter = readPid(join(runDir, 'lock', 'pid'));
     const stale =
       failure !== null || // an error from before this call: an earlier run's, or one already reported
       cluster !== null || // its owner is gone
-      (starter !== null && !alive(starter)) ||
+      starterGone ||
       (starter === null && modified(join(runDir, 'lock')) > 0 && Date.now() - modified(join(runDir, 'lock')) > 30_000) ||
-      (modified(join(runDir, 'lock', 'error')) > 0 && failure === null);
+      (errorSeen && failure === null);
     if (stale) rmSync(runDir, { recursive: true, force: true }); // this run's own folder, left behind
     mkdirSync(runDir, { recursive: true });
     try {
@@ -221,7 +226,10 @@ async function ownRun(runDir: string, watch: number): Promise<void> {
     process.off('exit', removeRunDir);
     await cluster?.stop().catch(() => {});
     rmSync(join(runDir, 'data'), { recursive: true, force: true });
-    writeFileSync(join(runDir, 'lock', 'error'), JSON.stringify({ at: Date.now(), message: String((e as Error).message ?? e) }));
+    // Written whole, then renamed into place (as cluster.json is): a waiter that read `lock/error` between the file's
+    // creation and its text would take it for an old one and remove the folder under this process.
+    writeFileSync(join(runDir, 'lock', 'error.tmp'), JSON.stringify({ at: Date.now(), message: String((e as Error).message ?? e) }));
+    renameSync(join(runDir, 'lock', 'error.tmp'), join(runDir, 'lock', 'error'));
     process.exit(1);
   }
   setInterval(() => {

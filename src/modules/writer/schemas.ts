@@ -1,4 +1,4 @@
-import { bookSchema, type Profile } from '../book-model/index.ts';
+import { bookSchema, casePartsOf, type CaseHeadingSet, type Profile } from '../book-model/index.ts';
 
 type Json = Record<string, any>;
 
@@ -42,22 +42,94 @@ export const outlineSchema = (): Json =>
  * answer must be marked: only a user's edit may leave `null`. Taken from the book schema, so the schema stays the one source.
  */
 export const chapterSchema = (profile: Profile): Json => {
-  const defs = structuredClone(bookSchema.$defs) as Json;
-  defs.Mcq.properties.answer = { type: 'integer', minimum: 0, maximum: 3, description: defs.Mcq.properties.answer.description };
+  const defs = answeredDefs();
   const chapter = structuredClone(defs.CourseBody.properties.chapters.items) as Json;
   chapter.required = [...chapter.required.filter((k: string) => k !== 'openerImage'), 'intro'];
   delete chapter.properties.openerImage;
   const section = chapter.properties.sections.items;
   section.required = section.required.filter((k: string) => k !== 'figure');
   delete section.properties.figure;
-  const ordered = EXTRAS.filter((name) => profile.extrasOrdered[name]);
-  chapter.properties.extras = {
+  chapter.properties.extras = orderedExtras(profile, defs);
+  return withDefs(chapter, defs);
+};
+
+/** The book schema's `$defs`, a copy, with a multiple-choice answer required to be marked: only a user's edit may leave `null`. */
+const answeredDefs = (): Json => {
+  const defs = structuredClone(bookSchema.$defs) as Json;
+  defs.Mcq.properties.answer = { type: 'integer', minimum: 0, maximum: 3, description: defs.Mcq.properties.answer.description };
+  return defs;
+};
+
+/** `Extras` holding the extras ordered and no other, each required. */
+const orderedExtras = (profile: Profile, defs: Json): Json => {
+  const ordered = extrasOrdered(profile);
+  return {
     type: 'object',
     additionalProperties: false,
     required: ordered,
     properties: Object.fromEntries(ordered.map((name) => [name, defs.Extras.properties[name]])),
   };
-  return withDefs(chapter, defs);
+};
+
+/** A case book's outline: its title, its chapters (categories) and each one's case titles. */
+export const caseOutlineSchema = (): Json =>
+  withDefs(
+    {
+      type: 'object',
+      additionalProperties: false,
+      required: ['title', 'chapters'],
+      properties: {
+        title: text,
+        chapters: {
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['title', 'cases'],
+            properties: {
+              title: text,
+              cases: { type: 'array', minItems: 1, items: { type: 'object', additionalProperties: false, required: ['title'], properties: { title: text } } },
+            },
+          },
+        },
+      },
+    },
+    bookSchema.$defs,
+  );
+
+/**
+ * One case as the model writes it: its title, a description of its photo (`images` makes the photo, so `photo` is not asked for), and
+ * the heading set's seven parts by name, each the book schema's own case part (one or more `Block`s). The writer puts the parts in the
+ * set's order as `CaseBody`'s `parts`.
+ */
+export const caseSchema = (set: CaseHeadingSet): Json => {
+  const defs = bookSchema.$defs as Json;
+  const part = defs.CaseBody.properties.chapters.items.properties.cases.items.properties.parts.items;
+  const slots = casePartsOf(set);
+  return withDefs(
+    {
+      type: 'object',
+      additionalProperties: false,
+      required: ['title', 'photoDescription', ...slots],
+      properties: {
+        title: text,
+        photoDescription: { ...text, description: 'What the photo shows, for the picture maker; not printed.' },
+        ...Object.fromEntries(slots.map((slot) => [slot, part])),
+      },
+    },
+    defs,
+  );
+};
+
+/**
+ * A case book chapter's extras: those ordered and no other, each MCQ marked and explained (feature-05 AC20: the answer key prints the
+ * answer and its explanation), each QnA with its model answer, as the book schema already requires.
+ */
+export const extrasSchema = (profile: Profile): Json => {
+  const defs = answeredDefs();
+  defs.Mcq.required = [...defs.Mcq.required, 'explanation'];
+  return withDefs(orderedExtras(profile, defs), defs);
 };
 
 /** `{description: [3 or 4 paragraphs]}` (feature-05 AC6). */
