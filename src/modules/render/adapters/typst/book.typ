@@ -187,6 +187,16 @@
   para(input, part.title, after: none)
 })
 
+// The disclaimer page: each wording's heading, ruled and kept with its first lines, then its paragraphs in the main column's
+// measure. It runs onto further pages when it needs them; nothing on it is a fixed box (ADR 0003 Decision 5).
+#let disclaimer(input, part) = part-page(input, part, {
+  for (k, w) in part.wordings.enumerate() {
+    if k > 0 { v(step(input, 4)) }
+    ruled(input, txt(input, w.heading))
+    block(width: mm(input.page.columns.mainMm), spacing: 0pt, for p in w.paragraphs { para(input, p, after: 1) })
+  }
+})
+
 // A contents row: its text, a dotted leader, and the page its target starts on.
 #let contents-row(input, run, target, indent: 0pt, above: 0pt) = block(width: 100%, spacing: 0pt, above: above, pad(left: indent, link(target, lines(input, run.style, {
   span(input, run)
@@ -488,6 +498,7 @@
   "cover": cover,
   "title-page": title-page,
   "copyright": copyright,
+  "disclaimer": disclaimer,
   "contents": contents,
   "chapter": chapter,
   "answer-key": answer-key,

@@ -279,8 +279,6 @@ test('compose refuses what this template does not lay out yet, saying what', () 
   assert.throws(() => compose(content, 'print-interior' as never), /print-interior/);
   assert.throws(() => imagePlaces('course', 'print-interior' as never), /print-interior/);
   assert.throws(() => compose({ ...content, profile: { ...content.profile, type: 'picture-book' } }, 'screen'), /picture-book/);
-  const withDisclaimer = { ...content, disclaimerPage: { addedBecause: 'tick', wordings: [] } };
-  assert.throws(() => compose(withDisclaimer, 'screen'), /disclaimer/);
 });
 
 // Round 1 (p6-f03-04 review, Highs 1-2, Mediums 3, 4, 7): what each part holds, and every style as theme.css sets it.
@@ -500,4 +498,80 @@ test('round 1 M4: a change to one RenderInput reaches no later one', () => {
   (first.spacingMm.steps as number[]).length = 0;
   const after = compose(sampleContent('en'), 'screen');
   for (const key of ['page', 'colours', 'styles', 'fonts', 'spacingMm'] as const) assert.deepEqual(after[key], before[key], key);
+});
+
+// p6-f04-02: the disclaimer page (feature-05 AC8; feature-04 AC26), its own page after the copyright page.
+
+/** A wording as the content holds it (book-schema `DisclaimerPage`): a copy of content-policy's text in the book language. */
+const WORDINGS: Record<'en' | 'hi', Record<'medical' | 'legal' | 'financial', { heading: string; paragraphs: string[] }>> = {
+  en: {
+    medical: { heading: 'Medical disclaimer', paragraphs: ['This book is general information. It is not medical advice.', 'If you think you have a medical emergency, call your local emergency number.'] },
+    legal: { heading: 'Legal disclaimer', paragraphs: ['This book is general information. It is not legal advice.'] },
+    financial: { heading: 'Financial disclaimer', paragraphs: ['This book is general information. It is not financial advice.', 'Prices and rules change; check them before you act.'] },
+  },
+  hi: {
+    medical: { heading: 'चिकित्सा अस्वीकरण', paragraphs: ['यह पुस्तक सामान्य जानकारी है। यह चिकित्सा सलाह नहीं है।', 'आपात स्थिति में तुरंत अपने स्थानीय आपातकालीन नंबर पर फ़ोन करें।'] },
+    legal: { heading: 'कानूनी अस्वीकरण', paragraphs: ['यह पुस्तक सामान्य जानकारी है। यह कानूनी सलाह नहीं है।'] },
+    financial: { heading: 'वित्तीय अस्वीकरण', paragraphs: ['यह पुस्तक सामान्य जानकारी है। यह वित्तीय सलाह नहीं है।'] },
+  },
+};
+const wording = (lang: 'en' | 'hi', kind: 'medical' | 'legal' | 'financial') => ({ kind, wordingRef: `wording-${kind}-${lang}-1`, ...structuredClone(WORDINGS[lang][kind]) });
+/** The sample with a disclaimer page holding the given kinds' wordings, in the order given. */
+function withPage(lang: 'en' | 'hi', kinds: ('medical' | 'legal' | 'financial')[]): Json {
+  const content = sampleContent(lang);
+  content.disclaimerPage = { addedBecause: 'tick', wordings: kinds.map((kind) => wording(lang, kind)) };
+  return content;
+}
+
+test('p6-f04-02 AC1: a page with one wording is its own part, after the copyright page and before the contents, with its heading and paragraphs', () => {
+  const content = withPage('en', ['medical']);
+  const input = compose(content, 'screen');
+  const chapters = content.body.chapters.length;
+  assert.deepEqual(
+    input.parts.map((p) => p.kind),
+    ['cover', 'title-page', 'copyright', 'disclaimer', 'contents', ...Array(chapters).fill('chapter'), 'answer-key', 'back-cover'],
+  );
+  const [page] = partsOf(input, 'disclaimer');
+  assert.equal(page.folio, false, 'front matter: no page number or running head, as the copyright and contents pages');
+  assert.deepEqual(plain(page.wordings), [{ kind: 'medical', heading: WORDINGS.en.medical.heading, paragraphs: WORDINGS.en.medical.paragraphs }]);
+  for (const run of runsOf(page)) assert.ok(run.style in input.styles, `style ${run.style} is not resolved`);
+  assert.doesNotMatch(JSON.stringify(page), /typst|\.typ"|#set |#let /i);
+  assert.ok(!partsOf(input, 'contents')[0].entries.some((e: Json) => /disclaimer/i.test(e.text.text)), 'the contents list chapters and the answer key only (feature-05 AC7)');
+});
+
+test('p6-f04-02 AC2: three wordings are drawn medical, legal, financial, whatever order the content holds them in', () => {
+  const input = compose(withPage('en', ['financial', 'medical', 'legal']), 'screen');
+  const [page] = partsOf(input, 'disclaimer');
+  assert.deepEqual(plain(page.wordings), (['medical', 'legal', 'financial'] as const).map((kind) => ({ kind, heading: WORDINGS.en[kind].heading, paragraphs: WORDINGS.en[kind].paragraphs })));
+});
+
+test('p6-f04-02 AC3: English and Hindi pages are set in the course theme\'s heading and body styles for the script, in ink, in the book\'s language', () => {
+  const faces = { en: { head: 'Avenir Next', body: 'Charter' }, hi: { head: 'Kohinoor Devanagari', body: 'Devanagari Sangam MN' } };
+  for (const lang of ['en', 'hi'] as const) {
+    const input = compose(withPage(lang, ['medical', 'legal', 'financial']), 'screen');
+    const [page] = partsOf(input, 'disclaimer');
+    const headings = page.wordings.map((w: Json) => w.heading);
+    const paragraphs = page.wordings.flatMap((w: Json) => w.paragraphs);
+    assert.deepEqual(headings.map((r: Json) => r.text), (['medical', 'legal', 'financial'] as const).map((k) => WORDINGS[lang][k].heading));
+    for (const run of headings) assert.equal(input.styles[run.style as keyof RenderInput['styles']].family[0], faces[lang].head, `${lang} heading face`);
+    for (const run of paragraphs) assert.equal(run.style, 'body', `${lang} paragraphs are body text`);
+    assert.equal(input.styles.body.family[0], faces[lang].body);
+    for (const run of [...headings, ...paragraphs]) {
+      assert.deepEqual([run.lang, run.dir], [lang, 'ltr']);
+      const style = input.styles[run.style as keyof RenderInput['styles']];
+      assert.ok(style.sizePt <= 24, `${run.style} is ${style.sizePt} pt`);
+      assert.equal(style.colour.rgb, '#000000', `${lang} ${run.style} is ink`);
+      assert.deepEqual([...style.colour.cmyk], [0, 0, 0, 100], `${lang} ${run.style} is 100% black`);
+      assert.equal(style.reversedOn, undefined);
+    }
+  }
+});
+
+test('p6-f04-02 AC4: with no disclaimer page there is no disclaimer part, and every other part is what it is with one', () => {
+  for (const lang of ['en', 'hi'] as const) {
+    const without = compose(sampleContent(lang), 'screen');
+    assert.ok(!without.parts.some((p) => p.kind === 'disclaimer'));
+    const withIt = compose(withPage(lang, ['medical', 'legal']), 'screen');
+    assert.deepEqual({ ...withIt, parts: withIt.parts.filter((p) => p.kind !== 'disclaimer') }, without, `${lang}: the page adds one part and changes nothing else`);
+  }
 });

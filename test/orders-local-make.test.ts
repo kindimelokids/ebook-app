@@ -5,6 +5,7 @@
 import { test, before, after, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { register } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -80,9 +81,10 @@ afterEach(async () => {
 
 /**
  * `orders` as the web builds it in local mode: the real catalog, library and `generation` (on a `web` jobs instance), a topic check that
- * answers `check` and counts its calls, and the text AI `textAi`. `start` wraps generation's own, or replaces it.
+ * answers `check` and counts its calls, and the text AI `textAi`. `start` wraps generation's own, or replaces it; `catalog` replaces the
+ * real one.
  */
-async function world(o: { textAi?: 'live' | 'stand-in'; check?: (topic: string) => TopicCheck; checkTakes?: number; start?: (real: generationModule.Generation['start']) => generationModule.Generation['start'] } = {}) {
+async function world(o: { textAi?: 'live' | 'stand-in'; check?: (topic: string) => TopicCheck; checkTakes?: number; start?: (real: generationModule.Generation['start']) => generationModule.Generation['start']; catalog?: Parameters<typeof createOrders>[0]['catalog'] } = {}) {
   jobs = createJobs({ now: () => NOW, role: 'web' });
   const real = await generationModule.createGeneration({
     now: () => NOW,
@@ -112,7 +114,7 @@ async function world(o: { textAi?: 'live' | 'stand-in'; check?: (topic: string) 
       return (o.check ?? (() => ({ refused: false })))(topic);
     },
   };
-  const orders = createOrders({ now: () => NOW, catalog: createCatalog({ now: () => NOW }), accounts: {}, contentPolicy, library, generation, textAi: o.textAi ?? 'live' });
+  const orders = createOrders({ now: () => NOW, catalog: o.catalog ?? createCatalog({ now: () => NOW }), accounts: {}, contentPolicy, library, generation, textAi: o.textAi ?? 'live' });
   return { orders, starts, checks, generation };
 }
 
@@ -765,19 +767,49 @@ test('m1 AC1: the order page asks for the order as its user\'s, and compares not
   assert.doesNotMatch(source, /view\.userId/);
 });
 
-test('m1 AC2: the web\'s composition hands out start and status of generation only, and no web process runs an attempt', { timeout: 60_000 }, async () => {
+/**
+ * How long a runner of the queue has to take an entry up: three of the `jobs` adapter's polls (`pollingIntervalSeconds ?? 2`, the web's
+ * composition passes none), so a runner that polls takes it up within the wait, as the worker below shows on the same entry.
+ */
+const RUNNER_WAIT_MS = 3 * 2_000;
+
+test('m1 AC2, m2 AC2: the web\'s composition hands out start and status of generation only, and no web process runs an attempt in the time a runner takes one up', { timeout: 120_000 }, async () => {
   const { composeFor } = await import('../src/app/composition.ts');
   const web = await composeFor({ APP_MODE: 'local' });
+  /**
+   * The states of the queue's entries: `created` until a runner takes one up. An attempt's row says nothing here: `start` records
+   * attempt 1, and an attempt that crashes on a part (each of the web's parts throws) leaves it with no failure.
+   */
+  const entryStates = async () => (await query(`select state from pgboss.job where name = 'generation.attempts'`)).map((r) => r.state);
+  let worker: Jobs | null = null;
   try {
     assert.deepEqual(Object.keys(web.generation).sort(), ['start', 'status'], 'the web has more of generation than start and status');
     const jobId = await web.generation.start(
       { owner: 'orders', ownerRef: 'o-1', userId: USER, bookId: 'b-1', profile: {} as generationModule.JobSpec['profile'], imageCount: 5, chapterCap: 7, presetId: null, author: 'Maya Rao' },
       { maxAttempts: 1, lateAt: new Date(Date.now() + 30 * MINUTE), endAt: new Date(Date.now() + 24 * 60 * MINUTE) },
     );
-    await new Promise((r) => setTimeout(r, 1500));
+    await new Promise((r) => setTimeout(r, RUNNER_WAIT_MS));
     assert.equal((await web.generation.status(jobId))?.state, 'running', 'the web ran the entry and ended the job');
-    assert.equal(await count('generation_attempts', 'job_id::text = $1 and failure is not null', [jobId]), 0, 'the web ran an attempt');
+    assert.deepEqual(await entryStates(), ['created'], 'the web took up the queue entry: it ran an attempt');
+    // The wait is long enough: a runner that does run the queue (the worker, on the same throwing parts) takes the entry up within it.
+    worker = createJobs({ now: Date.now, role: 'worker' });
+    await generationModule.createGeneration({
+      now: Date.now,
+      jobs: worker,
+      writer: { outline: noAttempt, writePart: noAttempt },
+      images: { styleGuide: noAttempt, make: noAttempt },
+      layout: { imagePlaces: noAttempt },
+      render: noAttempt,
+      validator: { judge: noAttempt },
+      freeChecks: noAttempt,
+    });
+    await worker.start();
+    const until = Date.now() + RUNNER_WAIT_MS;
+    const untouched = async () => JSON.stringify(await entryStates()) === '["created"]';
+    while ((await untouched()) && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+    assert.ok(!(await untouched()), `a worker did not take the entry up within ${RUNNER_WAIT_MS} ms: the wait above proves nothing`);
   } finally {
+    await worker?.stop();
     await web.stop();
   }
 });
@@ -859,5 +891,134 @@ test('m1 AC5: composition.ts loaded again (a dev hot reload) stops the compositi
     }
     await close().catch(() => {});
     connect(testPg.url);
+  }
+});
+
+// ---- p6-f02-17 m2-gathered: the review's leftovers of m1 (findings 2-5) -------------------------------------------------------------
+
+/**
+ * A copy of the app's modules as another bundler runtime holds them: the built app gives the PDF route a runtime of its own beside the
+ * pages' (m1 review, finding 2), each with its own copy of every module under `src/`, `db` included, while packages stay shared. A module
+ * loaded as `…?runtime=<name>` makes every file under `src/` it imports, and theirs, the copy of runtime `<name>`. Off for any other URL.
+ */
+register(
+  `data:text/javascript,${encodeURIComponent(`
+    const SRC = ${JSON.stringify(new URL('../src/', import.meta.url).href)};
+    export async function resolve(specifier, context, next) {
+      const found = await next(specifier, context);
+      const runtime = context.parentURL ? new URL(context.parentURL).searchParams.get('runtime') : null;
+      if (runtime === null || !found.url.startsWith(SRC)) return found;
+      const url = new URL(found.url);
+      url.search = '?runtime=' + encodeURIComponent(runtime);
+      return { ...found, url: url.href };
+    }
+    export async function load(url, context, next) {
+      const at = new URL(url);
+      if (!at.searchParams.has('runtime')) return next(url, context);
+      at.search = '';
+      return next(at.href, context);
+    }`)}`,
+);
+
+test('m2 AC1: a second live copy of composition.ts on a db of its own (the PDF route\'s runtime beside the pages\') stops no composition of the first; a dev reload of either still stops its own', { timeout: 120_000 }, async () => {
+  const saved = { url: process.env.DATABASE_URL, mode: process.env.APP_MODE, live: process.env.AI_LIVE };
+  process.env.DATABASE_URL = testPg.url;
+  process.env.APP_MODE = 'local';
+  delete process.env.AI_LIVE;
+  type Composed = { stop: () => Promise<void> };
+  type Loaded = { composition: () => Promise<Composed> };
+  type Copy = { real: () => Promise<void>; stops: number };
+  const copies: Copy[] = [];
+  /** Loads the copy of composition.ts at `query` and composes it, with a counting spy on the `stop` a later copy would call. */
+  const loadAndCompose = async (query: string): Promise<Copy> => {
+    const loaded = (await import(`../src/app/composition.ts?${query}` as string)) as Loaded;
+    const c = await loaded.composition();
+    assert.equal(typeof c.stop, 'function', `the copy at ${query} composed nothing`);
+    const copy = { real: c.stop, stops: 0 };
+    c.stop = () => {
+      copy.stops++;
+      return copy.real();
+    };
+    copies.push(copy);
+    return copy;
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 300));
+  try {
+    const pages = await loadAndCompose('runtime=pages');
+    const route = await loadAndCompose('runtime=route');
+    await settle();
+    assert.equal(pages.stops, 0, 'loading the PDF route\'s copy stopped the pages\' composition (the web jobs "Make my book" goes on using)');
+    assert.equal(route.stops, 0, 'the route\'s copy stopped its own composition');
+    const routeReloaded = await loadAndCompose('runtime=route&reload=1');
+    await settle();
+    assert.equal(route.stops, 1, 'a dev reload of the route\'s copy did not stop that copy\'s composition');
+    assert.equal(pages.stops, 0, 'a dev reload of the route\'s copy stopped the pages\' composition');
+    assert.equal(routeReloaded.stops, 0, 'the reloaded copy stopped its own composition');
+    const pagesReloaded = await loadAndCompose('runtime=pages&reload=1');
+    await settle();
+    assert.equal(pages.stops, 1, 'a dev reload of the pages\' copy did not stop that copy\'s composition');
+    assert.equal(routeReloaded.stops, 0, 'a dev reload of the pages\' copy stopped the route\'s composition');
+    assert.equal(pagesReloaded.stops, 0, 'the reloaded copy stopped its own composition');
+  } finally {
+    for (const copy of copies) await copy.real().catch(() => {});
+    for (const runtime of ['pages', 'route']) {
+      const db = (await import(`../src/modules/db/index.ts?runtime=${runtime}` as string)) as { close: () => Promise<void> };
+      await db.close().catch(() => {});
+    }
+    for (const [k, v] of [['DATABASE_URL', saved.url], ['APP_MODE', saved.mode], ['AI_LIVE', saved.live]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+});
+
+test('m2 AC3: a request that read the order before another kept the live outcome and accepted it makes no second check, and answers the order', { timeout: 60_000 }, async () => {
+  const standIn = await world({ textAi: 'stand-in' });
+  const { orderId } = (await standIn.orders.draft(form(), { userId: USER })) as { orderId: string };
+  await jobs?.stop();
+  jobs = null;
+  // The first catalog read (the late request's `decide`, after it read the row) waits until it is let go.
+  const real = createCatalog({ now: () => NOW });
+  let reached!: () => void;
+  const atDecide = new Promise<void>((r) => (reached = r));
+  let letGo!: () => void;
+  const held = new Promise<void>((r) => (letGo = r));
+  let first = true;
+  const catalog = {
+    tier: async (tierId: string) => {
+      if (first) {
+        first = false;
+        reached();
+        await held;
+      }
+      return real.tier(tierId);
+    },
+  };
+  const live = await world({ textAi: 'live', catalog });
+  const late = live.orders.makeLocally(orderId, { userId: USER });
+  await atDecide;
+  assert.deepEqual(await live.orders.makeLocally(orderId, { userId: USER }), { orderId });
+  assert.equal((await rowOf(orderId)).state, 'accepted');
+  assert.deepEqual(live.checks, ['Beekeeping for beginners']);
+  letGo();
+  assert.deepEqual(await late, { orderId });
+  assert.deepEqual(live.checks, ['Beekeeping for beginners'], 'a second paid check was made for an order already accepted');
+  assert.equal(live.starts.length, 1);
+  assert.equal(await count('library_books'), 1);
+  assert.equal(await count('generation_jobs'), 1);
+});
+
+test('m2 AC4: the page check skips a marked text only as a setting, a path or a dotfile; a marked word with "/" or "_" in it is read', async () => {
+  // The order form marks `AI_LIVE=on` and `.env.local` translate="no" (order-form.tsx); the rule is helpers/rendered.ts's, used in the page.
+  const rendered = (await import('./helpers/rendered.ts')) as Record<string, unknown>;
+  const isTypedName = rendered.isTypedName as ((text: string) => boolean) | undefined;
+  const rule = rendered.TYPED_NAME as RegExp | undefined;
+  assert.equal(typeof isTypedName, 'function', 'helpers/rendered.ts names no rule for a typed name');
+  assert.ok(rule instanceof RegExp && String(rendered.COLLECT_SEEN).includes(rule.source), 'the page check does not use the rule');
+  for (const name of ['AI_LIVE=on', 'AI_LIVE=', '.env.local', '.env', '/sign-in', './file.txt', '../up', '~/notes', 'DATABASE_URL']) {
+    assert.ok(isTypedName!(name), `${name} is a name to type, but would be read as words`);
+  }
+  for (const word of ['and/or', 'yes/no', 'either_or', 'Un_marked', 'snake_Case', 'e-book', 'e.book', 'book.', 'Plain', 'Two words', 'a=b c', '_', '']) {
+    assert.ok(!isTypedName!(word), `"${word}" is words, but would be skipped by the "no English" check`);
   }
 });
