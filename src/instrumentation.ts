@@ -132,6 +132,7 @@ export const SETUP_MODULES = [
   'validator/index.ts',
   'library/index.ts',
   'images/index.ts',
+  'generation/index.ts',
 ] as const;
 
 /** Runs each `setup()` of `SETUP_MODULES`, in order, each module loaded by `load` (after `db.connect`). */

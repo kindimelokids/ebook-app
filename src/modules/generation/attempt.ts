@@ -29,7 +29,8 @@ const image = (picture: Picture) => ({ asset: picture.assetId, source: 'generate
 
 /**
  * The book as schema 1.1 holds it: the writer's parts, each picture in its place (a section's with its heading as caption), the
- * copyright year read from the version time. The author is empty until a module holds the author's name.
+ * copyright year read from the version time, and the order's author on the cover, which the title page, the copyright page (as holder)
+ * and the back cover show (feature-05 AC4-AC6, D8).
  */
 function assemble(job: AttemptJob, createdAt: string, outline: Outline, chapters: Chapter[], backCover: Part, placed: Place[], pictureOf: (place: Place) => Picture): BookContent {
   const at = (placeRef: string) => {
@@ -38,7 +39,7 @@ function assemble(job: AttemptJob, createdAt: string, outline: Outline, chapters
   };
   return {
     profile: job.spec.profile,
-    cover: { title: outline.title, author: '', image: image(at('cover')!) },
+    cover: { title: outline.title, author: job.spec.author, image: image(at('cover')!) },
     backCover: backCover as BookContent['backCover'],
     copyrightPage: { year: Number(createdAt.slice(0, 4)) },
     disclaimerPage: null,

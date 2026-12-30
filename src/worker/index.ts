@@ -6,9 +6,13 @@ import { databaseUrl, setUpModules } from '../instrumentation.ts';
 import type { AiText, AiTextOptions } from '../modules/ai-text/index.ts';
 import * as blobs from '../modules/blob-store/index.ts';
 import * as db from '../modules/db/index.ts';
+import { createGeneration, type Generation } from '../modules/generation/index.ts';
 import * as images from '../modules/images/index.ts';
 import { createJobs, type Jobs } from '../modules/jobs/index.ts';
+import { imagePlaces } from '../modules/layout/index.ts';
 import * as render from '../modules/render/index.ts';
+import { createValidator, freeChecks } from '../modules/validator/index.ts';
+import { createWriter } from '../modules/writer/index.ts';
 
 type Env = Record<string, string | undefined>;
 
@@ -28,14 +32,15 @@ export function loadEnvFiles(dir: string): void {
 /** The renderer port as the worker holds it: `render(content, format, request)`, made by `render.createRender`. */
 export type Render = ReturnType<typeof render.createRender>;
 
-export type Worker = { ai: AiText; jobs: Jobs; render: Render; stop: () => Promise<void> };
+export type Worker = { ai: AiText; jobs: Jobs; render: Render; generation: Generation; stop: () => Promise<void> };
 
 /**
- * What a test gives `startWorker`: the text AI's `fetch` and `record`, and `engineSha256`, the sha256 `render`'s start-up check
- * expects instead of the one pinned for this platform, which only the test's stub entry fills (`test/helpers/worker-stub-entry.ts`).
+ * What a test gives `startWorker`: the text AI's `fetch` and `record`; `engineSha256`, the sha256 `render`'s start-up check
+ * expects instead of the one pinned for this platform, which only the test's stub entry fills (`test/helpers/worker-stub-entry.ts`);
+ * and `render`, handed to `generation` in place of the worker's own, so a test's book fits where the stub Typst's 2 pages would not.
  * The real entry fills none of them, and no setting, settings file or argument reaches them.
  */
-export type StartOptions = Pick<AiTextOptions, 'fetch' | 'record'> & { engineSha256?: string };
+export type StartOptions = Pick<AiTextOptions, 'fetch' | 'record'> & { engineSha256?: string; render?: Render };
 
 /**
  * Starts the worker's half of the app (ADR 0002 Decision 1(b)): reads every setting first, so a missing one stops it before anything is
@@ -43,7 +48,9 @@ export type StartOptions = Pick<AiTextOptions, 'fetch' | 'record'> & { engineSha
  * is opened or a job taken (ADR 0003 Decisions 1, 3, 8); gets the database as the web process does, waiting for the web's local Postgres
  * when started before it; runs the same `setup()` list as the web; starts `jobs` in the worker role; and connects `images` by its setting
  * and `blob-store` on `LOCAL_BLOB_DIR`. The text AI is the web's own rule, `makeAi`; `render` is the Typst adapter at the engine its
- * settings name, run outside any `db.tx`. `stop()` lets go of all of it, `jobs` before the database.
+ * settings name, run outside any `db.tx`. Before `jobs` starts, `generation` is made on them (its queue `generation.attempts` then
+ * runs here): the writer and the AI judge on that text AI, the pictures, the layout's places, that `render` and the free checks.
+ * `stop()` lets go of all of it, `jobs` before the database.
  */
 export async function startWorker(env: Env, options: StartOptions = {}): Promise<Worker> {
   const imageSettings = images.settingsFromEnv(env);
@@ -57,6 +64,7 @@ export async function startWorker(env: Env, options: StartOptions = {}): Promise
   db.connect(url);
   const jobs = createJobs({ now: Date.now, role: 'worker' });
   let jobsStarted = false;
+  let generation: Generation;
   const stop = async () => {
     try {
       if (jobsStarted) await jobs.stop();
@@ -69,6 +77,16 @@ export async function startWorker(env: Env, options: StartOptions = {}): Promise
   try {
     // Loaded from the same files as the static imports above, so every module shares this process's one `db`.
     await setUpModules(async (module) => import(pathToFileURL(join(import.meta.dirname, '..', 'modules', module)).href));
+    generation = await createGeneration({
+      now: Date.now,
+      jobs,
+      writer: createWriter({ ai }),
+      images,
+      layout: { imagePlaces },
+      render: options.render ?? renderBook,
+      validator: createValidator({ ai }),
+      freeChecks,
+    });
     jobsStarted = true;
     await jobs.start();
     images.connect(imageSettings);
@@ -77,7 +95,7 @@ export async function startWorker(env: Env, options: StartOptions = {}): Promise
     await stop().catch(() => {});
     throw e;
   }
-  return { ai, jobs, render: renderBook, stop };
+  return { ai, jobs, render: renderBook, generation, stop };
 }
 
 /**
