@@ -1,0 +1,300 @@
+// p6-f05-04-lay-out-case-book, written first. `layout` composes a reference / case book in the case theme (A4): the shared front
+// pages, chapters by category with each title in a bar on its first case page, one page a case with its photo and seven parts under
+// the book's heading set, in English or Hindi, extras after each chapter's last case, then the answer key (feature-05 §A, §C, §F-§H).
+// No engine here: what `render` draws is in test/render-case.test.ts.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { isAbsolute } from 'node:path';
+import { compose, imagePlaces, type Colour, type Part, type RenderInput, type Run } from '../src/modules/layout/index.ts';
+import { validate, type BookContent } from '../src/modules/book-model/index.ts';
+import { t, type Key } from '../src/modules/languages/index.ts';
+import { course } from '../src/modules/layout/themes/course.ts';
+import { asGeneral, caseSample, CASE_CREATED_AT, withExtras } from './helpers/case-book.ts';
+
+type Json = Record<string, any>;
+
+const make = (content: Json, pictures?: ReadonlyMap<string, Uint8Array>): RenderInput => compose(content as BookContent, 'screen', pictures);
+const partsOf = (input: RenderInput, kind: string) => input.parts.filter((p) => p.kind === kind) as Json[];
+const pxAt300 = (mm: number) => Math.round((mm * 300) / 25.4);
+const inch = (n: number) => n * 25.4;
+
+/** Every object in `node` holding `key`, depth first. */
+function every(node: unknown, key: string, found: Json[] = []): Json[] {
+  if (Array.isArray(node)) node.forEach((n) => every(n, key, found));
+  else if (node !== null && typeof node === 'object') {
+    if (key in node) found.push(node as Json);
+    Object.values(node).forEach((n) => every(n, key, found));
+  }
+  return found;
+}
+const runsOf = (node: unknown) => every(node, 'style').filter((r) => 'text' in r && 'lang' in r) as Run[];
+
+const MEDICAL_EN = ['Complaints', 'Diagnosis', 'Investigations', 'Treatment', 'Advice', 'Follow-up', 'Complications'];
+const GENERAL_EN = ['Situation', 'What it is', 'How to check', 'What to do', 'Advice', 'When to review', 'What can go wrong'];
+const MEDICAL_KEYS = ['complaints', 'diagnosis', 'investigations', 'treatment', 'advice', 'followUp', 'complications'].map((k) => `case.heading.medical.${k}` as Key);
+const GENERAL_KEYS = ['situation', 'whatItIs', 'howToCheck', 'whatToDo', 'advice', 'whenToReview', 'whatCanGoWrong'].map((k) => `case.heading.general.${k}` as Key);
+
+const BOOKS = () => [caseSample('en'), caseSample('hi'), asGeneral(caseSample('en')), asGeneral(caseSample('hi'))];
+
+test('the fixtures are valid case content under schema 1.1', () => {
+  for (const content of [...BOOKS(), withExtras(caseSample('en'), ['tips', 'checklist']), withExtras(caseSample('hi'), [])]) {
+    assert.deepEqual(validate(content, CASE_CREATED_AT), { valid: true });
+  }
+});
+
+test('AC1: the parts come in feature-05 AC1 order, the disclaimer page when the content holds one, in English and in Hindi', () => {
+  for (const lang of ['en', 'hi'] as const) {
+    const content = caseSample(lang);
+    const kinds = make(content).parts.map((p) => p.kind);
+    const chapters = content.body.chapters.length;
+    assert.deepEqual(kinds, ['cover', 'title-page', 'copyright', 'disclaimer', 'contents', ...Array(chapters).fill('case-chapter'), 'answer-key', 'back-cover'], lang);
+    assert.deepEqual(make(asGeneral(content)).parts.map((p) => p.kind), kinds.filter((k) => k !== 'disclaimer'), `${lang}: no disclaimer page when the content holds none`);
+    // Neither covers, title, copyright, disclaimer, contents nor back cover carry a page number (AC7); the body's pages do.
+    for (const part of make(content).parts) assert.equal(part.folio, part.kind === 'case-chapter' || part.kind === 'answer-key', part.kind);
+  }
+});
+
+test('AC1: the disclaimer page carries the content\'s wording, in the case theme\'s heading and body styles', () => {
+  const content = caseSample('en');
+  const input = make(content);
+  const [disclaimer] = partsOf(input, 'disclaimer');
+  const [wording] = content.disclaimerPage.wordings;
+  assert.deepEqual(disclaimer.wordings.map((w: Json) => [w.kind, w.heading.text, w.paragraphs.map((p: Run) => p.text)]), [['medical', wording.heading, wording.paragraphs]]);
+  assert.deepEqual(input.styles[disclaimer.wordings[0].heading.style as keyof RenderInput['styles']].family, ['Georgia'], 'the heading in the case theme\'s display face');
+  assert.deepEqual(input.styles[disclaimer.wordings[0].paragraphs[0].style as keyof RenderInput['styles']].family, ['Avenir Next'], 'the paragraphs in its body face');
+});
+
+test('AC1: each chapter is one part, its title for the bar on its first case page, no opener and no opener picture; its cases then its extras', () => {
+  for (const content of BOOKS()) {
+    const input = make(content);
+    const chapters = partsOf(input, 'case-chapter');
+    assert.equal(chapters.length, content.body.chapters.length);
+    chapters.forEach((chapter, i) => {
+      const source = content.body.chapters[i];
+      assert.equal(chapter.title.text, source.title);
+      assert.equal(chapter.kicker.text, t('book.chapter', content.profile.language.code, { n: i + 1 }));
+      assert.ok(!('image' in chapter) && !('intro' in chapter) && !('numeral' in chapter), 'a case chapter has no opener page');
+      assert.deepEqual(chapter.cases.map((c: Json) => c.title.text), source.cases.map((c: Json) => c.title));
+      assert.deepEqual(chapter.extras.map((e: Json) => e.kind), ['tips', 'worksheet', 'mcqs', 'qna', 'checklist'].filter((k) => source.extras[k] !== undefined), 'extras in AC18 order, only those ordered');
+    });
+    assert.deepEqual(every(input.parts, 'placeRef').map((i) => i.placeRef).filter((p) => p !== 'cover' && p !== 'case-photo'), [], 'no place but the cover and the case photos');
+  }
+});
+
+test('AC1: a case is its title, one photo and the seven parts in order, each with its blocks as the content holds them', () => {
+  const content = caseSample('en');
+  const chapters = partsOf(make(content), 'case-chapter');
+  chapters.forEach((chapter, i) =>
+    chapter.cases.forEach((c: Json, j: number) => {
+      const source = content.body.chapters[i].cases[j];
+      assert.equal(c.photo.placeRef, 'case-photo');
+      assert.equal(c.photo.asset, source.photo.asset);
+      assert.equal(c.parts.length, 7);
+      c.parts.forEach((part: Json, k: number) => {
+        const shown = part.blocks.map((b: Json) =>
+          b.kind === 'paragraph' ? { kind: 'paragraph', text: b.text.text }
+          : b.kind === 'list' ? { kind: 'list', items: b.items.map((r: Run) => r.text) }
+          : { kind: 'table', columns: b.columns.map((r: Run) => r.text), rows: b.rows.map((row: Run[]) => row.map((r) => r.text)) });
+        assert.deepEqual(shown, source.parts[k], `chapter ${i + 1}, case ${j + 1}, part ${k + 1}`);
+      });
+    }),
+  );
+});
+
+test('AC1: the contents list every chapter and every case under it, then the answer key, each pointing at a part that is there', () => {
+  for (const content of BOOKS()) {
+    const input = make(content);
+    const [contents] = partsOf(input, 'contents');
+    const chapters = partsOf(input, 'case-chapter');
+    const expected: [string, string][] = chapters.flatMap((chapter) => [
+      ['chapter', chapter.title.text] as [string, string],
+      ...chapter.cases.map((c: Json) => ['section', c.title.text] as [string, string]),
+    ]);
+    expected.push(['answer-key', t('book.answerKey', content.profile.language.code)]);
+    assert.deepEqual(contents.entries.map((e: Json) => [e.level, e.text.text]), expected);
+    const ids = new Set([...chapters.map((c) => c.id), ...chapters.flatMap((c) => c.cases.map((k: Json) => k.id)), ...chapters.flatMap((c) => c.extras.map((e: Json) => e.id)), ...partsOf(input, 'answer-key').map((a) => a.id)]);
+    assert.equal(ids.size, chapters.length + chapters.reduce((n, c) => n + c.cases.length + c.extras.length, 0) + 1, 'every id is unique in the book');
+    for (const entry of every(contents.entries, 'target')) assert.ok(ids.has(entry.target), `the entry's target ${entry.target} is in the book`);
+    // Cases are numbered through the book, as their pages show them ("Case 5").
+    assert.deepEqual(contents.entries.filter((e: Json) => e.level === 'section').map((e: Json) => e.number), chapters.flatMap((c) => c.cases).map((_: Json, k: number) => String(k + 1)));
+  }
+});
+
+test('AC1: no answer is printed with its question; the answer key groups each chapter\'s answers under its title', () => {
+  for (const content of BOOKS()) {
+    const input = make(content);
+    const lang = content.profile.language.code;
+    for (const chapter of partsOf(input, 'case-chapter')) {
+      for (const extra of chapter.extras) assert.ok(every(extra, 'answer').length === 0 && every(extra, 'modelAnswer').length === 0, 'no answer in the extras');
+    }
+    const [key] = partsOf(input, 'answer-key');
+    assert.deepEqual(
+      key.chapters.map((c: Json) => c.title.text),
+      content.body.chapters.map((c: Json, i: number) => t('book.chapter.runningHead', lang, { n: i + 1, title: c.title })),
+    );
+    key.chapters.forEach((group: Json, i: number) => {
+      const extras = content.body.chapters[i].extras;
+      assert.deepEqual(group.mcqs.map((m: Json) => m.answer.text), extras.mcqs.map((m: Json) => t(`book.option.${m.answer + 1}` as Key, lang)));
+      assert.deepEqual(group.qna.map((q: Json) => q.modelAnswer.text), extras.qna.map((q: Json) => q.modelAnswer));
+    });
+  }
+  // With no MCQs and no QnA there is no answer key, and none in the contents.
+  const input = make(withExtras(caseSample('en'), ['tips', 'worksheet', 'checklist']));
+  assert.deepEqual(partsOf(input, 'answer-key'), []);
+  assert.ok(!partsOf(input, 'contents')[0].entries.some((e: Json) => e.level === 'answer-key'));
+});
+
+test('AC1: the page is A4, and the running heads name the book and the chapter, or the answer key', () => {
+  const content = caseSample('en');
+  const input = make(content);
+  assert.deepEqual([input.page.widthMm, input.page.heightMm], [210, 297], 'A4 (feature-05 AC24)');
+  for (const chapter of partsOf(input, 'case-chapter')) assert.deepEqual([chapter.runningHead.left.text, chapter.runningHead.right.text], [content.cover.title, chapter.title.text]);
+  const [key] = partsOf(input, 'answer-key');
+  assert.deepEqual([key.runningHead.left.text, key.runningHead.right.text], [content.cover.title, t('book.answerKey', 'en')]);
+});
+
+test('AC2: the seven headings are feature-05 AC13\'s set, medical or general, in the book\'s language, from languages', () => {
+  const sets: [Json, Key[], string[] | null][] = [
+    [caseSample('en'), MEDICAL_KEYS, MEDICAL_EN],
+    [asGeneral(caseSample('en')), GENERAL_KEYS, GENERAL_EN],
+    [caseSample('hi'), MEDICAL_KEYS, null],
+    [asGeneral(caseSample('hi')), GENERAL_KEYS, null],
+  ];
+  for (const [content, keys, english] of sets) {
+    const lang = content.profile.language.code;
+    const words = keys.map((k) => t(k, lang));
+    if (english) assert.deepEqual(words, english, 'the English words are AC13\'s');
+    else for (const [i, word] of words.entries()) assert.match(word, /\p{Script=Devanagari}/u, `the Hindi heading ${keys[i]} is Hindi: ${word}`);
+    for (const chapter of partsOf(make(content), 'case-chapter')) {
+      for (const c of chapter.cases) assert.deepEqual(c.parts.map((p: Json) => [p.heading.text, p.heading.lang]), words.map((w) => [w, lang]));
+    }
+  }
+});
+
+test('AC2: a heading with no wording for the book\'s language fails naming the key; it never falls back to another language', () => {
+  for (const [content, key] of [[caseSample('en'), MEDICAL_KEYS[0]], [asGeneral(caseSample('en')), GENERAL_KEYS[0]]] as const) {
+    const marathi = structuredClone(content);
+    marathi.profile.language = { code: 'mr', script: 'Deva', direction: 'ltr' };
+    assert.throws(() => make(marathi), (e: Error) => e.message.includes(`"${key}"`) && e.message.includes('"mr"'), key);
+  }
+});
+
+test('AC3: imagePlaces lists the case template\'s cover and case photo with their pixel sizes at 300 ppi', () => {
+  const textWidth = 210 - 2 * inch(0.8);
+  assert.deepEqual(imagePlaces('reference-case-book', 'screen'), [
+    { placeRef: 'cover', widthPx: pxAt300(inch(6.67)), heightPx: pxAt300(inch(6)) },
+    { placeRef: 'case-photo', widthPx: pxAt300(textWidth), heightPx: pxAt300(inch(2)) },
+  ]);
+  assert.deepEqual(imagePlaces('course', 'screen').map((p) => p.placeRef), ['cover', 'chapter-opener', 'section-figure'], 'the Course places are unchanged');
+});
+
+test('AC3: each case photo is in its place at the place\'s size; given, its bytes are carried; not made yet, it is an empty frame of that size', () => {
+  const content = caseSample('en');
+  const places = new Map(imagePlaces('reference-case-book', 'screen').map((p) => [p.placeRef, p]));
+  const bytes = new Uint8Array([1, 2, 3]);
+  const first = content.body.chapters[0].cases[0].photo.asset;
+  const input = make(content, new Map([[first, bytes]]));
+  const photos = partsOf(input, 'case-chapter').flatMap((c) => c.cases.map((k: Json) => k.photo));
+  assert.equal(photos.length, content.body.chapters.reduce((n: number, c: Json) => n + c.cases.length, 0), 'one photo a case');
+  for (const photo of photos) {
+    assert.deepEqual([photo.widthPx, photo.heightPx], [places.get('case-photo')!.widthPx, places.get('case-photo')!.heightPx]);
+    assert.deepEqual(photo.bytes, photo.asset === first ? bytes : null);
+  }
+});
+
+test('AC3: each case names its part in the book for an overflow, and carries the template\'s fixed boxes: the title\'s and the seven rows\'', () => {
+  for (const content of BOOKS()) {
+    partsOf(make(content), 'case-chapter').forEach((chapter, i) => {
+      chapter.cases.forEach((c: Json, j: number) => assert.deepEqual(c.partRef, { kind: 'case', chapter: i, case: j }));
+      // The seven rows' heights are in the ratio `--case-rows` sets, the same on every case page (style-spec §Case page).
+      assert.deepEqual(chapter.frame.rowShares, [1.15, 0.8, 1, 1.3, 1.1, 0.7, 1]);
+      assert.equal(chapter.frame.bandMm, inch(0.72));
+      assert.equal(chapter.frame.labelMm, inch(1.4));
+      assert.ok(chapter.frame.titleMm > 0);
+    });
+  }
+});
+
+test('AC4: every text style of 24 pt or below is 100% black ink, or white reversed out of a ground; each colour has an RGB and a CMYK value', () => {
+  const INK: Colour = { rgb: '#000000', cmyk: [0, 0, 0, 100] };
+  for (const content of BOOKS()) {
+    const input = make(content);
+    for (const [name, style] of Object.entries(input.styles)) {
+      if (style.sizePt > 24) continue;
+      if (style.reversedOn) assert.deepEqual(style.colour, { rgb: '#FFFFFF', cmyk: [0, 0, 0, 0] }, `${name} is reversed out of its ground, no ink`);
+      else assert.deepEqual(style.colour, INK, `${name} (${style.sizePt} pt) is 100% black`);
+    }
+    for (const [name, colour] of Object.entries(input.colours)) {
+      assert.match(colour!.rgb, /^#[0-9A-F]{6}$/, name);
+      assert.equal(colour!.cmyk.length, 4, name);
+      for (const v of colour!.cmyk) assert.ok(Number.isInteger(v) && v >= 0 && v <= 100, `${name}: ${v}`);
+    }
+  }
+});
+
+test('AC4: the case theme\'s colours are the tokens\' (navy ground, orange mark, red alert), none of the course theme\'s', () => {
+  const input = make(caseSample('en'));
+  assert.equal(input.colours.accent.rgb, '#14284B', 'navy carries structure');
+  assert.equal(input.colours.key.rgb, '#F0A03C', 'the accent rule');
+  assert.equal(input.colours.alert?.rgb, '#A8201A', 'complications');
+  assert.equal(input.styles.coverTitle.reversedOn?.rgb, '#14284B', 'the covers are navy');
+  const text = JSON.stringify(input);
+  for (const value of ['Charter', ...Object.entries(course.colours).filter(([n]) => !['ink', 'paper'].includes(n)).map(([, c]) => c.rgb)]) assert.ok(!text.includes(value), `the course theme's ${value}`);
+});
+
+test('AC4: two case books in the same language compose with identical style values: the theme\'s tokens', () => {
+  for (const [a, b] of [[caseSample('en'), asGeneral(withExtras(caseSample('en'), ['tips']))], [caseSample('hi'), asGeneral(caseSample('hi'))]]) {
+    const [x, y] = [make(a), make(b)];
+    for (const key of ['page', 'colours', 'styles', 'fonts', 'spacingMm'] as const) assert.deepEqual(x[key], y[key], key);
+    assert.deepEqual(partsOf(x, 'case-chapter')[0].frame, partsOf(y, 'case-chapter')[0].frame);
+  }
+});
+
+test('AC5: the RenderInput carries the book\'s language and direction at book level and on every run', () => {
+  for (const lang of ['en', 'hi'] as const) {
+    const input = make(caseSample(lang));
+    assert.deepEqual(input.language, { code: lang, dir: 'ltr' });
+    const runs = runsOf(input.parts);
+    assert.ok(runs.length > 100);
+    for (const run of runs) assert.deepEqual([run.lang, run.dir], [lang, 'ltr'], run.text);
+  }
+});
+
+test('AC5: Hindi is set in the faces the Indian-language tokens name, before the case theme\'s two faces; English in those two', () => {
+  const en = make(caseSample('en'));
+  const hi = make(caseSample('hi'));
+  const display = ['coverTitle', 'chapterTitle', 'caseTitle', 'sectionHeading', 'extrasHeading'] as const;
+  const text = ['body', 'casePartHeading', 'runningHead', 'question'] as const;
+  for (const name of display) {
+    assert.deepEqual(en.styles[name].family, ['Georgia'], name);
+    assert.deepEqual(hi.styles[name].family, ['Devanagari Sangam MN', 'Kohinoor Devanagari', 'Georgia'], name);
+  }
+  for (const name of text) {
+    assert.deepEqual(en.styles[name].family, ['Avenir Next'], name);
+    assert.deepEqual(hi.styles[name].family, ['Kohinoor Devanagari', 'Devanagari Sangam MN', 'Avenir Next'], name);
+  }
+  for (const name of display) assert.equal(en.styles[name].weight, 700, `${name}: the display face's bold`);
+  for (const input of [en, hi]) {
+    const families = new Set(input.fonts.map((f) => f.family));
+    for (const style of Object.values(input.styles)) for (const family of style.family) assert.ok(families.has(family), `a file for ${family}`);
+    for (const font of input.fonts) assert.ok(isAbsolute(font.path) && /\.(ttf|otf|ttc)$/.test(font.path), font.path);
+  }
+  assert.ok(Object.values(hi.styles).every((s) => !s.italic), 'Devanagari has no italic');
+});
+
+test('compose still refuses a type it does not lay out yet, naming it', () => {
+  const content = caseSample('en');
+  assert.throws(() => make({ ...content, profile: { ...content.profile, type: 'how-to-guide' } }), /how-to-guide/);
+  assert.throws(() => imagePlaces('how-to-guide' as never, 'screen'), /how-to-guide/);
+});
+
+test('the case template is the shared front matter with the case body: a case-chapter part is drawn with every style render reads for it', () => {
+  for (const content of BOOKS()) {
+    const input = make(content);
+    for (const name of ['folio', 'bandKicker', 'bandTitle', 'chapterKicker', 'chapterTitle', 'caseNumber', 'caseTitle', 'casePartHeading', 'body', 'tableText', 'tableHeader', 'calloutLabel', 'calloutText'] as const) {
+      assert.ok(input.styles[name], `the case theme carries ${name}`);
+    }
+    const kinds = new Set(input.parts.map((p: Part) => p.kind));
+    assert.ok(!kinds.has('chapter'), 'no Course chapter in a case book');
+  }
+});

@@ -1,0 +1,387 @@
+// p6-f05-04-lay-out-case-book, written first. `render` draws a reference / case book's screen PDF in the case theme: the shared
+// front pages, each chapter's title in a bar on its first case page, one page a case with its photo and seven parts in fixed boxes
+// whose overflow it reports (ADR 0003 Decisions 2, 5), the extras after each chapter's last case, then the answer key.
+// The first tests run a stand-in engine, so they run everywhere. The real-engine tests need Typst 0.15.1 and the case theme's font
+// files (Georgia, Avenir Next; Kohinoor Devanagari and Devanagari Sangam MN for Hindi) in RENDER_FONT_DIR, and say why they skip.
+import { after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
+import { inflateSync } from 'node:zlib';
+import sharp from 'sharp';
+import { checkEngine, createRender, settingsFromEnv, type Engine } from '../src/modules/render/index.ts';
+import { compose } from '../src/modules/layout/index.ts';
+import { validate, type BookContent } from '../src/modules/book-model/index.ts';
+import { t, type Key, type Lang } from '../src/modules/languages/index.ts';
+import type { CostRef } from '../src/modules/metering/index.ts';
+import { asGeneral, caseSample, CASE_CREATED_AT } from './helpers/case-book.ts';
+
+type Json = Record<string, any>;
+
+const costRef: CostRef = { bookId: 'book-1', jobId: 'job-1', attempt: 1 };
+const book = (content: Json) => content as BookContent;
+const made: string[] = [];
+const tempDir = (prefix: string) => {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  made.push(dir);
+  return dir;
+};
+after(() => {
+  for (const dir of made) rmSync(dir, { recursive: true, force: true });
+});
+
+// ---- A stand-in engine: it writes a plain PDF and prints the overflow marks it is given (no wall time, no Typst) ----
+
+const plainPdf = (pages: number) => {
+  const kids = Array.from({ length: pages }, (_, i) => `${i + 3} 0 R`).join(' ');
+  const objects = [`<</Type/Catalog/Pages 2 0 R>>`, `<</Type/Pages/Count ${pages}/Kids[${kids}]>>`];
+  for (let i = 0; i < pages; i++) objects.push('<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>');
+  return `%PDF-1.7\n${objects.map((o, i) => `${i + 1} 0 obj\n${o}\nendobj\n`).join('')}trailer\n<</Root 1 0 R>>\n%%EOF\n`;
+};
+
+async function standInRender(marks: unknown[]) {
+  const dir = tempDir('render-case-standin-');
+  const path = join(dir, 'engine');
+  writeFileSync(
+    path,
+    `#!${process.execPath}
+const fs = require('fs'), p = require('path');
+const args = process.argv.slice(2);
+if (args[0] === 'compile') fs.writeFileSync(p.resolve(args[args.length - 1]), ${JSON.stringify(plainPdf(20))});
+else process.stdout.write(${JSON.stringify(JSON.stringify(marks))});
+`,
+  );
+  chmodSync(path, 0o755);
+  const fontDir = tempDir('render-case-fonts-');
+  // The case theme's and the course theme's files, empty: the stand-in reads none, `render` only checks that they are there.
+  const names = [...compose(book(caseSample('en')), 'screen').fonts, ...compose(book(caseSample('hi')), 'screen').fonts].map((f) => basename(f.path));
+  for (const name of new Set([...names, 'Charter.ttc', 'Avenir Next.ttc'])) writeFileSync(join(fontDir, name), '');
+  const engine = await checkEngine({ binaryPath: path, fontDir }, createHash('sha256').update(readFileSync(path)).digest('hex'));
+  return createRender({ engine, inTx: () => false, record: async () => {} });
+}
+
+test('AC3: a case\'s overflow mark comes back as {partRef, neededPt, boxPt}, the case named as the book model names it', async () => {
+  const marks = [
+    { partRef: { kind: 'case', chapter: 0, case: 1 }, neededPt: 140.5, boxPt: 90 },
+    { partRef: { kind: 'case', chapter: 2, case: 0 }, neededPt: 60, boxPt: 51 },
+    { partRef: { kind: 'back-cover' }, neededPt: 700, boxPt: 650 },
+  ];
+  const render = await standInRender(marks);
+  const result = await render(book(caseSample('en')), 'screen', { costRef });
+  assert.deepEqual(result.overflows, marks);
+  assert.equal(result.pages, 20);
+});
+
+test('AC3: a malformed case mark fails the render, saying so', async () => {
+  for (const partRef of [{ kind: 'case', chapter: -1, case: 0 }, { kind: 'case', chapter: 0 }, { kind: 'case', chapter: 0, case: 1.5 }]) {
+    const render = await standInRender([{ partRef, neededPt: 10, boxPt: 5 }]);
+    await assert.rejects(render(book(caseSample('en')), 'screen', { costRef }), /malformed overflow mark/, JSON.stringify(partRef));
+  }
+});
+
+// ---- The real engine ----
+
+const settings = settingsFromEnv(process.env);
+const absent = settings.binaryPath && settings.fontDir && existsSync(settings.binaryPath) ? false : 'needs the real Typst 0.15.1 and the theme fonts: set RENDER_TYPST_PATH and RENDER_FONT_DIR';
+const lacking = (lang: 'en' | 'hi') => (absent ? [] : compose(book(caseSample(lang)), 'screen').fonts.filter((f) => !existsSync(join(settings.fontDir!, basename(f.path)))).map((f) => basename(f.path)));
+const skipFor = (lang: 'en' | 'hi') => absent || (lacking(lang).length > 0 && `needs the case theme's ${lang} font files in RENDER_FONT_DIR: ${lacking(lang).join(', ')}`);
+const BOUND = 180_000;
+const onEnglish = { skip: skipFor('en'), timeout: BOUND };
+const onHindi = { skip: skipFor('en') || skipFor('hi'), timeout: BOUND };
+
+let engine: Promise<Engine> | null = null;
+const realRender = async () => createRender({ engine: await (engine ??= checkEngine(settings)), inTx: () => false, record: async () => {} });
+
+// The PDF, read as far as these tests need: its pages, each page's text runs with their face, size and place, and the clip each
+// is drawn in (PDF 1.7 §7.3, §8.4-8.5, §9.4, §9.10; the same reading as test/render.test.ts's, for the engine's own output).
+const latin1 = (bytes: Uint8Array) => Buffer.from(bytes).toString('latin1');
+function objectText(pdf: string, n: string): string {
+  const start = pdf.indexOf(`\n${n} 0 obj`);
+  return pdf.slice(start, pdf.indexOf('endobj', start));
+}
+function streamOf(bytes: Uint8Array, n: string): Buffer {
+  const pdf = latin1(bytes);
+  const start = pdf.indexOf('stream', pdf.indexOf(`\n${n} 0 obj`)) + 'stream\n'.length;
+  const raw = Buffer.from(bytes).subarray(start, pdf.indexOf('endstream', start));
+  return /\/FlateDecode/.test(objectText(pdf, n)) ? inflateSync(raw) : raw;
+}
+function* tokens(content: string): Generator<string> {
+  const simple = /\s+|%[^\n]*|\[|\]|<[0-9A-Fa-f\s]*>|\/[^\s/[\]()<>{}%]+|[+-]?(?:\d+\.?\d*|\.\d+)|[A-Za-z'"*]+[01]?/y;
+  for (let i = 0; i < content.length; ) {
+    if (content[i] === '(') {
+      let depth = 0, j = i;
+      for (; j < content.length; j++) {
+        if (content[j] === '\\') j++;
+        else if (content[j] === '(') depth++;
+        else if (content[j] === ')' && --depth === 0) break;
+      }
+      yield content.slice(i, j + 1);
+      i = j + 1;
+    } else if (content.startsWith('<<', i)) {
+      let depth = 0, j = i;
+      for (; j < content.length; j++) {
+        if (content.startsWith('<<', j)) { depth++; j++; }
+        else if (content.startsWith('>>', j) && --depth === 0) { j++; break; }
+        else if (content.startsWith('>>', j)) j++;
+      }
+      yield content.slice(i, j + 1);
+      i = j + 1;
+    } else {
+      simple.lastIndex = i;
+      const m = simple.exec(content);
+      assert.ok(m, `an unreadable content stream at ${i}`);
+      if (!/^\s|^%/.test(m[0])) yield m[0];
+      i = simple.lastIndex;
+    }
+  }
+}
+type Clip = { left: number; right: number; bottom: number; top: number };
+type TextRun = { page: number; face: string; size: number; text: string; x: number; y: number; clip: Clip | null };
+const PT = 72 / 25.4;
+function pageObjects(pdf: string): string[] {
+  const catalog = objectText(pdf, [...pdf.slice(0, pdf.search(/\/Type\s*\/Catalog/)).matchAll(/(\d+) 0 obj/g)].at(-1)![1]);
+  const pages = /\/Pages\s+(\d+)\s+0\s+R/.exec(catalog)![1];
+  return [...objectText(pdf, pages).match(/\/Kids\s*\[([^\]]*)\]/)![1].matchAll(/(\d+)\s+0\s+R/g)].map((m) => m[1]);
+}
+function textRuns(bytes: Uint8Array): { runs: TextRun[]; images: number[] } {
+  const pdf = latin1(bytes);
+  const ref = (text: string, key: string) => new RegExp(`/${key}\\s+(\\d+)\\s+0\\s+R`).exec(text)?.[1];
+  const unicode = new Map<string, Map<number, string>>();
+  const mapOf = (fontRef: string) => {
+    if (!unicode.has(fontRef)) {
+      const cmap = streamOf(bytes, ref(objectText(pdf, fontRef), 'ToUnicode')!).toString('latin1');
+      const map = new Map<number, string>();
+      const utf16 = (hex: string) => Buffer.from(hex, 'hex').swap16().toString('utf16le');
+      for (const block of cmap.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) for (const m of block[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) map.set(parseInt(m[1], 16), utf16(m[2]));
+      for (const block of cmap.matchAll(/beginbfrange([\s\S]*?)endbfrange/g))
+        for (const m of block[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g))
+          for (let g = parseInt(m[1], 16), u = parseInt(m[3], 16); g <= parseInt(m[2], 16); g++, u++) map.set(g, String.fromCharCode(u));
+      unicode.set(fontRef, map);
+    }
+    return unicode.get(fontRef)!;
+  };
+  const unescape = (literal: string) => {
+    const out: number[] = [];
+    const named: Record<string, number> = { n: 10, r: 13, t: 9, b: 8, f: 12 };
+    for (let i = 0; i < literal.length; i++) {
+      if (literal[i] !== '\\') { out.push(literal.charCodeAt(i)); continue; }
+      const next = literal[++i];
+      const octal = /^[0-7]{1,3}/.exec(literal.slice(i))?.[0];
+      if (octal) { out.push(parseInt(octal, 8)); i += octal.length - 1; }
+      else out.push(named[next] ?? next.charCodeAt(0));
+    }
+    return out;
+  };
+  type M = number[];
+  const times = (m: M, n: M): M => [m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3], m[2] * n[0] + m[3] * n[2], m[2] * n[1] + m[3] * n[3], m[4] * n[0] + m[5] * n[2] + n[4], m[4] * n[1] + m[5] * n[3] + n[5]];
+  const apply = (m: M, x: number, y: number) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+  const runs: TextRun[] = [];
+  const images: number[] = [];
+  pageObjects(pdf).forEach((kid, k) => {
+    const page = objectText(pdf, kid);
+    const fonts = Object.fromEntries([...objectText(pdf, ref(page, 'Resources')!).match(/\/Font\s*<<([^>]*)>>/)?.[1].matchAll(/\/(\w+)\s+(\d+)\s+0\s+R/g) ?? []].map((m) => [m[1], m[2]]));
+    const content = streamOf(bytes, ref(page, 'Contents')!).toString('latin1');
+    type State = { ctm: M; clip: Clip | null };
+    let state: State = { ctm: [1, 0, 0, 1, 0, 0], clip: null };
+    let clipping = false;
+    const clipTo = (pts: number[][]) => {
+      if (!clipping || !pts.length) return;
+      clipping = false;
+      const xs = pts.map((p) => p[0] / PT), ys = pts.map((p) => p[1] / PT);
+      const old = state.clip ?? { left: -Infinity, right: Infinity, bottom: -Infinity, top: Infinity };
+      state.clip = { left: Math.max(old.left, Math.min(...xs)), right: Math.min(old.right, Math.max(...xs)), bottom: Math.max(old.bottom, Math.min(...ys)), top: Math.min(old.top, Math.max(...ys)) };
+    };
+    const saved: State[] = [];
+    let points: number[][] = [];
+    let font = { ref: '', size: 0 };
+    let tm: M = [1, 0, 0, 1, 0, 0];
+    let args: string[] = [];
+    const num = (i: number) => Number(args[args.length - i]);
+    for (const t of tokens(content)) {
+      if (!/^[A-Za-z'"*]/.test(t)) { args.push(t); continue; }
+      if (t === 'q') saved.push({ ...state });
+      else if (t === 'Q') state = saved.pop()!;
+      else if (t === 'cm') state.ctm = times(args.slice(-6).map(Number), state.ctm);
+      else if (t === 'm' || t === 'l') points.push(apply(state.ctm, num(2), num(1)));
+      else if (t === 'c') for (const i of [6, 4, 2]) points.push(apply(state.ctm, num(i), num(i - 1)));
+      else if (t === 'v' || t === 'y') for (const i of [4, 2]) points.push(apply(state.ctm, num(i), num(i - 1)));
+      else if (t === 're') { const [x, y, w, h] = [num(4), num(3), num(2), num(1)]; points.push(apply(state.ctm, x, y), apply(state.ctm, x + w, y + h)); }
+      else if (t === 'W' || t === 'W*') clipping = true;
+      else if (/^(f\*?|F|b\*?|B\*?|S|s|n)$/.test(t)) { clipTo(points); points = []; }
+      else if (t === 'Do') images.push(k + 1);
+      else if (t === 'BT') tm = [1, 0, 0, 1, 0, 0];
+      else if (t === 'Tf') font = { ref: fonts[args[args.length - 2].slice(1)], size: num(1) };
+      else if (t === 'Tm') tm = args.slice(-6).map(Number);
+      else if (t === 'TJ' || t === 'Tj') {
+        const map = mapOf(font.ref);
+        const ids = args.filter((a) => a.startsWith('(')).flatMap((a) => unescape(a.slice(1, -1)));
+        let text = '';
+        for (let i = 0; i + 1 < ids.length; i += 2) text += map.get(ids[i] * 256 + ids[i + 1]) ?? '\uFFFD';
+        const face = /\/BaseFont\s*\/(?:[A-Z]{6}\+)?([\w-]+)/.exec(objectText(pdf, font.ref))![1];
+        const [x, y] = apply(times(tm, state.ctm), 0, 0);
+        runs.push({ page: k + 1, face, size: font.size, text: text.replace(/\s+/g, ' ').trim(), x: x / PT, y: y / PT, clip: state.clip });
+      }
+      args = [];
+    }
+  });
+  return { runs, images };
+}
+/** The page a run of exactly `text` is first on, and that run; the first line of a text that wraps. */
+const find = (runs: TextRun[], text: string, from = 0) => {
+  const run = runs.find((r, i) => i >= from && r.text !== '' && (r.text === text || text.startsWith(r.text + ' ')));
+  assert.ok(run, `"${text}" is drawn`);
+  return run;
+};
+const pageCount = (bytes: Uint8Array) => pageObjects(latin1(bytes)).length;
+
+/** The page number a contents row shows for an entry: the number at the right of the row whose text ends with `text`. */
+function contentsPage(runs: TextRun[], contentsPages: number[], text: string): number {
+  const row = runs.find((r) => contentsPages.includes(r.page) && r.text.endsWith(text));
+  assert.ok(row, `the contents list "${text}"`);
+  const number = runs.filter((r) => r.page === row.page && Math.abs(r.y - row.y) < 0.5 && /^\d+$/.test(r.text)).sort((a, b) => b.x - a.x)[0];
+  assert.ok(number, `"${text}" has a page number`);
+  return Number(number.text);
+}
+
+const pictures = async (content: Json) => {
+  const jpeg = new Uint8Array(await sharp({ create: { width: 40, height: 30, channels: 3, background: { r: 90, g: 120, b: 160 } } }).jpeg().toBuffer());
+  const assets = [content.cover.image.asset, ...content.body.chapters.flatMap((c: Json) => c.cases.map((k: Json) => k.photo.asset))];
+  return new Map(assets.map((a: string) => [a, jpeg]));
+};
+
+test('real engine, AC1, AC2: the English case book: front pages, a chapter bar on each first case page, one page a case, extras after the last case, the key, A4, no blank page', onEnglish, async () => {
+  const content = caseSample('en');
+  assert.deepEqual(validate(content, CASE_CREATED_AT), { valid: true });
+  const render = await realRender();
+  const result = await render(book(content), 'screen', { costRef });
+  const { runs } = textRuns(result.bytes);
+  const pdf = latin1(result.bytes);
+  assert.equal(result.pages, pageCount(result.bytes));
+  assert.deepEqual(result.overflows, [], 'the schema\'s own sample fits every box');
+  // A4 on every page (feature-05 AC24): 210 x 297 mm.
+  for (const kid of pageObjects(pdf)) {
+    const box = /\/MediaBox\s*\[\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\]/.exec(objectText(pdf, kid))!.slice(1).map(Number);
+    assert.ok(Math.abs(box[2] / PT - 210) < 0.1 && Math.abs(box[3] / PT - 297) < 0.1, `page ${kid} is A4: ${box}`);
+  }
+  // No blank page (AC2): every page draws text.
+  for (let page = 1; page <= result.pages; page++) assert.ok(runs.some((r) => r.page === page && r.text !== ''), `page ${page} draws something`);
+  // The front pages: cover 1, title 2, copyright 3, disclaimer 4, then the contents.
+  assert.equal(find(runs, content.disclaimerPage.wordings[0].heading).page, 4, 'the disclaimer page is its own, after the copyright page');
+  const contentsTitle = find(runs, t('book.contents', 'en'));
+  assert.equal(contentsTitle.page, 5);
+  const firstCase = find(runs, content.body.chapters[0].cases[0].title, runs.indexOf(contentsTitle) + 1);
+  const contentsPages = Array.from({ length: firstCase.page - 5 }, (_, i) => 5 + i);
+
+  let page = firstCase.page;
+  content.body.chapters.forEach((chapter: Json, i: number) => {
+    chapter.cases.forEach((c: Json, j: number) => {
+      const title = runs.find((r) => r.page === page && r.text === c.title);
+      assert.ok(title, `case "${c.title}" is on page ${page}, the page after the last`);
+      // The chapter's title is in the band at the top of every case page, above the case's title: a navy bar on its first case page.
+      const band = runs.find((r) => r.page === page && r.text === chapter.title);
+      assert.ok(band && band.y > title.y, `the band names "${chapter.title}" above the case on page ${page}`);
+      // Its seven headings, in order, top to bottom, under the photo; nothing of the case on the next page.
+      const headings = (['complaints', 'diagnosis', 'investigations', 'treatment', 'advice', 'followUp', 'complications'] as const).map((k) =>
+        runs.find((r) => r.page === page && r.text === t(`case.heading.medical.${k}` as Key, 'en').toLocaleUpperCase('en')),
+      );
+      headings.forEach((h, k) => assert.ok(h && h.y < title.y && (k === 0 || h.y < headings[k - 1]!.y), `heading ${k + 1} of "${c.title}"`));
+      assert.equal(contentsPage(runs, contentsPages, c.title), page, `the contents give "${c.title}" its page`);
+      if (j === 0) assert.equal(contentsPage(runs, contentsPages, chapter.title), page, 'a chapter starts on its first case page');
+      page++;
+    });
+    // The extras start on the page after the last case: no opener page, no blank page. The next chapter, or the answer key,
+    // starts on the page after the checklist, the last extra.
+    assert.ok(runs.some((r) => r.page === page && r.text === t('book.extras.tips', 'en')), `chapter ${i + 1}'s extras start on page ${page}`);
+    const checklist = runs.find((r) => r.page >= page && r.text === t('book.extras.checklist', 'en'));
+    assert.ok(checklist);
+    page = checklist.page + 1;
+  });
+  // The answer key, its chapters each under the chapter's title, then the back cover.
+  const key = runs.find((r) => r.page === page && r.text === t('book.answerKey', 'en') && r.size > 12);
+  assert.ok(key, `the answer key's title is on page ${page}`);
+  content.body.chapters.forEach((c: Json, i: number) => find(runs, t('book.chapter.runningHead', 'en', { n: i + 1, title: c.title }), runs.indexOf(key)));
+  assert.equal(result.pages, page + 1, 'the back cover is the last page');
+  assert.ok(runs.some((r) => r.page === result.pages && r.text.startsWith(content.backCover.description[0].split(' ').slice(0, 3).join(' '))));
+});
+
+test('real engine, AC2: a general book shows the general headings on every case page, in English and in Hindi', onHindi, async () => {
+  const render = await realRender();
+  for (const lang of ['en', 'hi'] as const) {
+    const content = asGeneral(caseSample(lang));
+    const { runs } = textRuns((await render(book(content), 'screen', { costRef })).bytes);
+    const cases = content.body.chapters.flatMap((c: Json) => c.cases);
+    for (const k of ['situation', 'whatItIs', 'howToCheck', 'whatToDo', 'advice', 'whenToReview', 'whatCanGoWrong']) {
+      const word = t(`case.heading.general.${k}` as Key, lang as Lang).toLocaleUpperCase(lang);
+      assert.equal(runs.filter((r) => r.text === word).length, cases.length, `${lang}: "${word}" on every case page`);
+    }
+  }
+});
+
+test('real engine, AC3: a part taller than its box is reported and clipped to it; a too-long title too; the page count is unchanged', onEnglish, async () => {
+  const content = caseSample('en');
+  const render = await realRender();
+  const fits = await render(book(content), 'screen', { costRef });
+  const long = structuredClone(content);
+  const target = long.body.chapters[0].cases[1];
+  const marker = 'Overflowing line';
+  target.parts[3] = [{ kind: 'list', items: Array.from({ length: 14 }, (_, i) => `${marker} ${i + 1}: amoxicillin 500 mg three times a day`) }];
+  target.title = 'A case title long enough that it cannot fit in two lines of the title box however the lines are broken by the engine here';
+  const over = await render(book(long), 'screen', { costRef });
+  assert.equal(over.pages, fits.pages, 'the page count is unchanged');
+  const ref = { kind: 'case', chapter: 0, case: 1 };
+  assert.equal(over.overflows.length, 2, JSON.stringify(over.overflows));
+  for (const o of over.overflows) {
+    assert.deepEqual(o.partRef, ref);
+    assert.ok(o.neededPt > o.boxPt && o.boxPt > 0, JSON.stringify(o));
+  }
+  const input = compose(book(long), 'screen');
+  const titleBoxPt = (input.parts.find((p) => p.kind === 'case-chapter') as Json).frame.titleMm * PT;
+  assert.ok(over.overflows.some((o) => Math.abs(o.boxPt - titleBoxPt) < 0.01), 'one is the title\'s box');
+  // Clipped: every line of the long part is drawn inside a clip, and the clip ends above the next part's heading.
+  const { runs } = textRuns(over.bytes);
+  const advice = runs.find((r) => r.text === 'ADVICE' && runs.some((s) => s.page === r.page && s.text.startsWith(marker)))!;
+  const lines = runs.filter((r) => r.text.startsWith(marker));
+  assert.ok(lines.length > 0);
+  for (const line of lines) assert.ok(line.clip && line.clip.bottom > advice.y, `"${line.text}" is clipped above the next part`);
+  // The other cases are where they were.
+  const before = textRuns(fits.bytes).runs;
+  for (const c of content.body.chapters.flatMap((ch: Json) => ch.cases).filter((c: Json) => c !== content.body.chapters[0].cases[1])) assert.equal(find(runs, c.title).page, find(before, c.title).page, c.title);
+});
+
+test('real engine, AC3: a photo not made yet is an empty frame of its size; with every photo given the book has the same pages', onEnglish, async () => {
+  const content = caseSample('en');
+  const render = await realRender();
+  const without = await render(book(content), 'screen', { costRef });
+  const given = await render(book(content), 'screen', { costRef, pictures: await pictures(content) });
+  assert.equal(given.pages, without.pages);
+  assert.deepEqual(textRuns(without.bytes).images, []);
+  const cases = content.body.chapters.reduce((n: number, c: Json) => n + c.cases.length, 0);
+  assert.equal(textRuns(given.bytes).images.length, 1 + cases, 'the cover and one photo a case');
+});
+
+test('real engine, AC5: English embeds the heading face at the theme\'s weight; Hindi is set in the Hindi faces; /Lang is the book\'s; neither overflows', onHindi, async () => {
+  const render = await realRender();
+  const en = await render(book(caseSample('en')), 'screen', { costRef });
+  const enRuns = textRuns(en.bytes).runs;
+  const chapterTitle = caseSample('en').body.chapters[0].title;
+  assert.equal(find(enRuns, chapterTitle).face, 'Georgia-Bold', 'the chapter bar is Georgia at 700');
+  assert.equal(find(enRuns, caseSample('en').body.chapters[0].cases[0].title).face, 'Georgia-Bold');
+  assert.match(latin1(en.bytes), /\/BaseFont\s*\/[A-Z]{6}\+AvenirNext-/);
+  assert.match(latin1(en.bytes), /\/Lang\s*\(en\)/);
+  assert.deepEqual(en.overflows, []);
+
+  const content = caseSample('hi');
+  const hi = await render(book(content), 'screen', { costRef });
+  const hiRuns = textRuns(hi.bytes).runs;
+  assert.match(latin1(hi.bytes), /\/Lang\s*\(hi\)/);
+  assert.deepEqual(hi.overflows, [], 'the Hindi fixture fits every box');
+  const title = find(hiRuns, content.body.chapters[0].cases[0].title);
+  assert.match(title.face, /^DevanagariSangamMN-Bold$/, 'a Hindi case title is in the Hindi display face, bold');
+  const heading = find(hiRuns, t('case.heading.medical.complaints', 'hi'));
+  assert.match(heading.face, /^KohinoorDevanagari-/, 'a Hindi part heading is in the Hindi text face');
+  const devanagari = hiRuns.filter((r) => /\p{Script=Devanagari}/u.test(r.text));
+  assert.ok(devanagari.length > 50);
+  for (const run of devanagari) assert.match(run.face, /^(KohinoorDevanagari|DevanagariSangamMN)/, `"${run.text.slice(0, 20)}" is in a Hindi face: ${run.face}`);
+});
