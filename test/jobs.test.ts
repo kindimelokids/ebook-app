@@ -191,6 +191,10 @@ test('a dead-letter copy of a queue this process does not define stays, is retri
     assert.equal((await db.query('select 1 from pgboss.job where id = $1', [id])).length, 1, 'the copy was dropped without its last step');
     assert.equal(alerts.length, 1, 'alerted at its first failure only');
     assert.equal(alerts[0].queue, 'ownjobs.undefined-here');
+    assert.equal(alerts[0].owner, 'unknown', 'no definition, so no owner to name');
+    const sourceId = (await db.query('select source_id from pgboss.job where id = $1', [id]))[0].source_id as string;
+    assert.equal(alerts[0].entryId, sourceId, "the alert names the failed entry (the copy's source), not the copy");
+    assert.notEqual(alerts[0].entryId, id);
     assert.match(alerts[0].reason, /no queue of that name is defined/);
     assert.equal(alerts[0].key, `jobs:giveup:${id}`);
   } finally {
@@ -225,6 +229,11 @@ test('a last step that fails is alerted at its first failure, not at each retry,
   assert.equal(alerts.length, 1, 'the first alert threw, the second failure alerted, the third is silent');
   assert.equal(alerts[0].queue, name);
   assert.equal(alerts[0].owner, 'x');
+  const [original] = await db.query(`select id from pgboss.job where name = $1`, [name]);
+  const [copy] = await db.query(`select id from pgboss.job where source_name = $1`, [name]);
+  assert.equal(alerts[0].entryId, original.id, "the alert names the failed entry, not the dead letter's copy of it");
+  assert.notEqual(copy.id, original.id);
+  assert.equal(alerts[0].key, `jobs:giveup:${copy.id}`);
   assert.match(alerts[0].reason, /last step of queue .* failed: the owner alert could not be sent/);
   broken = false;
   await until('the copy and its original are deleted once the last step succeeds', async () => (await db.query(`select 1 from pgboss.job where name = $1 or source_name = $1`, [name])).length === 0);
@@ -242,7 +251,32 @@ test('a lost entry whose last step fails is alerted at its first failed pass onl
   assert.equal(alerts.length, 1);
   assert.equal(alerts[0].key, `jobs:lost:${id}`);
   assert.equal(alerts[0].queue, name);
+  assert.equal(alerts[0].owner, 'x', "the sweep names the queue's owner, not 'unknown'");
+  assert.equal(alerts[0].entryId, id);
   await db.query('delete from jobs_lost where job_id = $1', [id]);
+});
+
+// Finding 5 (AC1): pg-boss copies the queue's dead letter onto each entry when it is inserted, so an entry already waiting keeps the old one.
+test('an entry already waiting when a start brings its queue to jobs.giveup gets the dead letter too, and its last step runs when it fails', async () => {
+  const name = qname();
+  const first = await make();
+  await first.defineQueue(name, 'x', noop, { retryLimit: 0, retryDelaySeconds: 1, concurrency: 1 });
+  await first.start();
+  await first.stop();
+  await db.query('update pgboss.queue set dead_letter = null where name = $1', [name]);
+  const [waiting] = await db.query(
+    `insert into pgboss.job (name, data, state, start_after, retry_limit) values ($1, '{"k":1}', 'created', now() + interval '1 hour', 0) returning id`,
+    [name],
+  );
+  assert.equal((await db.query('select dead_letter from pgboss.job where id = $1', [waiting.id]))[0].dead_letter, null, 'the setup did not make an entry with no dead letter');
+  let gaveUp = 0;
+  const second = await make();
+  await second.defineQueue(name, 'x', async () => { throw new Error('always'); }, { retryLimit: 0, retryDelaySeconds: 1, concurrency: 1, giveUp: async () => { gaveUp++; } });
+  await second.start();
+  assert.equal((await db.query('select dead_letter from pgboss.job where id = $1', [waiting.id]))[0].dead_letter, 'jobs.giveup');
+  await db.query(`update pgboss.job set start_after = now() where id = $1`, [waiting.id]);
+  await until('the failed entry reached its last step', async () => gaveUp >= 1);
+  await until('the entry and its copy are gone', async () => (await db.query(`select 1 from pgboss.job where name = $1 or source_name = $1`, [name])).length === 0);
 });
 
 // Finding 10 (AC7)
