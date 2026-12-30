@@ -13,7 +13,7 @@ import { createServer, type Socket } from 'node:net';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import pg from 'pg';
 import { makeAi } from '../src/app/ai.ts';
 import { databaseUrl, SETUP_MODULES } from '../src/instrumentation.ts';
@@ -62,11 +62,12 @@ const stubRender = (): Env => ({ RENDER_TYPST_PATH: STUB_TYPST, RENDER_FONT_DIR:
 
 /**
  * Starts the worker as `npm run dev` does: Node runs the entry file itself, with no loader hook and no bundler. By default that is the
- * stub entry, which runs the real entry's `main` with the stub Typst's sha256, pointed at the stub by the render settings.
+ * stub entry, which runs the real entry's `main` with the stub Typst's sha256, pointed at the stub by the render settings. `nodeArgs`
+ * go before the file: only the p6-f02-05a.m2 test gives one, a hook that records what is resolved and changes nothing.
  */
-function spawnWorker(cwd: string, env: Env, file: string = stubEntry) {
+function spawnWorker(cwd: string, env: Env, file: string = stubEntry, nodeArgs: string[] = []) {
   const settings = file === stubEntry ? stubRender() : {};
-  const child = spawn(process.execPath, [file], { cwd, env: bare({ ...settings, ...env }), stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [...nodeArgs, file], { cwd, env: bare({ ...settings, ...env }), stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '';
   child.stdout.on('data', (d) => (output += d));
   child.stderr.on('data', (d) => (output += d));
@@ -140,6 +141,48 @@ test('AC5, AC3: Node starts the worker entry with no bundler or hook; it runs ev
       assert.deepEqual(await second.stop(), { code: 0, signal: null }, second.output());
     }
     assert.equal((await rows(db.url, 'select count(*)::int as n from db_migrations'))[0].n, applied, 'a second start ran a migration again');
+  } finally {
+    await db.stop();
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test('p6-f02-05a.m2 AC2, AC3: the worker started by Node itself (no bundler, no .tsx hook) reaches orders through its .tsx-free server.ts and every other module through its index.ts, no internal file, and runs every setup() in order', { timeout: 180_000 }, async () => {
+  const db = await startTestPg();
+  const cwd = folder({ '.env': 'IMAGE_PROVIDER=placeholder\n' });
+  const log = join(cwd, 'resolved.jsonl');
+  // A resolve hook that only writes down each import's parent and file: it loads nothing itself and transforms nothing, so no `.tsx`.
+  writeFileSync(
+    join(cwd, 'record-resolve.mjs'),
+    [
+      "import { appendFileSync } from 'node:fs';",
+      "import { registerHooks } from 'node:module';",
+      'registerHooks({',
+      '  resolve(specifier, context, nextResolve) {',
+      '    const found = nextResolve(specifier, context);',
+      "    appendFileSync(process.env.RESOLVE_LOG, JSON.stringify({ parent: context.parentURL ?? null, url: found.url }) + '\\n');",
+      '    return found;',
+      '  },',
+      '});',
+      '',
+    ].join('\n'),
+  );
+  try {
+    const worker = spawnWorker(cwd, { APP_MODE: 'local', DATABASE_URL: db.url, RESOLVE_LOG: log }, stubEntry, ['--import', pathToFileURL(join(cwd, 'record-resolve.mjs')).href]);
+    try {
+      await worker.ready(90_000);
+    } finally {
+      assert.deepEqual(await worker.stop(), { code: 0, signal: null }, worker.output());
+    }
+    const startUp = new Set([pathToFileURL(entry).href, pathToFileURL(join(root, 'src', 'instrumentation.ts')).href]);
+    const modules = pathToFileURL(join(root, 'src', 'modules')).href + '/';
+    const resolved = readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as { parent: string | null; url: string });
+    const reached = new Set(resolved.filter((r) => r.parent !== null && startUp.has(r.parent) && r.url.startsWith(modules)).map((r) => r.url.slice(modules.length)));
+    assert.ok(reached.has('orders/server.ts'), `the worker's start-up did not reach orders through its server.ts: ${[...reached].join(', ')}`);
+    for (const module of SETUP_MODULES.filter((m) => m !== 'orders')) assert.ok(reached.has(`${module}/index.ts`), `${module} was not reached through its index.ts`);
+    assert.deepEqual([...reached].filter((file) => file !== 'orders/server.ts' && !/^[a-z-]+\/index\.ts$/.test(file)), [], 'the worker\'s start-up imported a module\'s internal file');
+    assert.deepEqual(resolved.filter((r) => r.url.endsWith('.tsx')).map((r) => r.url), [], 'the worker resolved a .tsx file');
+    assert.deepEqual(await setupOrder(db.url), [...MODULES, 'jobs'], 'not every setup() ran, in order, before jobs started');
   } finally {
     await db.stop();
     rmSync(cwd, { recursive: true, force: true });
