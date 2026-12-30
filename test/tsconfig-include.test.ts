@@ -24,10 +24,10 @@ function listed(config: string): Promise<string[]> {
     });
 }
 
-/** Every .ts file under tests/, found by listing the folder: no suite name is written here. */
+/** Every .ts and .tsx file under tests/, found by listing the folder: no suite name is written here. */
 function suiteFiles(): string[] {
     return readdirSync(join(root, 'tests'), { recursive: true, encoding: 'utf8' })
-        .filter((f) => f.endsWith('.ts'))
+        .filter((f) => f.endsWith('.ts') || f.endsWith('.tsx'))
         .map((f) => 'tests/' + f.split(sep).join('/'))
         .sort();
 }
