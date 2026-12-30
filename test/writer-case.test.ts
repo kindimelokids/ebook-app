@@ -306,12 +306,15 @@ test('AC1: a case profile without its heading set, and a case book asked for a C
 /** Page-fit's case book (README §AC1, §AC3): a case 1 page; extras after the last case start a new page; key and contents per chapter. */
 const EXTRA_PAGES: Json = { tips: 0.17, worksheet: 0.46, mcqs: 0.47, qna: 0.25, checklist: 0.14 };
 /**
- * The answer key a chapter, by the extras it answers: page-fit's `ac1_key_by_kind.csv` (6 chapters of 4 cases, 2026-12-31), MCQs only
- * 0.431 pages, QnA only 0.698, both 0.86 (`ac1_extras.csv`), each ÷ 6 to the hundredth.
+ * The answer key a chapter, by the extras it answers, as the app prints it (each MCQ's letter, then its explanation, a line of its own;
+ * each QnA's model answer): page-fit's `ac1_key_by_kind.csv` (2026-12-31), at 6 / 25 / 38 chapters of 4 cases, MCQs only 1.154 / 4.862
+ * / 7.38 pages, QnA only 0.698 / 3.003 / 4.578, both 1.598 / 6.695 / 10.156: the smallest hundredth at or above each kind's three
+ * ratios, so the whole pages planned are the key's measured pages at all nine.
  */
-const KEY_PAGES = { mcqsOnly: 0.07, qnaOnly: 0.12, both: 0.14 };
+const KEY_PAGES = { mcqsOnly: 0.2, qnaOnly: 0.13, both: 0.27 };
 const MCQS_ONLY = { ...NO_EXTRAS, mcqs: true };
 const QNA_ONLY = { ...NO_EXTRAS, qna: true };
+const MCQS_AND_QNA = { ...NO_EXTRAS, mcqs: true, qna: true };
 
 /** The pages a planned case book takes, counted here on its own from page-fit's measures, not from the writer's code. */
 const pagesOf = (profile: Profile, outline: Outline): number => {
@@ -349,14 +352,36 @@ for (const n of [24, 50, 300]) {
   }
 }
 
-test('m1 AC2: the answer key is planned by the extras it answers: 300 pages in 38 chapters keep 3 key pages for MCQs only, 5 for QnA only', async () => {
+test('m1 AC2: the answer key is planned by the extras it answers: 300 pages in 38 chapters keep 8 key pages for MCQs only, 5 for QnA only, 11 for both', async () => {
   const cases = async (extras: Json) => {
-    const o = await setup(obedient('en')).writer.outline(specOf(caseProfile('en', 'general', { pagesOrdered: 300, extrasOrdered: extras }), 45));
+    const profile = caseProfile('en', 'general', { pagesOrdered: 300, extrasOrdered: extras });
+    const o = await setup(obedient('en')).writer.outline(specOf(profile, 45));
     assert.equal(o.chapters.length, 38);
+    assert.equal(pagesOf(profile, o), 301, 'N+1 by the test\'s own count');
     return o.chapters.reduce((s, c) => s + c.cases!.length, 0);
   };
-  assert.equal((await cases(MCQS_ONLY)) - (await cases(QNA_ONLY)), 2, 'both take 1 extras page a chapter; their keys, ceil(0.07 × 38) and ceil(0.12 × 38), differ by 2');
+  // Tips alone, like each of these, take 1 extras page a chapter and print no key; the contents take 9 pages in all four books.
+  const noKey = await cases({ ...NO_EXTRAS, tips: true });
+  assert.equal(noKey - (await cases(MCQS_ONLY)), 8, 'ceil(0.20 × 38) key pages for MCQs only (measured 7.38)');
+  assert.equal(noKey - (await cases(QNA_ONLY)), 5, 'ceil(0.13 × 38) key pages for QnA only (measured 4.578)');
+  assert.equal(noKey - (await cases(MCQS_AND_QNA)), 11, 'ceil(0.27 × 38) key pages for both (measured 10.156)');
 });
+
+for (const [name, extras] of [['MCQs only', MCQS_ONLY], ['QnA only', QNA_ONLY], ['MCQs and QnA', MCQS_AND_QNA]] as const) {
+  test(`m1 AC2 (round 1 Medium 2): 300 pages with ${name} in every chapter count from 3 to 38 (K holds it) land on N or N+1, no case page left`, async () => {
+    // A figure 0.01 off changes the key's whole pages at some of these counts (25 chapters: ceil(0.12 × 25) = 3, ceil(0.13 × 25) = 4).
+    for (let chapters = 3; chapters <= 38; chapters++) {
+      const profile = caseProfile('en', 'general', { pagesOrdered: 300, extrasOrdered: extras });
+      const outline = await setup(obedient('en')).writer.outline(specOf(profile, chapters));
+      assert.equal(outline.chapters.length, chapters);
+      const pages = pagesOf(profile, outline);
+      assert.ok(pages === 300 || pages === 301, `${pages} pages planned in ${chapters} chapters`);
+      const oneMore = structuredClone(outline);
+      oneMore.chapters[0].cases!.push({ title: 'one more' });
+      assert.ok(pagesOf(profile, oneMore) > 301 || pages === 301, `${chapters} chapters: a page left that a case could fill within N+1`);
+    }
+  });
+}
 
 test('AC2: all five extras take 2 pages a chapter, one extra 1 page, none 0 pages: the case count moves by the chapters\' extras', async () => {
   const count = async (extras: Json) => {
