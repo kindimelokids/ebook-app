@@ -325,7 +325,7 @@ test('inside a caller\'s db.tx, a pool closed between the state move and the pub
   }
   assert.equal(await stateOf(r, paymentId), 'created');
   assert.deepEqual(await db.query(`select 1 from billing_event_ids where event_id = 'intx-closed-1'`), []);
-  assert.deepEqual(r.enqueued, []);
+  assert.equal(r.enqueued.length, 0);
 
   const again = await r.billing.handleProviderEvent(event());
   assert.equal(again.status, 200);

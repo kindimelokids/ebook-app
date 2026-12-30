@@ -292,7 +292,7 @@ async function queueWithEntriesLeftBehind(name: string, states: string[]): Promi
       `insert into pgboss.job (name, data, state, start_after, started_on, retry_limit, dead_letter) values ($1, '{"k":1}', $2, now() + interval '1 hour', now(), 3, null) returning id`,
       [name, state],
     );
-    ids.set(state, entry.id);
+    ids.set(state, String(entry.id));
   }
   return ids;
 }
