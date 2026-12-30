@@ -7,27 +7,51 @@ type Json = Record<string, any>;
 /** A place's frame, in millimetres (a theme's tokens §Image frames). */
 export type Frame = { widthMm: number; heightMm: number };
 
+/** The place the shared front pages draw a picture in: the front cover's. */
+export type FrontPlace = 'cover';
+
+/**
+ * The styles the shared front pages set: the covers, the title page, the copyright page, the disclaimer page's headings and
+ * paragraphs, and the contents' title; and `runningHead`, from which `render` sizes every page's running-head box, the front
+ * pages' too. The contents' entries are in the styles of the body that makes them.
+ */
+export const FRONT_STYLES = [
+  'coverTitle', 'coverSubtitle', 'coverAuthor',
+  'titlePageTitle', 'titlePageSubtitle', 'titlePageAuthor',
+  'copyright',
+  'sectionHeading', 'body',
+  'contentsTitle',
+  'backCoverTitle', 'backCoverText', 'backCoverAuthor',
+  'runningHead',
+] as const satisfies readonly StyleName[];
+export type FrontStyle = (typeof FRONT_STYLES)[number];
+
 /**
  * One type's theme (feature-05 Q12: one fixed theme per type): its page, colours, spacing and image frames, and its text styles and
- * font files for a script. Every value a page is drawn with comes from here; the front matter holds none of its own.
+ * font files for a script. Every value a page is drawn with comes from here; the front matter holds none of its own. The bare
+ * `Theme` is what the front pages need: the cover's frame and their styles. A type's theme adds its own places `P` and styles `S`,
+ * which no other theme and not this contract carry.
  */
-export type Theme = {
+export type Theme<P extends PlaceRef = never, S extends StyleName = never> = {
   page: Page;
   colours: Record<ColourName, Colour>;
   spacingMm: RenderInput['spacingMm'];
-  frames: Record<PlaceRef, Frame>;
+  frames: Record<FrontPlace | P, Frame>;
   /** Every style, resolved for the script; a script the theme has no faces for throws, naming it. */
-  stylesFor(script: string): Record<StyleName, TextStyle>;
+  stylesFor(script: string): Record<FrontStyle | S, TextStyle>;
   fontsFor(script: string): FontFile[];
 };
 
-/** What a type's template makes its body with: text in the book's language and direction, the template's fixed words, pictures in their frames. */
-export type Kit = {
-  run(text: string, style: StyleName): Run;
+/**
+ * What a type's template makes its body with: text in the book's language and direction, the template's fixed words, pictures in
+ * their frames. `composeBook` gives a body the kit of its theme's places `P` and styles `S`.
+ */
+export type Kit<P extends PlaceRef = PlaceRef, S extends StyleName = StyleName> = {
+  run(text: string, style: S): Run;
   /** A fixed word of the template in the book's language; never another language's (feature-05 AC5). */
-  fixed(key: Key, style: StyleName, params?: Record<string, string | number>): Run;
+  fixed(key: Key, style: S, params?: Record<string, string | number>): Run;
   /** A picture in the theme's frame for its place; an empty frame of that size while its bytes are not given. */
-  image(placeRef: PlaceRef, asset: string): ImageElement;
+  image(placeRef: P, asset: string): ImageElement;
 };
 
 /** A type's body: its parts in book order, between the contents and the back cover, and the entries its contents list. */
@@ -46,22 +70,28 @@ export const px = (mm: number): number => Math.round((mm * 300) / 25.4);
  * the contents list the body's entries and run onto more pages when they need them (A3); the back cover comes last (AC6). The
  * content is taken as valid: `book-model.validate` is what checks it.
  */
-export function composeBook(content: BookContent, format: Format, theme: Theme, pictures: ReadonlyMap<string, Uint8Array>, body: (kit: Kit) => Body): RenderInput {
+export function composeBook<P extends PlaceRef = never, S extends StyleName = never>(
+  content: BookContent,
+  format: Format,
+  theme: Theme<P, S>,
+  pictures: ReadonlyMap<string, Uint8Array>,
+  body: (kit: Kit<FrontPlace | P, FrontStyle | S>) => Body,
+): RenderInput {
   const { code, script, direction: dir } = content.profile.language;
   const lang = OFFERED.find((l) => l === code);
 
-  const run = (text: string, style: StyleName): Run => ({ text, style, lang: code, dir });
-  const fixed = (key: Key, style: StyleName, params: Record<string, string | number> = {}): Run => {
+  const run = (text: string, style: FrontStyle | S): Run => ({ text, style, lang: code, dir });
+  const fixed = (key: Key, style: FrontStyle | S, params: Record<string, string | number> = {}): Run => {
     if (lang === undefined) throw new Error(`no wording for "${key}" in language "${code}"`);
     return run(t(key, lang, params), style);
   };
-  const image = (placeRef: PlaceRef, asset: string): ImageElement => {
+  const image = (placeRef: FrontPlace | P, asset: string): ImageElement => {
     const { widthMm, heightMm } = theme.frames[placeRef];
     return { placeRef, asset, widthMm, heightMm, widthPx: px(widthMm), heightPx: px(heightMm), bytes: pictures.get(asset) ?? null };
   };
 
   const { cover } = content;
-  const subtitle = (style: StyleName) => (cover.subtitle === undefined ? null : run(cover.subtitle, style));
+  const subtitle = (style: FrontStyle) => (cover.subtitle === undefined ? null : run(cover.subtitle, style));
   const { parts, entries } = body({ run, fixed, image });
 
   // The disclaimer page, when the book has one: each wording's heading and paragraphs, as stored, in the book's language (AC8).
@@ -86,7 +116,8 @@ export function composeBook(content: BookContent, format: Format, theme: Theme, 
     language: { code, dir },
     page: structuredClone(theme.page),
     colours: structuredClone(theme.colours),
-    styles: theme.stylesFor(script),
+    // `styles` holds the type's own styles, not every type's: they are all its runs name, and all `render` looks up for it.
+    styles: theme.stylesFor(script) as RenderInput['styles'],
     fonts: theme.fontsFor(script),
     spacingMm: { ...theme.spacingMm, steps: [...theme.spacingMm.steps] },
     parts: [

@@ -1,5 +1,5 @@
-import type { Frame, Theme } from '../front-matter.ts';
-import type { Colour, ColourName, FontFile, Page, PlaceRef, StyleName, TextStyle } from '../types.ts';
+import type { Frame, FrontPlace, FrontStyle, Theme } from '../front-matter.ts';
+import type { Colour, ColourName, FontFile, Page, TextStyle } from '../types.ts';
 
 /**
  * The Course / workbook theme: `design/book-themes/course-workbook/tokens.md`, and for Devanagari
@@ -30,6 +30,18 @@ export const colours: Record<ColourName, Colour> = {
   rule: { rgb: '#7A7A7A', cmyk: [0, 0, 0, 52] },
 };
 
+/** The Course body's own places, besides the front matter's cover: no other type's theme carries them. */
+type CoursePlace = 'chapter-opener' | 'section-figure';
+
+/** The Course body's own styles, besides the front matter's: no other type's theme carries them. */
+type CourseStyle =
+  | 'contentsChapter' | 'contentsSection'
+  | 'chapterNumeral' | 'chapterKicker' | 'chapterTitle' | 'lead'
+  | 'caption' | 'calloutLabel' | 'calloutText' | 'summaryLabel'
+  | 'extrasHeading' | 'question' | 'option' | 'optionLetter' | 'tableText' | 'tableHeader' | 'fieldLabel' | 'checkStatement'
+  | 'answerKeyTitle' | 'answerKeyHeading' | 'answerKey'
+  | 'folio';
+
 export const spacingMm = { steps: [1.5, 3, 4.5, 6, 9, 12, 18], radius: 2, ruleHair: 0.25, rule: 0.5, ruleBar: 1.5, writeLine: 8 } as const;
 
 /** The theme's two font roles, per script. Latin is the course theme's; Devanagari the Indian-language tokens' Hindi row. */
@@ -59,7 +71,7 @@ const LH_SOLID = 1;
 type Spec = { role: 'body' | 'head'; sizePt: number; lineHeight: number; weight?: number; italic?: boolean; colour?: ColourName; reversedOn?: ColourName };
 
 /** Each style as `theme.css` sets it, a line height it does not set being the body's 1.4 it inherits (`style-spec.md` §Parts, sizes from tokens §Type). Text of 24 pt or below is ink; white text only on the covers' accent ground (G8). */
-const specs: Record<StyleName, Spec> = {
+const specs: Record<FrontStyle | CourseStyle, Spec> = {
   coverTitle: { role: 'head', sizePt: 44, lineHeight: LH_TIGHT, weight: HEAVY, colour: 'paper', reversedOn: 'accent' },
   coverSubtitle: { role: 'head', sizePt: 17, lineHeight: LH_TIGHT, colour: 'paper', reversedOn: 'accent' },
   coverAuthor: { role: 'head', sizePt: 17, lineHeight: LH_BODY, weight: BOLD, colour: 'paper', reversedOn: 'accent' },
@@ -105,10 +117,10 @@ function familiesFor(script: string): { body: string[]; head: string[] } {
 }
 
 /** Every style, resolved for the script; Devanagari has no italic, so its captions are upright (indian-languages tokens, `.cap`). */
-export function stylesFor(script: string): Record<StyleName, TextStyle> {
+export function stylesFor(script: string): Record<FrontStyle | CourseStyle, TextStyle> {
   const roles = familiesFor(script);
-  const styles = {} as Record<StyleName, TextStyle>;
-  for (const [name, spec] of Object.entries(specs) as [StyleName, Spec][]) {
+  const styles = {} as Record<FrontStyle | CourseStyle, TextStyle>;
+  for (const [name, spec] of Object.entries(specs) as [FrontStyle | CourseStyle, Spec][]) {
     styles[name] = {
       family: [...roles[spec.role]],
       sizePt: spec.sizePt,
@@ -129,11 +141,11 @@ export function fontsFor(script: string): FontFile[] {
 }
 
 /** Each image place's frame (tokens.md §Image frames). */
-export const frames: Record<PlaceRef, Frame> = {
+export const frames: Record<FrontPlace | CoursePlace, Frame> = {
   'cover': { widthMm: 160, heightMm: 120 },
   'chapter-opener': { widthMm: 175, heightMm: 105 },
   'section-figure': { widthMm: 118, heightMm: 56 },
 };
 
 /** The Course / workbook theme as the front matter and the Course template take it. */
-export const course: Theme = { page, colours, spacingMm, frames, stylesFor, fontsFor };
+export const course: Theme<CoursePlace, CourseStyle> = { page, colours, spacingMm, frames, stylesFor, fontsFor };
