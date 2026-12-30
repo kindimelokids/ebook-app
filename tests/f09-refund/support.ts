@@ -175,6 +175,10 @@ export const OWN_FAULTS: Answer[] = [
   err('Partial refund is currently not supported for this payment method.'),
   err('Different request with the same idempotency key has already been processed.', 409),
   err('no Route matched with those values', 404),
+  // provider-calls' "either idempotency-key format 400", word for word from create-normal.md §Additional errors for the
+  // idempotent flow (https://razorpay.com/docs/api/refunds/create-normal.md, read 2026-12-30; round 1 Low 12).
+  err('The idempotency key must be at least 10 characters long.'),
+  err('The idempotency key must only contain alphanumeric characters, underscores, and hyphens'),
 ];
 
 /** A fault in the owner's account or keys: `owner-fix`, alerted at once. */
@@ -208,8 +212,10 @@ export type World = {
   schedules: Schedule[];
   /** Every `messaging.send` billing made, `[address, lang, kind, params, options]`. */
   sends: any[][];
-  /** Runs once at the next provider call, inside it (after the fake records it, before it answers). */
+  /** Runs once at the next provider call whose `what` matches, inside it (after the fake records it, before it answers). */
   atNextCall: (what: RegExp, fn: () => Promise<void>) => void;
+  /** Drops every hook `atNextCall` armed and that has not run, so none fires in a later test. */
+  disarmAll: () => void;
   stop: () => Promise<void>;
 };
 
@@ -276,6 +282,7 @@ export async function buildWorld(o: WorldOptions = {}): Promise<World> {
   return {
     clock, pgUrl: pgDb.url, billing, fake, catalog, jobs: real, calls, enqueued, schedules, sends,
     atNextCall: (what, fn) => void armed.push({ what, fn }),
+    disarmAll: () => void armed.splice(0),
     stop: async () => { await real.stop(); },
   };
 }
@@ -426,12 +433,23 @@ export function alertsFor(w: World, paymentId: string): Alert[] {
     assert.equal(lang, 'en', 'an owner alert is in English');
     assert.equal(kind, 'owner-alert', 'an owner alert is of kind owner-alert');
     for (const k of ['reason', 'paymentId', 'providerPaymentId', 'rowState']) assert.ok(k in params, `an owner alert carries ${k}: ${JSON.stringify(params)}`);
+    if (params.reason === REASONS.closeNoteFound) assert.ok(typeof params.closedAt === 'string' && params.closedAt, `a close-note-found alert carries closedAt, the note's close time (VERIFY.md §Output contract): ${JSON.stringify(params)}`);
     const key = options?.key;
     assert.ok(typeof key === 'string' && key.startsWith(`alert:rf-${paymentId}-`) && key.endsWith(`:${params.reason}`), `a refund alert's key is alert:<provider key>:<reason>, got ${JSON.stringify(key)}`);
     if (!byKey.has(key)) byKey.set(key, { key, reason: params.reason, rowState: params.rowState, params });
   }
   return [...byKey.values()];
 }
+
+/**
+ * The name the fake passes to `onCall` for each refund-surface op (VERIFY.md §Settled interfaces): the payment read, a
+ * refund create and the notes write, the same names as `script`'s ops. Any other call it makes (the list of a
+ * payment's refunds, say) runs `onCall` too, under a name of p6-f09-03's choosing.
+ */
+export const ON_CALL = { read: 'read', refund: 'refund', notes: 'notes' } as const;
+
+/** How many provider calls named `what` the fake reported through `onCall` since `w.calls[from]`. */
+export const onCallsSince = (w: World, from: number, what: string): number => w.calls.slice(from).filter((c) => c.what === what).length;
 
 /** The ids of payments enqueued on `billing.refunds` with a key of the given trigger (`decided`, `sweep`, `day`, `cap`, `close`). */
 export function enqueuedKeys(w: World, trigger: string, suffix?: string): string[] {
@@ -464,6 +482,18 @@ export async function daily(w: World, at = w.clock.now()): Promise<string> {
   return slot;
 }
 
+/** Moves the clock to a day whose date minus 14 days is the 28th or earlier, so an age mark can be placed near it. */
+export function safeDay(w: World): void {
+  while (new Date(w.clock.now() - 14 * DAY).getUTCDate() > 28) w.clock.advance(DAY);
+}
+
+/** A captured payment whose provider created_at puts its age mark at `mark`. */
+export async function agedAt(w: World, mark: number): Promise<Paid> {
+  const p = await captured(w);
+  setProviderPayment(w, p.paymentId, { createdAt: createdAtForMark(mark) });
+  return p;
+}
+
 /** Arms a fault: writes to `table` matching `when` raise until the returned function removes it. */
 export async function failWrites(table: string, when = 'true', events = 'update'): Promise<() => Promise<void>> {
   const id = `f09fault_${Date.now().toString(36)}_${(n++).toString(36)}`;
@@ -485,7 +515,8 @@ export const PAYMENT_FOR_ROW: Record<string, string> = {
 // The owner's call and the alert reasons, as VERIFY.md §Settled interfaces fixes them
 
 /**
- * Why `resolveRefund` refuses, the whole list: `not-found` (no such payment, or it has no refund row); `state` (the row
+ * Why `resolveRefund` refuses, the whole list, checked in this order (the first that applies is the answer; round 2
+ * Low 3): `not-found` (no such payment, or it has no refund row); `state` (the row
  * is not `stopped` or `owner-fix`, so neither call is taken); `in-flight` (a refund entry of this row is past its read
  * and its answer not yet recorded, so a close now could be followed by a refund).
  */
@@ -503,6 +534,15 @@ export async function expectRefused(call: () => Promise<unknown>, allowed: reado
   assert.ok(REFUSALS.includes(answer.refused), `${what}: refusal reason ${JSON.stringify(answer.refused)} is not one of ${REFUSALS.join(', ')}`);
   assert.ok(allowed.includes(answer.refused), `${what}: refused for ${answer.refused}, expected ${allowed.join(' or ')}`);
   return answer.refused;
+}
+
+/**
+ * The owner's last call on a row, as `billing.payment(id).refund.ownerCall` reads it (VERIFY.md §Settled interfaces;
+ * p6-f09-05 AC2/AC3 "with the owner's id"): `{ownerId, call: 'reissue' | 'close', at}`, absent until the owner calls.
+ */
+export async function ownerCallOf(w: World, paymentId: string): Promise<any> {
+  const p = await w.billing.payment(paymentId);
+  return p?.refund?.ownerCall;
 }
 
 /** A success resolves to `{state: <the row's new state>, ...}` with no `refused` key. */

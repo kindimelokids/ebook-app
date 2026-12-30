@@ -10,10 +10,23 @@ after(() => shutdown([world.peek()]));
 /** Nothing of a refund for this payment anywhere: no row, no entry, no key, no provider call. */
 async function assertNothingFor(w: any, paymentId: string, what: string): Promise<void> {
   await needTable('billing_refunds');
+  if (paymentId === '') return assertNothingForEmpty(w, what);
   assert.equal((await db.query(`select count(*)::int as n from billing_refunds r where to_jsonb(r)::text like $1`, [`%${paymentId}%`]))[0].n, 0, `${what}: a billing_refunds row exists`);
   assert.equal((await db.query(`select count(*)::int as n from pgboss.job where name = 'billing.refunds' and data::text like $1`, [`%${paymentId}%`]))[0].n, 0, `${what}: an entry on billing.refunds names the payment`);
   assert.equal((await db.query(`select count(*)::int as n from jobs_keys where key like $1`, [`rf-${paymentId}-%`]))[0].n, 0, `${what}: a key rf-${paymentId}-… was taken`);
   assert.equal(refundCalls(w, paymentId).length, 0, `${what}: a refund was sent to the provider`);
+}
+
+const countRows = async () => (await db.query(`select count(*)::int as n from billing_refunds`))[0].n as number;
+let rowsBeforeEmpty = -1;
+
+/** The empty id matches every row by `like`, so it is checked by what it would add: a row, an `rf--…` key, a call. */
+async function assertNothingForEmpty(w: any, what: string): Promise<void> {
+  assert.equal(await countRows(), rowsBeforeEmpty, `${what}: refund('') added a billing_refunds row`);
+  assert.equal((await db.query(`select count(*)::int as n from jobs_keys where key like 'rf--%'`))[0].n, 0, `${what}: a key rf--… was taken for the empty id`);
+  assert.equal(w.enqueued.filter((e: any) => e.key?.startsWith('rf--')).length, 0, `${what}: an entry was enqueued for the empty id`);
+  // `refundCalls('')` may read as "every payment's", so the calls are filtered by their own paymentId
+  assert.equal(refundCalls(w, '').filter((c: any) => c.paymentId === '').length, 0, `${what}: a refund was sent for the empty id`);
 }
 
 test('p6-f09-03 AC2: from captured, unclaimed or delivered, refund() in the caller\'s db.tx answers decided: refund-owed, a row owed at attempt 1 of the whole amount, an entry rf-<id>-1:decided', async () => {
@@ -90,10 +103,12 @@ test('p6-f09-03 AC2: refund() of a payment never captured answers not-captured a
     assert.equal((await w.billing.payment(id)).state, before, `${what}: the payment moved`);
     await assertNothingFor(w, id, what);
   }
-  for (const id of ['pay_nobody_issued', 'पे_१२३', 'x'.repeat(10_000)]) {
+  await needTable('billing_refunds');
+  for (const id of ['pay_nobody_issued', '', 'पे_१२३', 'x'.repeat(10_000)]) {
+    if (id === '') rowsBeforeEmpty = await countRows();
     const r = await db.tx(() => refund(id)).catch((e: Error) => `threw: ${e.message}`);
     assert.notEqual(r, 'decided', `refund(${JSON.stringify(id.slice(0, 20))}) decided a refund of a payment that does not exist`);
-    await assertNothingFor(w, id, `unknown id ${id.slice(0, 20)}`);
+    await assertNothingFor(w, id, `unknown id ${JSON.stringify(id.slice(0, 20))}`);
   }
 });
 

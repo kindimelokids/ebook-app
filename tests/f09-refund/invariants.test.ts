@@ -3,17 +3,32 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  MIN, PAYMENT_FOR_ROW, TEXT, api, captured, daily, db, decide, drainFor, err, failWrites, keyOf, lazyWorld, needTable, openProbe, ourRefund,
-  prng, providerRefunds, refundCalls, refunding, rowBecomes, script, seen, settle, shutdown, sleep, sweep, type Answer, type World, eventId,
+  MIN, ON_CALL, PAYMENT_FOR_ROW, REASONS, TEXT, alertsFor, api, captured, daily, db, decide, drainFor, err, failWrites, keyOf, lazyWorld, needTable,
+  onCallsSince, openProbe, ourRefund, prng, providerRefunds, refundCalls, refunding, rowBecomes, script, seen, settle, shutdown, sleep, sweep,
+  type Answer, type World, eventId,
 } from './support.ts';
 
 const world = lazyWorld();
 after(() => shutdown([world.peek()]));
 
 const RF = /^rf-(.+)-([1-9]\d*)$/;
+const REASON_IDS: readonly string[] = Object.values(REASONS);
 
-/** The invariants every payment with a refund keeps, whatever happened to it. */
-async function assertInvariants(w: World, ids: string[], where: string): Promise<void> {
+/**
+ * What the provider showed at one moment: per payment, how many refund calls had reached it and which receipts it held
+ * as `failed`. A call made after the snapshot that carries one of those receipts resent a failed key (invariant 3),
+ * whatever the fake answered it ("Duplicate receipt found" leaves no live refund to catch; round 1 Low 9).
+ */
+type Snapshot = Map<string, { calls: number; failed: Set<string> }>;
+function snapshot(w: World, ids: string[]): Snapshot {
+  return new Map(ids.map((id) => [id, {
+    calls: refundCalls(w, id).length,
+    failed: new Set(providerRefunds(w, id).filter((r: any) => r.status === 'failed').map((r: any) => r.receipt as string)),
+  }]));
+}
+
+/** The invariants every payment with a refund keeps, whatever happened to it; no owner's call is made in this file. */
+async function assertInvariants(w: World, ids: string[], where: string, snapshots: Snapshot[] = []): Promise<void> {
   const bad: string[] = [];
   for (const id of ids) {
     const s = await seen(w, id);
@@ -29,16 +44,29 @@ async function assertInvariants(w: World, ids: string[], where: string): Promise
       if (n < lastN) bad.push(`${id}: attempt ${n} sent after attempt ${lastN}`);
       lastN = Math.max(lastN, n);
     }
-    // a failed receipt is never sent again
+    // a failed receipt is never sent again: not as a live refund, and not as any call made once it had failed
     const failed = new Set(at.filter((r: any) => r.status === 'failed').map((r: any) => r.receipt));
     const live = at.filter((r: any) => r.status !== 'failed');
     for (const r of live) if (failed.has(r.receipt)) bad.push(`${id}: ${r.receipt} failed and was used again`);
+    for (const [i, snap] of snapshots.entries()) {
+      const then = snap.get(id);
+      if (!then) continue;
+      for (const c of calls.slice(then.calls)) if (then.failed.has(c.receipt)) bad.push(`${id}: ${c.receipt} had failed at snapshot ${i} and was sent again after it`);
+    }
     // refunded at most once
     if (live.length > 1) bad.push(`${id}: ${live.length} live refunds at the provider: ${JSON.stringify(live)}`);
     // the payment follows its row; refunded only when the provider shows a refund processed
     if (s.rowState && PAYMENT_FOR_ROW[s.rowState] !== s.state) bad.push(`${id}: payment ${s.state} with row ${s.rowState}`);
     if (s.state === 'refunded' && !at.some((r: any) => r.status === 'processed')) bad.push(`${id}: refunded with no processed refund at the provider`);
     if (s.state === 'refunded-by-owner' && live.length) bad.push(`${id}: refunded by the owner and through Razorpay`);
+    // one alert per situation: each reason at most once, counted by reason, so a key that changes with each attempt
+    // does not hide a repeat (invariant 7; round 1 Medium 3)
+    const reasons = new Map<string, number>();
+    for (const a of alertsFor(w, id)) {
+      if (!REASON_IDS.includes(a.reason)) bad.push(`${id}: alert reason ${JSON.stringify(a.reason)} is not one of ${REASON_IDS.join(', ')}`);
+      reasons.set(a.reason, (reasons.get(a.reason) ?? 0) + 1);
+    }
+    for (const [r, n] of reasons) if (n > 1) bad.push(`${id}: ${n} alerts with reason ${r}, one per situation expected`);
   }
   const inTx = w.calls.filter((c) => c.inTx);
   if (inTx.length) bad.push(`${inTx.length} provider calls ran inside a db.tx: ${JSON.stringify(inTx.slice(0, 3))}`);
@@ -52,19 +80,29 @@ test('p6-f09-03 invariant (AC2): no provider call runs while a db.tx is open, by
   try {
     const p = await captured(w);
     script(w, 'refund', p.paymentId, [{ status: 'pending' }]);
-    // Only this refund is in flight: an idle-in-transaction session at a provider call is the caller's own.
-    w.atNextCall(/./, async () => {
+    // Only this refund is in flight: an idle-in-transaction session at a provider call is the caller's own. Probed at
+    // the entry's first call and at its refund call.
+    const probeAt = (where: string) => async () => {
       const rows = await probe.query(`select count(*)::int as n from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and state like 'idle in transaction%'`);
-      if (rows[0].n) open.push(`${rows[0].n} open transactions at the first call`);
-    });
+      if (rows[0].n) open.push(`${rows[0].n} open transactions at ${where}`);
+    };
+    w.atNextCall(/./, probeAt('the first call'));
+    w.atNextCall(/^refund$/, probeAt('the refund call'));
+    const from = w.calls.length; // the capture's createOrder is before it
     assert.equal(await decide(w, p.paymentId), 'decided');
     await rowBecomes(w, p.paymentId, 'pending');
     await settle(w, ourRefund(w, p.paymentId, 'pending').refundId, 'processed');
     await rowBecomes(w, p.paymentId, 'processed');
-    assert.ok(w.calls.length > 0, 'no provider call was made at all');
+    // The inTx check sees only the calls the fake reports: each refund-surface op must run onCall under its name
+    // (VERIFY.md §Settled interfaces; round 1 Medium 8). The fake's own log counts the refund calls.
+    const sent = refundCalls(w, p.paymentId).length;
+    assert.ok(sent >= 1, 'the decided refund was never sent');
+    assert.equal(onCallsSince(w, from, ON_CALL.refund), sent, `the fake reported ${onCallsSince(w, from, ON_CALL.refund)} onCall('refund') for ${sent} refund calls in its log: a refund call it does not report escapes the db.tx check (VERIFY.md §Settled interfaces; the fake's refunds are p6-f09-03's)`);
+    assert.ok(onCallsSince(w, from, ON_CALL.read) >= 1, `the entry's payment read reported no onCall('read'): calls ${JSON.stringify(w.calls.slice(from).map((c) => c.what))} (VERIFY.md §Settled interfaces; p6-f09-03)`);
     assert.deepEqual(open, []);
     await assertInvariants(w, [p.paymentId], 'one refund, start to end');
   } finally {
+    w.disarmAll();
     await probe.close();
   }
 });
@@ -140,16 +178,20 @@ test('p6-f09-03 invariant (AC2): a crash after the provider call, before its rec
   const p = await captured(w);
   script(w, 'refund', p.paymentId, [{ status: 'pending' }]);
   let unfault: (() => Promise<void>) | null = null;
-  // At the entry's first call, every write to billing_refunds starts failing: the refund is made, its record is not.
-  w.atNextCall(/./, async () => { unfault = await failWrites('billing_refunds', 'true', 'update'); });
+  // Inside the entry's refund call, every write to billing_refunds starts failing: the refund is made, its record is
+  // not. Armed at the refund call, not the read, so a write between the read and the call (a claim, a raised attempt)
+  // is free to land (round 1 Medium 7; VERIFY.md §Fixtures).
+  w.atNextCall(new RegExp(`^${ON_CALL.refund}$`), async () => { unfault = await failWrites('billing_refunds', 'true', 'update'); });
   assert.equal(await decide(w, p.paymentId), 'decided');
   try {
     await (async () => {
       for (let i = 0; i < 100 && refundCalls(w, p.paymentId).length === 0; i++) await sleep(100);
     })();
     assert.equal(refundCalls(w, p.paymentId).length >= 1, true, 'the entry made no refund call');
+    assert.ok(unfault, 'the fake\'s refund call reported no onCall(\'refund\'), so the fault was never armed (VERIFY.md §Settled interfaces; p6-f09-03)');
     await sleep(1500); // the record fails at least once
   } finally {
+    w.disarmAll();
     await (unfault as null | (() => Promise<void>))?.();
   }
   w.clock.advance(10 * MIN);
@@ -178,7 +220,9 @@ test('p6-f09-04 invariant (AC2; sweeps, daily jobs, nudges and stop answers): fo
       assert.equal(await decide(w, p.paymentId), 'decided', `seed ${seed}`);
       ids.push(p.paymentId);
     }
+    const snaps: Snapshot[] = [];
     for (let step = 0; step < 6; step++) {
+      snaps.push(snapshot(w, ids));
       const r = rnd();
       w.clock.advance(10 * MIN);
       if (r < 0.4) await sweep(w);
@@ -192,6 +236,6 @@ test('p6-f09-04 invariant (AC2; sweeps, daily jobs, nudges and stop answers): fo
       await sleep(300);
     }
     await drainFor(w, ids, 1500, 60_000).catch(() => {});
-    await assertInvariants(w, ids, `seed ${seed} (replay with this seed)`);
+    await assertInvariants(w, ids, `seed ${seed} (replay with this seed)`, snaps);
   }
 });
