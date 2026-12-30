@@ -1,7 +1,8 @@
 // p6-languages-catalogue-per-feature (ADR 0011 Decision 1): the words live in one catalogue folder per feature, merged in one place.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { t } from '../src/modules/languages/index.ts';
@@ -30,11 +31,32 @@ function twice(byFolder: [string, Words][], lang: string): string[] {
   return found;
 }
 
+/** The catalogue's folders, its own files, and each folder's files, sorted; names starting with `.` (a Finder `.DS_Store`, git-ignored) left out. */
+function shape(root: string): { folders: string[]; files: string[]; inside: Record<string, string[]> } {
+  const shown = (names: string[]) => names.filter((n) => !n.startsWith('.')).sort();
+  const entries = readdirSync(root, { withFileTypes: true });
+  const folders = shown(entries.filter((e) => e.isDirectory()).map((e) => e.name));
+  const files = shown(entries.filter((e) => !e.isDirectory()).map((e) => e.name));
+  return { folders, files, inside: Object.fromEntries(folders.map((f) => [f, shown(readdirSync(join(root, f)))])) };
+}
+
 test('the catalogue is one folder per feature, f01 to f12, and core, each with en.ts and hi.ts, and the merge', () => {
-  const entries = readdirSync(dir, { withFileTypes: true });
-  assert.deepEqual(entries.filter((e) => e.isDirectory()).map((e) => e.name).sort(), [...FOLDERS].sort());
-  assert.deepEqual(entries.filter((e) => !e.isDirectory()).map((e) => e.name), ['index.ts']);
-  for (const folder of FOLDERS) assert.deepEqual(readdirSync(join(dir, folder)).sort(), ['en.ts', 'hi.ts'], folder);
+  const { folders, files, inside } = shape(dir);
+  assert.deepEqual(folders, [...FOLDERS].sort());
+  assert.deepEqual(files, ['index.ts']);
+  for (const folder of FOLDERS) assert.deepEqual(inside[folder], ['en.ts', 'hi.ts'], folder);
+});
+
+test('a .DS_Store beside index.ts or in a folder does not change the catalogue\'s shape', () => {
+  const root = mkdtempSync(join(tmpdir(), 'languages-catalogue-'));
+  try {
+    for (const name of ['index.ts', '.DS_Store']) writeFileSync(join(root, name), '');
+    mkdirSync(join(root, 'core'));
+    for (const name of ['en.ts', 'hi.ts', '.DS_Store']) writeFileSync(join(root, 'core', name), '');
+    assert.deepEqual(shape(root), { folders: ['core'], files: ['index.ts'], inside: { core: ['en.ts', 'hi.ts'] } });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('no key is defined in two folders, in either language', async () => {
