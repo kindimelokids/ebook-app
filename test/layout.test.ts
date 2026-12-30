@@ -336,17 +336,17 @@ test('AC1 (round 1 H2): every extra keeps all it holds: tips with their headings
   partsOf(input, 'chapter').forEach((chapter, i) => {
     const x = content.body.chapters[i].extras;
     assert.deepEqual(plain(chapter.extras), [
-      { kind: 'tips', heading: 'Tips', tips: x.tips.map((tip: Json) => ({ heading: tip.heading ?? null, text: tip.text })) },
+      { id: `chapter-${i + 1}-extras-tips`, kind: 'tips', heading: 'Tips', tips: x.tips.map((tip: Json) => ({ heading: tip.heading ?? null, text: tip.text })) },
       {
-        kind: 'worksheet', heading: 'Worksheet', title: x.worksheet.title ?? null, instructions: x.worksheet.instructions ?? null,
+        id: `chapter-${i + 1}-extras-worksheet`, kind: 'worksheet', heading: 'Worksheet', title: x.worksheet.title ?? null, instructions: x.worksheet.instructions ?? null,
         items: x.worksheet.items.map((item: Json) => (item.kind === 'table' ? { blankRows: 0, ...item } : item)),
       },
       {
-        kind: 'mcqs', heading: 'Quiz: choose one answer',
+        id: `chapter-${i + 1}-extras-mcqs`, kind: 'mcqs', heading: 'Quiz: choose one answer',
         questions: x.mcqs.map((m: Json, q: number) => ({ number: q + 1, question: m.question, options: m.options.map((o: string, k: number) => ({ label: 'ABCD'[k], text: o })) })),
       },
-      { kind: 'qna', heading: 'Questions and answers', questions: x.qna.map((q: Json, k: number) => ({ number: k + 1, question: q.question })) },
-      { kind: 'checklist', heading: 'How much did you learn?', columns: ['I can ...', 'Yes', 'Partly', 'Not yet'], statements: x.checklist },
+      { id: `chapter-${i + 1}-extras-qna`, kind: 'qna', heading: 'Questions and answers', questions: x.qna.map((q: Json, k: number) => ({ number: k + 1, question: q.question })) },
+      { id: `chapter-${i + 1}-extras-checklist`, kind: 'checklist', heading: 'How much did you learn?', columns: ['I can ...', 'Yes', 'Partly', 'Not yet'], statements: x.checklist },
     ]);
   });
   const first = (partsOf(input, 'chapter')[0].extras as Json[]);
