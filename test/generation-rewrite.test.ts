@@ -152,7 +152,7 @@ async function world(o: Options = {}) {
   const started: { jobId: string; bookId: string } = { jobId: '', bookId: '' };
   const startJob = async () => {
     const ids = await tx(async () => {
-      const profile = { ...profileOf('en'), pagesOrdered: 24 };
+      const profile = { ...profileOf('en'), pagesOrdered: 24 } as Parameters<typeof library.createBook>[1];
       const bookId = await library.createBook('user-1', profile);
       const spec = { owner: 'orders', ownerRef: 'order-1', userId: 'user-1', bookId, profile, imageCount: 3, chapterCap: 7, presetId: null, author: 'Asha Rao' };
       return { jobId: await gen.start(spec as generation.JobSpec, POLICY), bookId };
