@@ -638,3 +638,61 @@ test('AC2: a formula with English prose in its brackets is not a formula: =SAY(.
   await refusedTitle('एक्सेल =SAY(Excel made easy for all the beginners and the experts)');
   await acceptedTitle('प्रश्नपत्र =Average(Sheet2!Alpha:Gamma, Rangeofvalues)');
 });
+
+// ---- f1-all-caps-english round 1: only code is left out of the count; ALL-CAPS English is counted wherever it stands
+
+/** A Hindi chapter whose title alone is `title`: the chapter's title is a group of one text, judged alone. */
+const chapterTitled = async (title: string) => {
+  const chapter = chapterAnswer('hi', 0);
+  chapter.title = title;
+  const t = setup((request, n) => (n === 0 ? chapter : chapterAnswer('hi', 0)));
+  await t.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
+  return t;
+};
+
+const refusedChapterTitle = async (title: string) => {
+  const t = await chapterTitled(title);
+  assert.equal(t.calls.length, 2, `${title} is refused`);
+  assert.match(t.calls[1].prompt, /the title is not in Hindi/);
+};
+
+const acceptedChapterTitle = async (title: string) => assert.equal((await chapterTitled(title)).calls.length, 1, `${title} is accepted`);
+
+const mostlyEnglish = [
+  'अध्याय 1: GETTING STARTED',
+  'अध्याय 2: FORMULAS',
+  'अध्याय 3: CHARTS',
+  'एक्सेल: A TO Z GUIDE',
+  'एक्सेल STEP-BY-STEP GUIDE',
+  'एक्सेल: TIPS, TRICKS, SHORTCUTS, FORMULAS',
+  'एक्सेल: GUIDE: FOR: BEGINNERS',
+  'एक्सेल MADE EASY',
+];
+
+test('AC2: Hindi with short runs of ALL-CAPS English is refused, whatever breaks the run: a digit, a colon, a comma, a hyphen, a one-letter word', async () => {
+  for (const title of mostlyEnglish) {
+    await refusedTitle(title);
+    await refusedChapterTitle(title);
+  }
+});
+
+test('AC2: chapter titles numbered in Hindi with ALL-CAPS English names are refused as a group', async () => {
+  const t = setup((request, n) => (n === 0 ? hindiOutline({ chapters: mostlyEnglish.slice(0, 3) }) : outlineAnswer('hi', 3)));
+  await t.writer.outline(specOf('hi'));
+  assert.equal(t.calls.length, 2);
+  assert.match(t.calls[1].prompt, /the chapter titles is not in Hindi/);
+});
+
+test('AC1: a function name beside quoted Hindi is still left out: the quoted Hindi is what counts', async () => {
+  for (const title of ['VLOOKUP: “खोजो और लाओ”', 'IFERROR “गलतियों को संभालना”', '“जोड़ का जादू” SUM']) {
+    await acceptedChapterTitle(title);
+    await acceptedTitle(title);
+  }
+});
+
+test('AC1: function names and keys in a row are code, not English: real Excel titles are accepted', async () => {
+  for (const title of ['IF AND OR फ़ंक्शन', 'SUM AVERAGE COUNT MAX MIN: पाँच ज़रूरी फ़ंक्शन', 'ऐरे फ़ॉर्मूला CTRL SHIFT ENTER से', 'तारीख़ बदलें: =TEXT(A2,"dd mmm yyyy")']) {
+    await acceptedChapterTitle(title);
+    await acceptedTitle(title);
+  }
+});
