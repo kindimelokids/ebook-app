@@ -824,3 +824,117 @@ test('AC2: MCQs in Hindi whose options are bare function names are accepted: a c
   await t.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
   assert.equal(t.calls.length, 1, 'the MCQs are accepted in 1 call');
 });
+
+// ---- p6-f03-01-write-course-book.m1-gathered.f2-code-in-extras: program code in an extra is code, not English
+
+const pythonWorksheet = {
+  title: 'पायथन अभ्यास',
+  instructions: 'हर कोड का आउटपुट लिखें।',
+  items: [
+    { kind: 'write', label: 'print("नमस्ते" * 2)' },
+    { kind: 'write', label: 'for i in range(3): print(i)' },
+    { kind: 'write', label: 'x = 5; print(x + 2)' },
+    { kind: 'write', label: 'print(len("पायथन"))' },
+    { kind: 'table', columns: ['कोड', 'आउटपुट'], rows: [['print(10 // 3)', ''], ['print(type(3.5))', '']] },
+  ],
+};
+
+const pythonMcqs = [
+  { question: 'तीन संख्याओं की सूची कैसे बनाते हैं?', options: ['my_list = [1, 2, 3]', 'my_list = (1, 2, 3)', 'my_list = {1, 2, 3}', 'my_list = "1, 2, 3"'], answer: 0 },
+  { question: 'सूची की लंबाई कौन सा फ़ंक्शन बताता है?', options: ['len()', 'size()', 'count()', 'length()'], answer: 0 },
+  { question: 'type(3.5) का आउटपुट क्या है?', options: ["<class 'float'>", "<class 'int'>", "<class 'str'>", "<class 'list'>"], answer: 0 },
+  { question: 'bool(0) का मान क्या है?', options: ['True', 'False', 'None', '0'], answer: 1 },
+  { question: 'यह लूप कितनी बार चलेगा: for item in items: print(item), जब सूची में तीन चीज़ें हों?', options: ['1', '2', '3', '4'], answer: 2 },
+];
+
+const jsWorksheet = {
+  title: 'जावास्क्रिप्ट अभ्यास',
+  instructions: 'हर पंक्ति का आउटपुट लिखें।',
+  items: [
+    { kind: 'write', label: 'console.log("नमस्ते".length)' },
+    { kind: 'write', label: 'let x = 5; console.log(x * 2);' },
+    { kind: 'write', label: 'const nums = [1, 2, 3]; nums.push(4);' },
+    { kind: 'write', label: 'for (let i = 0; i < 3; i++) { console.log(i); }' },
+    { kind: 'choose', label: 'typeof 42 का मान क्या है?', options: ['"number"', '"string"', '"object"', 'undefined'] },
+  ],
+};
+
+const jsMcqs = [
+  { question: 'ऐसा चर कैसे बनाते हैं जो बदले नहीं?', options: ['const x = 5;', 'let x = 5;', 'var x = 5;', 'x := 5'], answer: 0 },
+  { question: 'typeof null का आउटपुट क्या है?', options: ['"object"', '"null"', '"undefined"', '"number"'], answer: 0 },
+  { question: 'सख़्त बराबरी कौन सा ऑपरेटर जाँचता है?', options: ['x === 5', 'x == 5', 'x = 5', 'x => 5'], answer: 0 },
+  { question: 'सूची के अंत में मान कैसे जोड़ते हैं?', options: ['nums.push(4)', 'nums.pop()', 'nums.shift()', 'nums.add(4)'], answer: 0 },
+  { question: 'Boolean("") का मान क्या है?', options: ['true', 'false', 'null', 'undefined'], answer: 1 },
+];
+
+/** A Hindi chapter whose worksheet and MCQs are the ones given. */
+const withExtras = (worksheet: unknown, mcqs: unknown): Record<string, any> => {
+  const chapter = chapterAnswer('hi', 0);
+  chapter.extras.worksheet = worksheet;
+  chapter.extras.mcqs = mcqs;
+  return chapter;
+};
+
+const chapterCalls = async (chapter: Record<string, any>) => {
+  const t = setup((request, n) => (n === 0 ? chapter : chapterAnswer('hi', 0)));
+  await t.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
+  return t.calls;
+};
+
+test('AC1: a Hindi Python worksheet and Python MCQs, whose items and options are code, are accepted in 1 call', async () => {
+  const calls = await chapterCalls(withExtras(pythonWorksheet, pythonMcqs));
+  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
+});
+
+test('AC2: a Hindi JavaScript worksheet and JavaScript MCQs, whose items and options are code, are accepted in 1 call', async () => {
+  const calls = await chapterCalls(withExtras(jsWorksheet, jsMcqs));
+  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
+});
+
+test('AC1: code beside Hindi in one text is left out too: a Hindi question around a Python line is judged by its Hindi', async () => {
+  const worksheet = {
+    title: 'पायथन अभ्यास',
+    instructions: 'कोड पढ़ें और लिखें।',
+    items: [
+      { kind: 'write', label: 'आउटपुट लिखें: for item in items: print(item)' },
+      { kind: 'write', label: 'आउटपुट लिखें: total = sum(numbers); print(total)' },
+      { kind: 'write', label: 'आउटपुट लिखें: name = input("नाम?"); print(name.upper())' },
+    ],
+  };
+  const calls = await chapterCalls(withExtras(worksheet, chapterAnswer('hi', 0).extras.mcqs));
+  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
+});
+
+test('AC2: a plainly English worksheet and English MCQs for a Hindi book are still refused, naming each', async () => {
+  const english = chapterAnswer('en', 0);
+  const w = await chapterCalls(withExtras(english.extras.worksheet, chapterAnswer('hi', 0).extras.mcqs));
+  assert.equal(w.length, 2);
+  assert.match(w[1].prompt, /the extras\.worksheet is not in Hindi/);
+  const m = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, english.extras.mcqs));
+  assert.equal(m.length, 2);
+  assert.match(m[1].prompt, /the extras\.mcqs is not in Hindi/);
+});
+
+test('AC2: English sentences laid out to look like code are still refused, in a worksheet and in MCQs', async () => {
+  const worksheet = {
+    title: 'अभ्यास',
+    instructions: 'लिखें।',
+    items: [
+      { kind: 'write', label: 'answer = Write the output of this program in your own words' },
+      { kind: 'write', label: 'print("Explain what this loop does and why it stops")' },
+      { kind: 'write', label: 'explain(the difference between a list and a tuple)' },
+      { kind: 'write', label: 'step_one: Read the question carefully before you start writing' },
+    ],
+  };
+  const w = await chapterCalls(withExtras(worksheet, chapterAnswer('hi', 0).extras.mcqs));
+  assert.equal(w.length, 2);
+  assert.match(w[1].prompt, /the extras\.worksheet is not in Hindi/);
+  const mcqs = chapterAnswer('hi', 0).extras.mcqs.map((mcq: any) => ({
+    ...mcq,
+    question: 'question("What does this short program print when it runs?")',
+    options: ['answer = It prints every number in the list', 'answer = It prints nothing at all here', 'answer = It stops with an error message', 'answer = It prints the list only once'],
+  }));
+  const m = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
+  assert.equal(m.length, 2);
+  assert.match(m[1].prompt, /the extras\.mcqs is not in Hindi/);
+});
