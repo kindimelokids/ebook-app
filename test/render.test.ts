@@ -569,8 +569,9 @@ function streamOf(bytes: Uint8Array, n: string): Buffer {
  * What each page of the PDF draws, in page and stream order. A run is a line of text: its page (1-based), the face it is set in,
  * its size, its text read through the font's ToUnicode map, and where its baseline starts, in mm from the page's left and bottom
  * edges. A shape is a painted path or an image: its colour (#rrggbb; images have none), whether it is filled, stroked with a dash,
- * or an image, and its box in mm. Enough of PDF 1.7 §8.4-8.5, §8.9, §9.4 and §9.10 for the engine's output: literal strings of
- * 2-byte glyph ids, colours as three components, transforms by `cm`.
+ * or an image, and its box in mm. A run also has the clip it is drawn in, the box of the clipping paths around it (§8.5.4), or
+ * null. Enough of PDF 1.7 §8.4-8.5, §8.9, §9.4 and §9.10 for the engine's output: literal strings of 2-byte glyph ids, colours as
+ * three components, transforms by `cm`, clipping paths as boxes.
  */
 /** The tokens of a content stream (PDF 1.7 §7.2, §7.3): a literal string may hold balanced parentheses unescaped. */
 function* tokens(content: string): Generator<string> {
@@ -603,7 +604,8 @@ function* tokens(content: string): Generator<string> {
     }
   }
 }
-type TextRun = { page: number; face: string; size: number; text: string; x: number; y: number };
+type Clip = { left: number; right: number; bottom: number; top: number };
+type TextRun = { page: number; face: string; size: number; text: string; x: number; y: number; clip: Clip | null };
 type Shape = { page: number; kind: 'fill' | 'stroke' | 'image'; colour: string | null; dashed: boolean; left: number; right: number; bottom: number; top: number };
 const PT = 72 / 25.4;
 function pageMarks(bytes: Uint8Array): { runs: TextRun[]; shapes: Shape[] } {
@@ -647,8 +649,17 @@ function pageMarks(bytes: Uint8Array): { runs: TextRun[]; shapes: Shape[] } {
     const page = objectText(pdf, kid);
     const fonts = Object.fromEntries([...objectText(pdf, ref(page, 'Resources')!).match(/\/Font\s*<<([^>]*)>>/)?.[1].matchAll(/\/(\w+)\s+(\d+)\s+0\s+R/g) ?? []].map((m) => [m[1], m[2]]));
     const content = streamOf(bytes, ref(page, 'Contents')!).toString('latin1');
-    type State = { ctm: M; fill: number[]; stroke: number[]; dashed: boolean };
-    let state: State = { ctm: [1, 0, 0, 1, 0, 0], fill: [0, 0, 0], stroke: [0, 0, 0], dashed: false };
+    type State = { ctm: M; fill: number[]; stroke: number[]; dashed: boolean; clip: Clip | null };
+    let state: State = { ctm: [1, 0, 0, 1, 0, 0], fill: [0, 0, 0], stroke: [0, 0, 0], dashed: false, clip: null };
+    // A W or W* makes the current path a clip once the path is ended (§8.5.4): the clip is then the box it shares with the old one.
+    let clipping = false;
+    const clipTo = (pts: number[][]) => {
+      if (!clipping || !pts.length) return;
+      clipping = false;
+      const xs = pts.map((p) => p[0] / PT), ys = pts.map((p) => p[1] / PT);
+      const old = state.clip ?? { left: -Infinity, right: Infinity, bottom: -Infinity, top: Infinity };
+      state.clip = { left: Math.max(old.left, Math.min(...xs)), right: Math.min(old.right, Math.max(...xs)), bottom: Math.max(old.bottom, Math.min(...ys)), top: Math.min(old.top, Math.max(...ys)) };
+    };
     const saved: State[] = [];
     let points: number[][] = [];
     let font = { ref: '', size: 0 };
@@ -671,9 +682,10 @@ function pageMarks(bytes: Uint8Array): { runs: TextRun[]; shapes: Shape[] } {
       else if (t === 'c') for (const i of [6, 4, 2]) points.push(apply(state.ctm, num(i), num(i - 1)));
       else if (t === 'v' || t === 'y') for (const i of [4, 2]) points.push(apply(state.ctm, num(i), num(i - 1)));
       else if (t === 're') { const [x, y, w, h] = [num(4), num(3), num(2), num(1)]; points.push(apply(state.ctm, x, y), apply(state.ctm, x + w, y + h)); }
-      else if (/^(f\*?|F|b\*?|B\*?)$/.test(t)) { if (points.length) box(points, 'fill', hex(state.fill)); points = []; }
-      else if (t === 'S' || t === 's') { if (points.length) box(points, 'stroke', hex(state.stroke)); points = []; }
-      else if (t === 'n') points = [];
+      else if (t === 'W' || t === 'W*') clipping = true;
+      else if (/^(f\*?|F|b\*?|B\*?)$/.test(t)) { if (points.length) box(points, 'fill', hex(state.fill)); clipTo(points); points = []; }
+      else if (t === 'S' || t === 's') { if (points.length) box(points, 'stroke', hex(state.stroke)); clipTo(points); points = []; }
+      else if (t === 'n') { clipTo(points); points = []; }
       else if (t === 'Do') box([apply(state.ctm, 0, 0), apply(state.ctm, 1, 1)], 'image', null);
       else if (t === 'BT') tm = [1, 0, 0, 1, 0, 0];
       else if (t === 'Tf') font = { ref: fonts[args[args.length - 2].slice(1)], size: num(1) };
@@ -685,7 +697,7 @@ function pageMarks(bytes: Uint8Array): { runs: TextRun[]; shapes: Shape[] } {
         for (let i = 0; i + 1 < ids.length; i += 2) text += map.get(ids[i] * 256 + ids[i + 1]) ?? '\uFFFD';
         const face = /\/BaseFont\s*\/(?:[A-Z]{6}\+)?([\w-]+)/.exec(objectText(pdf, font.ref))![1];
         const [x, y] = apply(times(tm, state.ctm), 0, 0);
-        runs.push({ page: k + 1, face, size: font.size, text: text.replace(/\s+/g, ' ').trim(), x: x / PT, y: y / PT });
+        runs.push({ page: k + 1, face, size: font.size, text: text.replace(/\s+/g, ' ').trim(), x: x / PT, y: y / PT, clip: state.clip });
       }
       args = [];
     }
@@ -872,6 +884,24 @@ test('real engine, AC1: a back cover text taller than its fixed box is reported 
   assert.equal(overflows.length, 1, JSON.stringify(overflows));
   assert.deepEqual(overflows[0].partRef, { kind: 'back-cover' });
   assert.ok(overflows[0].neededPt > overflows[0].boxPt, JSON.stringify(overflows[0]));
+});
+
+test('real engine (p6-f03-05-render-screen-pdf.m1-gathered AC2): a back cover text taller than its fixed box is clipped, so nothing is drawn below the box', onRealEngine, async () => {
+  const content = sampleContent('en');
+  content.backCover.description = Array.from({ length: 30 }, () => content.backCover.description[0]);
+  const input = compose(content as unknown as BookContent, 'screen');
+  const made = await (await realRender())(content as unknown as BookContent, 'screen', { costRef });
+  assert.equal(made.overflows.length, 1, 'the text is taller than its box');
+  // The box is the back cover page inside the theme's s7 all round, so its bottom edge is s7 above the page's; the back cover is
+  // the last page.
+  const edge = input.spacingMm.steps[6];
+  const runs = textRuns(made.bytes).filter((r) => r.page === made.pages);
+  assert.ok(runs.some((r) => r.y < edge), 'the text runs on below the box, where only a clip keeps it from being drawn');
+  for (const r of runs) {
+    // What a run can draw reaches down to a size below its baseline at most, and to its clip's bottom at least.
+    const lowest = Math.max(r.y - r.size / PT, r.clip?.bottom ?? -Infinity);
+    assert.ok(lowest >= edge - 0.01, `"${r.text.slice(0, 30)}…" at ${r.y.toFixed(1)} mm is drawn below the box's bottom edge at ${edge} mm (clip ${JSON.stringify(r.clip)})`);
+  }
 });
 
 // ---- p6-f03-05b: the arrangement of the approved sample, design/book-themes/course-workbook/sample-screen.pdf ----
