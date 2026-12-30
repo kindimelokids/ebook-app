@@ -186,7 +186,11 @@ export async function createBilling({ now, jobs, catalog, provider, messaging, c
     return reply(200, 'failed');
   }
 
-  /** `db.inTx` throws when no pool is open; with none open there is no transaction of the caller's either. */
+  /**
+   * Whether the caller is inside its own `db.tx`, read once, as the call begins. Read after a failure it would be wrong: the
+   * pool may have closed in between, and `db.close()` forgets the pool at once while the caller's transaction keeps its
+   * connection until it ends. With no pool open as the call begins, `tx` below throws before `apply` writes anything.
+   */
   function inCallersTx(): boolean {
     try {
       return inTx();
@@ -201,12 +205,13 @@ export async function createBilling({ now, jobs, catalog, provider, messaging, c
    * writes `apply` made standing in a transaction that commits, so the error goes to the caller, who alone can roll back.
    */
   async function handleProviderEvent(request: Request): Promise<Response> {
+    const callersTx = inCallersTx();
     try {
       const event = await provider.parseEvent(request);
       if (!event) return reply(400, 'not an event of this provider');
       return await tx(() => apply(event));
     } catch (e) {
-      if (inCallersTx()) throw e;
+      if (callersTx) throw e;
       console.error('billing: a provider event could not be recorded; the provider will send it again:', e);
       return reply(500, 'the event could not be recorded; send it again');
     }
