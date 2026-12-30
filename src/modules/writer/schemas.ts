@@ -147,9 +147,13 @@ export const howToSchema = (profile: Profile): Json => {
   const defs = explainedDefs();
   const chapter = structuredClone(defs.HowToBody.properties.chapters.items) as Json;
   const step = chapter.properties.steps.items;
-  step.required = [...step.required.filter((k: string) => k !== 'figure'), 'figureDescription'];
-  delete step.properties.figure;
-  step.properties.figureDescription = { ...text, description: "What the step's picture shows, for the picture maker; not printed." };
+  // Only the step's text keys are kept: a picture place, `figure` and any later one (schema 1.2's optional `diagram`, ADR 0014), is not asked for.
+  const kept = ['title', 'text'];
+  step.properties = {
+    ...Object.fromEntries(kept.map((k) => [k, step.properties[k]])),
+    figureDescription: { ...text, description: "What the step's picture shows, for the picture maker; not printed." },
+  };
+  step.required = [...kept, 'figureDescription'];
   chapter.properties.extras = orderedExtras(profile, defs);
   return withDefs(chapter, defs);
 };
