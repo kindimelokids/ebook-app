@@ -1098,3 +1098,31 @@ test('AC1 (round 1 High 3): a Python statement alone (import math, from math imp
   const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
   assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
 });
+
+/** A worksheet of the given items under the title अभ्यास (4 Devanagari letters), in a Hindi chapter, and the calls it takes. */
+const worksheetCalls = (labels: string[]) => chapterCalls(withExtras({ title: 'अभ्यास', items: labels.map((label) => ({ kind: 'write', label })) }, chapterAnswer('hi', 0).extras.mcqs));
+
+test('AC2 (round 1 High 2): a call is code only with no space before its bracket: "Charts (bar)" is English', async () => {
+  const calls = await worksheetCalls(['Charts (bar)', 'Tables (pivot)', 'Ranges (named)']);
+  assert.equal(calls.length, 2);
+});
+
+test('AC2 (round 1 High 2): English prose inside a call\'s brackets is counted', async () => {
+  const calls = await worksheetCalls(['explain(the difference between a list and a tuple)', 'describe(what this loop does when it runs)']);
+  assert.equal(calls.length, 2);
+});
+
+test('AC1 (round 1 High 2): let, const and var belong to the assignment they open, and { } is code: JS declarations are accepted', async () => {
+  const calls = await worksheetCalls(['let total = 0;', 'const name = "राम";', 'var count = 10;', 'let user = { name: "राम", city: "दिल्ली" };', 'const book = { title: "गीता", pages: 700 };']);
+  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
+});
+
+test("AC1: Python's type names as type() prints them (<class 'float'>) are code: MCQs of them are accepted", async () => {
+  const mcqs = ['3.5', '7', '"राम"', '[1, 2]', '(1, 2)'].map((value) => ({
+    question: `type(${value}) का आउटपुट?`,
+    options: ["<class 'float'>", "<class 'int'>", "<class 'str'>", "<class 'list'>"],
+    answer: 0,
+  }));
+  const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
+  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
+});
