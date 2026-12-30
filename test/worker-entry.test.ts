@@ -189,6 +189,15 @@ test('p6-f02-05a.m2 AC2, AC3: the worker started by Node itself (no bundler, no 
   }
 });
 
+test('p6-f02-05a.m2 AC1: web and worker share one implementation: orders/index.ts, loaded under the .tsx hook as the web loads it, exports the very setup, createOrders, eraseUser and parseForm of orders/server.ts, none wrapped', async () => {
+  const index = await import('../src/modules/orders/index.ts');
+  const server = await import('../src/modules/orders/server.ts');
+  for (const name of ['setup', 'createOrders', 'eraseUser', 'parseForm'] as const) {
+    assert.equal(typeof server[name], 'function', `orders/server.ts does not export ${name}`);
+    assert.equal(index[name], server[name], `orders/index.ts's ${name} is not orders/server.ts's: the web would run another ${name} than the worker`);
+  }
+});
+
 test('AC4: a worker that cannot start says why on stderr and exits non-zero (IMAGE_PROVIDER unset)', { timeout: 60_000 }, async () => {
   const db = await startTestPg();
   const cwd = folder();
