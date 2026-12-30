@@ -79,3 +79,8 @@ test('the page can find the latest book again after a reload', async (t) => {
   const { id } = await (await order(good)).json();
   assert.deepEqual(await (await fetch(`${base}/books`)).json(), { id });
 });
+
+test('a server made with no fill is refused, so a test cannot reach the real book maker', () => {
+  assert.throws(() => createApp(), /fill/);
+  assert.throws(() => createApp({}), /fill/);
+});

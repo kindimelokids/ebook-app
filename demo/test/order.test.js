@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fillOrder } from '../src/order.js';
@@ -74,4 +74,29 @@ test('when a chapter fails while others run, every billed call is in the failed 
   assert.equal(client.calls.length, 5, 'the outline and chapters 1 to 4; no further call was started');
   assert.equal(kept.calls.length, 5, 'the record was written after the calls in flight ended');
   assert.deepEqual(kept.tokens, { input: 5 * CALL.input, output: 5 * CALL.output });
+});
+
+// The seam is all or nothing: a test that hands in some of the pieces must never get the real config, client or writer,
+// which would read the key from .env.local and make paid calls.
+const spies = () => {
+  const calls = [];
+  return { calls, live: { loadAiConfig: () => { calls.push('loadAiConfig'); throw new Error('read the real config'); }, makeClient: () => { calls.push('makeClient'); throw new Error('made the real client'); } } };
+};
+
+test('deps given in part is refused, naming what is missing, and nothing real is read or made', async (t) => {
+  const { deps } = await setup(t);
+  const cases = {
+    'no pieces': [{}, /config, client, writer, render, outDir/],
+    'config null, as if for sample mode': [{ ...deps, config: null }, /config/],
+    'a writer alone': [{ writer: deps.writer }, /config, client, render, outDir/],
+    'everything but the client': [{ ...deps, client: undefined }, /client/],
+    'everything but the writer': [{ ...deps, writer: undefined }, /writer/],
+    'everything but the folder': [{ ...deps, outDir: undefined }, /outDir/],
+  };
+  for (const [name, [partial, missing]] of Object.entries(cases)) {
+    const { calls, live } = spies();
+    await assert.rejects(fillOrder({ topic: 'Bees', pages: 24 }, { id: 'part', progress: () => {}, deps: partial }, live), missing, name);
+    assert.deepEqual(calls, [], `${name}: nothing real was touched`);
+  }
+  assert.deepEqual(await readdir(deps.outDir), [], 'no file was written');
 });
