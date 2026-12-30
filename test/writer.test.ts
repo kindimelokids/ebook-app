@@ -1347,6 +1347,11 @@ const operatorHeads = [
   'with YouTube videos:',
   'if PowerPoint is open:',
   'for class-10 students:',
+  'if and/or:',
+  'if well-known:',
+  'if age>18 vote:',
+  'while True keep going:',
+  'if Hello.World:',
 ];
 
 test('risk-006 AC1: a worksheet of English pseudocode heads with operators for a Hindi book is refused', async () => {
@@ -1386,5 +1391,12 @@ test('risk-006 AC2: only the code tokens of a head are dropped: the English besi
   for (const label of ['if marks >= 33, print pass:', 'if possible, use print():', 'with YouTube videos:', 'if PowerPoint is open:', 'for class-10 students:']) {
     const calls = await chapterCalls(withExtras({ title: 'अभ्यास', items: [{ kind: 'write', label }] }, chapterAnswer('hi', 0).extras.mcqs));
     assert.equal(calls.length, 2, `${label} keeps more than 4 English letters`);
+  }
+});
+
+test('risk-006 AC2: a head made only of code tokens is still code, keyword and all: alone in a worksheet, each is accepted', async () => {
+  for (const label of ['if items[0] > 3:', 'if len(items) == 0:', 'while n > 0 and not done_flag:', 'if not x:', 'if x > 5: print(x)', 'if total // 2 > limit_2:']) {
+    const calls = await chapterCalls(withExtras({ title: 'अभ्यास', items: [{ kind: 'write', label }] }, chapterAnswer('hi', 0).extras.mcqs));
+    assert.equal(calls.length, 1, `${label} is code`);
   }
 });
