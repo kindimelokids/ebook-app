@@ -2,8 +2,8 @@
 // directly, on fakes (the queues and the policy are p6-f03-17's and p6-f03-12's), against a real database for its steps and progress.
 // p6-f03-17: `createGeneration` also takes the job runner and the checks, and `status` answers for a started job: the fakes below
 // give an idle runner and checks the attempt never reaches, and every JobSpec carries the order's author (AC6).
-// p6-f03-10-attempt-makes-book.m3-parallel-writes: a test of the order of calls runs at concurrency 1, which keeps that order (its AC4);
-// the others run at the default, 6 at a time.
+// p6-f03-10-attempt-makes-book.m3-parallel-writes: a test of the order of calls, or of the fit's rewrites in the order asked, runs at
+// concurrency 1, which keeps that order (its AC4); the others run at the default, 6 at a time.
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -363,7 +363,7 @@ test('AC2: a render over N+2 pages asks for shorter chapters', async () => {
 test('AC2: a change moves as few chapters as can take the pages missing, by whole pages of words, at most 3 pages each', async () => {
   // A writer that writes what it is asked; the first render is 7 pages short. At 580 words a page, before any render says more:
   // 3 + 2 + 2 pages, from the last chapter, as all have their 2 regenerations and the same words
-  const w = await world({ chapters: 3, pages: 24, words: (_c, f) => f!.targetWords, pagesOf: (_content, n) => (n === 1 ? 18 : 25) });
+  const w = await world({ chapters: 3, pages: 24, words: (_c, f) => f!.targetWords, pagesOf: (_content, n) => (n === 1 ? 18 : 25), concurrency: 1 });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true);
   assert.equal(plan(24, 3), 1643);
@@ -384,7 +384,7 @@ test('AC2: 2 pages missing move one chapter; the next change takes the chapters 
 
 test('AC2: a change never asks a chapter for less than half its words, so pages to lose from short chapters take more of them', async () => {
   // N = 24 in 3 chapters of 1,100 words, 2 pages over: each can lose 1 page at 580 words a page, down to 550 words
-  const w = await world({ chapters: 3, pages: 24, words: firstThen(1100), pagesOf: (_content, n) => (n === 1 ? 27 : 25) });
+  const w = await world({ chapters: 3, pages: 24, words: firstThen(1100), pagesOf: (_content, n) => (n === 1 ? 27 : 25), concurrency: 1 });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true);
   assert.deepEqual(regenerationsOf(w).map((r) => [r.ref.chapter, r.feedback.targetWords]), [[2, 550], [1, 550]]);
@@ -392,7 +392,7 @@ test('AC2: a change never asks a chapter for less than half its words, so pages 
 
 test('AC2: still too long once a fit change asked every chapter for the least words, the attempt fails: the book cannot be shorter', async () => {
   // N = 24 in 2 chapters of 980 words; the book has 30 pages whatever its words. The first change asks both for 490
-  const w = await world({ chapters: 2, pages: 24, words: firstThen(980), pagesOf: () => 30 });
+  const w = await world({ chapters: 2, pages: 24, words: firstThen(980), pagesOf: () => 30, concurrency: 1 });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, false);
   if (made.ok) return;
@@ -403,7 +403,7 @@ test('AC2: still too long once a fit change asked every chapter for the least wo
 test('AC2: a fit change that leaves the page count unchanged makes words a page larger, at most threefold, never smaller', async () => {
   // review round 1, High 1: N = 28, 4 chapters; the first two renders give 27 pages. 2 pages missing at 580 words a page; 1,160 words
   // more moved no page, so a page takes more words than that: by least squares 2,900, at most 3 x 580 = 1,740
-  const w = await world({ chapters: 4, pages: 28, words: (_c, f) => f!.targetWords, pagesOf: (_content, n) => (n <= 2 ? 27 : 29) });
+  const w = await world({ chapters: 4, pages: 28, words: (_c, f) => f!.targetWords, pagesOf: (_content, n) => (n <= 2 ? 27 : 29), concurrency: 1 });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true);
   assert.equal(plan(28, 4), 1305);
@@ -1057,7 +1057,7 @@ test('AC7: a one-chapter book of N = 50 with a writer 30% over runs out of chang
 test('AC8: a book over N+2 pages after a growth change asks the chapters that can lose pages for fewer words, not every chapter for the least (F20)', async () => {
   // N = 24 in 7 chapters, each first asked 490. The first render is 5 pages short: chapters 7 and 6 grow, and the book then overshoots
   // by 4. Chapters 1 to 5 were asked 490 and cannot lose a page; chapters 6 and 7 can, so the others' being at the least must not decide
-  const w = await world({ chapters: 7, pages: 24, words: (_c, f) => f!.targetWords, pagesOf: (_content, n) => (n === 1 ? 20 : n === 2 ? 30 : 25) });
+  const w = await world({ chapters: 7, pages: 24, words: (_c, f) => f!.targetWords, pagesOf: (_content, n) => (n === 1 ? 20 : n === 2 ? 30 : 25), concurrency: 1 });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
   assert.deepEqual(
