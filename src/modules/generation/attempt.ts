@@ -3,7 +3,7 @@ import { pageRange, versionTime, type BookContent, type BookType, type Part, typ
 import type { StyleGuide } from '../images/index.ts';
 import type { Overflow } from '../render/index.ts';
 import { WriterError, type Feedback, type Outline, type Written } from '../writer/index.ts';
-import { askFor, firstPlan, MAX_RENDERS, REGENERATIONS, wordsPerPage, wordTargets, type Asked, type Measure } from './fit.ts';
+import { askFor, firstPlan, LEAST_CHAPTER_WORDS, MAX_RENDERS, REGENERATIONS, shortest, wordsPerPage, wordTargets, type Asked, type Measure } from './fit.ts';
 import { pictureCount, placesOf, type Place } from './places.ts';
 import { advance, begin, fail, step, type Progress } from './store.ts';
 import type { AttemptFailure, AttemptJob, AttemptResult, GenerationDeps, Stage } from './types.ts';
@@ -108,9 +108,12 @@ export function createAttempt({ now, writer, images, layout, render }: Generatio
       return (await step(key, `chapter:${chapter}:${revision}`, async () => ({ value: await asWriter(partRef, () => writer.writePart(writing, partRef, feedback)) }))).value;
     };
     const planned = firstPlan(spec.profile.pagesOrdered, n);
+    /** Each chapter's word target at its last write, before the writer's bias is allowed for. */
+    const aims: number[] = [];
     const written: Written[] = [];
     for (let chapter = 0; chapter < n; chapter++) {
       written.push(await write(chapter, 0, { targetWords: planned }));
+      aims.push(planned);
       await moveTo('chapters', { chaptersDone: chapter + 1 });
     }
     const left = written.map(() => REGENERATIONS);
@@ -154,8 +157,7 @@ export function createAttempt({ now, writer, images, layout, render }: Generatio
     await moveTo('checking');
     const range = pageRange(spec.profile.pagesOrdered);
     const fits = (pages: number) => pages >= range[0] && pages <= range[1];
-    let perPage: number | null = null;
-    let last: Measure | null = null;
+    const measures: Measure[] = [];
     // Each fit change's word target and the words written for it, so a writer that writes long or short every time is asked accordingly
     const asked: Asked[] = [];
     for (let renders = 1; ; renders++) {
@@ -181,13 +183,23 @@ export function createAttempt({ now, writer, images, layout, render }: Generatio
       const outside = `the book has ${pages} pages after ${renders} renders, and must have ${range[0]} to ${range[1]}`;
       if (renders === MAX_RENDERS) throw new AttemptFailed({ stage, kind: 'page-fit', reason: outside });
       const words = written.map((w) => w.words);
-      const measure = { words: words.reduce((a, b) => a + b, 0), pages };
-      perPage = wordsPerPage(perPage, last, measure);
-      last = measure;
-      const targets = wordTargets(pages, range, perPage, words, left);
-      if (!targets.length) throw new AttemptFailed({ stage, kind: 'page-fit', reason: `${outside}; no chapter has a regeneration left` });
+      measures.push({ words: words.reduce((a, b) => a + b, 0), pages });
+      const open = words.flatMap((_, chapter) => (left[chapter] > 0 ? [chapter] : []));
+      if (!open.length) throw new AttemptFailed({ stage, kind: 'page-fit', reason: `${outside}; no chapter has a regeneration left` });
+      let targets: { chapter: number; targetWords: number }[];
+      if (pages > range[1] && open.every((chapter) => aims[chapter] <= LEAST_CHAPTER_WORDS)) {
+        // Too long with every chapter asked for its least words: those that wrote more are asked once more, and then it cannot be shorter
+        const longer = open.filter((chapter) => !shortest(aims[chapter], words[chapter], revision(chapter) > 0));
+        const which = open.length === n ? `its ${n} chapters are` : 'the chapters with a regeneration left are';
+        if (!longer.length) throw new AttemptFailed({ stage, kind: 'page-fit', reason: `${outside}; ${which} as short as they can be` });
+        targets = longer.map((chapter) => ({ chapter, targetWords: LEAST_CHAPTER_WORDS }));
+      } else {
+        targets = wordTargets(pages, range, wordsPerPage(measures), words, left);
+        if (!targets.length) throw new AttemptFailed({ stage, kind: 'page-fit', reason: `${outside}; no chapter can be made shorter` });
+      }
       for (const { chapter, targetWords } of targets) {
         left[chapter]--;
+        aims[chapter] = targetWords;
         const ask = askFor(targetWords, asked);
         written[chapter] = await write(chapter, revision(chapter), { targetWords: ask });
         asked.push({ words: ask, got: written[chapter].words });
