@@ -158,6 +158,66 @@ export const howToSchema = (profile: Profile): Json => {
   return withDefs(chapter, defs);
 };
 
+/** A picture book's outline: its title and its story parts' titles (the plan, not the model, gives each part its pages). */
+export const pictureOutlineSchema = (): Json =>
+  withDefs(
+    {
+      type: 'object',
+      additionalProperties: false,
+      required: ['title', 'parts'],
+      properties: {
+        title: text,
+        parts: { type: 'array', minItems: 1, items: { type: 'object', additionalProperties: false, required: ['title'], properties: { title: text } } },
+      },
+    },
+    bookSchema.$defs,
+  );
+
+/**
+ * One story part's pages as the model writes them: exactly `pages` of them, each the book schema's own page text, less its picture
+ * (`images` makes it), which the model describes instead in `pictureDescription` (one sentence in English, not printed and not counted).
+ * The part's title is its outline title.
+ */
+export const storyPartSchema = (pages: number): Json => {
+  const defs = bookSchema.$defs as Json;
+  const page = defs.PictureBody.properties.parts.items.properties.pages.items;
+  return withDefs(
+    {
+      type: 'object',
+      additionalProperties: false,
+      required: ['pages'],
+      properties: {
+        pages: {
+          type: 'array',
+          minItems: pages,
+          maxItems: pages,
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['text', 'pictureDescription'],
+            properties: {
+              text: page.properties.text,
+              pictureDescription: { ...text, description: "What the page's picture shows, for the picture maker; not printed." },
+            },
+          },
+        },
+      },
+    },
+    defs,
+  );
+};
+
+/**
+ * A picture book's "Let's talk and play": the extras ordered and no other (never the checklist: a picture book is not ordered with it),
+ * each MCQ marked and explained, each QnA with its model answer, for the answer key; each MCQ of three options, as the picture theme
+ * draws them (`design/book-themes/picture-book/STYLE.md` §Validator and spec checks), within the schema's 2 to 4.
+ */
+export const letsTalkAndPlaySchema = (profile: Profile): Json => {
+  const defs = explainedDefs();
+  defs.Mcq.properties.options = { ...defs.Mcq.properties.options, minItems: 3, maxItems: 3 };
+  return withDefs(orderedExtras(profile, defs), defs);
+};
+
 /** `{description: [3 or 4 paragraphs]}` (feature-05 AC6). */
 export const backCoverSchema = (): Json =>
   withDefs(

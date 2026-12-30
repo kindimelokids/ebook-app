@@ -220,3 +220,35 @@ export const outlineGroups = (outline: { title: string; chapters: { title: strin
   title: [outline.title],
   'chapter titles': outline.chapters.map((c) => c.title),
 });
+
+/**
+ * A sentence ends at a run of `.`, `!`, `?`, `…`, `।` or `॥` (and in a Devanagari book `|`, typed for the danda), with any closing quote or
+ * bracket after it, before white space or the end of the text. So "Whoosh! The kite flew up, up, up!" is two, “Hoo! I can see your
+ * kite,” said Owl. is two, an ellipsis ends one sentence, not three, and 2.5 ends none. A lone full stop after an honorific (Mr., Mrs.,
+ * Ms., Dr., St., Prof., Jr., Sr.) or an initial (A.) ends none: "Mr. Fox found a kite." is one. Text after the last end counts as one
+ * more sentence if it has a letter in it; a text with no letter is none.
+ */
+const SENTENCE_ENDS = { Latn: /[.!?\u2026\u0964\u0965]+[”’"')\]]*(?=\s|$)/gu, Deva: /[.!?\u2026\u0964\u0965|]+[”’"')\]]*(?=\s|$)/gu };
+const ABBREVIATION = /(?:^|[^\p{L}])(?:Mr|Mrs|Ms|Dr|St|Prof|Jr|Sr|\p{Lu})$/u;
+
+export const sentencesIn = (text: string, script: string): number => {
+  const pieces: string[] = [];
+  let from = 0;
+  for (const end of text.matchAll(script === 'Deva' ? SENTENCE_ENDS.Deva : SENTENCE_ENDS.Latn)) {
+    const before = text.slice(0, end.index);
+    if (end[0] === '.' && ABBREVIATION.test(before)) continue;
+    pieces.push(text.slice(from, end.index));
+    from = end.index + end[0].length;
+  }
+  pieces.push(text.slice(from));
+  return pieces.filter((piece) => LETTER.test(piece)).length;
+};
+
+/** A picture book's outline: its title and its part titles. */
+export const pictureOutlineGroups = (outline: { title: string; parts: { title: string }[] }): Record<string, string[]> => ({
+  title: [outline.title],
+  'part titles': outline.parts.map((p) => p.title),
+});
+
+/** A story part's texts, each page on its own ("page 1", ...): a page in another language is not hidden by the pages around it. */
+export const storyGroups = (pages: { text: string }[]): Record<string, string[]> => Object.fromEntries(pages.map((p, i) => [`page ${i + 1}`, [p.text]]));
