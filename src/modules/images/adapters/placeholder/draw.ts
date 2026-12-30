@@ -32,9 +32,12 @@ const rgb = (hex: string): [number, number, number] => [parseInt(hex.slice(1, 3)
 /** What an SVG text cannot hold: a control character other than tab, newline and carriage return (so also vertical tab and form feed), U+FFFE, U+FFFF, or half a surrogate pair. */
 const UNDRAWABLE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
-/** Why this request's text cannot be drawn, or null when it can: the SVG parser rejects such a character, so it is a failure to answer, not an error to throw. */
+/** The description's first `DESCRIPTION_WORDS` words as written, white space between them included: the only part of it the picture draws. */
+const drawnText = (description: string): string => description.match(new RegExp(`\\S+(?:\\s+\\S+){0,${DESCRIPTION_WORDS - 1}}`))?.[0] ?? '';
+
+/** Why this request's text cannot be drawn, or null when it can: the SVG parser rejects such a character, so it is a failure to answer, not an error to throw. Only the drawn words of the description are checked, and NUL anywhere in it, which the database refuses. */
 export function undrawable({ placeRef, description, references }: MakeRequest): string | null {
-  if (UNDRAWABLE.test(description)) return 'the description holds a character a picture cannot carry';
+  if (description.includes('\u0000') || UNDRAWABLE.test(drawnText(description))) return 'the description holds a character a picture cannot carry';
   if (UNDRAWABLE.test(placeRef)) return 'the place name holds a character a picture cannot carry';
   if (references.some((r) => r.name !== undefined && UNDRAWABLE.test(r.name))) return 'a reference name holds a character a picture cannot carry';
   return null;

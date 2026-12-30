@@ -88,8 +88,10 @@ export async function make(guide: StyleGuide, request: MakeRequest, costRef: Cos
       await record(costRef, 'image', { images: 1, standIn: answer.standIn, model: guide.model }, costMinorPerImage);
     });
   } catch (error) {
-    // The database error is the one to report: a clean-up that fails too leaves an orphan under `<bookId>/`, which a per-book delete removes.
-    await remove('images', key).catch(() => {});
+    // The database error is the one to report: a clean-up that fails too leaves an orphan under `<bookId>/`; its error stays on the database error as `cause`.
+    await remove('images', key).catch((cleanup: unknown) => {
+      if (error instanceof Error && error.cause === undefined) error.cause = cleanup;
+    });
     throw error;
   }
   return { ok: true, assetId, bytes: answer.bytes, standIn: answer.standIn };
