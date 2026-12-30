@@ -128,8 +128,8 @@ export function createAttempt({ now, writer, images, layout, render }: Generatio
     const revision = (chapter: number) => REGENERATIONS - left[chapter];
     const backCoverRef: PartRef = { kind: 'back-cover' };
     let backLeft = REGENERATIONS;
-    const writeBackCover = async (revision: number): Promise<Part> => {
-      const name = revision === 0 ? 'back-cover' : `back-cover:${revision}`;
+    const writeBackCover = async (rewrites: number): Promise<Part> => {
+      const name = rewrites === 0 ? 'back-cover' : `back-cover:${rewrites}`;
       return (await step(key, name, async () => ({ value: await asWriter(backCoverRef, () => writer.writePart(writing, backCoverRef)) }))).value.part;
     };
     let backCover = await writeBackCover(0);

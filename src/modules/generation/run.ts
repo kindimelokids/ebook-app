@@ -95,13 +95,15 @@ export function createRun({ now, validator, freeChecks }: GenerationDeps, attemp
     if (!job || job.state !== 'running') return;
     const made = await attempt({ ...key, spec: job.spec }, (book, round) => check(key, job.spec, book, round));
     if (!made.ok) return end(key, made.failure, now());
+    const { checkRecord } = made;
+    if (!checkRecord) throw new Error('generation: an attempt given its checks answered a book without a check record');
 
     await advance(key, { stage: 'files' });
     // A makes no disclaimer page, and a book's revision starts at 0: one another job raised is refused, as `disclaimer`
     const saved = await addVersion(job.spec.bookId, made.content, { screenPdf: made.rendered.bytes }, 'order', null, 0, {
       originRef: key,
       createdAt: made.createdAt,
-      checkRecord: made.checkRecord!,
+      checkRecord,
     });
     if ('versionId' in saved) return succeed(key, saved.versionId, now());
     // Sealed: the job ended while this run went on (its last step ran), and that end stands
