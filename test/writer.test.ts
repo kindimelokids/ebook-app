@@ -1352,6 +1352,8 @@ const operatorHeads = [
   'if age>18 vote:',
   'while True keep going:',
   'if Hello.World:',
+  'else x > 5:',
+  'try total > 0 first:',
 ];
 
 test('risk-006 AC1: a worksheet of English pseudocode heads with operators for a Hindi book is refused', async () => {
