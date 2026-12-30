@@ -209,13 +209,14 @@ test('AC1: asking for the price with nothing filled in names every field, runs n
   assert.ok(await exists(page, '[data-notice=form-incomplete]'), 'no refusal on the form');
   assert.equal(await exists(page, 'form[data-order-id]'), false, 'the order went on');
   const notice = await textOf(page, '[data-notice=form-incomplete]');
-  for (const words of [/what the book is about/i, /kind of book/i, /language/i, /how big/i, /number of pages/i]) assert.match(notice, words);
-  for (const field of ['topic', 'language', 'pages']) assert.ok(await exists(page, `[data-error=${field}]`), `no message at the ${field}`);
+  for (const words of [/what the book is about/i, /author/i, /kind of book/i, /language/i, /how big/i, /number of pages/i]) assert.match(notice, words);
+  for (const field of ['topic', 'author', 'language', 'pages']) assert.ok(await exists(page, `[data-error=${field}]`), `no message at the ${field}`);
   assert.equal((await rowsOf('select count(*)::int as n from metering_usage'))[0].n, used, 'a check was metered');
 });
 
 test('AC1: with only the topic missing, only the topic is named; typing it and asking again goes on with the same order', { timeout: 120_000 }, async () => {
   const page = await open('/new');
+  await type(page, 'input[name=author]', 'Maya Rao');
   await go(page, 'shape');
   await click(page, 'input[name=type][value=course]');
   await choose(page, 'select[name=language]', 'en');
@@ -260,6 +261,7 @@ test('AC2: an out-of-range count stops the form at go-on: no price is offered an
   const used = (await rowsOf('select count(*)::int as n from metering_usage'))[0].n;
   const page = await open('/new');
   await type(page, 'textarea[name=topic]', 'beekeeping for beginners');
+  await type(page, 'input[name=author]', 'Maya Rao');
   await go(page, 'shape');
   await click(page, 'input[name=type][value=course]');
   await choose(page, 'select[name=language]', 'en');
@@ -309,6 +311,7 @@ test('AC3: a count typed in a script\'s own digits is read as that number and sh
 test('AC4 + AC5: a draft is found as entered when the order is opened again; the address names the order', { timeout: 180_000 }, async () => {
   const page = await open('/new');
   await type(page, 'textarea[name=topic]', 'growing vegetables on a balcony');
+  await type(page, 'input[name=author]', '  Maya Rao  ');
   await click(page, 'input[name=sensitive]');
   await go(page, 'shape');
   await click(page, 'input[name=type][value=reference]');
@@ -328,6 +331,7 @@ test('AC4 + AC5: a draft is found as entered when the order is opened again; the
   const again = await open(`/new?order=${id}`);
   const value = (sel: string) => again.eval<string>(`document.querySelector(${JSON.stringify(sel)})?.value ?? null`);
   assert.equal(await value('textarea[name=topic]'), 'growing vegetables on a balcony');
+  assert.equal(await value('input[name=author]'), 'Maya Rao', 'p6-f02-18 AC1: the reopened order shows the author name, trimmed');
   assert.equal(await again.eval<boolean>(`document.querySelector('input[name=sensitive]').checked`), true);
   assert.equal(await value('input[name=type]:checked'), 'reference');
   assert.equal(await value('select[name=language]'), 'hi');
@@ -345,6 +349,7 @@ test('AC4 + AC5: a draft is found as entered when the order is opened again; the
 test('AC5: an address naming an order that is no one\'s, or unknown, opens an empty form', { timeout: 120_000 }, async () => {
   const page = await open('/new?order=no-such-order');
   assert.equal(await page.eval<string>(`document.querySelector('textarea[name=topic]').value`), '');
+  assert.equal(await page.eval<string>(`document.querySelector('input[name=author]').value`), '');
   assert.equal(await exists(page, 'input[name=type]:checked'), false);
 });
 
@@ -372,6 +377,7 @@ for (const lang of ['en', 'hi'] as const) {
   test(`round 1 High 1 (${lang}): a kept order whose tier is no longer for sale opens with the same message, and the form stays`, { timeout: 120_000 }, async () => {
     const first = await open('/new', lang);
     await type(first, 'textarea[name=topic]', lang === 'hi' ? 'कोई विषय' : 'bees');
+    await type(first, 'input[name=author]', lang === 'hi' ? 'प्रिया शर्मा' : 'Maya Rao');
     await go(first, 'shape');
     await click(first, 'input[name=type][value=course]');
     await choose(first, 'select[name=language]', 'en');
@@ -407,3 +413,63 @@ test('round 1 Medium 2: a type or a tier left out is named next to its tiles, in
     assert.ok(await exists(page, '[data-error=tier]') === false, `${lang}: a change of the form keeps every old message`);
   }
 });
+
+// p6-f02-18: the author name, asked on the form below the topic, kept with the draft; a blank one is refused with the field named.
+test('p6-f02-18 AC1, AC2: the form offers an "Author name" text field below the topic, in its style, starting empty', async () => {
+  const form = formOf(await (await get('/new')).text());
+  const box = /<input[^>]*name="author"[^>]*>/.exec(form)?.[0] ?? '';
+  assert.ok(box, 'no author field');
+  assert.match(box, /type="text"/);
+  assert.match(box, /class="in"/, 'not in the topic field\'s style');
+  assert.match(box, /value=""/, 'the author name does not start empty');
+  const at = (re: RegExp) => form.search(re);
+  assert.ok(at(/name="topic"/) < at(/name="author"/), 'the author field is not below the topic');
+  assert.ok(at(/name="author"/) < at(/name="sensitive"/), 'the author field is not next to the topic');
+  const label = /<label class="field">((?:(?!<\/label>)[\s\S])*name="author"[\s\S]*?)<\/label>/.exec(form)?.[1] ?? '';
+  assert.match(label, /<span class="lab">Author name<\/span>/);
+});
+
+test('p6-f02-18 AC4: the author field\'s words come from languages in Hindi', async () => {
+  const form = formOf(await (await get('/new', { 'accept-language': 'hi' })).text());
+  const label = /<label class="field">((?:(?!<\/label>)[\s\S])*name="author"[\s\S]*?)<\/label>/.exec(form)?.[1] ?? '';
+  const words = /<span class="lab">([^<]*)<\/span>/.exec(label)?.[1] ?? '';
+  assert.ok(words, 'no label at the author field');
+  assert.doesNotMatch(words, /\p{Script=Latin}/u);
+  assert.match(words, /[\u0900-\u097F]/);
+});
+
+for (const lang of ['en', 'hi'] as const) {
+  test(`p6-f02-18 AC3 (${lang}): an author name of only spaces is refused at go-on with the author named, the fields kept`, { timeout: 120_000 }, async () => {
+    const page = await open('/new', lang);
+    await type(page, 'textarea[name=topic]', 'beekeeping for beginners');
+    await type(page, 'input[name=author]', '   ');
+    await go(page, 'shape');
+    await click(page, 'input[name=type][value=course]');
+    await choose(page, 'select[name=language]', 'en');
+    await click(page, 'input[name=tier][value=basic]');
+    await type(page, 'input[name=pages]', '30');
+    await go(page, 'extras');
+    await click(page, '[data-go-on]');
+    await answered(page);
+    assert.ok(await exists(page, '[data-notice=form-incomplete]'), 'no refusal on the form');
+    assert.equal(await exists(page, 'form[data-order-id]'), false, 'the order went on');
+    assert.deepEqual(await page.eval<string[]>(`[...document.querySelectorAll('[data-error]')].map((e) => e.dataset.error)`), ['author']);
+    const message = await textOf(page, '[data-step=topic] [data-error=author]');
+    assert.ok(message, 'no message at the author field');
+    assert.ok((await textOf(page, '[data-notice=form-incomplete]')).includes(message), 'the notice does not name the author');
+    if (lang === 'hi') assert.doesNotMatch(message, /\p{Script=Latin}/u);
+    assert.equal(await page.eval<string>(`document.querySelector('textarea[name=topic]').value`), 'beekeeping for beginners', 'the topic was lost');
+    assert.equal(await page.eval<string>(`document.querySelector('input[name=pages]').value`), '30', 'the pages were lost');
+    await go(page, 'shape');
+    await go(page, 'topic');
+    await type(page, 'input[name=author]', 'Maya Rao');
+    assert.equal(await exists(page, '[data-error=author]'), false, 'the message stays after the author changed');
+    await go(page, 'shape');
+    await go(page, 'extras');
+    await click(page, '[data-go-on]');
+    await page.waitFor(`document.querySelector('form[data-order-id]')`, 30_000);
+    const id = await page.eval<string>(`document.querySelector('form').dataset.orderId`);
+    const [row] = await rowsOf('select form from orders_orders where order_id = $1', [id]);
+    assert.equal(row.form.author, 'Maya Rao');
+  });
+}

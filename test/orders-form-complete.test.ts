@@ -23,7 +23,7 @@ beforeEach(async () => {
 });
 
 const form = (o: Partial<FormState> = {}): FormState => ({
-  topic: 'Beekeeping for beginners', sensitive: false, type: 'course', language: 'en', tier: 'basic', pages: '30', level: null, extras: [], ...o,
+  topic: 'Beekeeping for beginners', author: 'Maya Rao', sensitive: false, type: 'course', language: 'en', tier: 'basic', pages: '30', level: null, extras: [], ...o,
 });
 const now = () => Date.UTC(2026, 11, 30, 9, 0, 0);
 const catalog = { tier: async (id: string) => (id === 'basic' ? { maxPages: 50 } : id === 'premium' ? { maxPages: 300 } : { refused: 'not-for-sale' as const }) };
@@ -46,6 +46,8 @@ test('AC1: an empty topic, or no type, language, tier or page count, is refused 
   const cases: [Partial<FormState>, string][] = [
     [{ topic: '' }, 'topic'],
     [{ topic: '   ' }, 'topic'],
+    [{ author: '' }, 'author'],
+    [{ author: '  \t ' }, 'author'],
     [{ type: null }, 'type'],
     [{ language: null }, 'language'],
     [{ tier: null }, 'tier'],
@@ -63,8 +65,8 @@ test('AC1: an empty topic, or no type, language, tier or page count, is refused 
 
 test('AC1: every missing field is named in one answer, in form order, and nothing is run or charged', async () => {
   const { orders, asked } = makeOrders();
-  const answer = (await orders.draft(form({ topic: '', type: null, language: null, tier: null, pages: '' }), { userId: 'u1' })) as unknown as Refusal;
-  assert.deepEqual(answer.problems.map((p) => p.field), ['topic', 'type', 'language', 'tier', 'pages']);
+  const answer = (await orders.draft(form({ topic: '', author: '', type: null, language: null, tier: null, pages: '' }), { userId: 'u1' })) as unknown as Refusal;
+  assert.deepEqual(answer.problems.map((p) => p.field), ['topic', 'author', 'type', 'language', 'tier', 'pages']);
   assert.deepEqual(asked, []);
   const [row] = await rows();
   assert.equal(row.topic_check, null, 'an outcome was kept for a check that never ran');
@@ -216,4 +218,39 @@ test('AC5: the tiers offered are those catalog sells, each with its maximum; Sta
   assert.deepEqual(await orders.tiers(), { basic: 50, premium: 300 });
   const withStandard = createOrders({ now, catalog: { tier: async (id: string) => ({ maxPages: id === 'standard' ? 120 : 50 }) }, accounts });
   assert.deepEqual(await withStandard.tiers(), { basic: 50, standard: 120, premium: 50 });
+});
+
+// p6-f02-18 AC1, AC3: the author name is kept with the draft, trimmed at both ends; a blank one is refused by `orders`, the field named.
+test('p6-f02-18 AC1: the draft keeps the author name as entered, trimmed of spaces at both ends, and the reopened order shows it', async () => {
+  const { orders } = makeOrders();
+  const a = (await orders.draft(form({ author: '  Maya  Rao \n' }), { userId: 'u1' })) as { orderId: string };
+  assert.deepEqual(Object.keys(a), ['orderId']);
+  const [row] = await rows();
+  assert.equal(row.form.author, 'Maya  Rao');
+  assert.equal((await orders.draftOf(a.orderId, { userId: 'u1' }))?.form.author, 'Maya  Rao');
+  await orders.draft(form({ author: 'प्रिया शर्मा ' }), { userId: 'u1', orderId: a.orderId });
+  assert.equal((await orders.draftOf(a.orderId, { userId: 'u1' }))?.form.author, 'प्रिया शर्मा');
+});
+
+test('p6-f02-18 AC1: a draft stored before the author name, with none in its form, reads as an empty author name', async () => {
+  const { orders } = makeOrders();
+  const a = (await orders.draft(form(), { userId: 'u1' })) as { orderId: string };
+  await query("update orders_orders set form = form - 'author' where order_id = $1", [a.orderId]);
+  assert.equal('author' in (await rows())[0].form, false);
+  const kept = await orders.draftOf(a.orderId, { userId: 'u1' });
+  assert.equal(kept?.form.author, '');
+  assert.deepEqual(kept?.form, form({ author: '' }));
+});
+
+test('p6-f02-18 AC3: an author name that is empty or only spaces is refused with the author named, the check not run, the form kept', async () => {
+  for (const author of ['', '   ']) {
+    const { orders, asked } = makeOrders();
+    const answer = (await orders.draft(form({ author, topic: 'Kept as typed' }), { userId: 'u1' })) as unknown as Refusal;
+    assert.equal(answer.refused, 'incomplete');
+    assert.deepEqual(answer.problems, [{ field: 'author', reason: 'missing' }]);
+    assert.deepEqual(asked, []);
+    assert.equal((await orders.draftOf(answer.orderId, { userId: 'u1' }))?.form.topic, 'Kept as typed');
+    const on = await orders.draft(form({ topic: 'Kept as typed' }), { userId: 'u1', orderId: answer.orderId });
+    assert.deepEqual(on, { orderId: answer.orderId });
+  }
 });

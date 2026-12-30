@@ -53,6 +53,14 @@ test('t: Hindi shows the Hindi entries, English the English ones', () => {
   assert.notEqual(t('form.topic.label', 'hi'), t('form.topic.label', 'en'));
 });
 
+test('p6-f02-18 AC4: the author field\'s label, hint and message are in English and in Hindi', () => {
+  assert.equal(t('form.author.label', 'en'), 'Author name');
+  for (const key of ['form.author.label', 'form.author.hint', 'form.error.author'] as const) {
+    assert.notEqual(t(key, 'hi'), t(key, 'en'), key);
+    assert.match(t(key, 'hi'), /[\u0900-\u097F]/, key);
+  }
+});
+
 test('t: fills {params}, and refuses an unknown key or a language with no words', () => {
   assert.equal(t('rail.label', 'en', { n: 1, total: 4 }), 'Step 1 of 4');
   assert.throws(() => t('no.such.key' as never, 'en'), /no\.such\.key/);

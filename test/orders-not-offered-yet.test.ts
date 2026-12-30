@@ -36,7 +36,7 @@ beforeEach(async () => {
 });
 
 const form = (o: Partial<FormState> = {}): FormState => ({
-  topic: 'Beekeeping for beginners', sensitive: false, type: 'course', language: 'en', tier: 'basic', pages: '30', level: null, extras: [], ...o,
+  topic: 'Beekeeping for beginners', author: 'Maya Rao', sensitive: false, type: 'course', language: 'en', tier: 'basic', pages: '30', level: null, extras: [], ...o,
 });
 const now = () => Date.UTC(2026, 11, 30, 9, 0, 0);
 const catalog = { tier: async (id: string) => (id === 'basic' ? { maxPages: 50 } : id === 'premium' ? { maxPages: 300 } : { refused: 'not-for-sale' as const }) };
@@ -174,9 +174,10 @@ async function openForm({ width = 1280, lang = 'en' }: { width?: number; lang?: 
 }
 
 type Order = { topic?: string; sensitive?: boolean; bookType?: string; language?: string };
-/** Fills a complete order (Basic, 30 pages), a course book in English unless told otherwise, and asks to go on to the price. */
+/** Fills a complete order (an author name, Basic, 30 pages), a course book in English unless told otherwise, and asks to go on to the price. */
 async function askToGoOn(page: Page, { topic = 'beekeeping for beginners', sensitive = false, bookType = 'course', language = 'en' }: Order = {}) {
   await type(page, 'textarea[name=topic]', topic);
+  await type(page, 'input[name=author]', 'Maya Rao');
   if (sensitive) await click(page, 'input[name=sensitive]');
   await go(page, 'shape');
   await click(page, `input[name=type][value=${bookType}]`);

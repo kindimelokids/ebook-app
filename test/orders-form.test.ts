@@ -37,9 +37,10 @@ test('book language: English and Hindi only, in their own names', () => {
   ]);
 });
 
-test('an empty form has no topic, nothing chosen, no extras and no tick', () => {
+test('an empty form has no topic, nothing chosen, no extras and no tick; p6-f02-18 AC2: the author name starts empty', () => {
   assert.deepEqual(emptyForm(), {
     topic: '',
+    author: '',
     sensitive: false,
     type: null,
     language: null,
@@ -88,7 +89,7 @@ test('toggling an extra twice leaves it off; the form is not changed in place', 
   assert.deepEqual(toggleExtra(b, 'mcq').extras, []);
 });
 
-const full = (o: Partial<FormState> = {}): FormState => ({ ...emptyForm(), topic: 'Bees', type: 'course', language: 'en', tier: 'basic', pages: '30', ...o });
+const full = (o: Partial<FormState> = {}): FormState => ({ ...emptyForm(), topic: 'Bees', author: 'Maya Rao', type: 'course', language: 'en', tier: 'basic', pages: '30', ...o });
 const limits = { basic: 50, premium: 300 };
 
 test('AC2 (p6-f02-08): the fewest pages is 24', () => {
@@ -104,10 +105,10 @@ test('AC3: readPages reads a whole number in 0-9 or in a script\'s own digits, a
   for (const bad of ['', '  ', '30.5', '३०.५', 'abc', '3 0', '1e2', '0x10', '30,5', '+', '--5']) assert.equal(readPages(bad), null, JSON.stringify(bad));
 });
 
-test('AC1: an empty form lacks the topic, type, language, tier and pages, in that order', () => {
+test('AC1: an empty form lacks the topic, author name, type, language, tier and pages, in that order', () => {
   assert.deepEqual(
     checkForm(emptyForm(), limits).map((p) => `${p.field}:${p.reason}`),
-    ['topic:missing', 'type:missing', 'language:missing', 'tier:missing', 'pages:missing'],
+    ['topic:missing', 'author:missing', 'type:missing', 'language:missing', 'tier:missing', 'pages:missing'],
   );
   assert.deepEqual(checkForm(full({ topic: '  \n ' }), limits), [{ field: 'topic', reason: 'missing' }]);
   assert.deepEqual(checkForm(full(), limits), []);
@@ -160,8 +161,29 @@ test('AC4: the default reader level of each type', () => {
   assert.equal(levelFor(full({ type: null, level: 'expert' })), 'expert');
 });
 
+test('p6-f02-18 AC3: an author name that is empty or only spaces is named, alone, after the topic', () => {
+  for (const author of ['', ' ', '  \n\t ']) assert.deepEqual(checkForm(full({ author }), limits), [{ field: 'author', reason: 'missing' }], JSON.stringify(author));
+  assert.deepEqual(checkForm(full({ author: 'M' }), limits), []);
+  assert.deepEqual(checkForm(full({ topic: '', author: '' }), limits), [{ field: 'topic', reason: 'missing' }, { field: 'author', reason: 'missing' }]);
+});
+
+test('p6-f02-18 AC3: the missing author name is named in English and in Hindi, in the catalogue\'s words', () => {
+  const missing = { field: 'author', reason: 'missing' } as const;
+  assert.equal(problemText(missing, 'en'), t('form.error.author', 'en'));
+  assert.equal(problemText(missing, 'hi'), t('form.error.author', 'hi'));
+  assert.match(problemText(missing, 'en'), /author/i);
+  assert.notEqual(problemText(missing, 'hi'), problemText(missing, 'en'));
+});
+
+test('p6-f02-18 AC3: parseForm keeps the author name as sent; a form with no author name, or one that is not text, is no form', () => {
+  const ok = { topic: 't', author: '  Maya Rao ', sensitive: false, type: 'course', language: 'en', tier: 'basic', pages: '30', level: null, extras: [] };
+  assert.equal(parseForm(ok)?.author, '  Maya Rao ');
+  const { author: _author, ...none } = ok;
+  for (const bad of [none, { ...ok, author: null }, { ...ok, author: 5 }, { ...ok, author: ['Maya'] }]) assert.equal(parseForm(bad), null, JSON.stringify(bad));
+});
+
 test('AC1: parseForm lets a language the core does not offer through, for the draft to refuse by name; any other fault is still no form', () => {
-  const ok = { topic: 't', sensitive: false, type: 'course', language: 'fr', tier: 'basic', pages: '30', level: null, extras: [] };
+  const ok = { topic: 't', author: 'a', sensitive: false, type: 'course', language: 'fr', tier: 'basic', pages: '30', level: null, extras: [] };
   assert.equal(parseForm(ok)?.language, 'fr');
   assert.equal(parseForm({ ...ok, language: 7 }), null);
   assert.equal(parseForm({ ...ok, tier: 'gold' }), null);
