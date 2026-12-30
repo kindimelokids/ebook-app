@@ -14,8 +14,15 @@ after(() => shutdown([world.peek()]));
 
 const TEN_YEARS = 315_360_000;
 
-test('p6-f09-03 AC5: the worker registers billing.refunds, its settings read back equal to ADR 0002\'s row (adr known-issues §ADR 0002 round 1, finding 8)', async () => {
+test('p6-f09-03 AC5: at start-up billing refuses an unset OWNER_ALERT_EMAIL, and the worker registers billing.refunds, its settings read back equal to ADR 0002\'s row (adr known-issues §ADR 0002 round 1, finding 8)', async () => {
   await world.get();
+  // the address is refused when unset or empty (p6-f02-07 already refuses it; kept here so the criterion is whole)
+  const now = () => Date.UTC(2027, 0, 10);
+  const jobs = createJobs({ now, role: 'web' });
+  const deps = { now, jobs, catalog: catalogMod.createCatalog({ now }), provider: billingMod.createFakeProvider({ now }), messaging: { send: async () => 'sent' } };
+  for (const config of [{}, { OWNER_ALERT_EMAIL: '' }, undefined]) {
+    await assert.rejects(Promise.resolve().then(() => billingMod.createBilling({ ...deps, config } as any)), /OWNER_ALERT_EMAIL/, `config ${JSON.stringify(config)} was accepted`);
+  }
   const [q] = await db.query(`select * from pgboss.queue where name = 'billing.refunds'`);
   assert.ok(q, 'the queue billing.refunds was not created when billing started (p6-f09-03)');
   const want: Record<string, unknown> = {
@@ -35,15 +42,5 @@ test('p6-f09-04 AC5: the refund schedules read back from pg-boss equal ADR 0002\
     const found = refundRows.filter((r) => r.cron === s.cron);
     assert.equal(found.length >= 1, true, `pg-boss holds no schedule with cron ${s.cron} for billing's ${s.name}: ${JSON.stringify(rows.map((r) => [r.name, r.cron]))}`);
     for (const r of found) assert.equal(r.timezone ?? 'UTC', 'UTC', `${r.name}: cron in ${r.timezone}, not UTC`);
-  }
-});
-
-test('p6-f09-03 AC5: billing refuses to start without OWNER_ALERT_EMAIL (unset, empty), so an alert never goes nowhere', async () => {
-  await world.get();
-  const now = () => Date.UTC(2027, 0, 10);
-  const jobs = createJobs({ now, role: 'web' });
-  const deps = { now, jobs, catalog: catalogMod.createCatalog({ now }), provider: billingMod.createFakeProvider({ now }), messaging: { send: async () => 'sent' } };
-  for (const config of [{}, { OWNER_ALERT_EMAIL: '' }, undefined]) {
-    await assert.rejects(Promise.resolve().then(() => billingMod.createBilling({ ...deps, config } as any)), /OWNER_ALERT_EMAIL/, `config ${JSON.stringify(config)} was accepted`);
   }
 });
