@@ -158,6 +158,7 @@ export function createWriter({ ai }: { ai: AiText }): Writer {
     const taken = new Set(book.chapters.flatMap((c, i) => c.cases.filter((_, j) => i !== chapter || j !== index).map((x) => titleKey(x.title))));
     const asPart = (json: Record<string, any>) => ({ title: json.title as string, parts: slots.map((slot) => json[slot]) });
     const json = await ask<Record<string, any>>(spec, 'write', casePrompt(spec.profile, set, book, chapter, index, targetWords), caseSchema(set), (answer) => {
+      if (!String(answer.photoDescription).trim()) return { problem: 'the photo description is empty: write one sentence that says what the photo shows' };
       if (taken.has(titleKey(answer.title))) return { problem: `the title ${JSON.stringify(answer.title)} is already another case's; give this case a title of its own` };
       const part = asPart(answer);
       const problem = languageProblem(spec.profile, caseGroups(part));
