@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { PgBoss, type Db, type Job, type JobWithMetadata } from 'pg-boss';
 import { migrate, query, raw, tx } from '../../../db/index.ts';
 import type { EnqueueOptions, Jobs, JobsOptions, LastStepAlert, QueueSettings } from '../../index.ts';
+import { DEFAULT_POLLING_SECONDS } from '../../polling.ts';
 
 // The one place pg-boss is imported (ADR 0002 Decision 2; module map rule 3): nothing of it leaves this folder.
 
@@ -131,7 +132,7 @@ export function createPgBossJobs({ now, role, pollingIntervalSeconds, retryDelay
   const settle = (name: string, job: Job) => boss.deleteJob(name, { id: job.id, retryCount: job.retryCount });
 
   async function startWork(def: Definition): Promise<void> {
-    const options = { localConcurrency: def.concurrency, pollingIntervalSeconds: pollingIntervalSeconds ?? 2 };
+    const options = { localConcurrency: def.concurrency, pollingIntervalSeconds: pollingIntervalSeconds ?? DEFAULT_POLLING_SECONDS };
     await boss.work<object>(def.name, options, async ([job]) => {
       await def.handler(job.data);
       await settle(def.name, job);
@@ -140,7 +141,7 @@ export function createPgBossJobs({ now, role, pollingIntervalSeconds, retryDelay
 
   /** The dead letter's worker: each copy runs its source queue's last step, then the original and the copy go. */
   async function startGiveUpWork(): Promise<void> {
-    await boss.work<object>(GIVEUP, { localConcurrency: 1, pollingIntervalSeconds: pollingIntervalSeconds ?? 2, includeMetadata: true }, async ([job]) => {
+    await boss.work<object>(GIVEUP, { localConcurrency: 1, pollingIntervalSeconds: pollingIntervalSeconds ?? DEFAULT_POLLING_SECONDS, includeMetadata: true }, async ([job]) => {
       const copy = job as JobWithMetadata<object>;
       const { sourceName, sourceId } = copy;
       if (sourceName && sourceId) {

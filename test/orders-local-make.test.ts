@@ -1024,9 +1024,9 @@ test('m3 AC2: in dev a copy of composition.ts on a db of its own (an .env edit r
     assert.equal(after.spy.stops, 0, 'the reloaded copy stopped its own composition');
     // A stopped copy that a request still reaches does not hand out a stopped composition: it composes anew.
     const again = await before.loaded.composition();
-    assert.notEqual(again, before.c, 'a copy whose composition another copy stopped handed it out again');
-    await assert.doesNotReject(again.generation.status('no-such-job'));
     spies.push({ real: again.stop, stops: 0 });
+    assert.notEqual(again, before.c, 'a copy whose composition another copy stopped handed it out again');
+    assert.equal(await again.generation.status('00000000-0000-4000-8000-000000000000'), null);
   } finally {
     for (const spy of spies) await spy.real().catch(() => {});
     for (const runtime of ['dev-before', 'dev-after']) {

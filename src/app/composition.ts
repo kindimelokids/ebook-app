@@ -23,21 +23,31 @@ let composed: Promise<Composition> | undefined;
 let databaseConnected = false;
 let filesConnected = false;
 
+type Kept = { db: typeof connect; composition: Promise<Composition> };
+
 /**
- * The compositions this process built, one for each copy of the `db` module, kept where a later copy of this file can find them. Under
- * `npm run dev` a change to a file this one imports loads this file again, with variables of its own: its `composition()` would start
- * another `jobs` instance, and nothing would stop the old one, so they pile up until the server restarts. Such a reload shares the `db`
- * module of the copy it replaces, so a copy that loads stops the composition kept for its own `db` first. More than one copy of this file
- * is live at a time, though: the built app gives the PDF route a runtime of its own beside the pages' and server actions', each with its
- * own copy of every module, `db` included, and one `globalThis`. A copy on another `db` is live, and its web `jobs` is still in use, so it
- * is never stopped. A dev reload that also loads `db` again leaves the old composition running, as it leaves the old `db`'s pool.
+ * The compositions this process built, kept where a later copy of this file can find them (one `globalThis`, a fixed key). Under
+ * `npm run dev` a change loads this file again, with variables of its own: its `composition()` would start another `jobs` instance,
+ * and nothing would stop the old one, so they pile up until the server restarts. A copy that registers its composition stops the
+ * one kept for its own `db` (a reload of a file `db` does not import shares the `db` of the copy it replaces). More than one copy of
+ * this file is live at a time in the built app, though: it gives the PDF route a runtime of its own beside the pages' and server
+ * actions', each with its own copy of every module, `db` included, and one `globalThis`. A copy on another `db` is live there, and its
+ * web `jobs` is still in use, so outside `npm run dev` it is never stopped. Under `npm run dev` an edit of an `.env*` file, or a
+ * server-HMR recovery, loads every module again, `db` included, and nothing tells that runtime from another one: there a copy that
+ * registers stops every other kept composition, and a copy whose composition was stopped by another composes anew when it is asked
+ * again. (Closing the old `db`'s pool is `db`'s.)
  */
 const KEY = Symbol.for('ebook-app.compositions');
-const globals = globalThis as typeof globalThis & { [KEY]?: WeakMap<typeof connect, Promise<Composition>> };
-const kept = (globals[KEY] ??= new WeakMap());
-const replaced = kept.get(connect);
-kept.delete(connect);
-void replaced?.then((c) => c.stop()).catch(() => {});
+const globals = globalThis as typeof globalThis & { [KEY]?: Set<Kept> };
+const kept = (globals[KEY] ??= new Set());
+const retire = (older: Kept[]): void => {
+  for (const entry of older) {
+    kept.delete(entry);
+    void entry.composition.then((c) => c.stop()).catch(() => {});
+  }
+};
+/** This copy's entry in `kept`; gone from it when another copy stopped the composition. */
+let mine: Kept | undefined;
 
 /** Connects the database from `DATABASE_URL` once per process (start-up made its tables and left its address in the environment). */
 function connectDatabase(): void {
@@ -112,15 +122,27 @@ export async function composeFor(env: Env, { fetch }: Pick<AiTextOptions, 'fetch
  * settings. A failure is not kept: the next request tries again.
  */
 export function composition(): Promise<Composition> {
-  composed ??= (async () => {
-    connectDatabase();
-    return composeFor(process.env);
-  })().catch((e) => {
-    if (kept.get(connect) === composed) kept.delete(connect);
+  if (mine && !kept.has(mine)) {
     composed = undefined;
-    throw e;
-  });
-  kept.set(connect, composed);
+    mine = undefined;
+  }
+  if (!composed) {
+    const attempt: Promise<Composition> = (async () => {
+      connectDatabase();
+      return composeFor(process.env);
+    })().catch((e) => {
+      if (composed === attempt) composed = undefined;
+      if (mine?.composition === attempt) {
+        kept.delete(mine);
+        mine = undefined;
+      }
+      throw e;
+    });
+    composed = attempt;
+    retire([...kept].filter((entry) => entry.db === connect || process.env.NODE_ENV === 'development'));
+    mine = { db: connect, composition: attempt };
+    kept.add(mine);
+  }
   return composed;
 }
 

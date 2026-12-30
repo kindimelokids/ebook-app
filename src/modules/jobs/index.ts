@@ -1,12 +1,14 @@
 import { createPgBossJobs } from './adapters/pg-boss/index.ts';
 
+export { DEFAULT_POLLING_SECONDS } from './polling.ts';
+
 /** `web` only enqueues; `worker` also supervises the runner, runs the scheduler and runs every handler (ADR 0002 Decision 1). */
 export type JobsRole = 'web' | 'worker';
 
 export type JobsOptions = {
   now: () => number;
   role: JobsRole;
-  /** How often a worker looks for work, in seconds (at least 0.5; the runner's own default is 2). */
+  /** How often a worker looks for work, in seconds (at least 0.5; `DEFAULT_POLLING_SECONDS` when not given). */
   pollingIntervalSeconds?: number;
   /** Replaces every queue's retry delay, in seconds. Tests only: `app` never passes it. */
   retryDelaySecondsForTests?: number;
