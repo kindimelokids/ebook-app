@@ -23,6 +23,24 @@ const hi: Record<keyof typeof en, string> = {
   'book.option.2': 'ख',
   'book.option.3': 'ग',
   'book.option.4': 'घ',
+  // Machine-made, for a Hindi speaker's review (p6-f03-05b-match-the-approved-course-layout.m1-gathered), down to the list's "और".
+  'book.note.tips.label': 'इन्हें कैसे अपनाएँ',
+  'book.note.tips': 'इस हफ़्ते एक सुझाव चुनें और उसे आज़माएँ। बाकी सुझावों पर अगले हफ़्ते लौटें।',
+  'book.note.worksheet': 'सीधे इसी पन्ने पर लिखें, या इसे किसी कॉपी में उतार लें।',
+  'book.note.mcqs.label': 'उत्तर',
+  'book.note.mcqs': 'अपने उत्तर पुस्तक के अंत में दी गई उत्तर-कुंजी से मिलाएँ।',
+  'book.note.qna.label': 'अपने शब्दों में',
+  'book.note.qna': 'हर प्रश्न के लिए दो-तीन वाक्य लिखें। एक आदर्श उत्तर उत्तर-कुंजी में है।',
+  'book.note.checklist.label': 'अगला कदम',
+  'book.note.checklist': 'कहीं \u201cअभी नहीं\u201d है? आगे बढ़ने से पहले वह भाग फिर से पढ़ें।',
+  'book.answerKey.note.mcqs': 'प्रश्नोत्तरी के उत्तर अक्षरों में हैं।',
+  'book.answerKey.note.qna': 'प्रश्न और उत्तर के लिए एक आदर्श उत्तर दिया गया है; आपके शब्द अलग हो सकते हैं।',
+  'book.extras.short.tips': 'सुझाव',
+  'book.extras.short.worksheet': 'कार्यपत्रक',
+  'book.extras.short.mcqs': 'प्रश्नोत्तरी',
+  'book.extras.short.qna': 'प्रश्न',
+  'book.extras.short.checklist': 'आत्म-जाँच',
+  'book.list.and': '{first} और {last}',
 };
 
 export default hi;

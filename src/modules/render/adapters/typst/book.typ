@@ -16,9 +16,12 @@
 // The height of a page's text area: what a block kept whole must fit in.
 #let text-height(theme) = mm(theme.page.heightMm - theme.page.margins.topMm - theme.page.margins.bottomMm)
 
-// One run of text in its style, inline: pieces of one line are set side by side with it. The line box is exactly 1em tall.
+// One run of text in its style, inline: pieces of one line are set side by side with it. Its line box is its style's line
+// height, as CSS sets it: 1em, 0.8em of it above the baseline, with half the leading above it and half below. A line of pieces in
+// several styles is as tall as the tallest.
 #let span(theme, run) = {
   let s = theme.styles.at(run.style)
+  let half = (s.lineHeight - 1) / 2
   set text(
     font: s.family,
     size: s.sizePt * 1pt,
@@ -27,23 +30,21 @@
     fill: colour(s.colour),
     lang: run.lang,
     dir: if run.dir == "rtl" { rtl } else { ltr },
-    top-edge: 0.8em,
-    bottom-edge: -0.2em,
+    top-edge: (0.8 + half) * 1em,
+    bottom-edge: -(0.2 + half) * 1em,
   )
   run.text
 }
 
-// Lines set in a style's leading, so the leading gives the style's line height. A paragraph rule ends the paragraph it is in,
-// so a line of several pieces is set inside one of these, and each piece with `span`.
-#let lines(theme, style, body) = {
-  let s = theme.styles.at(style)
-  let gap = (s.lineHeight - 1) * s.sizePt * 1pt
-  set par(leading: gap, spacing: gap, justify: false)
+// Lines set one on the next: each piece's line box (`span`) holds its style's leading, so nothing is added between lines. A
+// paragraph rule ends the paragraph it is in, so a line of several pieces is set inside one of these, and each piece with `span`.
+#let lines(body) = {
+  set par(leading: 0pt, spacing: 0pt, justify: false)
   body
 }
 
 // One run of text in its style, as a paragraph of its own.
-#let txt(theme, run) = lines(theme, run.style, span(theme, run))
+#let txt(theme, run) = lines(span(theme, run))
 
 // A run with other text in place of its own, in the run's style, language and direction; or in another style.
 #let retext(run, text, style: none) = (text: text, style: if style == none { run.style } else { style }, lang: run.lang, dir: run.dir)
@@ -51,15 +52,29 @@
 // A paragraph: a run as a block, with the theme's step `after` below it (none: nothing below it).
 #let para(theme, run, after: 1) = block(width: 100%, spacing: 0pt, below: if after == none { 0pt } else { step(theme, after) }, txt(theme, run))
 
+// A title as CSS's `text-wrap: balance` sets it: in the narrowest width that keeps its number of lines, so its lines are as even as
+// they can be (the sample's cover and title page break "Organise Your / Home in Small Steps").
+#let balanced(theme, run) = layout(size => {
+  let body = txt(theme, run)
+  let full = measure(block(width: size.width, body)).height
+  let (narrow, wide) = (0pt, size.width)
+  for _ in range(16) {
+    let mid = (narrow + wide) / 2
+    if measure(block(width: mid, body)).height <= full { wide = mid } else { narrow = mid }
+  }
+  block(width: wide, spacing: 0pt, body)
+})
+
 // A heading that is also a bookmark (the screen PDF keeps bookmarks, ADR 0003 Decision 4), labelled for the contents to link to.
 #let marked(theme, body, level, id) = [#heading(level: level, outlined: false, bookmarked: true, body)#label(id)]
 
 // A heading with the accent rule under it (the sample's h2: contents, extras, answer key titles). Sticky: it stays with what follows.
+// It is as tall as the h2's box: its line, s1, then the rule (drawn on the box's edge, so half of it below).
 #let ruled(theme, body) = block(
   width: 100%,
   spacing: 0pt,
   below: step(theme, 2),
-  inset: (bottom: step(theme, 0)),
+  inset: (bottom: step(theme, 0) + mm(theme.spacingMm.ruleBar)),
   stroke: (bottom: bar(theme, theme.colours.accent)),
   sticky: true,
   body,
@@ -163,7 +178,7 @@
 #let cover(theme, part) = part-page(theme, part, fill: colour(theme.styles.coverTitle.reversedOn), margin: step(theme, 6), {
   mark(theme, theme.colours.key)
   v(step(theme, 4))
-  para(theme, part.title, after: none)
+  balanced(theme, part.title)
   if part.subtitle != none { v(step(theme, 3)); para(theme, part.subtitle, after: none) }
   v(step(theme, 6))
   align(center, picture(theme, part.image, ground: colour(theme.colours.paper)))
@@ -176,7 +191,7 @@
   v(3 * step(theme, 6))
   mark(theme, theme.colours.accent)
   v(step(theme, 4))
-  para(theme, part.title, after: none)
+  balanced(theme, part.title)
   if part.subtitle != none { v(step(theme, 3)); para(theme, part.subtitle, after: none) }
   v(3 * step(theme, 6))
   para(theme, part.author, after: 0)
@@ -199,7 +214,7 @@
 })
 
 // A contents row: its text, a dotted leader, and the page its target starts on.
-#let contents-row(theme, run, target, indent: 0pt, above: 0pt) = block(width: 100%, spacing: 0pt, above: above, pad(left: indent, link(target, lines(theme, run.style, {
+#let contents-row(theme, run, target, indent: 0pt, above: 0pt) = block(width: 100%, spacing: 0pt, above: above, pad(left: indent, link(target, lines({
   span(theme, run)
   h(step(theme, 1))
   box(width: 1fr, line(length: 100%, stroke: (thickness: mm(theme.spacingMm.ruleHair), paint: colour(theme.colours.ink), dash: "dotted")))
@@ -207,18 +222,14 @@
   context span(theme, retext(run, str(locate(target).page())))
 }))))
 
-// The line naming a chapter's extras, in the contents and on its opener: their headings, in order.
-#let extras-text(part) = part.extras.map(e => e.heading.text).join(" · ")
-#let extras-label(part) = label(part.id + "-extras")
-
-// The contents: chapters, their sections and an extras line each, then the answer key, with leaders to their pages. `chapters`
-// holds each chapter's id and extras headings, all the contents reads of the chapters.
-#let contents(theme, part, chapters) = part-page(theme, part, {
+// The contents: chapters, their sections and an extras line each, then the answer key, with leaders to their pages. A
+// chapter's extras line, its entry's `extras`, follows the chapter's last section and points at its first extra.
+#let contents(theme, part) = part-page(theme, part, {
   ruled(theme, txt(theme, part.title))
-  let extras-row(c) = if c != none and c.extras.len() > 0 {
-    contents-row(theme, retext(c.extras.first().heading, extras-text(c), style: "contentsSection"), extras-label(c), indent: step(theme, 4), above: step(theme, 0))
+  let extras-row(entry) = if entry != none and entry.extras != none {
+    contents-row(theme, entry.extras.text, label(entry.extras.target), indent: step(theme, 4), above: step(theme, 0))
   }
-  // The chapter whose rows are being set: its extras line follows its last section.
+  // The chapter entry whose rows are being set: its extras line follows its last section.
   let current = none
   for entry in part.entries {
     let number = if entry.number != none { entry.number + "  " } else { "" }
@@ -227,7 +238,7 @@
       contents-row(theme, run, label(entry.target), indent: step(theme, 4), above: step(theme, 1))
     } else {
       extras-row(current)
-      current = chapters.find(c => c.id == entry.target)
+      current = if entry.level == "chapter" { entry } else { none }
       contents-row(theme, run, label(entry.target), above: step(theme, if entry.level == "chapter" { 4 } else { 6 }))
     }
   }
@@ -249,14 +260,15 @@
 // A block of the main column: `head`, then `body`, with `side` in the side column level with the head. The head and the side
 // column are kept together on a page with the start of the body, so neither is left at a page's foot nor runs off it; the block
 // is at least as tall as its side column, so the next one starts below it. A side column taller than a page could not be kept
-// on one, so it is set in the main column under the head instead, where it can break. Either may be none.
+// on one, so it is set in the main column under the head instead, where it can break. Either may be none; so may `after`, the
+// step below the block.
 #let beside(theme, head, body, side, gap: 1, after: 4) = context {
   let cols = theme.page.columns
   let hh = if head == none { 0pt } else { measure(block(width: mm(cols.mainMm), head)).height }
   let hs = if side == none { 0pt } else { measure(block(width: mm(cols.sideMm), side)).height }
   let (body, side, hs) = if hs > text-height(theme) { ({ side; body }, none, 0pt) } else { (body, side, hs) }
   let hb = measure(block(width: mm(cols.mainMm), body)).height
-  block(width: 100%, spacing: 0pt, below: step(theme, after), {
+  block(width: 100%, spacing: 0pt, below: if after == none { 0pt } else { step(theme, after) }, {
     if head != none or side != none {
       let top = calc.max(hh, hs)
       block(width: 100%, height: top, spacing: 0pt, breakable: false, sticky: true, { if side != none { aside(theme, side) }; head })
@@ -268,17 +280,17 @@
   })
 }
 
-// A section: its heading with the number in a chip over an accent bar, its paragraphs and its figure in the main column, its
-// callouts in the side column.
+// A section: its heading with the number in a chip over an accent bar (the chip as tall as its line and the bar, as `h3 .num`
+// is), its paragraphs and its figure in the main column, its callouts in the side column.
 #let section(theme, s) = {
   let number = span(theme, retext(s.heading, s.number))
   let chip = context {
     let w = calc.max(measure(number).width + 2 * step(theme, 0), step(theme, 5))
-    box(width: w, inset: (x: step(theme, 0)), fill: colour(theme.colours.accentTint), stroke: (bottom: bar(theme, theme.colours.accent)), number)
+    box(width: w, inset: (x: step(theme, 0), bottom: mm(theme.spacingMm.ruleBar)), fill: colour(theme.colours.accentTint), stroke: (bottom: bar(theme, theme.colours.accent)), number)
   }
   beside(
     theme,
-    block(width: 100%, spacing: 0pt, marked(theme, lines(theme, s.heading.style, [#chip#h(step(theme, 1))#span(theme, s.heading)]), 2, s.id)),
+    block(width: 100%, spacing: 0pt, marked(theme, lines([#chip#h(step(theme, 1))#span(theme, s.heading)]), 2, s.id)),
     {
       for p in s.paragraphs { para(theme, p, after: 1) }
       if s.figure != none {
@@ -328,7 +340,7 @@
   columns: (step(theme, 5), 1fr),
   {
     let d = step(theme, 4)
-    box(width: d, height: d, radius: 50%, fill: colour(theme.colours.key), align(center + horizon, txt(theme, retext(label-run, str(n), style: "calloutLabel"))))
+    box(width: d, height: d, radius: 50%, fill: colour(theme.colours.key), align(center + horizon, txt(theme, retext(label-run, str(n), style: "tipNumber"))))
   },
   {
     if t.heading != none { para(theme, t.heading, after: 0) }
@@ -336,19 +348,18 @@
   },
 ))
 
-// One extra in the main column, under its ruled heading; the worksheet's instructions are its note in the side column.
-#let extra(theme, part, e, first: false) = context {
+// One extra in the main column, under its ruled heading, labelled with its id for the contents to link to; its note in the side
+// column. An extra that fits on a page is kept on one, as the sample sets each (pages 7 to 9); a longer one flows on.
+#let extra(theme, e) = context {
   let heading-run = if e.kind == "worksheet" and e.title != none { retext(e.heading, e.heading.text + ": " + e.title.text) } else { e.heading }
-  let head = ruled(theme, lines(theme, heading-run.style, [#span(theme, heading-run)#if first [#metadata(none)#extras-label(part)]]))
-  let side = if e.kind == "worksheet" and e.instructions != none {
-    callout(theme, retext(e.heading, e.heading.text, style: "calloutLabel"), retext(e.instructions, e.instructions.text, style: "calloutText"))
-  } else { none }
-  // What stands above a table that comes first, as `beside` sets it: the head, or the side note beside it if taller, and the
-  // gap under the head. A side note taller than a page is set under the head, so it stands between them.
+  let head = ruled(theme, lines([#span(theme, heading-run)#metadata(none)#label(e.id)]))
+  let side = callout(theme, e.note.label, e.note.text, key: e.note.variant != "tip")
+  // What stands above a table that comes first in the main column, as `beside` sets it: the head and the gap under it. The side
+  // note is beside the table, not above it; one taller than a page is set under the head, so it stands between them.
   let cols = theme.page.columns
-  let hs = if side == none { 0pt } else { measure(block(width: mm(cols.sideMm), side)).height }
-  let lead = if hs > text-height(theme) { 0pt } else { calc.max(measure(block(width: mm(cols.mainMm), head)).height, hs) + step(theme, 2) }
-  beside(theme, head, {
+  let hs = measure(block(width: mm(cols.sideMm), side)).height
+  let lead = if hs > text-height(theme) { 0pt } else { measure(block(width: mm(cols.mainMm), head)).height + step(theme, 2) }
+  together(theme, 4, beside(theme, head, {
     if e.kind == "tips" {
       for (k, t) in e.tips.enumerate() { tip(theme, k + 1, t, e.heading) }
     } else if e.kind == "worksheet" {
@@ -367,7 +378,8 @@
             ..item.rows.flatten().map(c => table-cell(theme, c)),
             ..range(item.blankRows * n).map(_ => table-cell(theme, retext(item.columns.first(), ""))),
           )
-          v(step(theme, 1))
+          // A table ends the worksheet with nothing under it (the sample's); an item after it starts a step below.
+          if k + 1 < e.items.len() { v(step(theme, 1)) }
         } else if item.kind == "draw" {
           together(theme, 1, {
             para(theme, item.label, after: 0)
@@ -378,7 +390,13 @@
     } else if e.kind == "mcqs" {
       for q in e.questions {
         together(theme, 1, {
-          block(width: 100%, spacing: 0pt, below: step(theme, 0), numbered(theme, q.number, q.question))
+          // The number hangs in a column of its own, the question beside it, and the options right under it (`.mcq .q`).
+          block(width: 100%, spacing: 0pt, grid(
+            columns: (step(theme, 3), 1fr),
+            column-gutter: step(theme, 1),
+            txt(theme, retext(q.question, str(q.number) + ".", style: "quizNumber")),
+            txt(theme, q.question),
+          ))
           pad(left: step(theme, 5), grid(
             columns: (1fr, 1fr),
             column-gutter: step(theme, 2),
@@ -405,7 +423,7 @@
         ..e.statements.map(s => (txt(theme, s), tick-box(theme), tick-box(theme), tick-box(theme))).flatten(),
       )
     }
-  }, side, gap: 2)
+  }, side, gap: 2, after: none))
 }
 
 // A chapter's opener, over both columns: its numeral beside its kicker and title, its lead, its picture, and the ruled list of
@@ -425,11 +443,11 @@
   v(step(theme, 4))
   let item(number, run) = block(width: 100%, spacing: 0pt, inset: (y: step(theme, 0)), stroke: (bottom: hair(theme)), grid(
     columns: (step(theme, 5), 1fr),
-    txt(theme, retext(run, number, style: "contentsSection")),
+    txt(theme, retext(run, number, style: "openerNumber")),
     txt(theme, retext(run, run.text, style: "contentsSection")),
   ))
   for s in part.sections { item(s.number, s.heading) }
-  if part.extras.len() > 0 { item("•", retext(part.extras.first().heading, extras-text(part))) }
+  if part.openerExtras != none { item("•", part.openerExtras) }
 })
 
 // A chapter: its opener on a page of its own, then its sections, summary and extras in the main column.
@@ -442,14 +460,21 @@
       para(theme, part.summary.label, after: 0)
       for p in part.summary.paragraphs { para(theme, p, after: none) }
     })
-  for (k, e) in part.extras.enumerate() { extra(theme, part, e, first: k == 0) }
+  for e in part.extras { extra(theme, e) }
 })
 
-// The answer key: in two columns, each chapter kept together: its quiz letters as chips, then its model answers. When the
-// chapters fit on one page, the columns are balanced: the first ends after the chapter that brings it nearest half the height.
+// An answer after its number, the number in a weight of its own: "1. A small task…" (`.key2 p b`).
+#let answer(theme, n, run) = block(width: 100%, spacing: 0pt, below: step(theme, 1), lines({
+  span(theme, retext(run, str(n) + ".", style: "answerKeyNumber"))
+  span(theme, retext(run, " " + run.text))
+}))
+
+// The answer key: its title and opening line, then two columns, each chapter kept together: its quiz letters as chips, then its
+// model answers. When the chapters fit on one page, the columns are balanced: the first ends after the chapter that brings it
+// nearest half the height.
 #let answer-key(theme, part) = part-page(theme, part, {
-  let title = ruled(theme, marked(theme, txt(theme, part.title), 1, part.id))
-  title
+  let head = { ruled(theme, marked(theme, txt(theme, part.title), 1, part.id)); para(theme, part.note, after: 3) }
+  head
   let group(c) = {
     block(width: 100%, spacing: 0pt, below: step(theme, 1), inset: (bottom: step(theme, 0)), stroke: (bottom: ink-hair(theme)), txt(theme, c.title))
     let chips = c.mcqs.filter(m => m.answer != none)
@@ -459,13 +484,13 @@
         chips.map(m => box(inset: (x: step(theme, 1)), radius: radius(theme), fill: colour(theme.colours.accentTint), txt(theme, retext(m.answer, str(m.number) + ". " + m.answer.text)))).join(h(step(theme, 2)))
       })
     }
-    for m in c.mcqs.filter(m => m.explanation != none) { para(theme, retext(m.explanation, str(m.number) + ". " + m.explanation.text), after: 1) }
-    for q in c.qna { para(theme, retext(q.modelAnswer, str(q.number) + ". " + q.modelAnswer.text), after: 1) }
+    for m in c.mcqs.filter(m => m.explanation != none) { answer(theme, m.number, m.explanation) }
+    for q in c.qna { answer(theme, q.number, q.modelAnswer) }
   }
   context {
     let gutter = step(theme, 4)
     let width = (mm(theme.page.widthMm - theme.page.margins.innerMm - theme.page.margins.outerMm) - gutter) / 2
-    let room = text-height(theme) - measure(title).height - step(theme, 2)
+    let room = text-height(theme) - measure(block(width: 100%, head)).height - step(theme, 3)
     let heights = part.chapters.map(c => measure(block(width: width, group(c))).height + step(theme, 3))
     let total = heights.sum(default: 0pt)
     let (split, left) = (none, 0pt)
@@ -500,6 +525,7 @@
   "title-page": title-page,
   "copyright": copyright,
   "disclaimer": disclaimer,
+  "contents": contents,
   "chapter": chapter,
   "answer-key": answer-key,
   "back-cover": back-cover,
@@ -509,15 +535,13 @@
 #let title-of(input) = input.parts.find(p => p.kind == "cover").title.text
 
 // The book: each part on pages of its own, in book order (feature-05 AC3). The root face is the theme's body face.
-// Each part is drawn with the theme alone, and the contents with the chapters' ids and extras headings besides, never with the
-// whole input: Typst memoizes every call of a function on its arguments, so a whole input given to each call made the render
-// grow with the square of the pages (p4-render-speed-theme-dict).
+// Each part is drawn with the theme alone, never with the whole input: Typst memoizes every call of a function on its
+// arguments, so a whole input given to each call made the render grow with the square of the pages (p4-render-speed-theme-dict).
 #let book(input) = {
   let theme = (page: input.page, styles: input.styles, colours: input.colours, spacingMm: input.spacingMm, language: input.language)
-  let chapters = input.parts.filter(p => p.kind == "chapter").map(c => (id: c.id, extras: c.extras.map(e => (heading: e.heading))))
   set text(font: theme.styles.body.family, size: theme.styles.body.sizePt * 1pt, fill: colour(theme.colours.ink))
   show heading: it => it.body
   for part in input.parts {
-    if part.kind == "contents" { contents(theme, part, chapters) } else { (draw.at(part.kind))(theme, part) }
+    (draw.at(part.kind))(theme, part)
   }
 }
