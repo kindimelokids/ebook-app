@@ -508,6 +508,26 @@ test('Low 1 (flake, late peer): a peer whose call began after the owner stamped 
   await gone(runDir);
 });
 
+test('Low 1 (flake, reused pid): an error whose owner pid is alive again, as another process, is an old one', { timeout: 120000 }, async () => {
+  // Review round 1, Low 1: an owner failed and its error was never read; its pid now belongs to another live process. A new
+  // call that finds that pid in `lock/pid`, alive, must not take the old error for its own: it starts a fresh owner.
+  const runner = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  const reused = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  started.push(runner, reused);
+  const runDir = join(tmpdir(), `ebook-pg-run-p${runner.pid}`);
+  made.push(runDir);
+  mkdirSync(join(runDir, 'lock'), { recursive: true });
+  writeFileSync(join(runDir, 'lock', 'pid'), String(reused.pid));
+  writeFileSync(join(runDir, 'lock', 'error'), JSON.stringify({ at: Date.now() - 60_000, owner: reused.pid, message: 'an old failure' }));
+  const peer = await child('peer', { PEER_RUN: `p${runner.pid}` });
+  reused.kill('SIGTERM');
+  runner.kill('SIGTERM');
+  await peer.exited;
+  assert.equal(peer.said.error, undefined, `the call reported the old error: ${peer.said.error}`);
+  assert.match(peer.said.url ?? '', /^postgres:/);
+  await gone(runDir);
+});
+
 test('Medium 2: an error file left by an earlier run does not fail a new one', { timeout: 120000 }, async () => {
   const { exited, said } = await child('stale');
   await exited;
