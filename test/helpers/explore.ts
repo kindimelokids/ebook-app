@@ -113,6 +113,8 @@ async function waitUntil(page: Page, js: string, ms: number): Promise<boolean> {
  *  - each control alone, at each of its values, and (with `pairs`) each two controls together at every pair of values,
  *    hidden controls included (a value is set the way the page's own scripts see it);
  *  - every enabled button a visitor can press, in each step, with the fields at a plausible value, and what follows;
+ *  - a button that such a press makes appear (one that goes away as soon as a field changes: "Make my book" once the order went
+ *    on, p6-f02-17), pressed once as the form then stands, and what follows;
  *  - every `[data-step]` reached through the buttons; a step no button opens with any plausible value is named in `stuck`.
  * It does not know a rule that needs three controls together, a value outside the lists above, a control that is not an
  * input, select or textarea (a slider drawn with divs), or a button that appears only after another was pressed twice.
@@ -180,6 +182,24 @@ export async function explore(
       for (const c of controls) await page.eval(apply(f, c, baselineOf(c, k)));
     };
 
+    /**
+     * Presses once each button that is no step button and was not in `before`, the buttons of the step before a press, as the form
+     * stands (no field is set first: a change would take the button away), and reads what follows.
+     */
+    const pressAppeared = async (id: string | null, before: { go: string | null; label: string }[], after: string) => {
+      const known = new Set(before.map((x) => x.label));
+      const appeared = (await page.eval<{ go: string | null; label: string }[]>(buttons(f, id))).filter((x) => !x.go && !known.has(x.label)).map((x) => x.label);
+      for (const label of appeared) {
+        const k = (await page.eval<{ go: string | null; label: string }[]>(buttons(f, id))).findIndex((x) => !x.go && x.label === label);
+        if (k < 0) continue;
+        await page.eval(press(f, id, k));
+        await sleep(120);
+        await waitUntil(page, `!document.querySelector('[aria-busy=true]')`, 8000);
+        await keepPage();
+        await collect(`${after}, then pressed "${label}"`);
+      }
+    };
+
     const visit = async (id: string | null): Promise<void> => {
       if (id !== null) reached.add(id);
       await setBaseline(0);
@@ -217,6 +237,7 @@ export async function explore(
             await keepPage();
             const how = topic === null ? '' : topic === BLANK ? ' with fields blank' : topic === LAST ? ' with every box ticked and every last choice' : ` with "${topic}"`;
             await collect(`${id === null ? 'form' : `step ${id}`}, pressed "${b.label}"${how}`);
+            await pressAppeared(id, list, `${id === null ? 'form' : `step ${id}`}, pressed "${b.label}"${how}`);
             const now = await page.eval<string | null>(VISIBLE_STEP);
             if (id !== null && now !== id && now !== null) {
               moved = now;

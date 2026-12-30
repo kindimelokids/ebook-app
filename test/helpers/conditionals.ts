@@ -80,4 +80,23 @@ export const KNOWN: { file: string; condition: string; reaches: Key[] }[] = [
   { file: 'src/modules/ui-kit/components.tsx', condition: 'props.error', reaches: ['form.error.topic', 'form.error.author', 'form.error.language', 'form.error.pages', 'form.error.pages.whole', 'form.error.pages.min'] },
   { file: 'src/modules/orders/order-form.tsx', condition: 'typeError', reaches: ['form.error.type'] },
   { file: 'src/modules/orders/order-form.tsx', condition: 'tierError', reaches: ['form.error.tier'] },
+  // p6-f02-17: "Make my book" once the order went on (local mode), and what it says on the local stand-in text AI.
+  { file: 'src/modules/orders/order-form.tsx', condition: "told?.kind === 'on' && makeBook", reaches: ['form.make.title', 'form.make.body', 'form.make.button'] },
+  { file: 'src/modules/orders/order-form.tsx', condition: "told?.kind === 'stand-in-ai'", reaches: ['form.make.standIn.title', 'form.make.standIn.body'] },
+  // p6-f02-17: the order's page, read at the sample orders `seedOrders` makes (being made, made, failed on a check).
+  {
+    file: 'src/modules/orders/order-screen.tsx',
+    condition: "state === 'running'",
+    reaches: [
+      'order.stage.contents', 'order.stage.chapters', 'order.stage.images', 'order.stage.checking', 'order.stage.files', 'order.stage.ready',
+      'order.mark.done', 'order.mark.now', 'order.mark.next',
+    ],
+  },
+  { file: 'src/modules/orders/order-screen.tsx', condition: 'row.count', reaches: ['order.count'] },
+  { file: 'src/modules/orders/order-screen.tsx', condition: "state === 'succeeded'", reaches: ['order.ready.title', 'order.ready.body', 'order.ready.download'] },
+  {
+    file: 'src/modules/orders/order-screen.tsx',
+    condition: "state === 'ended'",
+    reaches: ['order.failed.title', 'order.failed.kind.check', 'order.failed.stage', 'order.failed.check', 'order.check.judge', 'order.failed.part', 'order.part.chapter', 'order.failed.note'],
+  },
 ];

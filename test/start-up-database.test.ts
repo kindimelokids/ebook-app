@@ -78,7 +78,8 @@ test('AC4: a second start-up reuses the Postgres of this LOCAL_PG_DIR, the pool 
       const first = process.env.DATABASE_URL;
       await register();
       assert.equal(process.env.DATABASE_URL, first);
-      assert.equal((await rows(first ?? '', "select count(*)::int as n from db_migrations where module = 'orders'"))[0].n, 1);
+      // Each of `orders`' two migrations once (p6-f02-17 adds the second: the order accepted locally, its book and job)
+      assert.equal((await rows(first ?? '', "select count(*)::int as n from db_migrations where module = 'orders'"))[0].n, 2);
     });
   } finally {
     await stopLocalPg(dir);
