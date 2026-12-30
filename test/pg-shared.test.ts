@@ -224,6 +224,9 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 const { startTestPg } = await import(process.env.FIXTURE_HELPER);
 const dir = process.env.FIXTURE_DIR;
+// This file reports to its runner over stdout. Once the runner is killed a report fails (EPIPE), and that error, unhandled,
+// would end the file whenever its second test waits for the event loop, before it wrote what startTestPg answered.
+process.stdout.on('error', () => {});
 test('first', async () => {
   writeFileSync(join(dir, 'ready'), JSON.stringify({ runner: process.ppid, pid: process.pid }));
   const deadline = Date.now() + 20000;
