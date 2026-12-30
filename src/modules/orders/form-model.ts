@@ -111,11 +111,17 @@ export function checkForm(form: FormState, limits: Limits): Problem[] {
 
 /**
  * A whole-number page count as the digits entered: in 0-9, without a sign on nothing or the zeros in front. The digits are kept as they
- * are, not read through `Number`, which would make a count of 309 digits "Infinity" and round one of 17 or more.
+ * are, not read through `Number`, which would make a count of 309 digits "Infinity" and round one of 17 or more. The check is the linear
+ * one of `readPages`, and the zeros are stripped by a loop: a pattern with `0*` before `\d+` backtracks in quadratic time on raw input.
  */
 const wholeDigits = (text: string): string | null => {
-  const found = /^(-?)0*(\d+)$/.exec(digitsToAscii(text.trim()));
-  return found === null ? null : `${found[2] === '0' ? '' : found[1]}${found[2]}`;
+  const typed = digitsToAscii(text.trim());
+  if (!/^-?\d+$/.test(typed)) return null;
+  const negative = typed.startsWith('-');
+  let at = negative ? 1 : 0;
+  while (at < typed.length - 1 && typed[at] === '0') at++;
+  const digits = typed.slice(at);
+  return negative && digits !== '0' ? `-${digits}` : digits;
 };
 
 /** The form as a draft keeps it: the author name trimmed at both ends, a page count typed in a script's own digits in 0-9 (every digit kept); the rest as entered. */
