@@ -44,7 +44,7 @@ test('a green log gives one notice with the counts and the PENDING skip', () => 
 test('a red log also gives one error per failed test, with its name and first error', () => {
   const out = report(red);
   assert.equal(out.length, 2);
-  assert.match(out[1], /^::error title=Failed test: fails here::/);
+  assert.match(out[1], /^::error title=Failed test%3A fails here::/);
   assert.match(out[1], /AssertionError \[ERR_ASSERTION\]: Expected values to be strictly equal:/);
   assert.doesNotMatch(out[1], /\n/);
 });

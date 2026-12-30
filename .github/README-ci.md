@@ -18,15 +18,26 @@ curl -s "$API/actions/runs?branch=card/<id>&per_page=1" |
 curl -s "$API/actions/runs/<run-id>/jobs" |
   node -e 'for (const j of JSON.parse(require("fs").readFileSync(0)).jobs) for (const s of j.steps)
     console.log(j.name, "|", s.name, "|", s.conclusion)'
-# 3. The notices and error lines GitHub kept (the job id is in step 2's `jobs[].id`).
+# 3. The annotations (the job id is in step 2's `jobs[].id`): the Node version, the test counts and,
+#    for each failed test, its name and first error.
 curl -s "$API/check-runs/<job-id>/annotations"
 ```
 
-Full logs (`/actions/runs/<run-id>/logs`) need a login. **A red Test step names only the step:** which test
-failed and its first error are in the log alone, so they need the owner's browser (the run's `html_url`).
+Full logs (`/actions/runs/<run-id>/logs`) need a login, but the annotations do not. The `Annotate the test
+result` step (`ci-report.mjs`, run even when Test failed) leaves:
+- a notice titled `Test counts`: `tests N, pass N, fail N, skipped N`, plus the `tests/PENDING` suites skipped.
+  It is on every run, so a skipped check (below) shows as a skipped count;
+- for each failed test, an error titled `Failed test: <name>` whose message is its first error line.
+  Only 10 error annotations per step are shown. A stack trace needs the log, so the owner's browser.
+GitHub also adds a generic exit-code annotation to a failed step.
+
+Node is pinned to 24 (the Mac's major); the `Node version` notice shows the exact version.
+Actions are pinned to full commit SHAs, with the tag in a comment: look up a new one with
+`curl -s https://api.github.com/repos/actions/<name>/commits/<tag>` (the first `sha`).
+A branch named `ci-scratch/**` also triggers the workflow, to prove a red run; it is never merged and is deleted after.
 
 A green run does NOT cover:
-- the schema-copy check (`test/book-schema-copy.test.ts`): it skips, as no `../knowledge-repo` is on the runner;
+- the schema-copy check (`test/book-schema-copy.test.ts`): it skips, as no `../knowledge-repo` is on the runner (the `skipped` count shows it);
 - real Typst: it is stubbed, and the real-engine tests in `test/render.test.ts` skip (no Typst, no fonts);
 - every suite listed in `tests/PENDING`: `npm test` skips them.
 
