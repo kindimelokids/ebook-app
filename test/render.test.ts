@@ -608,11 +608,16 @@ type Clip = { left: number; right: number; bottom: number; top: number };
 type TextRun = { page: number; face: string; size: number; text: string; x: number; y: number; clip: Clip | null };
 type Shape = { page: number; kind: 'fill' | 'stroke' | 'image'; colour: string | null; dashed: boolean; left: number; right: number; bottom: number; top: number };
 const PT = 72 / 25.4;
+/** The object number of each page of the PDF, in page order: the catalog's page tree's kids. */
+function pageObjects(pdf: string): string[] {
+  const catalog = objectText(pdf, [...pdf.slice(0, pdf.search(/\/Type\s*\/Catalog/)).matchAll(/(\d+) 0 obj/g)].at(-1)![1]);
+  const pages = /\/Pages\s+(\d+)\s+0\s+R/.exec(catalog)![1];
+  return [...objectText(pdf, pages).match(/\/Kids\s*\[([^\]]*)\]/)![1].matchAll(/(\d+)\s+0\s+R/g)].map((m) => m[1]);
+}
 function pageMarks(bytes: Uint8Array): { runs: TextRun[]; shapes: Shape[] } {
   const pdf = latin1(bytes);
   const ref = (text: string, key: string) => new RegExp(`/${key}\\s+(\\d+)\\s+0\\s+R`).exec(text)?.[1];
-  const catalog = objectText(pdf, [...pdf.slice(0, pdf.search(/\/Type\s*\/Catalog/)).matchAll(/(\d+) 0 obj/g)].at(-1)![1]);
-  const kids = [...objectText(pdf, ref(catalog, 'Pages')!).match(/\/Kids\s*\[([^\]]*)\]/)![1].matchAll(/(\d+)\s+0\s+R/g)].map((m) => m[1]);
+  const kids = pageObjects(pdf);
   const unicode = new Map<string, Map<number, string>>();
   const mapOf = (fontRef: string) => {
     if (!unicode.has(fontRef)) {
@@ -1200,9 +1205,11 @@ test('real engine, p6-f04-02 AC1, AC5: one wording is one page after the copyrig
   assert.equal(drawn.pages, without.pages + 1);
   assert.deepEqual(drawn.overflows, []);
   // Every page from the contents on shows what it showed without the disclaimer page, one page later: the same lines, faces and
-  // sizes in the same order, only a page number (a folio, a contents entry's page) one more.
+  // sizes in the same order, only a page number (a folio, a contents entry's page) one more. Running heads are left out: odd
+  // pages head with the chapter, even ones with the book title, so one more page before them swaps each page's head by design.
+  const head = drawn.input.styles.runningHead.sizePt;
   const after = (runs: TextRun[], from: number, shift: number) =>
-    runs.filter((r) => r.page >= from).map((r) => ({ page: r.page + shift, face: r.face, size: r.size, text: r.text }));
+    runs.filter((r) => r.page >= from && r.size !== head).map((r) => ({ page: r.page + shift, face: r.face, size: r.size, text: r.text }));
   const later = after(without.runs, 4, 1);
   const now = after(drawn.runs, 5, 0);
   assert.equal(now.length, later.length);
@@ -1251,10 +1258,17 @@ test('real engine, p6-f04-02 AC3: a Hindi page is set in the faces the Indian-la
   if (lacking.length > 0) return t.skip(`needs the Hindi theme fonts in RENDER_FONT_DIR, as p6-f03-05a: ${lacking.map((f) => f.family).join(', ')}`);
   const plain = sampleContent('hi') as unknown as BookContent;
   const without = (await (await realRender())(plain, 'screen', { costRef })).pages;
-  const drawn = await drawnWith(withDisclaimer('hi', KINDS));
-  const onPage = drawn.runs.filter((r) => r.page === 4);
-  assert.ok(onPage.length >= 6, `the disclaimer page holds three headings and their text: ${onPage.length} lines`);
-  const faces = new Set(onPage.map((r) => r.face.split('-')[0]));
-  assert.deepEqual([...faces].sort(), ['DevanagariSangamMN', 'KohinoorDevanagari'], 'body face and heading face of the Hindi tokens');
-  assert.equal(drawn.pages, without + 1);
+  const content = withDisclaimer('hi', KINDS);
+  const input = compose(content, 'screen');
+  const made = await (await realRender())(content, 'screen', { costRef });
+  // The faces page 4 draws with, from its resources: the Devanagari content streams hold marked content this file's reader skips.
+  const pdf = latin1(made.bytes);
+  const facesOn = (n: number) => {
+    const resources = objectText(pdf, /\/Resources\s+(\d+)\s+0\s+R/.exec(objectText(pdf, pageObjects(pdf)[n - 1]))![1]);
+    const fonts = [...(resources.match(/\/Font\s*<<([^>]*)>>/)?.[1].matchAll(/(\d+)\s+0\s+R/g) ?? [])].map((m) => m[1]);
+    return new Set(fonts.map((f) => /\/BaseFont\s*\/(?:[A-Z]{6}\+)?([A-Za-z]+)/.exec(objectText(pdf, f))![1]));
+  };
+  assert.deepEqual([...facesOn(4)].sort(), ['DevanagariSangamMN', 'KohinoorDevanagari'], `page 4 is set in the Hindi tokens' body and heading faces: ${[...facesOn(4)]}`);
+  assert.deepEqual(input.parts.map((p) => p.kind).slice(2, 5), ['copyright', 'disclaimer', 'contents']);
+  assert.equal(made.pages, without + 1);
 });
