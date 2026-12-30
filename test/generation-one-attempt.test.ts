@@ -590,7 +590,7 @@ test('m1 AC2: end crashing on every run: the last step still names the check tha
     assert.equal((await w.gen.status(jobId))?.state, 'running');
   }
   const [recorded] = await query('select failure from generation_attempts where job_id = $1', [jobId]);
-  assert.equal(recorded.failure.check, 'overflow', 'the attempt kept its check failure before end ran');
+  assert.equal((recorded.failure as Json).check, 'overflow', 'the attempt kept its check failure before end ran');
   await allowEnd();
   await w.giveUp(jobId);
   const s = await w.gen.status(jobId);
@@ -607,7 +607,7 @@ test('m1 AC2: a save the library refused is kept on the attempt before the job e
   await blockEnd();
   await assert.rejects(w.run(jobId), /end crashed/);
   const [recorded] = await query('select failure from generation_attempts where job_id = $1', [jobId]);
-  assert.equal(recorded.failure.kind, 'save', 'the attempt kept the save failure before end ran');
+  assert.equal((recorded.failure as Json).kind, 'save', 'the attempt kept the save failure before end ran');
   await allowEnd();
   await w.giveUp(jobId);
   const s = await w.gen.status(jobId);
