@@ -1,5 +1,8 @@
 // p6-f03-17a, written first: the worker entry (`src/worker/index.ts`, ADR 0002 Decision 1(b)) and `npm run dev`'s runner.
-import { test } from 'node:test';
+// p6-f03-17c: the worker checks its Typst and fonts at start-up, so every worker start here is given the stub Typst
+// (`helpers/stub-typst.mjs`) and a temporary font folder, spawned through `helpers/worker-stub-entry.ts`, or in-process with the
+// stub's sha256; only the no-Typst start (AC2) runs `src/worker/index.ts` itself.
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer, type Socket } from 'node:net';
@@ -14,10 +17,12 @@ import * as blobs from '../src/modules/blob-store/index.ts';
 import * as images from '../src/modules/images/index.ts';
 import { startWorker } from '../src/worker/index.ts';
 import { startTestPg } from './helpers/pg.ts';
+import { STUB_TYPST, stubTypstSha256 } from './helpers/worker-stub-entry.ts';
 import { freePort, stopLocalPg } from './helpers/local-pg.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const entry = join(root, 'src', 'worker', 'index.ts');
+const stubEntry = join(root, 'test', 'helpers', 'worker-stub-entry.ts');
 const devRunner = join(root, 'src', 'worker', 'dev.ts');
 const KEY = 'sk-test-not-a-real-key';
 const READY = /worker ready/;
@@ -33,9 +38,27 @@ const bare = (env: Env): NodeJS.ProcessEnv => {
   return Object.fromEntries(Object.entries(all).filter((e): e is [string, string] => e[1] !== undefined)) as NodeJS.ProcessEnv;
 };
 
-/** Starts the worker as `npm run dev` does: Node runs the entry file itself, with no loader hook and no bundler. */
-function spawnWorker(cwd: string, env: Env) {
-  const child = spawn(process.execPath, [entry], { cwd, env: bare(env), stdio: ['ignore', 'pipe', 'pipe'] });
+/** Font folders made for worker starts, removed when the file's tests end. */
+const fontFolders: string[] = [];
+after(() => fontFolders.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
+
+/** A temporary font folder holding the course theme's English font files, empty: the stub Typst reads none. */
+const stubFonts = (): string => {
+  const dir = folder({ 'Charter.ttc': '', 'Avenir Next.ttc': '' });
+  fontFolders.push(dir);
+  return dir;
+};
+
+/** The render settings that point a worker at the stub Typst and a temporary font folder (p6-f03-17c AC3). */
+const stubRender = (): Env => ({ RENDER_TYPST_PATH: STUB_TYPST, RENDER_FONT_DIR: stubFonts() });
+
+/**
+ * Starts the worker as `npm run dev` does: Node runs the entry file itself, with no loader hook and no bundler. By default that is the
+ * stub entry, which runs the real entry's `main` with the stub Typst's sha256, pointed at the stub by the render settings.
+ */
+function spawnWorker(cwd: string, env: Env, file: string = stubEntry) {
+  const settings = file === stubEntry ? stubRender() : {};
+  const child = spawn(process.execPath, [file], { cwd, env: bare({ ...settings, ...env }), stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '';
   child.stdout.on('data', (d) => (output += d));
   child.stderr.on('data', (d) => (output += d));
@@ -127,6 +150,31 @@ test('AC4: a worker that cannot start says why on stderr and exits non-zero (IMA
     assert.match(worker.output(), /IMAGE_PROVIDER/);
     assert.doesNotMatch(worker.output(), READY);
     assert.doesNotMatch(worker.output(), /\n\s+at /, 'a stack trace instead of the message');
+  } finally {
+    await db.stop();
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test('p6-f03-17c AC2: the worker entry itself, on a host with no Typst, stops at start-up naming the path looked at and the version wanted, before it opens the database or takes a job', { timeout: 60_000 }, async () => {
+  const db = await startTestPg();
+  const cwd = folder({ '.env': 'IMAGE_PROVIDER=placeholder\n' });
+  const fonts = stubFonts();
+  try {
+    const missing = join(cwd, 'no-typst-here', 'typst');
+    for (const typst of [{ RENDER_TYPST_PATH: missing }, {}] as Env[]) {
+      const worker = spawnWorker(cwd, { APP_MODE: 'local', DATABASE_URL: db.url, RENDER_FONT_DIR: fonts, ...typst }, entry);
+      const end = await Promise.race([worker.exited, new Promise<null>((r) => setTimeout(() => r(null), 30_000))]);
+      if (end === null) await worker.stop();
+      assert.equal(end?.code, 1, `the worker kept running with no Typst:\n${worker.output()}`);
+      assert.match(worker.output(), /^The worker did not start: The renderer cannot start:/m);
+      assert.ok(worker.output().includes(typst.RENDER_TYPST_PATH ?? 'RENDER_TYPST_PATH is not set'), worker.output());
+      assert.match(worker.output(), /Typst 0\.15\.1/);
+      assert.doesNotMatch(worker.output(), READY);
+      assert.doesNotMatch(worker.output(), /\n\s+at /, 'a stack trace instead of the message');
+    }
+    const tables = await rows(db.url, "select table_schema, table_name from information_schema.tables where table_schema not in ('pg_catalog', 'information_schema')");
+    assert.deepEqual(tables, [], 'the worker set up the database before its render check');
   } finally {
     await db.stop();
     rmSync(cwd, { recursive: true, force: true });
@@ -336,7 +384,10 @@ test('AC2: web and worker pick the same text AI for the same settings: the fake 
           return new Response(JSON.stringify({ choices: [{ message: { content: '{"category":"none","kind":"none"}' } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }));
         }) as typeof fetch;
       const record = async () => {};
-      const worker = await startWorker({ ...env, DATABASE_URL: db.url, IMAGE_PROVIDER: 'placeholder', LOCAL_BLOB_DIR: blobDir }, { fetch: spy('worker'), record });
+      const worker = await startWorker(
+        { ...env, ...stubRender(), DATABASE_URL: db.url, IMAGE_PROVIDER: 'placeholder', LOCAL_BLOB_DIR: blobDir },
+        { fetch: spy('worker'), record, engineSha256: stubTypstSha256() },
+      );
       try {
         const fromWorker = await worker.ai.complete(topicCheck);
         const fromWeb = await makeAi(env, { fetch: spy('web'), record }).complete(topicCheck);
@@ -357,7 +408,7 @@ test('AC2, AC3: the started worker has images by setting and blob-store on LOCAL
   const db = await startTestPg();
   const blobDir = folder();
   try {
-    const worker = await startWorker({ APP_MODE: 'local', DATABASE_URL: db.url, IMAGE_PROVIDER: 'placeholder', LOCAL_BLOB_DIR: blobDir });
+    const worker = await startWorker({ APP_MODE: 'local', ...stubRender(), DATABASE_URL: db.url, IMAGE_PROVIDER: 'placeholder', LOCAL_BLOB_DIR: blobDir }, { engineSha256: stubTypstSha256() });
     try {
       assert.equal(await blobs.put('probe', 'one', new Uint8Array([1, 2, 3])), 'created');
       assert.deepEqual([...readFileSync(join(blobDir, 'probe', 'one'))], [1, 2, 3]);
@@ -367,7 +418,7 @@ test('AC2, AC3: the started worker has images by setting and blob-store on LOCAL
     }
     await assert.rejects(blobs.get('probe', 'one'), /not connected/);
     await assert.rejects(images.presets(), /not connected/);
-    const again = await startWorker({ APP_MODE: 'local', DATABASE_URL: db.url, IMAGE_PROVIDER: 'placeholder', LOCAL_BLOB_DIR: blobDir });
+    const again = await startWorker({ APP_MODE: 'local', ...stubRender(), DATABASE_URL: db.url, IMAGE_PROVIDER: 'placeholder', LOCAL_BLOB_DIR: blobDir }, { engineSha256: stubTypstSha256() });
     await again.stop();
   } finally {
     await db.stop();
