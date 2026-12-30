@@ -453,7 +453,7 @@ test('a request carries the book\'s tier, not a fixed one', async () => {
   }
 });
 
-test('two invalid answers in a row make the report unavailable, which never passes, and no third call is made', async () => {
+test('at concurrency 1, two invalid answers in a row make the report unavailable, which never passes, and no third call is made', async () => {
   const { validator, calls } = judgeSetup(fakeAdapter(() => ({ simplicity: 5 })), {}, undefined, 1);
   const report = await validator.judge(sampleContent('en') as never, undefined, ref);
   assert.equal(report.passed, false);
@@ -469,7 +469,7 @@ test('answers that are not JSON are invalid answers too', async () => {
   assert.equal(report.passed, false);
 });
 
-test('a provider that fails makes the report unavailable at once, asked once, with no key in the reason', async () => {
+test('at concurrency 1, a provider that fails makes the report unavailable at once, asked once, with no key in the reason', async () => {
   const { validator, calls } = judgeSetup(
     () => {
       throw new Error(`503 for key ${KEY}`);
@@ -485,7 +485,7 @@ test('a provider that fails makes the report unavailable at once, asked once, wi
   assert.doesNotMatch(JSON.stringify(report), /sk-test/);
 });
 
-test('a provider that times out makes the report unavailable at once: no second ask, nothing thrown', async () => {
+test('at concurrency 1, a provider that times out makes the report unavailable at once: no second ask, nothing thrown', async () => {
   const { validator, calls } = judgeSetup(
     (request) => new Promise((_, reject) => request.signal.addEventListener('abort', () => reject(new Error('aborted')))),
     {},
@@ -812,6 +812,18 @@ test('createValidator judges 6 chapters at a time by default', async () => {
   assert.equal(report.passed, true);
   assert.equal(calls.length, 10);
   assert.equal(watch.peak, 6);
+});
+
+test('at the default of 6, a provider that fails spends exactly the 6 calls under way: no new chapter is begun', async () => {
+  const { adapter, watch } = timedJudge(() => 10, () => true);
+  const { validator, calls } = judgeSetup(adapter);
+  const report = await validator.judge(bookOf(10) as never, undefined, ref);
+  assert.equal(report.unavailable, true);
+  assert.equal(report.passed, false);
+  assert.equal(calls.length, 6, 'the 6 begun, and none of the 4 left');
+  assert.deepEqual(calls.map(chapterOf), [0, 1, 2, 3, 4, 5]);
+  assert.equal(watch.finished.length, 6, 'each call under way finished before the report');
+  assert.match(report.reason as string, /^the judge could not answer for chapter 1:/);
 });
 
 test('concurrency 1 asks the chapters one after another, in the order asked, each call ended before the next begins', async () => {
