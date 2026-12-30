@@ -3,13 +3,17 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { findConditionals, listProblems, LISTS, type Conditional, type Listed } from './helpers/conditionals.ts';
+import { COUNTS, findConditionals, listProblems, LISTS, type Conditional, type Listed } from './helpers/conditionals.ts';
 import { t, type Key } from '../src/modules/languages/index.ts';
 import { en, hi } from '../src/modules/languages/catalogue/index.ts';
 import { problemText } from '../src/modules/orders/problem-words.ts';
 
+/** The app's conditionals, found once for the whole file (p6-f02-01 m5 AC5: a second scan of the app costs seconds of every run). */
+let appScan: Conditional[] | undefined;
+const appConditionals = () => (appScan ??= findConditionals());
+
 test('AC15 (d): every conditional that draws words is in its module\'s or route folder\'s list (conditionals.known.ts), each with words its branch draws', () => {
-  assert.deepEqual(listProblems(findConditionals(), LISTS), []);
+  assert.deepEqual(listProblems(appConditionals(), LISTS), []);
 });
 
 /** A throwaway app: `files` (path -> source) under a temporary folder, read by `findConditionals` with the keys given. */
@@ -191,22 +195,60 @@ test('p6-f02-01 m3 AC1: an unreached reason whose test does not read the words o
   assert.doesNotMatch(named, /no test it names reads/);
 });
 
-test('p6-f02-01 m3 AC1: a test that holds the words of a key, in English or in Hindi, reads it, though it never writes the key', () => {
-  const key = 'form.error.tier.notForSale';
-  const cs = [{ file: 'src/modules/m/screen.tsx', condition: 'quoteError', line: 1, owns: [key] }];
-  const problems = (source: string) =>
-    withTests({ 'test/x.test.ts': source }, (base) =>
-      listProblems(cs, lists([{ ...quoteEntry, reaches: [key], unreached: 'only a quote the server refuses gets this; test/x.test.ts reads its words' }]), [key], base).join('\n'),
-    );
-  assert.doesNotMatch(problems(`assert.match(page, /${(en as Record<string, string>)[key]}/)`), /no test it names reads/);
-  assert.doesNotMatch(problems(`assert.match(page, /${(hi as Record<string, string>)[key]}/)`), /no test it names reads/);
-  assert.match(problems("assert.match(page, /That choice/)"), /no test it names reads/);
+/** What `listProblems` says of the quoteError entry, reaching `key`, whose reason names `file`, holding `source`. */
+const readBy = (source: string, key = 'm.hello', file = 'test/x.test.ts') =>
+  withTests({ [file]: source }, (base) =>
+    listProblems(
+      [{ file: 'src/modules/m/screen.tsx', condition: 'quoteError', line: 1, owns: [key] }],
+      lists([{ ...quoteEntry, reaches: [key], unreached: `only a quote the server refuses gets this; ${file} reads its words` }]),
+      [key],
+      base,
+    ).join('\n'),
+  );
+
+test('p6-f02-01 m5 AC1: a test reads a key only by writing the whole key as a string; its words, in English or in Hindi, are not enough', () => {
+  for (const source of ["t('m.hello', 'en')", 't("m.hello", "hi")', 'say(`m.hello`)', "const keys = ['m.other', 'm.hello'];"]) {
+    assert.doesNotMatch(readBy(source), /no test it names reads/, source);
+  }
+  const key = 'form.error.type';
+  for (const words of [(en as Record<string, string>)[key], (hi as Record<string, string>)[key]]) {
+    assert.match(readBy(`assert.match(page, /${words}/); assert.ok(page.includes(${JSON.stringify(words)}));`, key), /no test it names reads/, words);
+  }
+});
+
+test('p6-f02-01 m5 AC1: the reviewer\'s probe: form.back said to be read by test/billing.test.ts, which only holds "Back" inside retryBackoff, fails', () => {
+  const cs = [{ file: 'src/modules/orders/order-form.tsx', condition: 'quoteError', line: 1, owns: ['form.back'] }];
+  const entry = { file: 'order-form.tsx', condition: 'quoteError', reaches: ['form.back'], unreached: 'only a quote the server refuses gets this; test/billing.test.ts reads its words' };
+  assert.match(listProblems(cs, lists([entry], 'src/modules/orders/conditionals.known.ts')).join('\n'), /"form\.back": no test it names reads/);
+});
+
+test('p6-f02-01 m5 AC2: a key in a comment, a key that is only the start of a longer key, or one in a template with a hole, is not read', () => {
+  for (const source of [
+    '// m.hello',
+    "// t('m.hello', 'en')",
+    "/* t('m.hello', 'en') */",
+    "/** t('m.hello') */ export {};",
+    "t('m.hello.more', 'en')",
+    "t('m.hellos')",
+    'say(`m.hello${x}`)',
+    "assert.match(page, /m.hello/)",
+  ]) {
+    assert.match(readBy(source), /"m\.hello": no test it names reads/, source);
+  }
+});
+
+test('p6-f02-01 m5 AC2: a test file named in a reason sits directly in test/; one in a subfolder of test/, which npm test does not run, fails', () => {
+  const problems = readBy("assert.fail(t('m.hello'))", 'm.hello', 'test/sub/x.test.ts');
+  assert.match(problems, /test\/sub\/x\.test\.ts is in a subfolder of test\//);
+  assert.match(problems, /"m\.hello": no test it names reads/);
+  assert.doesNotMatch(readBy("assert.fail(t('m.hello'))"), /subfolder|no test it names reads/);
 });
 
 test('p6-f02-01 m3 AC1: the unreached entries of the app each name a test that reads their words', () => {
   const unreached = LISTS.flatMap(({ entries }) => entries).filter((e) => e.unreached !== undefined);
   assert.ok(unreached.length >= 2, 'the two entries of orders are gone: this test is now about nothing');
-  assert.deepEqual(listProblems(findConditionals(), LISTS).filter((p) => /names no test file|does not exist|no test it names reads/.test(p)), []);
+  assert.deepEqual(listProblems(appConditionals(), LISTS).filter((p) => /names no test file|does not exist|no test it names reads|subfolder/.test(p)), []);
+  assert.equal(COUNTS.appScans, 1, 'the app was scanned again: read the scan AC15 (d) makes');
 });
 
 test('p6-f02-01 m3 AC1: the words of the two messages only a form sent by hand is told are read here, in English and in Hindi', () => {
@@ -247,4 +289,85 @@ test('p6-f02-01 m3 AC2: draws gives the same answer whatever order a cycle of fu
   for (const file of ['a-first', 'b-first']) {
     for (const c of ['c', 'd']) assert.ok(seen.includes(`src/modules/m/${file}.tsx: ${c}`), `${file}: {${c} && ...} was not found; found ${seen.join(' | ')}`);
   }
+});
+
+test('p6-f02-01 m5 AC3: a function that calls back into one still being read, then calls one that is done, still draws what that read finds (mutant M10)', () => {
+  // The reviewer's fixture: B goes back into A, then calls D, which draws nothing and is read to the end inside B's read.
+  const late = `export function Screen({ a, b }: { a: boolean; b: boolean }) {
+  return (
+    <div>
+      {a && A()}
+      {b && B()}
+    </div>
+  );
+}
+const render = (_: unknown): void => {};
+function A(): number {
+  B();
+  render(<i>x</i>);
+  return 1;
+}
+function B(): number {
+  A();
+  D();
+  return 1;
+}
+function D(): number {
+  return 1;
+}
+`;
+  // A three-function cycle: Q waits on P through R; it must not settle on its own once R is done.
+  const deep = `export function Screen({ p, q }: { p: boolean; q: boolean }) {
+  return (
+    <div>
+      {p && P()}
+      {q && Q()}
+    </div>
+  );
+}
+const render = (_: unknown): void => {};
+function P(): number {
+  Q();
+  render(<i>x</i>);
+  return 1;
+}
+function Q(): number {
+  R();
+  return 1;
+}
+function R(): number {
+  P();
+  return 1;
+}
+`;
+  const seen = conditions(probe({ 'src/modules/m/late.tsx': late, 'src/modules/m/deep.tsx': deep }, KEYS));
+  for (const c of ['late.tsx: a', 'late.tsx: b', 'deep.tsx: p', 'deep.tsx: q']) {
+    assert.ok(seen.includes(`src/modules/m/${c}`), `${c} was not found; found ${seen.join(' | ')}`);
+  }
+});
+
+/**
+ * The reviewer's probe of finding 4: `layers` layers of two helpers, each calling both helpers of the next layer, the last calling a
+ * recursive helper that draws nothing. Every path through the layers reaches it.
+ */
+const layered = (layers: number) => {
+  const fns = ['function R(n: number): number {\n  return n > 0 ? R(n - 1) : 0;\n}'];
+  for (let i = 0; i < layers; i++) {
+    for (const side of ['a', 'b']) {
+      const body = i === layers - 1 ? 'R(3)' : `L${i + 1}a() + L${i + 1}b()`;
+      fns.push(`function L${i}${side}(): number {\n  return ${body};\n}`);
+    }
+  }
+  return `export function Screen({ c }: { c: boolean }) {\n  return <div>{c && L0a() + L0b()}</div>;\n}\n${fns.join('\n')}\n`;
+};
+
+test('p6-f02-01 m5 AC4: a recursive helper reached through many paths is read once: 20 layers of helpers cost a count of reads of draws that grows with the helpers, not the paths', () => {
+  const layers = 20;
+  const before = COUNTS.drawsReads;
+  const started = Date.now();
+  probe({ 'src/modules/m/layers.tsx': layered(layers) }, KEYS);
+  const reads = COUNTS.drawsReads - before;
+  // Each function body and each branch is read at most once: about 2 per helper and a few more, never 2^20.
+  assert.ok(reads > 0 && reads <= 4 * (2 * layers + 1) + 10, `draws read ${reads} times for ${2 * layers + 1} helpers`);
+  assert.ok(Date.now() - started < 60_000, `the probe took ${Date.now() - started} ms`);
 });
