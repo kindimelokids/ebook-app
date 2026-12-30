@@ -26,6 +26,7 @@ const KINDS: Partial<Record<ProfileType, string>> = {
   'course-workbook': 'a course with a workbook',
   'reference-case-book': 'a reference / case book',
   'how-to-guide': 'a how-to guide',
+  'picture-book': "a children's picture book",
 };
 
 export const bookFacts = (profile: Profile): string[] => [
