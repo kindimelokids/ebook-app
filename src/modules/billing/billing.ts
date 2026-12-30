@@ -189,7 +189,9 @@ export async function createBilling({ now, jobs, catalog, provider, messaging, c
   /**
    * Whether the caller is inside its own `db.tx`, read once, as the call begins. Read after a failure it would be wrong: the
    * pool may have closed in between, and `db.close()` forgets the pool at once while the caller's transaction keeps its
-   * connection until it ends. With no pool open as the call begins, `tx` below throws before `apply` writes anything.
+   * connection until it ends. With no pool open as the call begins there is no caller's transaction to fail into: `tx` below
+   * either throws before `apply` writes anything (500), or, if a pool was opened meanwhile, runs `apply` in a transaction
+   * of its own, which commits or rolls back whole.
    */
   function inCallersTx(): boolean {
     try {
