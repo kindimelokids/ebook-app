@@ -1,6 +1,7 @@
 import type { Profile } from '../../book-model/index.ts';
 import { extrasOrdered } from '../schemas.ts';
-import { asData, bookFacts } from './shared.ts';
+import { markingRule, marksCode } from '../marked-code.ts';
+import { asData, bookFacts, languageName } from './shared.ts';
 
 type Outline = { title: string; chapters: { title: string }[] };
 
@@ -12,11 +13,16 @@ const EXTRA_WORDS: Record<string, string> = {
   checklist: 'checklist: exactly 4 statements the reader ticks to show how much they learned',
 };
 
+/** For a book that marks its code (`marked-code.ts`): what goes between ⟦ and ⟧, and that nothing else does. */
+const markingLine = (profile: Profile): string =>
+  `Mark code: ${markingRule(languageName(profile))}. Mark code inside a sentence, and a whole line of code as a worksheet item or an MCQ option, as in ⟦print(x)⟧ or ⟦=SUM(A1:A5)⟧. Inside the marks write the code exactly, backticks and quotes included. ⟦ and ⟧ are the one markup allowed, and only code goes between them.`;
+
 export const chapterPrompt = (profile: Profile, outline: Outline, chapter: number, targetWords?: number): string => {
   const extras = extrasOrdered(profile);
   return [
     'You write one chapter of a course book, as structured content.',
     ...bookFacts(profile),
+    ...(marksCode(profile) ? [markingLine(profile)] : []),
     `The book's title, as a JSON string: ${asData(outline.title)}.`,
     `Its chapters, as JSON strings, in order: ${outline.chapters.map((c, i) => `${i + 1}. ${asData(c.title)}`).join('; ')}.`,
     `Write chapter ${chapter + 1}, titled ${asData(outline.chapters[chapter].title)}. Do not repeat what the other chapters cover.`,

@@ -2,6 +2,7 @@ import { AiTextError, type AiText } from '../ai-text/index.ts';
 import type { CostRef } from '../metering/index.ts';
 import type { Part, PartRef, Profile } from '../book-model/index.ts';
 import { chapterGroups, countWords, languageProblem, LENGTH_TOLERANCE, outlineGroups } from './checks.ts';
+import { marksCode, unmarked } from './marked-code.ts';
 import { backCoverPrompt } from './prompts/back-cover.ts';
 import { chapterPrompt } from './prompts/chapter.ts';
 import { outlinePrompt } from './prompts/outline.ts';
@@ -113,7 +114,8 @@ export function createWriter({ ai }: { ai: AiText }): Writer {
         if (problem) return { problem };
         return lengthVerdict(json, targetWords);
       });
-      return { part, words: countWords(part) };
+      const returned = marksCode(profile) ? (unmarked(part) as Part) : part; // the marks were for the check only
+      return { part: returned, words: countWords(returned) };
     }
     if (ref.kind === 'back-cover') {
       const part = await ask<Part>(spec, 'write', backCoverPrompt(profile, book), backCoverSchema(), (json) => {
