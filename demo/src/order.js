@@ -20,19 +20,28 @@ export function checkOrder({ topic, pages }) {
   return { topic: clean, pages };
 }
 
-// `deps` lets a test hand in its own config, client, writer, render and folder; nothing is read or called for real then.
-export async function fillOrder(order, { id, progress, deps = {} }) {
-  const config = deps.config ?? (sampleText ? null : loadAiConfig(DEMO));
+const PIECES = ['config', 'client', 'writer', 'render', 'outDir'];
+
+// `deps` is for tests, and it is all or nothing: give every piece, or none. A partial `deps` is refused, so a missing piece
+// can never fall back to the real config, client or writer, which read the key from .env.local and make paid calls.
+// `live` holds the real ones, so a test can prove they are not touched.
+export async function fillOrder(order, { id, progress, deps }, live = { loadAiConfig, makeClient }) {
+  const given = deps !== undefined;
+  if (given) {
+    const missing = PIECES.filter((p) => deps?.[p] === undefined || deps[p] === null);
+    if (missing.length) throw new Error(`fillOrder was given deps without ${missing.join(', ')}. Give all of config, client, writer, render, outDir, or no deps.`);
+  }
+  const config = given ? deps.config : (sampleText ? null : live.loadAiConfig(DEMO));
   const sample = config === null;
-  const client = deps.client ?? (sample ? { calls: [] } : makeClient(config));
-  const writer = deps.writer ?? (sample ? new SampleWriter({ seed: 1, noise: 0.15 }) : new BookWriter(client));
-  const out = deps.outDir ?? OUT;
+  const client = given ? deps.client : (sample ? { calls: [] } : live.makeClient(config));
+  const writer = given ? deps.writer : (sample ? new SampleWriter({ seed: 1, noise: 0.15 }) : new BookWriter(client));
+  const out = given ? deps.outDir : OUT;
   await mkdir(out, { recursive: true });
   const pdf = join(out, `${id}.pdf`);
   const started = Date.now();
   const record = { ...order, provider: config?.provider ?? 'sample text', model: config?.model ?? 'sample text' };
   try {
-    Object.assign(record, await makeBook({ ...order, writer, render: (deps.render ?? chromeRender)(pdf), progress }));
+    Object.assign(record, await makeBook({ ...order, writer, render: (given ? deps.render : chromeRender)(pdf), progress }));
   } catch (e) {
     record.error = e.message;
     throw e;

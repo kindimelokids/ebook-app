@@ -8,7 +8,9 @@ import { checkOrder, fillOrder, sampleText } from './order.js';
 const PORT = Number(process.env.PORT ?? 4310);
 const PAGE = new URL('../public/index.html', import.meta.url);
 
-export function createApp({ fill = fillOrder } = {}) {
+// `fill` makes a book. The page passes the real `fillOrder`; a test passes its own, so no test reaches the real one by leaving it out.
+export function createApp({ fill } = {}) {
+  if (typeof fill !== 'function') throw new Error('createApp needs a fill function. The demo passes fillOrder; a test passes a fake.');
   const jobs = new Map();
   let busy = false;
   let latest = null;
@@ -65,7 +67,7 @@ export function createApp({ fill = fillOrder } = {}) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const server = createApp();
+  const server = createApp({ fill: fillOrder });
   server.on('error', (e) => {
     console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} is in use. Try PORT=4311 npm run demo` : e.message);
     process.exitCode = 1;
