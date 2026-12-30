@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -24,11 +24,18 @@ function listed(config: string): Promise<string[]> {
     });
 }
 
-/** The files under a suite that tsc does not list. */
+/** Every .ts file under tests/, found by listing the folder: no suite name is written here. */
+function suiteFiles(): string[] {
+    return readdirSync(join(root, 'tests'), { recursive: true, encoding: 'utf8' })
+        .filter((f) => f.endsWith('.ts'))
+        .map((f) => 'tests/' + f.split(sep).join('/'))
+        .sort();
+}
+
+/** The files under tests/ that tsc does not list. */
 function missing(files: string[]): string[] {
-    return ['tests/f02-quote/support.ts', 'tests/f02-pay/support.ts'].filter(
-        (f) => !files.some((p) => p.endsWith('/' + f)),
-    );
+    const seen = new Set(files);
+    return suiteFiles().filter((f) => !seen.has(join(root, f).split(sep).join('/')));
 }
 
 /** A scratch config beside nothing of ours: it extends the real one and replaces include and exclude. */
@@ -50,6 +57,13 @@ function scratch(include: string[], exclude: string[]): { config: string; done: 
 
 const base = ['next-env.d.ts', 'src/**/*.ts', 'src/**/*.tsx', 'test/**/*.ts', 'tests/**/*.ts'];
 const out = ['node_modules', 'demo'];
+
+test('the guard finds the suites by listing tests/, and finds some', () => {
+    const files = suiteFiles();
+    assert.ok(files.length > 0, 'no .ts file under tests/');
+    assert.ok(files.some((f) => f.endsWith('.test.ts')), 'no test file under tests/');
+    assert.ok(files.some((f) => f.includes('/helpers/')), 'no helper under tests/');
+});
 
 test('tsc checks every .ts file of every suite under tests/, so a type error there cannot pass tsc or next build', async () => {
     assert.deepEqual(missing(await listed(join(root, 'tsconfig.json'))), [], "tsconfig.json's include leaves these out");
