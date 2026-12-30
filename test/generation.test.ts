@@ -2,6 +2,8 @@
 // directly, on fakes (the queues and the policy are p6-f03-17's and p6-f03-12's), against a real database for its steps and progress.
 // p6-f03-17: `createGeneration` also takes the job runner and the checks, and `status` answers for a started job: the fakes below
 // give an idle runner and checks the attempt never reaches, and every JobSpec carries the order's author (AC6).
+// p6-f03-10-attempt-makes-book.m3-parallel-writes: a test of the order of calls runs at concurrency 1, which keeps that order (its AC4);
+// the others run at the default, 6 at a time.
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -200,7 +202,7 @@ const coursePages = (content: Json): number => 6 + content.body.chapters.reduce(
 // ---- AC1 ------------------------------------------------------------------------------------------------------------------------
 
 test('AC1: an attempt writes the outline, each chapter and the back cover, makes the cover and every opener first, then renders the screen PDF', async () => {
-  const w = await world({ chapters: 3, imageCount: 5 });
+  const w = await world({ chapters: 3, imageCount: 5, concurrency: 1 });
   const job = w.job();
   const made = await w.gen.attempt(job);
   assert.equal(made.ok, true);
@@ -258,7 +260,7 @@ test('AC1: an attempt writes the outline, each chapter and the back cover, makes
 });
 
 test('AC1: with more pictures than required places, section pictures follow in book order up to m, and no more', async () => {
-  const w = await world({ chapters: 2, imageCount: 7, pagesOf: () => 24 });
+  const w = await world({ chapters: 2, imageCount: 7, pagesOf: () => 24, concurrency: 1 });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true);
   assert.deepEqual(placesOf(w), ['cover', 'chapter-opener:1', 'chapter-opener:2', 'section-figure:1.1', 'section-figure:1.2', 'section-figure:1.3', 'section-figure:2.1']);
@@ -268,7 +270,7 @@ test('AC1: with more pictures than required places, section pictures follow in b
 });
 
 test('AC1: with T below the required places, every required place still gets its picture: m = 1 + chapters', async () => {
-  const w = await world({ chapters: 4, imageCount: 2, pagesOf: () => 24 });
+  const w = await world({ chapters: 4, imageCount: 2, pagesOf: () => 24, concurrency: 1 });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true);
   assert.deepEqual(placesOf(w), ['cover', 'chapter-opener:1', 'chapter-opener:2', 'chapter-opener:3', 'chapter-opener:4']);
@@ -303,6 +305,7 @@ test('AC1: after a crash a finished step is not run again; its result, each pict
     writeError: (ref) => crash(ref.kind === 'chapter' && ref.chapter === 1),
     image: (placeRef) => ({ standIn: placeRef !== 'chapter-opener:2' }),
     renderError: () => (renderCrashes++ < 1 ? new Error('the engine was killed') : undefined),
+    concurrency: 1,
   });
   const job = w.job();
   await assert.rejects(w.gen.attempt(job), /the worker died/, 'a crash is not a typed failure: it is thrown, for the queue to run the attempt again');
@@ -611,7 +614,7 @@ test('AC3: a picture that fails is made again, up to 2 times; made on its third 
 });
 
 test('AC3: a picture still failing after 2 more tries fails the attempt; no book goes on with a picture missing', async () => {
-  const w = await world({ image: (placeRef) => (placeRef === 'chapter-opener:2' ? 'fail' : undefined) });
+  const w = await world({ image: (placeRef) => (placeRef === 'chapter-opener:2' ? 'fail' : undefined), concurrency: 1 });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, false);
   if (made.ok) return;
@@ -631,6 +634,7 @@ test('AC4: as each step runs, status gives its stage and counts: chapters k of n
   const w = await world({
     chapters: 3,
     imageCount: 5,
+    concurrency: 1,
     hook: async (call) => {
       if (call.step === 'guide') return;
       const s = await gen.status(jobId);
@@ -666,7 +670,7 @@ test('AC4: as each step runs, status gives its stage and counts: chapters k of n
 });
 
 test('AC4: a failed attempt keeps its stage and counts and its failure; status shows no failure while the job still runs (p6-f03-17.m1 AC3)', async () => {
-  const w = await world({ image: (placeRef) => (placeRef === 'chapter-opener:1' ? 'fail' : undefined) });
+  const w = await world({ image: (placeRef) => (placeRef === 'chapter-opener:1' ? 'fail' : undefined), concurrency: 1 });
   const job = w.job(1, await w.gen.start(w.job().spec, POLICY));
   await w.gen.attempt(job);
   const s = await w.gen.status(job.jobId);
@@ -975,7 +979,7 @@ test('AC5: a run after a crash in the pictures, reading back the ones it made, n
     begin insert into attempt_log (stage, images_done) values (new.stage, new.images_done); return new; end $$`);
   await query('create trigger log_attempt after update on generation_attempts for each row execute function log_attempt()');
   let crashes = 0;
-  const w = await world({ image: (placeRef) => (placeRef === 'chapter-opener:3' && crashes++ < 1 ? new Error('the image service died') : undefined) });
+  const w = await world({ image: (placeRef) => (placeRef === 'chapter-opener:3' && crashes++ < 1 ? new Error('the image service died') : undefined), concurrency: 1 });
   const job = w.job();
   await assert.rejects(w.gen.attempt(job), /the image service died/);
   const before = await query('select max(images_done) as most from attempt_log');
@@ -1112,14 +1116,21 @@ function held(ms: (call: Call) => number) {
     const of = spans.filter((s) => calls.includes(s.call));
     return Math.max(...of.map((s) => s.end)) - Math.min(...of.map((s) => s.start));
   };
-  return { hook, most, wall };
+  /** The most of `calls` under way at once. */
+  const atOnce = (calls: Call[]) => {
+    const of = spans.filter((s) => calls.includes(s.call));
+    return Math.max(...of.map((a) => of.filter((b) => b.start <= a.start && a.start < b.end).length));
+  };
+  return { hook, most, wall, atOnce, spans };
 }
 
-/** A stage of `calls` calls of DELAY ms each, k at a time: at least ceil(calls/k) x DELAY, and at most 2 x DELAY more (the margin: the steps' database work). */
+/**
+ * A stage of `calls` calls of DELAY ms each, in `waves` (ceil(calls/k) when k at a time): at least waves x DELAY, and at most 2 x DELAY
+ * more (the margin: the steps' database work).
+ */
 const DELAY = 150;
-function inWaves(wall: number, calls: number, k: number, what: string) {
-  const waves = Math.ceil(calls / k);
-  assert.ok(wall >= waves * DELAY - 5, `${what}: ${Math.round(wall)} ms, under ${waves} x ${DELAY}: more than ${k} at once`);
+function inWaves(wall: number, calls: number, waves: number, what: string) {
+  assert.ok(wall >= waves * DELAY - 5, `${what}: ${Math.round(wall)} ms, under ${waves} x ${DELAY}: too many at once`);
   assert.ok(wall <= (waves + 2) * DELAY, `${what}: ${Math.round(wall)} ms, over (${waves} + 2) x ${DELAY}; one after another takes ${calls * DELAY}`);
 }
 
@@ -1133,11 +1144,11 @@ test('m3 AC1: with concurrency 4, the 12 first writes and the 12 pictures each t
   assert.equal(firstWrites(w).length, 12, '11 chapters and the back cover');
   assert.equal(w.of('image').length, 12);
   assert.deepEqual(h.most, { part: 4, image: 4 }, 'never more than 4 at once, and 4 when there are 4 to do');
-  inWaves(h.wall(firstWrites(w)), 12, 4, 'the first writes');
-  inWaves(h.wall(w.of('image')), 12, 4, 'the pictures');
+  inWaves(h.wall(firstWrites(w)), 12, Math.ceil(12 / 4), 'the first writes');
+  inWaves(h.wall(w.of('image')), 12, Math.ceil(12 / 4), 'the pictures');
 });
 
-test("m3 AC1: a fit change writes its chapters again 4 at a time; each chapter's regenerations are its own", async () => {
+test("m3 AC1: a fit change writes its first chapter alone, to learn the writer's bias, then the others 4 at a time; each chapter's regenerations are its own", async () => {
   const h = held(() => DELAY);
   // 30 pages short of N = 48: every one of the 8 chapters grows, then the book fits
   const w = await world({ chapters: 8, pages: 48, imageCount: 9, chapterCap: 8, pagesOf: (_c, n) => (n === 1 ? 18 : 48), concurrency: 4, hook: h.hook });
@@ -1147,19 +1158,20 @@ test("m3 AC1: a fit change writes its chapters again 4 at a time; each chapter's
   const again = regenerationsOf(w);
   assert.equal(again.length, 8, 'each chapter written again once');
   assert.equal(new Set(again.map((c) => c.ref.chapter)).size, 8);
-  inWaves(h.wall(again), 8, 4, 'the fit change');
+  assert.ok(again.slice(1).every((c) => h.spans.find((s) => s.call === c)!.start >= h.spans.find((s) => s.call === again[0])!.end), 'the first alone');
+  assert.equal(h.atOnce(again), 4);
+  inWaves(h.wall(again), 8, 1 + Math.ceil(7 / 4), 'the fit change');
   assert.deepEqual(made.regenerations, Object.fromEntries(again.map((c) => [`chapter:${c.ref.chapter}`, 1])));
 });
 
 test('m3 AC2: whatever order the calls finish in, the chapters are kept in chapter order and each picture in its place, as at concurrency 1', async () => {
+  const places = ['cover', ...Array.from({ length: 6 }, (_, i) => `chapter-opener:${i + 1}`), 'section-figure:1.1', 'section-figure:1.2'];
   // the later a part or a place, the sooner its call answers
-  const reversed = (call: Call) => (call.step === 'part' ? (call.ref.kind === 'chapter' ? 10 - call.ref.chapter : 0) * 15 : 200 - 15 * w1Order.indexOf(call.request.placeRef));
-  const w1Order: string[] = [];
+  const reversed = (call: Call) => (call.step === 'part' ? (call.ref.kind === 'chapter' ? 10 - call.ref.chapter : 0) * 15 : 200 - 15 * places.indexOf(call.request.placeRef));
   const books: string[] = [];
   for (const concurrency of [1, 3]) {
     const h = held(reversed);
     const w = await world({ chapters: 6, imageCount: 9, chapterCap: 6, pagesOf: () => 24, concurrency, hook: h.hook });
-    if (!w1Order.length) w1Order.push('cover', ...Array.from({ length: 6 }, (_, i) => `chapter-opener:${i + 1}`), 'section-figure:1.1', 'section-figure:1.2');
     const made = await w.gen.attempt(w.job());
     assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
     if (!made.ok) return;
@@ -1169,7 +1181,7 @@ test('m3 AC2: whatever order the calls finish in, the chapters are kept in chapt
     assert.match(c.cover.image.asset, /-cover-/);
     c.body.chapters.forEach((ch: Json, i: number) => assert.match(ch.openerImage.asset, new RegExp(`-chapter-opener:${i + 1}-`)));
     assert.match(c.body.chapters[0].sections[1].figure.image.asset, /-section-figure:1\.2-/);
-    assert.deepEqual(Object.keys(made.marks), w1Order, 'the marks in book order');
+    assert.deepEqual(Object.keys(made.marks), places, 'the marks in book order');
     // the same book, its asset ids read as their places
     books.push(JSON.stringify(c).replace(/asset-[0-9a-f-]+-\d+-([a-z-]+(?::[\d.]+)?)-\d+-\d+/g, '$1'));
   }
