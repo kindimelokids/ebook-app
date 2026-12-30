@@ -220,3 +220,21 @@ export const outlineGroups = (outline: { title: string; chapters: { title: strin
   title: [outline.title],
   'chapter titles': outline.chapters.map((c) => c.title),
 });
+
+/**
+ * A sentence ends at a run of `.`, `!`, `?`, `।` or `॥`, with any closing quote or bracket after it, before white space or the end of the
+ * text. So "Whoosh! The kite flew up, up, up!" is two, “Hoo! I can see your kite,” said Owl. is two, an ellipsis ends one sentence, not
+ * three, and 2.5 ends none. Text after the last end counts as one more sentence if it has a letter in it; a text with no letter is none.
+ */
+const SENTENCE_END = /[.!?\u0964\u0965]+[”’"')\]]*(?=\s|$)/u;
+
+export const sentencesIn = (text: string): number => text.split(SENTENCE_END).filter((piece) => LETTER.test(piece)).length;
+
+/** A picture book's outline: its title and its part titles. */
+export const pictureOutlineGroups = (outline: { title: string; parts: { title: string }[] }): Record<string, string[]> => ({
+  title: [outline.title],
+  'part titles': outline.parts.map((p) => p.title),
+});
+
+/** A story part's texts, each page on its own ("page 1", ...): a page in another language is not hidden by the pages around it. */
+export const storyGroups = (pages: { text: string }[]): Record<string, string[]> => Object.fromEntries(pages.map((p, i) => [`page ${i + 1}`, [p.text]]));
