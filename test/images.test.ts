@@ -2,9 +2,10 @@
 // `images/` through `blob-store` at a new key, keeps its asset row and meters one image against the cost ref.
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import pg from 'pg';
 import sharp from 'sharp';
 import { connect, close, query } from '../src/modules/db/index.ts';
 import * as blobs from '../src/modules/blob-store/index.ts';
@@ -67,10 +68,33 @@ test('AC1: styleGuide twice for a book leaves one guide, holding the preset and 
   assert.equal((await query('select count(*)::int as n from images_guides'))[0].n, 1);
 });
 
-test('AC1: two calls at once for one book leave one guide, the same for both', async () => {
+test('AC1: two calls at once for one book leave one guide, the same for both, even when both reach the insert together', async () => {
   const presets = await images.presets();
-  const [a, b] = await Promise.all([images.styleGuide('book-2', presets[1].presetId), images.styleGuide('book-2', presets[1].presetId)]);
-  assert.deepEqual(a, b);
+  // The gate: a second connection (`watch` counts the waiters on a third: inside a transaction, pg_stat_activity shows a frozen snapshot) holds a SHARE lock on the guides table. A select is not held up by it, an insert is. Both calls therefore
+  // run their existence check (no guide yet), then wait at their insert; only when both wait is the lock let go, so that both really insert.
+  const gate = new pg.Client({ connectionString: testPg.url });
+  const watch = new pg.Client({ connectionString: testPg.url });
+  await gate.connect();
+  await watch.connect();
+  try {
+    await gate.query('begin');
+    await gate.query('lock table images_guides in share mode');
+    const both = Promise.all([images.styleGuide('book-2', presets[1].presetId), images.styleGuide('book-2', presets[1].presetId)]);
+    const deadline = Date.now() + 10_000;
+    for (;;) {
+      const waiting = (await watch.query("select count(*)::int as n from pg_stat_activity where wait_event_type = 'Lock' and query like 'insert into images_guides%'")).rows[0].n;
+      if (waiting === 2) break;
+      assert.ok(Date.now() < deadline, `${waiting} of 2 calls reached the insert`);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    await gate.query('commit');
+    const [a, b] = await both;
+    assert.deepEqual(a, b);
+  } finally {
+    await gate.query('rollback').catch(() => {});
+    await gate.end();
+    await watch.end();
+  }
   assert.equal((await query('select count(*)::int as n from images_guides where book_id = $1', ['book-2']))[0].n, 1);
 });
 
@@ -170,6 +194,36 @@ test('AC3: the asset row and its metering row are kept together or not at all, a
   assert.equal((await query('select count(*)::int as n from images_assets'))[0].n, 0);
   assert.equal(removed.length, 1);
   assert.match(removed[0], /^images\/book-1\/[^/]+\.jpg$/);
+});
+
+test('AC3: when the clean-up of the stored picture itself fails, make rejects with the database error, not the clean-up\'s', async () => {
+  const inner = blobs.localFolder(dir);
+  blobs.close();
+  blobs.connect({ ...inner, async remove() { throw new Error('the blob store could not remove it'); } });
+  const guide = await images.styleGuide('book-1', null);
+  await query('drop table metering_usage');
+  await assert.rejects(images.make(guide, request(), costRef), (error: Error) => /metering_usage/.test(error.message) && !/blob store/.test(error.message));
+  assert.equal((await query('select count(*)::int as n from images_assets'))[0].n, 0);
+});
+
+test('AC1: a description with a control character the picture cannot carry answers a typed failure, never a throw, and stores and meters nothing', async () => {
+  const guide = await images.styleGuide('book-1', null);
+  for (const description of ['ctrl \u0001 char', 'nul \u0000 char', 'bell \u0007 and escape \u001b']) {
+    const made = await images.make(guide, request({ description }), costRef);
+    assert.equal(made.ok, false, JSON.stringify(description));
+    if (made.ok) continue;
+    assert.deepEqual(made.failure, { kind: 'failed', placeRef: 'cover', attempt: 1, reason: made.failure.reason });
+    assert.match(made.failure.reason, /description/);
+  }
+  assert.equal((await query('select count(*)::int as n from images_assets'))[0].n, 0);
+  assert.equal((await query('select count(*)::int as n from metering_usage'))[0].n, 0);
+  assert.deepEqual(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()), [], 'no picture was stored');
+});
+
+test('AC1: a description with tabs, newlines and other white space is still drawn', async () => {
+  const guide = await images.styleGuide('book-1', null);
+  const made = await images.make(guide, request({ description: 'tab\there and\nnewline\vand\fform\rfeed' }), costRef);
+  assert.equal(made.ok, true);
 });
 
 test('AC3: a request that is not a whole picture size is refused before anything is stored or metered', async () => {
