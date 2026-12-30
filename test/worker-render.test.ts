@@ -5,7 +5,9 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
@@ -141,6 +143,31 @@ test('AC2: a missing course-theme font file stops start-up, naming each file mis
   assert.match(unset.output, /RENDER_FONT_DIR is not set/);
 });
 
+/** A port nothing listens on: one the system just gave out and took back. */
+async function unusedPort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as { port: number };
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  return port;
+}
+
+test('AC1 (17c.m1 Low 2): with no Typst and no Postgres, a local worker stops at once with the render message, not after the wait for Postgres', { timeout: 60_000 }, async () => {
+  // No DATABASE_URL, local mode, nothing on LOCAL_PG_PORT: `databaseUrl` would wait up to 120 s for the web's Postgres.
+  // The render check runs first, so the Typst message comes at once; a check moved after the wait fails here by running past the bound.
+  const missing = join(tempDir(), 'no-typst');
+  const port = await unusedPort();
+  const settings = { IMAGE_PROVIDER: 'placeholder', APP_MODE: 'local', LOCAL_PG_PORT: String(port), RENDER_TYPST_PATH: missing, RENDER_FONT_DIR: fontFolder() };
+  const cwd = tempDir({ '.env': Object.entries(settings).map(([name, value]) => `${name}=${value}\n`).join('') });
+  const started = Date.now();
+  const { code, output } = await startRefused(entry, cwd);
+  assert.equal(code, 1, output);
+  assert.ok(output.includes(missing), output);
+  assert.match(output, /Typst 0\.15\.1/);
+  assert.doesNotMatch(output, /LOCAL_PG_PORT/);
+  assert.ok(Date.now() - started < 15_000, `the refusal took ${Date.now() - started} ms: it waited for Postgres first`);
+});
+
 /** Starts the worker in this process, in `mode`, pointed at `typst` and `fonts`; `engineSha256` only for the stub. */
 const startIn = (mode: 'local' | 'production', settings: Env, engineSha256?: string): Promise<Worker> =>
   startWorker(
@@ -166,6 +193,37 @@ test('AC1, AC3: in either mode the started worker exposes render, the Typst adap
     } finally {
       await worker.stop();
     }
+  }
+});
+
+/** A copy of the stub Typst that also appends each call's arguments, one JSON line, to `log`; the copy's own sha256 is what the check expects. */
+function recordingTypst(log: string): { path: string; sha256: string } {
+  const text = readFileSync(STUB_TYPST, 'utf8').replace(
+    "const VERSION = '0.15.1';",
+    `import { appendFileSync } from 'node:fs';\nappendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)) + '\\n');\nconst VERSION = '0.15.1';`,
+  );
+  const path = join(tempDir(), 'typst-recording.mjs');
+  writeFileSync(path, text);
+  chmodSync(path, 0o755);
+  return { path, sha256: createHash('sha256').update(text).digest('hex') };
+}
+
+test('AC2 (17c.m1 Low 3): the started worker\'s render runs the Typst at RENDER_TYPST_PATH, compile and eval, with the theme font folder', { timeout: 120_000 }, async () => {
+  const log = join(tempDir(), 'calls.log');
+  const typst = recordingTypst(log);
+  const fonts = fontFolder();
+  const worker = await startIn('local', { RENDER_TYPST_PATH: typst.path, RENDER_FONT_DIR: fonts }, typst.sha256);
+  try {
+    const made = await worker.render(english(), 'screen', { costRef: { bookId: 'book-recording', jobId: 'job-1', attempt: 1 } });
+    assert.equal(made.pages, 2);
+    const calls = readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as string[]);
+    for (const verb of ['compile', 'eval']) {
+      const call = calls.find((args) => args[0] === verb);
+      assert.ok(call, `the binary at RENDER_TYPST_PATH was never asked to ${verb}: ${JSON.stringify(calls)}`);
+      assert.equal(call[call.indexOf('--font-path') + 1], fonts, `${verb} was not given the theme font folder`);
+    }
+  } finally {
+    await worker.stop();
   }
 });
 
