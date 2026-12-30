@@ -467,7 +467,8 @@ test('m1 AC2: a cleanup removal that fails leaves a record of the file, and the 
   assert.equal(filesOnDisk(), 1, 'the file the store would not remove is still there');
   const strays = await rows('library_stray_files');
   assert.equal(strays.length, 1);
-  assert.equal(strays[0].blob_key, puts[0].key);
+  assert.match(String(strays[0].blob_key), new RegExp(`^${bookId}/[0-9a-f-]+\\.pdf$`));
+  assert.ok(await blobs.get('library', String(strays[0].blob_key), { fresh: true }), 'the recorded key names the file that is still there');
   assert.match(String(strays[0].reason), /the store refused the removal/);
 });
 
