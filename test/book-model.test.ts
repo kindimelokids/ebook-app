@@ -45,6 +45,14 @@ test('m1 AC1: a defect the schema finds and the rules it cannot check are report
   assert.equal(new Set(problems.map((p) => `${p.part}|${p.problem}`)).size, problems.length);
 });
 
+test('m1 AC1: a body that is not an object is reported once, the problem the two shapes that refuse it share is not repeated', () => {
+  const content = sampleContent('en');
+  content.body = null;
+  const problems = problemsOf(content);
+  assert.equal(problems.filter((p) => p.part === 'body').length, 1);
+  assert.equal(new Set(problems.map((p) => `${p.part}|${p.problem}`)).size, problems.length);
+});
+
 test('m1 AC1: the first problem is the one schemaProblem gives, which still answers only that one', () => {
   const content = sampleContent('en');
   content.body.chapters[0].title = 7;
