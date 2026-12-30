@@ -273,7 +273,7 @@ export function createWriter({ ai }: { ai: AiText }): Writer {
       if (!String(answer.photoDescription).trim()) return { problem: 'the photo description is empty: write one sentence that says what the photo shows' };
       if (own === undefined && taken.has(titleKey(answer.title))) return { problem: `the title ${JSON.stringify(answer.title)} is already another case's; give this case a title of its own` };
       const part = asPart(answer);
-      const problem = languageProblem(spec.profile, caseGroups(part));
+      const problem = languageProblem(spec.profile, caseGroups(part, slots));
       if (problem) return { problem };
       return lengthVerdict(part, targetWords);
     });
