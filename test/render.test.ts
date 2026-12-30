@@ -1437,10 +1437,13 @@ function libraryDefinitions(): { name: string; source: string }[] {
 test('p4-render-speed-theme-dict AC3: no element function of book.typ is given the whole input; only `book` and `title-of` read it, field by field', () => {
   const definitions = libraryDefinitions();
   assert.ok(definitions.some((d) => d.name === 'book') && definitions.some((d) => d.name === 'contents'), 'book.typ is read as definitions');
-  // Every call of a function the book's whole input is passed to is memoized on it: a 302-page book took 83-147 s, not 10-30 s.
+  // Typst memoizes each call of a function on its arguments: the whole input given at every call made a 302-page render take
+  // 83-147 s (p4-render-time-remeasured).
   const naming = definitions.filter((d) => /(?<![\w-])input(?![\w-])/.test(d.source)).map((d) => d.name);
   assert.deepEqual(naming.filter((name) => name !== 'book' && name !== 'title-of'), [], 'element functions that take or name the whole input');
-  const book = definitions.find((d) => d.name === 'book')!.source;
+  // `book`'s body: what follows its one parameter, the input.
+  const book = definitions.find((d) => d.name === 'book')!.source.replace(/^#let book\(input\) =/, '');
+  assert.ok(!book.startsWith('#let'), '`book` takes the input as its one parameter');
   const uses = [...book.matchAll(/(?<![\w-])input(?![\w-])(\.[\w]+)?/g)].map((m) => m[0]);
   const theme = ['input.page', 'input.styles', 'input.colours', 'input.spacingMm', 'input.language'];
   assert.deepEqual(uses.filter((use) => !theme.includes(use) && use !== 'input.parts'), [], '`book` reads the input field by field and never passes it on whole');
