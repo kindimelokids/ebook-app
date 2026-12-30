@@ -218,7 +218,7 @@ export function schemaProblem(value: unknown, schema: JsonSchema): string | null
 /**
  * Every way `value` breaks `schema`, in the order they are met, or []. It reads the same keywords as `schemaProblem` and gives it
  * as its first answer; past that it goes on into each further property and item, so a defect in one is not hidden by another.
- * A node still gives one problem at most (a missing property, or a wrong type, ends that node), and a shape tried as an alternative
+ * An identical problem (same place, same words) is given once. A node still gives one problem at most (a missing property, or a wrong type, ends that node), and a shape tried as an alternative
  * (`anyOf`, `oneOf`, `not`, `if`, `contains`) is judged whole, as `schemaProblem` judges it.
  */
 export function schemaProblems(value: unknown, schema: JsonSchema): string[] {
@@ -326,7 +326,8 @@ function problemsOf(value: unknown, schema: JsonSchema, all: boolean): string[] 
     return null;
   };
   const last = check(value, root, 'the answer');
-  return [...(found ?? []), ...(last ? [last] : [])];
+  // Two shapes of one schema can refuse the same place in the same words (a body that is not an object): that problem is given once.
+  return [...new Set([...(found ?? []), ...(last ? [last] : [])])];
 }
 
 // The keywords DeepSeek strict mode accepts (https://api-docs.deepseek.com/guides/tool_calls, read 2026-12-29).
