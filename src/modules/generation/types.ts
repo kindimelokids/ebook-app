@@ -1,5 +1,6 @@
 import type { BookContent, BookType, PartRef, Profile } from '../book-model/index.ts';
 import type { MakeAnswer, MakeRequest, StyleGuide } from '../images/index.ts';
+import type { CheckRecord } from '../library/index.ts';
 import type { Format, ImagePlace } from '../layout/index.ts';
 import type { CostRef } from '../metering/index.ts';
 import type { Rendered, RenderRequest } from '../render/index.ts';
@@ -46,8 +47,9 @@ export type AttemptFailure = {
 };
 
 /**
- * A book an attempt made, within N to N+2 pages, not yet checked or saved: its content, the version time stamped on it, the screen
- * PDF, each picture's stand-in mark by place, the regenerations each part has used (`chapter:<index>`), and the renders it took.
+ * A book an attempt made, within N to N+2 pages, not yet saved: its content, the version time stamped on it, the screen PDF, each
+ * picture's stand-in mark by place, the regenerations each part has used (`chapter:<index>`, `back-cover`), the renders it took, and,
+ * when the attempt was checked, the check record of the checks it passed.
  */
 export type Made = {
   ok: true;
@@ -57,7 +59,20 @@ export type Made = {
   marks: Record<string, { standIn: boolean }>;
   regenerations: Record<string, number>;
   renders: number;
+  checkRecord?: CheckRecord;
 };
+
+/** A part a check failed that writing it again may fix, and the failure the attempt ends with when it has no regeneration left. */
+export type Rewrite = { partRef: PartRef; failure: AttemptFailure };
+
+/**
+ * What the checks answer for a made book: the check record it is kept with, or the failure and the parts to write again. With no part
+ * to write again (a sensitive kind, checks that cannot run, a part no writer call makes), the failure ends the attempt.
+ */
+export type Verdict = { checkRecord: CheckRecord } | { failure: AttemptFailure; rewrite: Rewrite[] };
+
+/** The checks of the book an attempt made, at its `round` (0, then one more after each rewrite). */
+export type Verify = (made: Made, round: number) => Promise<Verdict>;
 
 export type AttemptResult = Made | { ok: false; failure: AttemptFailure };
 
