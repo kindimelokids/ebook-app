@@ -200,7 +200,7 @@ test('m1 round 1 High: keeping a page count takes linear time on a long run of z
   assert.ok(performance.now() - started < 100, 'a long count of zeros then digits');
   for (const [typed, kept] of [['-0', '0'], ['-007', '-7'], ['000', '0'], ['0', '0'], ['\u0966\u0967\u0968', '12'], [' 30 ', '30'], ['30.5', '30.5'], ['', '']]) {
     assert.equal(asKept(form({ pages: typed })).pages, kept, JSON.stringify(typed));
-    assert.equal(readPages(asKept(form({ pages: typed })).pages), readPages(typed));
+    assert.ok(readPages(asKept(form({ pages: typed })).pages) === readPages(typed), `${JSON.stringify(typed)} reads differently once kept`);
   }
 });
 
