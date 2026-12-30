@@ -83,3 +83,21 @@ test('a writer that runs long is asked for less, so its rewrite lands on target'
     assert.ok(Math.abs(got - wanted) < 15, `wanted ${wanted}, asked ${asked}, got ${got}`);
   }
 });
+
+test('when one chapter fails, the book waits for the calls in flight and starts no more', async () => {
+  const started = [];
+  let running = 0;
+  const writer = new SampleWriter({ seed: 1 });
+  writer.chapter = async (o, i) => {
+    started.push(i);
+    running++;
+    try {
+      await new Promise((r) => setTimeout(r, i === 0 ? 1 : 40));
+      if (i === 0) throw new Error('chapter 1 was rejected twice');
+      return { sections: [] };
+    } finally { running--; }
+  };
+  await assert.rejects(makeBook({ topic: 'Bees', pages: 60, writer, render: fakeRender([60], []) }), /chapter 1 was rejected twice/);
+  assert.equal(running, 0, 'every billed call has ended before the book reports its failure');
+  assert.deepEqual(started, [0, 1, 2, 3]);
+});

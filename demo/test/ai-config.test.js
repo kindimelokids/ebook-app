@@ -63,3 +63,10 @@ test('cost follows the price, and is unknown without one', () => {
 test('the env file reader takes quotes, comments and export', () => {
   assert.deepEqual(parseEnv('# c\nexport A="x"\nB=y\n\nC=\'z\'\n'), { A: 'x', B: 'y', C: 'z' });
 });
+
+test('an inline comment is not part of the value, a # inside a value or a quote is', () => {
+  const env = parseEnv([
+    'A=sk-123 # demo', 'B="x # y" # note', "C='z'  # note", 'D=a#b', 'E= # nothing', 'F=sk-9\t# tab', 'G="it\'s"',
+  ].join('\n'));
+  assert.deepEqual(env, { A: 'sk-123', B: 'x # y', C: 'z', D: 'a#b', E: '', F: 'sk-9', G: "it's" });
+});

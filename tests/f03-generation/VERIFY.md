@@ -96,6 +96,8 @@ records D1-D5 in the map and the cards; the implementer builds to these.
    Event payloads cross the queue as JSON, so `JobLate.lateAt` is the policy's time as an ISO string.
 4. **D5.** The `endAt` and `lateAt` timers run on a queue of their own that attempts never occupy (known-issues-f03 §`.f2` round 2, finding 1):
    two attempts holding `generation.attempts`' two workers must not delay the end. The bound is invariant 11.
+   The timers' queue runs at least 2 handlers at once: the job-row test (`deadlines.test.ts`, `waitForLockWaiters(3)`) needs the late and end
+   timers to wait on the job's lock together, behind the success step. A queue that runs 1 handler passes 40 of 41 and times out there.
 5. A typed failure of a step (`WriterError`, or an `images.make` answer with `ok: false` after 1 + 2 tries) fails the attempt; any other thrown
    error is a crash, run again by the queue (2 retries), then `giveUp` records the attempt failed. A fake's `feedback` for a regeneration
    carries the report's `reason` (judge) or the failures (free checks) somewhere in it.
