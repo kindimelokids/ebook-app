@@ -1208,6 +1208,21 @@ test('AC2 (marked code): English in backticks where prose goes counts whole: ins
   const m = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
   assert.equal(m.length, 2);
   assert.match(m[1].prompt, /the extras\.mcqs is not in Hindi/);
+  const questions = shortMcqs([['एक', 'दो'], ['एक', 'दो'], ['एक', 'दो'], ['एक', 'दो'], ['एक', 'दो']]).map((mcq) => ({ ...mcq, question: code('What does this short program print when it runs?') }));
+  const explained = shortMcqs([0, 1, 2, 3, 4].map(() => ['print(1)', 'print(2)'].map(code))).map((mcq) => ({ ...mcq, explanation: code('The first line prints one because the loop runs only once here.') }));
+  for (const set of [questions, explained]) {
+    const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, set));
+    assert.equal(calls.length, 2, JSON.stringify(set[0]));
+    assert.match(calls[1].prompt, /the extras\.mcqs is not in Hindi/);
+  }
+});
+
+test('AC2 (marked code): in a worksheet and MCQs no shape is guessed: an unmarked formula, function name or line of code counts as written', async () => {
+  for (const label of ['=VLOOKUP(A2,B:C,2,FALSE)', 'SUMPRODUCT', 'for i in range(3): print(i)', 'console.log(total)']) {
+    const calls = await worksheetCalls([label], 'अभ्यास');
+    assert.equal(calls.length, 2, `${label}, unmarked, is counted`);
+    assert.match(calls[1].prompt, /single backticks/);
+  }
 });
 
 test('AC2 (marked code): only what is in backticks is dropped: English around marked code is counted, and Hindi in backticks counts for nothing', async () => {
