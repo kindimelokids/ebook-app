@@ -5,6 +5,7 @@
 import { test, before, after, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { register } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -859,5 +860,83 @@ test('m1 AC5: composition.ts loaded again (a dev hot reload) stops the compositi
     }
     await close().catch(() => {});
     connect(testPg.url);
+  }
+});
+
+// ---- p6-f02-17 m2-gathered: the review's leftovers of m1 (findings 2-5) -------------------------------------------------------------
+
+/**
+ * A copy of the app's modules as another bundler runtime holds them: the built app gives the PDF route a runtime of its own beside the
+ * pages' (m1 review, finding 2), each with its own copy of every module under `src/`, `db` included, while packages stay shared. A module
+ * loaded as `…?runtime=<name>` makes every file under `src/` it imports, and theirs, the copy of runtime `<name>`. Off for any other URL.
+ */
+register(
+  `data:text/javascript,${encodeURIComponent(`
+    const SRC = ${JSON.stringify(new URL('../src/', import.meta.url).href)};
+    export async function resolve(specifier, context, next) {
+      const found = await next(specifier, context);
+      const runtime = context.parentURL ? new URL(context.parentURL).searchParams.get('runtime') : null;
+      if (runtime === null || !found.url.startsWith(SRC)) return found;
+      const url = new URL(found.url);
+      url.search = '?runtime=' + encodeURIComponent(runtime);
+      return { ...found, url: url.href };
+    }
+    export async function load(url, context, next) {
+      const at = new URL(url);
+      if (!at.searchParams.has('runtime')) return next(url, context);
+      at.search = '';
+      return next(at.href, context);
+    }`)}`,
+);
+
+test('m2 AC1: a second live copy of composition.ts on a db of its own (the PDF route\'s runtime beside the pages\') stops no composition of the first; a dev reload of either still stops its own', { timeout: 120_000 }, async () => {
+  const saved = { url: process.env.DATABASE_URL, mode: process.env.APP_MODE, live: process.env.AI_LIVE };
+  process.env.DATABASE_URL = testPg.url;
+  process.env.APP_MODE = 'local';
+  delete process.env.AI_LIVE;
+  type Composed = { stop: () => Promise<void> };
+  type Loaded = { composition: () => Promise<Composed> };
+  type Copy = { real: () => Promise<void>; stops: number };
+  const copies: Copy[] = [];
+  /** Loads the copy of composition.ts at `query` and composes it, with a counting spy on the `stop` a later copy would call. */
+  const loadAndCompose = async (query: string): Promise<Copy> => {
+    const loaded = (await import(`../src/app/composition.ts?${query}` as string)) as Loaded;
+    const c = await loaded.composition();
+    assert.equal(typeof c.stop, 'function', `the copy at ${query} composed nothing`);
+    const copy = { real: c.stop, stops: 0 };
+    c.stop = () => {
+      copy.stops++;
+      return copy.real();
+    };
+    copies.push(copy);
+    return copy;
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 300));
+  try {
+    const pages = await loadAndCompose('runtime=pages');
+    const route = await loadAndCompose('runtime=route');
+    await settle();
+    assert.equal(pages.stops, 0, 'loading the PDF route\'s copy stopped the pages\' composition (the web jobs "Make my book" goes on using)');
+    assert.equal(route.stops, 0, 'the route\'s copy stopped its own composition');
+    const routeReloaded = await loadAndCompose('runtime=route&reload=1');
+    await settle();
+    assert.equal(route.stops, 1, 'a dev reload of the route\'s copy did not stop that copy\'s composition');
+    assert.equal(pages.stops, 0, 'a dev reload of the route\'s copy stopped the pages\' composition');
+    assert.equal(routeReloaded.stops, 0, 'the reloaded copy stopped its own composition');
+    const pagesReloaded = await loadAndCompose('runtime=pages&reload=1');
+    await settle();
+    assert.equal(pages.stops, 1, 'a dev reload of the pages\' copy did not stop that copy\'s composition');
+    assert.equal(routeReloaded.stops, 0, 'a dev reload of the pages\' copy stopped the route\'s composition');
+    assert.equal(pagesReloaded.stops, 0, 'the reloaded copy stopped its own composition');
+  } finally {
+    for (const copy of copies) await copy.real().catch(() => {});
+    for (const runtime of ['pages', 'route']) {
+      const db = (await import(`../src/modules/db/index.ts?runtime=${runtime}` as string)) as { close: () => Promise<void> };
+      await db.close().catch(() => {});
+    }
+    for (const [k, v] of [['DATABASE_URL', saved.url], ['APP_MODE', saved.mode], ['AI_LIVE', saved.live]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
   }
 });
