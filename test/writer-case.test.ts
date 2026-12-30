@@ -238,8 +238,9 @@ test('AC1: an English case for a Hindi book is refused naming its running text, 
 
 test('AC1: a case title in English for a Hindi book is refused, and an English outline too', async () => {
   const profile = caseProfile('hi', 'general');
+  // One more case: an existing case's title is the outline's, whatever the answer (p6-f05-01-write-case-book.m2-case-titles-held AC1).
   const t = setup((request, n) => (n === 0 ? caseAnswer('hi', request, 'Loose socket') : caseAnswer('hi', request)));
-  await t.writer.writePart(specOf(profile, 7, outlineAnswerFor('hi', [2]) as Outline), { kind: 'case', chapter: 0, case: 1 });
+  await t.writer.writePart(specOf(profile, 7, outlineAnswerFor('hi', [2]) as Outline), { kind: 'case', chapter: 0, case: 2 });
   assert.equal(t.calls.length, 2);
   assert.match(t.calls[1].prompt, /title is not in Hindi/);
   const o = setup((request, n) => outlineAnswerFor(n === 0 ? 'en' : 'hi', plannedCounts(request.prompt)));
@@ -418,9 +419,66 @@ test('AC2: an existing case keeps its own title, and may not take another case\'
   const own = setup((request) => caseAnswer('en', request));
   assert.equal(((await own.writer.writePart(specOf(profile, 7, outline), { kind: 'case', chapter: 0, case: 1 })).part as Json).title, 'Case 1.2');
   assert.equal(own.calls.length, 1);
-  const taken = setup((request, n) => caseAnswer('en', request, n === 0 ? 'Case 1.3' : undefined));
-  await taken.writer.writePart(specOf(profile, 7, outline), { kind: 'case', chapter: 0, case: 1 });
-  assert.equal(taken.calls.length, 2);
+  // p6-f05-01-write-case-book.m2-case-titles-held AC1: another case's title is not asked again; the case is set to its own.
+  const taken = setup((request) => caseAnswer('en', request, 'Case 1.3'));
+  assert.equal(((await taken.writer.writePart(specOf(profile, 7, outline), { kind: 'case', chapter: 0, case: 1 })).part as Json).title, 'Case 1.2');
+  assert.equal(taken.calls.length, 1);
+});
+
+// ---- p6-f05-01-write-case-book.m2-case-titles-held (round 1 Medium 2): a case's title is held
+
+test('m2 AC1: an existing case answered with a new title comes back with its outline title, in one call, its words counted with that title', async () => {
+  const profile = caseProfile('en', 'medical');
+  const outline = outlineAnswerFor('en', [2, 2]) as Outline;
+  const t = setup((request) => caseAnswer('en', request, 'Zebra'));
+  const written = await t.writer.writePart(specOf(profile, 7, outline), { kind: 'case', chapter: 1, case: 0 });
+  assert.equal(t.calls.length, 1);
+  assert.equal((written.part as Json).title, 'Case 2.1');
+  const asked = setup((request) => caseAnswer('en', request));
+  const same = await asked.writer.writePart(specOf(profile, 7, outline), { kind: 'case', chapter: 1, case: 0 });
+  assert.deepEqual(written, same);
+});
+
+test('m2 AC1: a Hindi case answered with an English title comes back with its Hindi outline title, not refused', async () => {
+  const profile = caseProfile('hi', 'medical');
+  const outline = outlineAnswerFor('hi', [2]) as Outline;
+  const t = setup((request) => caseAnswer('hi', request, 'Zebra'));
+  const written = await t.writer.writePart(specOf(profile, 7, outline), { kind: 'case', chapter: 0, case: 1 });
+  assert.equal(t.calls.length, 1);
+  assert.equal((written.part as Json).title, 'मामला 1.2');
+});
+
+test('m2 AC2: the reviewer\'s sequence (case 0 answered "Zebra", then one more case answered "Zebra") ends with no two cases sharing a title', async () => {
+  const profile = caseProfile('en', 'medical');
+  const outline = outlineAnswerFor('en', [2]) as Outline;
+  const spec = specOf(profile, 7, outline);
+  const t = setup((request) => caseAnswer('en', request, 'Zebra'));
+  const first = await t.writer.writePart(spec, { kind: 'case', chapter: 0, case: 0 });
+  const second = await t.writer.writePart(spec, { kind: 'case', chapter: 0, case: 1 });
+  const more = await t.writer.writePart(spec, { kind: 'case', chapter: 0, case: 2 });
+  const titles = [first, second, more].map((w) => (w.part as Json).title.toLowerCase());
+  assert.deepEqual(titles, ['case 1.1', 'case 1.2', 'zebra']);
+  assert.equal(new Set(titles).size, titles.length);
+});
+
+test('m2 AC2: one more case is checked against the cases written before it, once each is added to the outline, in any chapter', async () => {
+  const profile = caseProfile('en', 'medical');
+  const outline = outlineAnswerFor('en', [2, 2]) as Outline;
+  const answers = ['Zebra', 'zebra ', 'Yak'];
+  const t = setup((request, n) => caseAnswer('en', request, answers[Math.min(n, answers.length - 1)]));
+  const more = await t.writer.writePart(specOf(profile, 7, outline), { kind: 'case', chapter: 0, case: 2 });
+  assert.equal((more.part as Json).title, 'Zebra');
+  // What `generation` does with it (the shape `p6-f05-09` keeps): the written title joins its chapter's cases in `spec.outline`.
+  outline.chapters[0].cases!.push({ title: (more.part as Json).title });
+  const next = await t.writer.writePart(specOf(profile, 7, outline), { kind: 'case', chapter: 1, case: 2 });
+  assert.equal(t.calls.length, 3);
+  assert.ok(t.calls[1].prompt.includes(JSON.stringify('Zebra')), 'the prompt lists the written title as taken');
+  assert.match(t.calls[2].prompt, /already another case's/);
+  assert.equal((next.part as Json).title, 'Yak');
+  // Rewritten later, the added case is an existing one: held to the title it was written with.
+  const again = setup((request) => caseAnswer('en', request, 'Case 2.1'));
+  assert.equal(((await again.writer.writePart(specOf(profile, 7, outline), { kind: 'case', chapter: 0, case: 2 })).part as Json).title, 'Zebra');
+  assert.equal(again.calls.length, 1);
 });
 
 // ---- AC3: a chapter's extras
