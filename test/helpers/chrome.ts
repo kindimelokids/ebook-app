@@ -25,6 +25,34 @@ export function findChrome(env: Record<string, string | undefined> = process.env
   return found;
 }
 
+/** How long close() waits after SIGTERM before SIGKILL, and after SIGKILL before it gives up. */
+const TERM_GRACE_MS = 3_000;
+const KILL_GRACE_MS = 2_000;
+
+/**
+ * Stops the Chrome this helper spawned, in bounded time: SIGTERM, then SIGKILL after a grace period, then it
+ * gives up. Only `proc` is signalled, through its own handle, and never once it has exited, so a reused pid,
+ * Chrome's helper processes and any other Chrome are never touched.
+ */
+async function stopChild(proc: ChildProcess): Promise<void> {
+  const exited = () => proc.exitCode !== null || proc.signalCode !== null;
+  if (exited()) return;
+  const gone = new Promise<void>((resolve) => proc.once('exit', () => resolve()));
+  const exitsWithin = async (ms: number) => {
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<false>((resolve) => (timer = setTimeout(() => resolve(false), ms)));
+    try {
+      return await Promise.race([gone.then(() => true), late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  proc.kill('SIGTERM');
+  if (await exitsWithin(TERM_GRACE_MS)) return;
+  if (!exited()) proc.kill('SIGKILL');
+  await exitsWithin(KILL_GRACE_MS);
+}
+
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
 
 export type Page = {
@@ -47,6 +75,7 @@ export async function launchChrome({ exists }: { exists?: (path: string) => bool
     ['--headless=new', '--disable-gpu', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'],
     { stdio: ['ignore', 'ignore', 'pipe'] },
   );
+  let startTimer: NodeJS.Timeout | undefined;
   const wsUrl = await new Promise<string>((resolve, reject) => {
     let err = '';
     proc.stderr?.on('data', (d) => {
@@ -55,8 +84,8 @@ export async function launchChrome({ exists }: { exists?: (path: string) => bool
       if (m) resolve(m[1]);
     });
     proc.once('exit', () => reject(new Error(`Chrome exited:\n${err}`)));
-    setTimeout(() => reject(new Error(`Chrome did not start:\n${err}`)), 30_000);
-  });
+    startTimer = setTimeout(() => reject(new Error(`Chrome did not start:\n${err}`)), 30_000);
+  }).finally(() => clearTimeout(startTimer));
   const ws = new WebSocket(wsUrl);
   await new Promise<void>((resolve, reject) => {
     ws.onopen = () => resolve();
@@ -126,10 +155,10 @@ export async function launchChrome({ exists }: { exists?: (path: string) => bool
     },
     async close() {
       ws.close();
-      await new Promise<void>((resolve) => {
-        proc.once('exit', () => resolve());
-        proc.kill('SIGTERM');
-      });
+      await stopChild(proc);
+      // Chrome's own helper processes can hold this pipe open after Chrome has gone; it must not keep the test process alive.
+      proc.stderr?.destroy();
+      proc.unref();
       rmSync(profile, { recursive: true, force: true });
     },
   };
