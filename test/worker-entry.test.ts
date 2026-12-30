@@ -541,7 +541,7 @@ test('p6-f03-17 AC4: with no render given, the worker hands generation its own T
 });
 
 /** Runs `runBoth` from dev.ts in a child, with stand-in web and worker scripts, and returns what it printed and how it ended. */
-function runDev(dir: string, web: string | null, worker: string, signalAfterMs?: number, signal: NodeJS.Signals = 'SIGTERM') {
+function runDev(dir: string, web: string | null, worker: string, signalAfter?: number | string[], signal: NodeJS.Signals = 'SIGTERM') {
   if (web !== null) writeFileSync(join(dir, 'web.mjs'), web);
   writeFileSync(join(dir, 'worker.mjs'), worker);
   const webCommand = web === null ? `[${JSON.stringify(join(dir, 'no-such-command'))}, []]` : `[process.execPath, ['web.mjs']]`;
@@ -550,11 +550,23 @@ function runDev(dir: string, web: string | null, worker: string, signalAfterMs?:
   let output = '';
   child.stdout.on('data', (d) => (output += d));
   child.stderr.on('data', (d) => (output += d));
-  if (signalAfterMs !== undefined) setTimeout(() => child.kill(signal), signalAfterMs);
+  // A number is a fixed wait; a list of file names is the stand-ins' own "I am up" files: signal once all exist (the runner has installed
+  // its handlers by then, in the tick after it spawned them), or after 15 s at the latest, which the test then fails on.
+  const signalTimers: NodeJS.Timeout[] = [];
+  if (typeof signalAfter === 'number') signalTimers.push(setTimeout(() => child.kill(signal), signalAfter));
+  else if (signalAfter !== undefined) {
+    const until = Date.now() + 15_000;
+    const poll = () => {
+      if (signalAfter.every((f) => existsSync(join(dir, f))) || Date.now() > until) child.kill(signal);
+      else signalTimers.push(setTimeout(poll, 25));
+    };
+    poll();
+  }
   const killer = setTimeout(() => child.kill('SIGKILL'), 20_000);
   return new Promise<{ code: number | null; output: string }>((resolve) =>
     child.on('exit', (c) => {
       clearTimeout(killer);
+      signalTimers.forEach(clearTimeout);
       resolve({ code: c, output });
     }),
   );
@@ -646,15 +658,17 @@ test('p6-f03-17a.m1-gathered AC2: SIGINT sent to the dev runner alone (not its p
     // Each stand-in ends itself after 15 s, so a runner that does not stop them leaves nothing behind for long.
     const web = `import { writeFileSync } from 'node:fs';
 process.on('SIGTERM', () => { writeFileSync('web-stopped', 'yes'); process.exit(0); });
+writeFileSync('web-up', 'yes');
 setTimeout(() => process.exit(9), 15000);
 setInterval(() => {}, 1000);
 `;
     const worker = `import { writeFileSync } from 'node:fs';
 process.on('SIGTERM', () => { writeFileSync('worker-stopped', 'yes'); process.exit(0); });
+writeFileSync('worker-up', 'yes');
 setTimeout(() => process.exit(9), 15000);
 setInterval(() => {}, 1000);
 `;
-    const run = await runDev(dir, web, worker, 1_000, 'SIGINT');
+    const run = await runDev(dir, web, worker, ['web-up', 'worker-up'], 'SIGINT');
     assert.equal(run.code, 0, `the runner did not end by itself after SIGINT:\n${run.output}`);
     assert.equal(existsSync(join(dir, 'web-stopped')), true, `the web process was not stopped:\n${run.output}`);
     assert.equal(existsSync(join(dir, 'worker-stopped')), true, `the worker was not stopped:\n${run.output}`);
@@ -668,10 +682,18 @@ test('p6-f03-17a.m1-gathered AC3: embedded-postgres\'s exit hook turns SIGTERM i
   const child = spawn(process.execPath, ['--input-type=module', '-e', code], { cwd: root, env: bare({}), stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '';
   child.stdout.on('data', (d) => (output += d));
+  child.stderr.on('data', (d) => (output += d));
   const exited = new Promise<number | null>((resolve) => child.on('exit', (c) => resolve(c)));
+  let gone = false;
+  void exited.then(() => (gone = true));
   const killer = setTimeout(() => child.kill('SIGKILL'), 30_000);
   try {
-    while (!/imported/.test(output)) await new Promise((r) => setTimeout(r, 50));
+    const until = Date.now() + 20_000;
+    while (!/imported/.test(output)) {
+      assert.equal(gone, false, `the child ended before it imported embedded-postgres:\n${output}`);
+      assert.ok(Date.now() < until, `the child did not import embedded-postgres within 20 s:\n${output}`);
+      await new Promise((r) => setTimeout(r, 50));
+    }
     child.kill('SIGTERM');
     assert.equal(await exited, 143, output);
   } finally {
