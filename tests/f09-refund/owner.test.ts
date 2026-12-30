@@ -4,7 +4,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  HOUR, MIN, TEXT, alertsFor, api, db, drainFor, enqueuedKeys, err, iso, keyOf, lazyWorld, placeRefund, providerPayment,
+  HOUR, MIN, TEXT, alertsFor, captured, expectRefused, expectResolved, api, db, drainFor, enqueuedKeys, err, iso, keyOf, lazyWorld, placeRefund, providerPayment,
   providerRefunds, refundCalls, refunding, rowBecomes, script, seen, setProviderPayment, shutdown, sweep, type World,
 } from './support.ts';
 
@@ -14,8 +14,6 @@ after(() => shutdown([world.peek()]));
 const OWNER_ID = 'owner-1';
 const reissue = (w: World, id: string) => api(w.billing, 'resolveRefund')(id, { reissue: true }, OWNER_ID);
 const close = (w: World, id: string, note = 'Paid by NEFT, UTR 4021 7788 1290') => api(w.billing, 'resolveRefund')(id, { closedOutside: note }, OWNER_ID);
-/** Calls `fn`; a refusal may be an answer or a throw, so either is returned as a value. */
-const attempt = async (fn: () => Promise<unknown>) => { try { return await fn(); } catch (e: any) { return { threw: e.message }; } };
 
 async function stoppedRow(w: World) {
   const p = await refunding(w, [err(TEXT.dispute)]);
@@ -36,7 +34,7 @@ test('p6-f09-05 AC2: {reissue} on a stopped or owner-fix row moves it to owed wi
   for (const p of [await stoppedRow(w), await ownerFixRow(w)]) {
     const before = await seen(w, p.paymentId);
     script(w, 'refund', p.paymentId, [{ status: 'pending' }]);
-    await reissue(w, p.paymentId);
+    expectResolved(await reissue(w, p.paymentId), 'owed', `{reissue} on ${before.rowState}`);
     const s = await rowBecomes(w, p.paymentId, 'pending');
     assert.equal(s.attempt, (before.attempt as number) + 1, `${before.rowState}: the reissued attempt is ${s.attempt}, not the next one after ${before.attempt}`);
     const last = refundCalls(w, p.paymentId).at(-1);
@@ -54,7 +52,7 @@ test('p6-f09-05 AC2: the reissue is the failure bound\'s new floor: after it, tw
     await drainFor(w, [p.paymentId]);
   }
   assert.equal((await seen(w, p.paymentId)).rowState, 'stopped', 'fixture: 3 failures did not stop the row (p6-f09-04)');
-  await reissue(w, p.paymentId);
+  expectResolved(await reissue(w, p.paymentId), 'owed', '{reissue} at the failure bound');
   const states: string[] = [];
   for (let i = 0; i < 6 && (await seen(w, p.paymentId)).rowState !== 'stopped'; i++) {
     await drainFor(w, [p.paymentId]);
@@ -73,13 +71,13 @@ test('p6-f09-05 AC2: the reissued step reads first: a full refund the owner made
   const calls = refundCalls(w, p.paymentId).length;
   placeRefund(w, p.paymentId, { receipt: null, status: 'processed' }); // an Instant Refund from the dashboard, the whole amount
   script(w, 'refund', p.paymentId, [{ status: 'pending' }]);
-  await reissue(w, p.paymentId);
+  expectResolved(await reissue(w, p.paymentId), 'owed', '{reissue} after a dashboard refund');
   const s = await rowBecomes(w, p.paymentId, 'processed');
   assert.equal(s.state, 'refunded');
   assert.equal(refundCalls(w, p.paymentId).length, calls, 'a second refund was sent over the owner\'s own');
 });
 
-test('p6-f09-05 AC2: the owner\'s call on any other row (owed, refused, pending, processed) is refused and changes nothing', async () => {
+test('p6-f09-05 AC2: the owner\'s call on any other row (owed, refused, pending, processed) resolves to {refused: \'state\'} and changes nothing; on a payment with no refund row or no payment, {refused: \'not-found\'}', async () => {
   const w = await world.get();
   const rows = [
     [await refunding(w, [err(TEXT.otherOperation)]), 'owed'],
@@ -90,13 +88,19 @@ test('p6-f09-05 AC2: the owner\'s call on any other row (owed, refused, pending,
   for (const [p, state] of rows) await rowBecomes(w, p.paymentId, state);
   for (const [p, state] of rows) {
     const before = await seen(w, p.paymentId);
-    const r1 = await attempt(() => reissue(w, p.paymentId));
-    const r2 = await attempt(() => close(w, p.paymentId));
+    await expectRefused(() => reissue(w, p.paymentId), ['state'], `{reissue} on ${state}`);
+    await expectRefused(() => close(w, p.paymentId), ['state'], `{closedOutside} on ${state}`);
     await drainFor(w, [p.paymentId]);
     const s = await seen(w, p.paymentId);
-    assert.deepEqual([s.rowState, s.state, s.attempt], [before.rowState, before.state, before.attempt], `${state}: the owner's call changed the row (answers ${JSON.stringify([r1, r2])})`);
+    assert.deepEqual([s.rowState, s.state, s.attempt], [before.rowState, before.state, before.attempt], `${state}: a refused call changed the row`);
     assert.equal(closeKeyOf(w, p.paymentId).length, 0, `${state}: a close was enqueued`);
   }
+  const noRow = await captured(w);
+  for (const [what, id] of [['a payment with no refund row', noRow.paymentId], ['an id nobody issued', 'pay_nobody_issued'], ['an empty id', '']] as const) {
+    await expectRefused(() => reissue(w, id), ['not-found'], `{reissue} on ${what}`);
+    await expectRefused(() => close(w, id), ['not-found'], `{closedOutside} on ${what}`);
+  }
+  assert.equal((await seen(w, noRow.paymentId)).state, 'unclaimed', 'a refused call moved a payment with no refund');
 });
 
 // ---- AC3: close it as refunded outside Razorpay ----
@@ -108,7 +112,7 @@ test('p6-f09-05 AC3: {closedOutside} in one db.tx moves the row to closing and e
     script(w, 'refund', p.paymentId, [{ status: 'pending' }]); // nothing may send it, even once a call would succeed
     let inside: any;
     await db.tx(async () => {
-      await close(w, p.paymentId);
+      expectResolved(await close(w, p.paymentId), 'closing', '{closedOutside}');
       inside = await seen(w, p.paymentId);
     });
     assert.equal(inside.rowState, 'closing', `in the close's transaction the row is ${inside.rowState}`);
@@ -123,7 +127,7 @@ test('p6-f09-05 AC3: {closedOutside} in one db.tx moves the row to closing and e
     assert.equal(providerPayment(w, p.paymentId)?.notes?.rf_closed_by_owner, m[1], 'the note at the provider is not the close time the entry carries');
     assert.equal(refundCalls(w, p.paymentId).length, calls, 'a refund was sent after the close');
     assert.ok(w.calls.every((c) => !c.inTx), `a provider call ran inside a db.tx: ${JSON.stringify(w.calls.filter((c) => c.inTx))}`);
-    await attempt(() => reissue(w, p.paymentId));
+    await expectRefused(() => reissue(w, p.paymentId), ['state'], '{reissue} on closed-by-owner');
     assert.equal((await seen(w, p.paymentId)).rowState, 'closed-by-owner', 'a closed-by-owner row was reissued');
   }
 });
@@ -142,13 +146,13 @@ test('p6-f09-05 AC3: a failed first read, a refused note write, or a failed read
     script(w, 'refund', p.paymentId, [{ status: 'pending' }]);
     if (c.read) script(w, 'read', p.paymentId, c.read);
     if (c.notes) script(w, 'notes', p.paymentId, c.notes);
-    await close(w, p.paymentId);
+    expectResolved(await close(w, p.paymentId), 'closing', `${c.name}: {closedOutside}`);
     await drainFor(w, [p.paymentId]).catch(() => {}); // a failing step may retry
     const s = await seen(w, p.paymentId);
     assert.deepEqual([s.rowState, s.state], ['closing', 'refund-owed'], `${c.name}: the row is ${s.rowState}, not closing`);
     assert.equal(refundCalls(w, p.paymentId).length, calls, `${c.name}: a refund was sent from closing`);
-    const r = await attempt(() => reissue(w, p.paymentId));
-    assert.equal((await seen(w, p.paymentId)).rowState, 'closing', `${c.name}: "Issue it again" was taken on a closing row (${JSON.stringify(r)})`);
+    await expectRefused(() => reissue(w, p.paymentId), ['state'], `${c.name}: {reissue} on a closing row`);
+    assert.equal((await seen(w, p.paymentId)).rowState, 'closing', `${c.name}: "Issue it again" was taken on a closing row`);
     script(w, 'read', p.paymentId, ['pass']);
     script(w, 'notes', p.paymentId, ['pass']);
     w.clock.advance(10 * MIN);
@@ -165,7 +169,7 @@ test('p6-f09-05 AC3: a row closing for 24 hours alerts the owner once: not at 24
   const p = await ownerFixRow(w, err(TEXT.badKey, 401));
   script(w, 'read', p.paymentId, [err(TEXT.badKey, 401)]); // the keys stay revoked: the close cannot finish
   const t0 = w.clock.now();
-  await close(w, p.paymentId);
+  expectResolved(await close(w, p.paymentId), 'closing', '{closedOutside} with revoked keys');
   await drainFor(w, [p.paymentId]).catch(() => {});
   const closingAlerts = () => alertsFor(w, p.paymentId).filter((a) => a.rowState === 'closing');
   assert.equal(closingAlerts().length, 0, 'a closing row alerted before 24 hours');
@@ -189,13 +193,13 @@ test('p6-f09-05 AC3: a row closing for 24 hours alerts the owner once: not at 24
 
 // ---- AC4: never refunded twice ----
 
-test('p6-f09-05 AC4: a pending row is never closed (known-issues-architecture §risk-001…m1 round 1, finding 3)', async () => {
+test('p6-f09-05 AC4: a pending row is never closed: {closedOutside} resolves to {refused: \'state\'} (known-issues-architecture §risk-001…m1 round 1, finding 3)', async () => {
   const w = await world.get();
   const p = await refunding(w, [{ status: 'pending' }]);
   await rowBecomes(w, p.paymentId, 'pending');
-  const r = await attempt(() => close(w, p.paymentId));
+  await expectRefused(() => close(w, p.paymentId), ['state'], '{closedOutside} on a pending row');
   const s = await seen(w, p.paymentId);
-  assert.deepEqual([s.rowState, s.state], ['pending', 'refund-pending'], `a pending row was closed (${JSON.stringify(r)})`);
+  assert.deepEqual([s.rowState, s.state], ['pending', 'refund-pending'], 'a pending row was closed');
   assert.equal(providerPayment(w, p.paymentId)?.notes?.rf_closed_by_owner, undefined, 'a close note was written on a pending refund');
 });
 
@@ -208,13 +212,13 @@ test('p6-f09-05 AC5: regression step 8: R owner-fix; the owner closes R; the PAT
   script(w, 'refund', p.paymentId, [{ status: 'pending' }]);
   script(w, 'notes', p.paymentId, [{ timeout: true, applied: true }, 'pass']);
   script(w, 'read', p.paymentId, ['pass', err('Internal server error', 500), 'pass']);
-  await close(w, p.paymentId);
+  expectResolved(await close(w, p.paymentId), 'closing', '{closedOutside}');
   await drainFor(w, [p.paymentId]).catch(() => {});
   const mid = await seen(w, p.paymentId);
   assert.ok(['closing', 'closed-by-owner'].includes(mid.rowState as string), `after the lost PATCH answer the row is ${mid.rowState}`);
   if (mid.rowState === 'closing') {
-    const r = await attempt(() => reissue(w, p.paymentId));
-    assert.equal((await seen(w, p.paymentId)).rowState, 'closing', `"Issue it again" was taken on a closing row (${JSON.stringify(r)})`);
+    await expectRefused(() => reissue(w, p.paymentId), ['state'], '{reissue} on the closing row');
+    assert.equal((await seen(w, p.paymentId)).rowState, 'closing', '"Issue it again" was taken on a closing row');
     w.clock.advance(10 * MIN);
     await sweep(w);
   }
@@ -240,21 +244,22 @@ test('p6-f09-05 AC5: regression step 7, not erased: P refund-owed, R owner-fix (
   assert.equal(alertsFor(w, p.paymentId).filter((a) => JSON.stringify(a.params).includes(closedAt)).length, 1, 'the owner is alerted once, with the close time');
 });
 
-test('p6-f09-05 AC5: a closing or closed-by-owner row offers no reissue: {reissue} is refused and changes nothing', async () => {
+test('p6-f09-05 AC5: a closing or closed-by-owner row offers no reissue: {reissue} and a second close resolve to {refused: \'state\'} and change nothing', async () => {
   const w = await world.get();
   const closing = await ownerFixRow(w, err(TEXT.badKey, 401));
   script(w, 'read', closing.paymentId, [err(TEXT.badKey, 401)]);
-  await close(w, closing.paymentId);
+  expectResolved(await close(w, closing.paymentId), 'closing', '{closedOutside}');
   const closed = await ownerFixRow(w);
-  await close(w, closed.paymentId);
+  expectResolved(await close(w, closed.paymentId), 'closing', '{closedOutside}');
   await rowBecomes(w, closed.paymentId, 'closed-by-owner');
   await drainFor(w, [closing.paymentId]).catch(() => {});
   for (const [p, state] of [[closing, 'closing'], [closed, 'closed-by-owner']] as const) {
     const before = await seen(w, p.paymentId);
     assert.equal(before.rowState, state, 'fixture');
-    const r = await attempt(() => reissue(w, p.paymentId));
+    await expectRefused(() => reissue(w, p.paymentId), ['state'], `{reissue} on ${state}`);
+    await expectRefused(() => close(w, p.paymentId), ['state'], `a second {closedOutside} on ${state}`);
     const s = await seen(w, p.paymentId);
-    assert.deepEqual([s.rowState, s.attempt], [before.rowState, before.attempt], `${state}: reissued (${JSON.stringify(r)})`);
+    assert.deepEqual([s.rowState, s.attempt], [before.rowState, before.attempt], `${state}: a refused call changed the row`);
   }
   script(w, 'read', closing.paymentId, ['pass']);
 });

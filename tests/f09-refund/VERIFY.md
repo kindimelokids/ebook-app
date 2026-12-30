@@ -9,7 +9,7 @@ interfaces, and lives in `support.ts`. The fake provider only: no key, no networ
 1. [Fixtures](#fixtures)
 2. [Invariants](#invariants)
 3. [Output contract](#output-contract)
-4. [Settled interfaces](#settled-interfaces) — the fake's refund surface, the schedule slot, the alert words key
+4. [Settled interfaces](#settled-interfaces) — the fake's refund surface, the schedule slot, `resolveRefund`'s answer, the alert reasons
 5. [Which test is whose](#which-test-is-whose)
 6. [Run](#run)
 
@@ -69,8 +69,10 @@ Asserted by `invariants.test.ts` for every payment it touches, and in part by ev
   recorded, ours or not.
 - `billing.payments({refundRows: 'owner'})` → a list with one entry per `stopped`, `owner-fix` or `closing` row,
   holding its payment id, its row state and its first alert time (ISO 8601).
-- `billing.resolveRefund(paymentId, {reissue: true} | {closedOutside: note}, ownerId)`; a refusal may be an answer or
-  a throw: the suite asserts only that nothing changed.
+- `billing.resolveRefund(paymentId, {reissue: true} | {closedOutside: note}, ownerId)` resolves to `{state, ...}` on
+  success (`state` the row's new state: `owed` after a reissue, `closing` after a close; no `refused` key), or to
+  `{refused: 'not-found' | 'state' | 'in-flight'}` on a refusal, which changes nothing and never throws (§Settled
+  interfaces). Every refusal test asserts the `refused` key and its reason.
 - The owner alert: `messaging.send(OWNER_ALERT_EMAIL, 'en', 'owner-alert', {reason, paymentId, providerPaymentId,
   rowState}, {key: 'alert:<provider key>:<reason>'})`.
 - The close note at the provider: `notes.rf_closed_by_owner`, whose value is the `<close time>` of the `:close:` key.
@@ -91,17 +93,24 @@ helper in `support.ts` that holds it and says so on its card.
 | Which `read` is scripted | `read` is the payment read (`GET /v1/payments/:id`, its notes included), every time it is made: the close's first read, then its read-back | `owner.test.ts` |
 | `jobs.schedule(name, cron, handler)` | billing's `jobs` instance records each call; the test calls `handler(slot)`. Only `startup.test.ts` passes it on to the real `jobs`. The slot is the occurrence's ISO 8601 UTC time (`2027-01-10T09:10:00.000Z`); the daily key's date is its first ten characters | `support.ts` `sweep`, `daily` |
 | Schedules told apart | by cron, not by name | `support.ts` `scheduleOf` |
-| The words of an alert reason | `languages.t('owner-alert.<reason>', 'en')`; the reason ids are the implementer's, seven distinct ones | `alerts.test.ts` |
+| The words of an alert reason | `languages.t('owner-alert.<reason>', 'en')` | `alerts.test.ts` |
+| The seven alert reason ids (so 03 can add the words for all seven, and its own test can check them) | `refund-failed` (first failure), `refund-refused` (first refusal), `owner-fix`, `stopped`, `owed-24h`, `closing-24h`, `close-note-found` | `support.ts` `REASONS` |
+| `resolveRefund`'s answer (round 1 High 1; coordinator decision, owner-delegated 2026-12-30, recommended option) | Success: `{state, ...}`, `state` the row's new state, no `refused` key. Refusal: `{refused: <reason>}`, never a throw for a business refusal, nothing changed. The reasons, the whole list: `not-found` (no such payment, or it has no refund row), `state` (the row is not `stopped` or `owner-fix`: `owed`, `refused`, `pending`, `processed`, `closing`, `closed-by-owner`), `in-flight` (a refund entry of this row is past its read and its answer not yet recorded, so a close now could be followed by a refund). A screen treats only a success-shaped answer as done | `support.ts` `REFUSALS`, `expectRefused`, `expectResolved` |
 | Which refund rows exist | read through `billing.payment(id).refund`; only "no row" is read from the table `billing_refunds` (the map's) | `decide.test.ts`, `invariants.test.ts` |
 | A "failed" receipt found by a read | a failure of the row: alerted at the first, as `refund.failed` | `answers.test.ts` |
 
 ## Which test is whose
 
-`decide` and `issue`: `p6-f09-03` AC2-AC4. `alerts` and `startup` (queue and start-up refusal): `p6-f09-03` AC5.
-`answers`: this card's AC3, built by 03 (the rows that do not stop) and 04 (the stop rows). `sweep-and-stop` and
-`startup` (schedules): `p6-f09-04` AC2-AC5, regression steps 1-6. `owner` and `close-race`: `p6-f09-05` AC2-AC5,
-regression step 8 and step 7's not-erased variant. `invariants`: this card's AC2, all three cards. A 04 or 05 test
-fails first on 03's absence (`billing.refund`, the fake's `script`); once 03 lands, it fails on its own card's.
+Every test's name starts with the card that makes it pass, and each passes when that card ends, with the cards before
+it done (03, then 04, then 05). A test of a later card fails first on the earliest card still missing (03's
+`billing.refund`, the fake's `script`), then on its own card's call. No test named for 03 needs the sweep, the daily
+job or `resolveRefund`.
+
+| Card | Tests |
+|---|---|
+| `p6-f09-03` | `decide` (AC2); `issue` (AC3, AC4); `alerts` first test (AC5: the seven reasons' words, and the three alerts 03 raises); `startup` first test (AC5: start-up refusal, `billing.refunds` settings); `invariants`: no call in a `db.tx`, rollback, redelivered `refund.processed`, crash after the call (this card's AC2) |
+| `p6-f09-04` | `sweep-and-stop` (AC2-AC5, regression steps 1-6); `startup` second test (AC5: schedules); `answers` (this card's AC3: 03 builds the rows that do not stop, 04 the stop rows, so the table passes when 04 ends); `invariants`: two entries for one row at once (the second is the sweep's), the seeded sequences (this card's AC2) |
+| `p6-f09-05` | `owner` (AC2-AC5, regression step 8, step 7's not-erased variant); `close-race` (AC4); `alerts` second test (03 AC5's seven situations end to end) |
 
 ## Run
 

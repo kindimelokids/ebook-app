@@ -45,7 +45,7 @@ async function assertInvariants(w: World, ids: string[], where: string): Promise
   assert.deepEqual(bad, [], where);
 }
 
-test('invariant (AC2): no provider call runs while a db.tx is open, by the caller\'s context and by a second connection', async () => {
+test('p6-f09-03 invariant (AC2): no provider call runs while a db.tx is open, by the caller\'s context and by a second connection', async () => {
   const w = await world.get();
   const probe = await openProbe(w.pgUrl);
   const open: string[] = [];
@@ -69,7 +69,7 @@ test('invariant (AC2): no provider call runs while a db.tx is open, by the calle
   }
 });
 
-test('invariant (AC2): refund() in a transaction that rolls back leaves no row, no entry and no call, for any mix of commits and rollbacks (seeds 1, 7, 42)', async () => {
+test('p6-f09-03 invariant (AC2): refund() in a transaction that rolls back leaves no row, no entry and no call, for any mix of commits and rollbacks (seeds 1, 7, 42)', async () => {
   const w = await world.get();
   await needTable('billing_refunds');
   const refund = api(w.billing, 'refund');
@@ -102,7 +102,7 @@ test('invariant (AC2): refund() in a transaction that rolls back leaves no row, 
   }
 });
 
-test('invariant (AC2, adr known-issues §ADR 0002 round 1, finding 3): two entries for one row at once send one refund', async () => {
+test('p6-f09-04 invariant (AC2, adr known-issues §ADR 0002 round 1, finding 3; the second entry is the sweep\'s): two entries for one row at once send one refund', async () => {
   const w = await world.get();
   const p = await captured(w);
   script(w, 'refund', p.paymentId, [{ status: 'pending' }]);
@@ -121,7 +121,7 @@ test('invariant (AC2, adr known-issues §ADR 0002 round 1, finding 3): two entri
   await assertInvariants(w, [p.paymentId], 'two entries at once');
 });
 
-test('invariant (AC2): a redelivered refund.processed, under its own id or a new one, records the refund once', async () => {
+test('p6-f09-03 invariant (AC2): a redelivered refund.processed, under its own id or a new one, records the refund once', async () => {
   const w = await world.get();
   const p = await refunding(w, [{ status: 'pending' }]);
   await rowBecomes(w, p.paymentId, 'pending');
@@ -134,7 +134,7 @@ test('invariant (AC2): a redelivered refund.processed, under its own id or a new
   await assertInvariants(w, [p.paymentId], 'redelivered refund.processed');
 });
 
-test('invariant (AC2): a crash after the provider call, before its record, is found by the next read: one refund, recorded', async () => {
+test('p6-f09-03 invariant (AC2): a crash after the provider call, before its record, is found by the next read: one refund, recorded', async () => {
   const w = await world.get();
   await needTable('billing_refunds');
   const p = await captured(w);
@@ -160,7 +160,7 @@ test('invariant (AC2): a crash after the provider call, before its record, is fo
   await assertInvariants(w, [p.paymentId], 'crash after the call');
 });
 
-test('invariant (AC2): for any seeded sequence of provider answers, events, sweeps and daily jobs, every payment keeps the invariants (seeds 1, 7, 42, 2026)', async () => {
+test('p6-f09-04 invariant (AC2; sweeps, daily jobs, nudges and stop answers): for any seeded sequence of provider answers, events, sweeps and daily jobs, every payment keeps the invariants (seeds 1, 7, 42, 2026)', async () => {
   const w = await world.get();
   const POOL: Answer[] = [
     { status: 'pending' }, { status: 'processed' }, { status: 'failed' }, { timeout: true }, { timeout: true, applied: { status: 'pending' } },

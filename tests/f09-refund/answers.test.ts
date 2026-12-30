@@ -66,7 +66,7 @@ const ROWS: Row[] = [
   { name: 'the owner\'s account fault on step 1\'s read (invalid key)', answers: [{ status: 'pending' }], read: [err(TEXT.badKey, 401)], rows: ['owner-fix'], attempt: 2, alerts: 1, alertRow: 'owner-fix', calls: 0, card: 'p6-f09-03' },
 ];
 
-test('p6-f09-01 AC3: every row of §What each provider answer does, scripted on the fake, ends in that row\'s refund-row state, payment state, next attempt and alert; the stop rows end stopped', async () => {
+test('p6-f09-04 (p6-f09-01 AC3; 03 builds the rows that do not stop, 04 the stop rows): every row of §What each provider answer does, scripted on the fake, ends in that row\'s refund-row state, payment state, next attempt and alert; the stop rows end stopped', async () => {
   const w = await world.get();
   await needTable('billing_refunds');
   const made: { row: Row; paymentId: string }[] = [];
@@ -107,7 +107,7 @@ test('p6-f09-01 AC3: every row of §What each provider answer does, scripted on 
   assert.deepEqual(failures, [], `${failures.length} of ${ROWS.length} answer rows wrong`);
 });
 
-test('p6-f09-01 AC3: a stopped row is never sent again: not by the sweep, the daily job or a capture', async () => {
+test('p6-f09-04 (p6-f09-01 AC3): a stopped row is never sent again: not by the sweep, the daily job or a capture', async () => {
   const w = await world.get();
   const p = await captured(w);
   script(w, 'refund', p.paymentId, [err(TEXT.dispute), { status: 'pending' }]);

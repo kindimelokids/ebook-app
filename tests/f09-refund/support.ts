@@ -480,3 +480,44 @@ export const PAYMENT_FOR_ROW: Record<string, string> = {
   owed: 'refund-owed', refused: 'refund-owed', 'owner-fix': 'refund-owed', stopped: 'refund-owed', closing: 'refund-owed',
   pending: 'refund-pending', processed: 'refunded', 'closed-by-owner': 'refunded-by-owner',
 };
+
+// ---------------------------------------------------------------------------------------------------------------
+// The owner's call and the alert reasons, as VERIFY.md §Settled interfaces fixes them
+
+/**
+ * Why `resolveRefund` refuses, the whole list: `not-found` (no such payment, or it has no refund row); `state` (the row
+ * is not `stopped` or `owner-fix`, so neither call is taken); `in-flight` (a refund entry of this row is past its read
+ * and its answer not yet recorded, so a close now could be followed by a refund).
+ */
+export const REFUSALS = ['not-found', 'state', 'in-flight'] as const;
+
+/** A refusal resolves to `{refused: <one of REFUSALS>}` and never throws. Returns the reason. */
+export async function expectRefused(call: () => Promise<unknown>, allowed: readonly string[], what: string): Promise<string> {
+  let answer: any;
+  try {
+    answer = await call();
+  } catch (e: any) {
+    assert.fail(`${what}: resolveRefund threw (${e?.message}); a refusal resolves to {refused: <reason>} and never throws`);
+  }
+  assert.ok(answer && typeof answer === 'object' && 'refused' in answer, `${what}: resolveRefund answered ${JSON.stringify(answer)}, not {refused: <reason>}`);
+  assert.ok(REFUSALS.includes(answer.refused), `${what}: refusal reason ${JSON.stringify(answer.refused)} is not one of ${REFUSALS.join(', ')}`);
+  assert.ok(allowed.includes(answer.refused), `${what}: refused for ${answer.refused}, expected ${allowed.join(' or ')}`);
+  return answer.refused;
+}
+
+/** A success resolves to `{state: <the row's new state>, ...}` with no `refused` key. */
+export function expectResolved(answer: any, state: 'owed' | 'closing', what: string): void {
+  assert.ok(answer && typeof answer === 'object' && !('refused' in answer), `${what}: resolveRefund answered ${JSON.stringify(answer)}, not a success {state, ...}`);
+  assert.equal(answer.state, state, `${what}: a success answers the row's new state`);
+}
+
+/** The owner-alert reasons cards 03-05 raise, one per situation; `languages` has `owner-alert.<reason>` in English for each. */
+export const REASONS = {
+  firstFailure: 'refund-failed',
+  firstRefusal: 'refund-refused',
+  ownerFix: 'owner-fix',
+  stopped: 'stopped',
+  owed24h: 'owed-24h',
+  closing24h: 'closing-24h',
+  closeNoteFound: 'close-note-found',
+} as const;
