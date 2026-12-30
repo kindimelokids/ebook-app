@@ -16,8 +16,8 @@ export async function generateMetadata() {
  */
 export default async function NewBookPage({ searchParams }: { searchParams: Promise<{ order?: string | string[] }> }) {
   const { user, lang } = await pageContext();
-  if (!user) redirect('/sign-in?next=/new');
   const { order } = await searchParams;
+  if (!user) redirect(`/sign-in?next=${encodeURIComponent(typeof order === 'string' ? `/new?order=${encodeURIComponent(order)}` : '/new')}`);
   const { orders } = await composition();
   const kept = typeof order === 'string' ? await orders.draftOf(order, { userId: user.userId }) : null;
   return <OrderFormScreen lang={lang} tiers={await orders.tiers()} initial={kept ? { orderId: kept.orderId, form: kept.form } : undefined} goOn={goOn} makeBook={process.env.APP_MODE === 'local' ? makeBook : undefined} />;
