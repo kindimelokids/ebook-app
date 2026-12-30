@@ -3,8 +3,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { migrate, query, tx } from '../db/index.ts';
 import type { TopicCheck } from '../content-policy/index.ts';
+import type { JobSpec, JobStatus, Policy } from '../generation/index.ts';
 import type { Lang } from '../languages/index.ts';
 import { TIERS, asKept, checkForm, fromStored, levelFor, type FormState, type Level, type Limits, type Problem } from './form-model.ts';
+import { profileOf, type Profile } from './profile.ts';
 
 // Not `new URL('./migrations', import.meta.url)`: the bundler reads that as an asset to resolve, and a folder is none.
 const migrations = join(dirname(fileURLToPath(import.meta.url)), 'migrations');
@@ -23,16 +25,54 @@ export type DraftAnswer =
   | { refused: 'not-found' };
 
 /**
+ * What "Make my book" answers (`makeLocally`): the order, now accepted or accepted before; any refusal `draft` gives, decided again on the
+ * order as kept; outside local mode `not-local`; on the local stand-in text AI `stand-in-ai`. A refusal records nothing.
+ */
+export type MakeAnswer = DraftAnswer | { refused: 'not-local' } | { refused: 'stand-in-ai' };
+
+/**
+ * An accepted order as its page reads it: its topic, when it was accepted and how (`madeLocally`: in local mode, with no payment), its
+ * book and job, and the job's status from `generation` (`null` if it has none). `state` follows the job: `accepted` while it runs,
+ * `delivered` once its book is kept, `failed` once it ended without one.
+ */
+export type OrderView = {
+  orderId: string;
+  userId: string;
+  state: 'accepted' | 'delivered' | 'failed';
+  topic: string;
+  madeLocally: boolean;
+  acceptedAt: number;
+  bookId: string;
+  jobId: string;
+  progress: JobStatus | null;
+};
+
+/** Which text AI the app's topic checks and books use: `live` (a provider) or `stand-in` (local mode's fake, which cannot write a book). */
+export type TextAi = 'live' | 'stand-in';
+
+/**
  * What `orders` is given. `catalog` and `accounts` are passed in for the cards that read them (the price, a closing account); `billing`
- * is `p6-f02-11`'s. Without `contentPolicy` the topic is not checked and `draft` keeps no outcome.
+ * is `p6-f02-11`'s. Without `contentPolicy` the topic is not checked and `draft` keeps no outcome. `library` and `generation` are what
+ * "Make my book" makes the book with; `textAi` is the text AI `contentPolicy` checks with and the worker writes with (`app`'s `textAiOf`),
+ * the stand-in when not named, so a book is made only when told the live one is in use. `catalog.tier` gives a tier's image count T and
+ * chapter cap K with its maximum pages.
  */
 export type OrdersDeps = {
   now: () => number;
-  catalog: { tier: (tierId: string) => Promise<{ maxPages: number } | { refused: string }> };
+  catalog: { tier: (tierId: string) => Promise<{ maxPages: number; imageCount?: number; chapterCap?: number } | { refused: string }> };
   accounts: object;
   billing?: object;
   contentPolicy?: { checkTopic: (topic: string, lang: Lang, costRef: { orderRef: string }) => Promise<TopicCheck> };
+  library?: { createBook: (userId: string, profile: Profile) => Promise<string> };
+  generation?: { start: (spec: JobSpec, policy: Policy) => Promise<string>; status: (jobId: string) => Promise<JobStatus | null> };
+  textAi?: TextAi;
 };
+
+/** "Make my book" starts one attempt (milestone A has no retry), late after 30 minutes and ended after 24 hours (feature-02, feature-03). */
+const LOCAL_POLICY = { maxAttempts: 1, lateAfterMs: 30 * 60_000, endAfterMs: 24 * 60 * 60_000 };
+
+/** An order's row as `makeLocally` decides on it. */
+type Kept = { state: string; form: unknown; topic_check: TopicCheck | null; checked_topic: string | null; checked_language: string | null; checked_by: TextAi | null };
 
 /** Creates this module's table. Start-up calls it once, after `db.connect`. */
 export const setup = (): Promise<void> => migrate('orders', migrations);
@@ -64,7 +104,14 @@ const answerFor = (orderId: string, form: FormState, check: TopicCheck | null): 
   return later.length > 0 ? { refused: 'not-offered-yet', problems: later, orderId } : { orderId };
 };
 
-export function createOrders({ now, catalog, contentPolicy }: OrdersDeps) {
+export function createOrders({ now, catalog, contentPolicy, library, generation, textAi = 'stand-in' }: OrdersDeps) {
+  /**
+   * Whether a kept outcome counts for this instance: one computed by the live AI always; one of the stand-in, or of unknown origin (kept
+   * before the AI was recorded), only while this instance runs on the stand-in too. So a topic the stand-in cleared is checked again once
+   * the live AI is in use (p6-f02-16 round 1, finding 1).
+   */
+  const trusted = (by: TextAi | null): boolean => by === 'live' || textAi === 'stand-in';
+
   /** The tiers `catalog` sells, each with its maximum pages (a tier it does not sell, Standard until the admin sets it, is absent). */
   async function tiers(): Promise<Limits> {
     const limits: Limits = {};
@@ -113,32 +160,137 @@ export function createOrders({ now, catalog, contentPolicy }: OrdersDeps) {
             set form = $2::jsonb, updated_at = $3,
                 topic_check = case when checked_topic = $4 and checked_language is not distinct from $5 then topic_check end,
                 checked_topic = case when checked_topic = $4 and checked_language is not distinct from $5 then checked_topic end,
-                checked_language = case when checked_topic = $4 and checked_language is not distinct from $5 then checked_language end
+                checked_language = case when checked_topic = $4 and checked_language is not distinct from $5 then checked_language end,
+                checked_by = case when checked_topic = $4 and checked_language is not distinct from $5 then checked_by end
           where order_id = $1 and user_id = $6 and state = 'open'
-        returning topic_check`,
+        returning topic_check, checked_by`,
         [id, JSON.stringify(form), now(), form.topic, form.language, userId],
       );
       if (!row) return { refused: 'not-found' };
-      kept = row.topic_check as TopicCheck | null;
+      kept = trusted(row.checked_by as TextAi | null) ? (row.topic_check as TopicCheck | null) : null;
     }
     const problems = checkForm(form, await tiers());
     if (problems.length > 0) return { refused: 'incomplete', problems, orderId: id };
     if (!contentPolicy) return answerFor(id, form, null);
     if (kept !== null && !('unavailable' in kept)) return answerFor(id, form, kept);
+    return answerFor(id, form, await checkAndKeep(contentPolicy, id, form));
+  }
 
+  /**
+   * Runs the topic check for the form, outside any transaction, and keeps its outcome with the AI that computed it, only if the row is
+   * still open and holds the topic and language it was computed for (else it is dropped: the next try checks again). A check that throws
+   * is `unavailable`.
+   */
+  async function checkAndKeep(policy: NonNullable<OrdersDeps['contentPolicy']>, orderId: string, form: FormState): Promise<TopicCheck> {
     let outcome: TopicCheck;
     try {
-      outcome = await contentPolicy.checkTopic(form.topic, form.language as Lang, { orderRef: id });
+      outcome = await policy.checkTopic(form.topic, form.language as Lang, { orderRef: orderId });
     } catch {
       outcome = { unavailable: true };
     }
     await query(
-      `update orders_orders set topic_check = $2::jsonb, checked_topic = $3, checked_language = $4
+      `update orders_orders set topic_check = $2::jsonb, checked_topic = $3, checked_language = $4, checked_by = $5
         where order_id = $1 and state = 'open' and form ->> 'topic' = $3 and form ->> 'language' is not distinct from $4`,
-      [id, JSON.stringify(outcome), form.topic, form.language],
+      [orderId, JSON.stringify(outcome), form.topic, form.language, textAi],
     );
-    return answerFor(id, form, outcome);
+    return outcome;
   }
 
-  return { draft, draftOf, tiers };
+  /**
+   * What the order as kept allows: a refusal (a field missing or out of range, the author name blank included; a topic refused, not
+   * checkable or not offered yet), `recheck` when no outcome the live AI computed for its topic and language is kept, or the book to make:
+   * the form, the outcome, and the tier's image count and chapter cap.
+   */
+  async function decide(orderId: string, row: Kept): Promise<{ answer: DraftAnswer } | { recheck: FormState } | { go: { form: FormState; check: TopicCheck; imageCount: number; chapterCap: number } }> {
+    const form = fromStored(row.form as Parameters<typeof fromStored>[0]);
+    const problems = checkForm(form, await tiers());
+    if (problems.length > 0) return { answer: { refused: 'incomplete', problems, orderId } };
+    const kept = row.checked_by === 'live' && row.checked_topic === form.topic && row.checked_language === form.language ? row.topic_check : null;
+    if (kept === null || 'unavailable' in kept) return { recheck: form };
+    const answer = answerFor(orderId, form, kept);
+    if ('refused' in answer) return { answer };
+    const terms = await catalog.tier(form.tier as string);
+    if (!('maxPages' in terms) || typeof terms.imageCount !== 'number' || typeof terms.chapterCap !== 'number') {
+      return { answer: { refused: 'incomplete', problems: [{ field: 'tier', reason: 'not-for-sale' }], orderId } };
+    }
+    return { go: { form, check: kept, imageCount: terms.imageCount, chapterCap: terms.chapterCap } };
+  }
+
+  const keptRow = async (orderId: string, userId: string, lock: boolean): Promise<Kept | null> => {
+    const [row] = await query(
+      `select state, form, topic_check, checked_topic, checked_language, checked_by from orders_orders where order_id = $1 and user_id = $2${lock ? ' for update' : ''}`,
+      [orderId, userId],
+    );
+    return (row as Kept | undefined) ?? null;
+  };
+
+  /**
+   * "Make my book", in local mode only (milestone A): the user's complete open order goes straight to generation, with no price and no
+   * payment. The mode is read here, from the process's own `APP_MODE`, so no route and no caller can make a book unpaid outside local
+   * mode; and nothing is made on the local stand-in text AI. The order is decided on as kept, never as sent: `draft`'s refusals are
+   * answered again, the author name included, and a topic outcome the live AI did not compute is checked again first, outside any
+   * transaction. Then one `db.tx`, the order's row locked, decides again on the row as it now stands and, only if it is still open and
+   * allowed, accepts it as made locally and not paid, makes its book (`library.createBook`) and starts it (`generation.start`, one
+   * attempt, T and K from `catalog`, the author name): all of it or nothing. An order already accepted answers itself and starts nothing.
+   */
+  async function makeLocally(orderId: string, { userId }: { userId: string }): Promise<MakeAnswer> {
+    if (process.env.APP_MODE !== 'local') return { refused: 'not-local' };
+    if (textAi !== 'live') return { refused: 'stand-in-ai' };
+    if (!library || !generation || !contentPolicy) throw new Error('orders.makeLocally needs library, generation and contentPolicy.');
+    const row = await keptRow(orderId, userId, false);
+    if (!row) return { refused: 'not-found' };
+    if (row.state !== 'open') return { orderId };
+    const first = await decide(orderId, row);
+    if ('answer' in first) return first.answer;
+    if ('recheck' in first) {
+      const outcome = await checkAndKeep(contentPolicy, orderId, first.recheck);
+      if ('unavailable' in outcome || outcome.refused) return answerFor(orderId, first.recheck, outcome);
+    }
+
+    return tx(async (): Promise<MakeAnswer> => {
+      const locked = await keptRow(orderId, userId, true);
+      if (!locked) return { refused: 'not-found' };
+      if (locked.state !== 'open') return { orderId };
+      const current = await decide(orderId, locked);
+      if ('answer' in current) return current.answer;
+      // The order changed while it was checked: what it holds now has no outcome of the live AI
+      if ('recheck' in current) return { refused: 'check-unavailable', orderId };
+      const { form, check, imageCount, chapterCap } = current.go;
+      const at = now();
+      const profile = profileOf(form, check, at);
+      const bookId = await library.createBook(userId, profile);
+      const jobId = await generation.start(
+        { owner: 'orders', ownerRef: orderId, userId, bookId, profile, imageCount, chapterCap, presetId: null, author: form.author },
+        { maxAttempts: LOCAL_POLICY.maxAttempts, lateAt: new Date(at + LOCAL_POLICY.lateAfterMs), endAt: new Date(at + LOCAL_POLICY.endAfterMs) },
+      );
+      await query(
+        `update orders_orders set state = 'accepted', accepted_at = $2, updated_at = $2, made_locally = true, book_id = $3, job_id = $4 where order_id = $1`,
+        [orderId, at, bookId, jobId],
+      );
+      return { orderId };
+    });
+  }
+
+  /** An accepted order (any user's: the caller checks whose), with its job's status; null for an open or unknown order. */
+  async function order(orderId: string): Promise<OrderView | null> {
+    const [row] = await query(
+      `select order_id, user_id, form ->> 'topic' as topic, accepted_at, made_locally, book_id, job_id from orders_orders where order_id = $1 and state <> 'open'`,
+      [orderId],
+    );
+    if (!row) return null;
+    const progress = generation && row.job_id ? await generation.status(String(row.job_id)) : null;
+    return {
+      orderId: String(row.order_id),
+      userId: String(row.user_id),
+      state: progress?.state === 'succeeded' ? 'delivered' : progress?.state === 'ended' ? 'failed' : 'accepted',
+      topic: String(row.topic ?? ''),
+      madeLocally: row.made_locally === true,
+      acceptedAt: Number(row.accepted_at),
+      bookId: String(row.book_id),
+      jobId: String(row.job_id),
+      progress,
+    };
+  }
+
+  return { draft, draftOf, tiers, makeLocally, order };
 }

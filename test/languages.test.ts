@@ -15,6 +15,13 @@ test('knows nine languages and offers English and Hindi only in the core', () =>
   );
 });
 
+test('p6-f02-17: each language\'s script and direction are the book schema\'s own pair for its code', async () => {
+  const { readFileSync } = await import('node:fs');
+  const schema = JSON.parse(readFileSync(new URL('../src/modules/book-model/book-schema.json', import.meta.url), 'utf8'));
+  const pairs = (schema.$defs.Language.enum as { code: string; script: string; direction: string }[]).map((l) => `${l.code} ${l.script} ${l.direction}`).sort();
+  assert.deepEqual(LANGS.map((l) => `${l.code} ${l.script} ${l.dir}`).sort(), pairs);
+});
+
 test('each language is named in its own words, and Urdu runs right to left', () => {
   const name = (c: string) => LANGS.find((l) => l.code === c)?.name;
   assert.equal(name('en'), 'English');
