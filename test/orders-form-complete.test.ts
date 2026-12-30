@@ -167,6 +167,25 @@ test('AC3: a whole number in a script\'s own digits is read as that number, chec
   assert.equal((await rows()).find((r) => r.order_id === bad.orderId)?.form.pages, '51', 'a refused count was kept in a script\'s own digits');
 });
 
+test('m1 AC1: a count too long for a number is kept as the digits entered, not as "Infinity" or a rounded number', async () => {
+  const { orders } = makeOrders();
+  const cases: [string, string][] = [
+    ['9'.repeat(400), '9'.repeat(400)],
+    ['\u096F'.repeat(400), '9'.repeat(400)],
+    ['12345678901234567890', '12345678901234567890'],
+    [' 0012345678901234567890 ', '12345678901234567890'],
+  ];
+  for (const [typed, kept] of cases) {
+    const answer = (await orders.draft(form({ pages: typed }), { userId: 'u1' })) as unknown as Refusal;
+    assert.deepEqual(answer.problems, [{ field: 'pages', reason: 'too-many', tier: 'basic', range: [24, 50] }]);
+    const stored = (await rows()).find((r) => r.order_id === answer.orderId)?.form.pages;
+    assert.equal(stored, kept, `${typed.slice(0, 30)}: kept as ${String(stored).slice(0, 30)}`);
+    assert.equal((await orders.draftOf(answer.orderId, { userId: 'u1' }))?.form.pages, kept);
+  }
+  const zero = (await orders.draft(form({ pages: '-0' }), { userId: 'u1' })) as unknown as Refusal;
+  assert.equal((await rows()).find((r) => r.order_id === zero.orderId)?.form.pages, '0', 'a count of nothing');
+});
+
 test('AC4: with no reader level chosen the draft carries the type\'s default; a chosen one stays; every extra is kept', async () => {
   const cases: [Partial<FormState>, string][] = [
     [{ type: 'picture' }, 'child'],

@@ -1,6 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, type Server } from './helpers/server.ts';
+import { t } from '../src/modules/languages/index.ts';
 import pg from 'pg';
 import { launchChrome, type Browser, type Page } from './helpers/chrome.ts';
 
@@ -66,6 +67,21 @@ test('AC3: a visitor is sent to sign in, shown no form, and nothing is set', asy
   assert.match(html, /Nothing has been made and nothing charged/);
   assert.doesNotMatch(html, /<form|<textarea/);
   assert.equal(page.headers.get('set-cookie'), null);
+});
+
+test('m1 AC2: a visitor who follows the address of a kept order is sent to sign in, and the way back keeps the order', async () => {
+  const visitor = { cookie: 'local_visitor=1' };
+  const back = async (path: string) => {
+    const res = await get(path, visitor);
+    assert.ok([302, 303, 307, 308].includes(res.status), `${path}: status ${res.status}`);
+    const url = new URL(res.headers.get('location') ?? '', app.url);
+    assert.equal(url.pathname, '/sign-in');
+    return url.searchParams.get('next');
+  };
+  assert.equal(await back('/new?order=abc-123'), '/new?order=abc-123');
+  assert.equal(await back('/new?order=a%26b%3Dc%20d'), '/new?order=a%26b%3Dc%20d', 'the id is passed on whole');
+  assert.equal(await back('/new'), '/new');
+  assert.equal(await back('/new?order=x&order=y'), '/new', 'two ids are no address of one order');
 });
 
 test('AC4: the page is in the first language of the browser list that the app offers, else English', async () => {
@@ -400,10 +416,11 @@ test('round 1 Medium 2: a type or a tier left out is named next to its tiles, in
     const page = await open('/new', lang);
     await goOnFromTheLastStep(page);
     await answered(page);
-    for (const field of ['type', 'tier']) {
+    for (const field of ['type', 'tier'] as const) {
       const where = `[data-step=shape] [data-error=${field}]`;
       assert.ok(await exists(page, where), `${lang}: no message by the ${field} tiles`);
       const message = await textOf(page, where);
+      assert.equal(message, t(`form.error.${field}`, lang), `${lang}: the ${field} tiles say another field's words`);
       assert.ok((await textOf(page, '[data-notice=form-incomplete]')).includes(message), `${lang}: the notice and the tiles say different things`);
       if (lang === 'hi') assert.doesNotMatch(message, /\p{Script=Latin}/u, field);
     }
