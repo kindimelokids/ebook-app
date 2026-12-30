@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createAiText, settingsFromEnv, fakeAdapter } from '../src/modules/ai-text/index.ts';
-import { schemaProblem, unsupportedKeyword } from '../src/modules/book-model/index.ts';
+import { schemaProblem, schemaProblems, unsupportedKeyword } from '../src/modules/book-model/index.ts';
 
 const ok = (value: unknown, schema: Record<string, unknown>) => assert.equal(schemaProblem(value, schema), null);
 const bad = (value: unknown, schema: Record<string, unknown>, words: RegExp) => {
@@ -397,4 +397,39 @@ test('m3 AC3: 20 chained $defs that each point twice at the next finish at once,
   assert.equal(refused, null);
   // With the memo this takes about 2 ms; without it the walk doubles with each level (15.8 s at 20), so 3 s fails it on any host.
   assert.ok(ms < 3000, `the check took ${Math.round(ms)} ms`);
+});
+
+const chained = (combine: 'allOf' | 'anyOf') => {
+  const $defs: Record<string, unknown> = {};
+  for (let i = 0; i < 20; i++) $defs[`D${i}`] = i === 19 ? { type: 'string' } : { [combine]: [{ $ref: `#/$defs/D${i + 1}` }, { $ref: `#/$defs/D${i + 1}` }] };
+  return { $defs, $ref: '#/$defs/D0' };
+};
+
+test('m4 AC1: schemaProblem on 20 chained $defs that each point twice at the next finishes in under 100 ms', () => {
+  const start = performance.now();
+  const problem = schemaProblem('x', chained('allOf'));
+  const ms = performance.now() - start;
+  assert.equal(problem, null);
+  // Without a memo the walk doubles with each level (about 1.7 s at 20 levels), so 100 ms fails it.
+  assert.ok(ms < 100, `schemaProblem took ${Math.round(ms)} ms`);
+  const failing = performance.now();
+  assert.equal(schemaProblem(5, chained('anyOf')), 'the answer matches none of the allowed shapes');
+  assert.deepEqual(schemaProblems(5, chained('allOf')), ['the answer is not of type string']);
+  assert.ok(performance.now() - failing < 100, `a refused value took ${Math.round(performance.now() - failing)} ms`);
+});
+
+test('m4 AC1: schemaProblems gives the same answers when one shape judges one value twice, once as an alternative and once in full', () => {
+  const $defs = { O: { properties: { a: { type: 'string' }, b: { type: 'string' } } } };
+  const both = ['the answer.a is not of type string', 'the answer.b is not of type string'];
+  assert.deepEqual(schemaProblems({ a: 1, b: 2 }, { $defs, if: { $ref: '#/$defs/O' }, else: { $ref: '#/$defs/O' } }), both);
+  assert.deepEqual(schemaProblems({ a: 1, b: 2 }, { $defs, anyOf: [{ $ref: '#/$defs/O' }, true], allOf: [{ $ref: '#/$defs/O' }, { $ref: '#/$defs/O' }] }), both);
+  assert.deepEqual(schemaProblems({ a: 1, b: 2 }, { $defs, not: { not: { $ref: '#/$defs/O' } }, $ref: '#/$defs/O' }), [
+    ...both,
+    'the answer matches a shape it must not match',
+  ]);
+  assert.deepEqual(schemaProblems([{ a: 1 }, { a: 1 }], { $defs, items: { allOf: [{ $ref: '#/$defs/O' }, { $ref: '#/$defs/O' }] } }), [
+    'the answer[0].a is not of type string',
+    'the answer[1].a is not of type string',
+  ]);
+  assert.equal(schemaProblem({ a: 1, b: 2 }, { $defs, if: { $ref: '#/$defs/O' }, else: { $ref: '#/$defs/O' } }), 'the answer.a is not of type string');
 });
