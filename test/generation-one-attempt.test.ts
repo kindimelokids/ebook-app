@@ -587,7 +587,9 @@ test('m1 AC2: end crashing on every run: the last step still names the check tha
   await blockEnd();
   for (let n = 0; n < 3; n++) {
     await assert.rejects(w.run(jobId), /end crashed/);
-    assert.equal((await w.gen.status(jobId))?.state, 'running');
+    const running = await w.gen.status(jobId);
+    assert.equal(running?.state, 'running');
+    assert.equal(running?.failure, undefined, 'a failure shown while the job still runs');
   }
   const [recorded] = await query('select failure from generation_attempts where job_id = $1', [jobId]);
   assert.equal((recorded.failure as Json).check, 'overflow', 'the attempt kept its check failure before end ran');
@@ -616,6 +618,24 @@ test('m1 AC2: a save the library refused is kept on the attempt before the job e
   assert.match(s!.failure!.reason, /disclaimer/);
 });
 
+test('m1 AC3: status shows the failure only once the job has ended, and none for a job that succeeded', async () => {
+  const w = await world({ failPlace: 'cover' });
+  const { jobId } = await w.startJob();
+  await blockEnd();
+  await assert.rejects(w.run(jobId), /end crashed/);
+  const running = await w.gen.status(jobId);
+  assert.equal(running?.state, 'running');
+  assert.equal(running?.failure, undefined, 'the attempt has failed, but the job has not ended');
+  await allowEnd();
+  await w.giveUp(jobId);
+  const done = await w.gen.status(jobId);
+  assert.equal(done?.state, 'ended');
+  assert.equal(done?.failure?.kind, 'picture');
+  const ok = await ended({});
+  assert.equal(ok.status?.state, 'succeeded');
+  assert.equal(ok.status?.failure, undefined);
+});
+
 test('m1 AC5: eraseUser removes every job, attempt and step of the user, and no row holds their id, author or content; another user\'s jobs stay', async () => {
   const w = await world();
   const mine = await w.startJob({ author: 'Erase Me Author', userId: 'user-erase', ownerRef: 'order-erase' });
@@ -636,7 +656,23 @@ test('m1 AC5: eraseUser removes every job, attempt and step of the user, and no 
   const keptBefore = await keptRows(other.jobId);
   assert.ok(keptBefore > 2);
 
-  await generation.eraseUser('user-erase', [mine.bookId, mine2.bookId]);
+  const erased = [mine.jobId, mine2.jobId];
+  const erasedBooks = [mine.bookId, mine2.bookId];
+  const rowsOf = async (table: string) => Number((await query(`select count(*)::int as n from ${table} where job_id = any($1::uuid[])`, [erased]))[0].n);
+  for (const t of ['generation_jobs', 'generation_attempts', 'generation_steps']) assert.ok((await rowsOf(t)) >= 2, `${t}: the erased jobs have rows before the erase`);
+
+  await generation.eraseUser('user-erase', erasedBooks);
+
+  for (const t of ['generation_jobs', 'generation_attempts', 'generation_steps']) assert.equal(await rowsOf(t), 0, `${t} still holds a row of an erased job`);
+  assert.equal(Number((await query('select count(*)::int as n from generation_jobs where user_id = $1 or book_id = any($2::text[])', ['user-erase', erasedBooks]))[0].n), 0);
+  assert.equal(Number((await query('select count(*)::int as n from generation_attempts where job_id not in (select job_id from generation_jobs)'))[0].n), 0, 'an attempt outlived its job');
+  assert.equal(Number((await query('select count(*)::int as n from generation_steps where job_id not in (select job_id from generation_jobs)'))[0].n), 0, 'a step outlived its job');
+  for (const bookId of erasedBooks) {
+    for (const t of ['generation_attempts', 'generation_steps']) {
+      const left = await query(`select 1 from ${t} t where t.job_id in (select job_id from generation_jobs where book_id = $1) or to_jsonb(t)::text like '%' || $1 || '%'`, [bookId]);
+      assert.equal(left.length, 0, `${t} still names the erased book ${bookId}`);
+    }
+  }
 
   for (const t of tables) {
     const rows = await query(`select to_jsonb(t)::text as row from ${t} t`);
