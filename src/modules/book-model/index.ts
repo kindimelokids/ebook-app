@@ -1,9 +1,9 @@
-import { schemaProblem } from './schema-check.ts';
+import { schemaProblem, schemaProblems } from './schema-check.ts';
 import bookSchemaFile from './book-schema.json' with { type: 'json' };
 import type { BookType, Problem, SectionList, ValidateResult } from './types.ts';
 
 export { versionTime } from './version-time.ts';
-export { schemaProblem, strictSchema, unsupportedKeyword } from './schema-check.ts';
+export { schemaProblem, schemaProblems, strictSchema, unsupportedKeyword } from './schema-check.ts';
 export type { BookContent, BookType, JsonSchema, Kind, Part, PartRef, Problem, Profile, ProfileType, SectionList, ValidateResult } from './types.ts';
 
 type Json = Record<string, any>;
@@ -61,12 +61,11 @@ function introProblems(content: Json, found: Problem[]): void {
  * says and the two rules it cannot (`book-schema.md` §What the schema does not check): a table row with as many cells as columns,
  * and `copyrightPage.year` the calendar year of `createdAt` **at the offset written in it**, the year the user who made the version saw
  * (`2027-01-01T02:00:00+05:30` is 2027 although it is still 2026 in UTC; `2026-12-31T23:30:00-05:00` is 2026). Every problem names the
- * part of the book it is in.
+ * part of the book it is in, and every problem is reported, not only the first: a schema defect in each part that has one.
  */
 export function validate(content: unknown, createdAt: string): ValidateResult {
   const problems: Problem[] = [];
-  const schema = schemaProblem(content, contentSchema);
-  if (schema) problems.push(fromSchema(schema));
+  for (const message of schemaProblems(content, contentSchema)) problems.push(fromSchema(message));
   if (isObject(content)) {
     introProblems(content, problems);
     tableProblems(content.body, 'body', problems);
