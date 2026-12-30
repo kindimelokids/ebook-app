@@ -1027,12 +1027,13 @@ test('AC6: a change that loses pages never rewrites a chapter of 800 words or fe
 });
 
 test('AC6: to lose pages, the chapters that can lose a page come before any with more regenerations left', () => {
-  // chapters 3 and 4 have used one regeneration each; 1 and 2 have both, but are 773 words, which 490 does not shorten by a page
+  // chapters 3 and 4 have used one regeneration each; 1 and 2 have both, but are 773 words, which come after the chapters over 800 words
   const targets = wordTargets(30, [24, 26], 580, [773, 773, 2400, 2400], [2, 2, 1, 1]);
   assert.deepEqual(targets.map((t) => t.chapter).sort(), [2, 3]);
-  assert.deepEqual(wordTargets(30, [24, 26], 580, [773, 773, 773, 773], [2, 2, 2, 2]), [], 'nothing to cut: no chapter can lose a page');
+  // m2: 640 words, not 773, in the next two: since p6-f03-05b.m1 the course theme sets a chapter of 773 words on 5 pages, and of 490 on 4
+  assert.deepEqual(wordTargets(30, [24, 26], 580, [640, 640, 640, 640], [2, 2, 2, 2]), [], 'nothing to cut: no chapter can lose a page');
   // a chapter just over the 4 pages can lose one
-  assert.deepEqual(wordTargets(27, [24, 26], 580, [900, 773], [2, 2]), [{ chapter: 0, targetWords: 490 }]);
+  assert.deepEqual(wordTargets(27, [24, 26], 580, [900, 640], [2, 2]), [{ chapter: 0, targetWords: 490 }]);
 });
 
 // AC7 (f1 round 1, Medium 2): the finding's inputs. Recorded, not fixed: the first writes' bias is not learnt
