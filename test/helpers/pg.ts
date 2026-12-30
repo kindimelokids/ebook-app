@@ -221,7 +221,10 @@ async function ownRun(runDir: string, watch: number): Promise<void> {
     process.off('exit', removeRunDir);
     await cluster?.stop().catch(() => {});
     rmSync(join(runDir, 'data'), { recursive: true, force: true });
-    writeFileSync(join(runDir, 'lock', 'error'), JSON.stringify({ at: Date.now(), message: String((e as Error).message ?? e) }));
+    // Written whole, then renamed into place (as cluster.json is): a waiter that read `lock/error` between the file's
+    // creation and its text would take it for an old one and remove the folder under this process.
+    writeFileSync(join(runDir, 'lock', 'error.tmp'), JSON.stringify({ at: Date.now(), message: String((e as Error).message ?? e) }));
+    renameSync(join(runDir, 'lock', 'error.tmp'), join(runDir, 'lock', 'error'));
     process.exit(1);
   }
   setInterval(() => {
