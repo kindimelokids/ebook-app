@@ -279,6 +279,74 @@ test('an entry already waiting when a start brings its queue to jobs.giveup gets
   await until('the entry and its copy are gone', async () => (await db.query(`select 1 from pgboss.job where name = $1 or source_name = $1`, [name])).length === 0);
 });
 
+/** Sets up `name` as m1's code left it: a queue whose row already reads jobs.giveup, and waiting entries with no dead letter. */
+async function queueWithEntriesLeftBehind(name: string, states: string[]): Promise<Map<string, string>> {
+  const first = await make();
+  await first.defineQueue(name, 'x', noop, { retryLimit: 3, retryDelaySeconds: 1, concurrency: 1 });
+  await first.start();
+  await first.stop();
+  assert.equal((await row(name)).dead_letter, 'jobs.giveup', 'the setup did not leave the queue row at jobs.giveup');
+  const ids = new Map<string, string>();
+  for (const state of states) {
+    const [entry] = await db.query(
+      `insert into pgboss.job (name, data, state, start_after, started_on, retry_limit, dead_letter) values ($1, '{"k":1}', $2, now() + interval '1 hour', now(), 3, null) returning id`,
+      [name, state],
+    );
+    ids.set(state, entry.id);
+  }
+  return ids;
+}
+const deadLetterOf = async (id: string) => (await db.query('select dead_letter from pgboss.job where id = $1', [id]))[0].dead_letter as string | null;
+
+// m4 finding 2 (AC2): the backfill runs on every start, also one whose queue row needs no change, and takes every state that has not ended.
+test('a start whose queue row already reads jobs.giveup still gives the dead letter to entries waiting in created, retry and active', async () => {
+  const name = qname();
+  const ids = await queueWithEntriesLeftBehind(name, ['created', 'retry', 'active', 'failed']);
+  const second = await make();
+  await second.defineQueue(name, 'x', noop, { retryLimit: 3, retryDelaySeconds: 1, concurrency: 1 });
+  await second.start();
+  for (const state of ['created', 'retry', 'active']) assert.equal(await deadLetterOf(ids.get(state)!), 'jobs.giveup', `an entry in ${state}`);
+  assert.equal(await deadLetterOf(ids.get('failed')!), null, 'an entry that has ended is left as it was');
+  await db.query('delete from pgboss.job where name = $1', [name]);
+});
+
+// m4 finding 3 (AC3): pg-boss moves an entry to retry by deleting its row and inserting it again under the same id. A backfill
+// that waited on the deleted row's lock skips it and cannot see the new one. The test holds that move open until the backfill
+// is seen waiting on it, so the race is taken every run, not by chance.
+test('an entry pg-boss moves to retry while the backfill waits on its row still gets the dead letter', async () => {
+  const name = qname();
+  const id = (await queueWithEntriesLeftBehind(name, ['active'])).get('active')!;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let moved!: () => void;
+  const isMoved = new Promise<void>((resolve) => { moved = resolve; });
+  // As failJobsBody does it: one statement deletes the row and inserts it again, same id, same dead letter, now in retry.
+  const move = db.tx(async () => {
+    await db.query(
+      `with d as (delete from pgboss.job where id = $1 returning *)
+       insert into pgboss.job select (jsonb_populate_record(null::pgboss.job, to_jsonb(d) || '{"state": "retry"}')).* from d`,
+      [id],
+    );
+    moved();
+    await gate;
+  });
+  await isMoved;
+  const second = await make();
+  await second.defineQueue(name, 'x', noop, { retryLimit: 3, retryDelaySeconds: 1, concurrency: 1 });
+  const starting = second.start();
+  try {
+    await until('the backfill waits on the moved row', async () =>
+      (await db.query(`select 1 from pg_stat_activity where pid <> pg_backend_pid() and wait_event_type = 'Lock' and query like 'update pgboss.job set dead_letter%'`)).length > 0);
+  } finally {
+    release();
+    await move;
+    await starting;
+  }
+  const [entry] = await db.query('select state, dead_letter from pgboss.job where id = $1', [id]);
+  assert.deepEqual([entry.state, entry.dead_letter], ['retry', 'jobs.giveup']);
+  await db.query('delete from pgboss.job where name = $1', [name]);
+});
+
 // Finding 10 (AC7)
 test('a queue that exists with no dead letter, or another, is brought to jobs.giveup by the next start', async () => {
   const [a, b] = [qname(), qname()];

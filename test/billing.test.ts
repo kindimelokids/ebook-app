@@ -23,12 +23,15 @@ after(async () => {
 });
 
 type Enqueued = { queue: string; payload: any; key?: string };
-async function rig(overrides: { provider?: (fake: ReturnType<typeof createFakeProvider>) => PaymentProvider; catalog?: any; send?: (...args: any[]) => Promise<unknown> } = {}) {
+async function rig(overrides: { provider?: (fake: ReturnType<typeof createFakeProvider>) => PaymentProvider; catalog?: any; send?: (...args: any[]) => Promise<unknown>; beforeEnqueue?: () => Promise<void> } = {}) {
   const enqueued: Enqueued[] = [];
   let queue: { handler: (p: any) => Promise<void>; settings: QueueSettings } | null = null;
   const jobs = {
     defineQueue: async (_name: string, _owner: string, handler: (p: any) => Promise<void>, settings: QueueSettings) => { queue = { handler, settings }; },
-    enqueue: async (name: string, payload: object, options?: { key?: string }) => { enqueued.push({ queue: name, payload, key: options?.key }); },
+    enqueue: async (name: string, payload: object, options?: { key?: string }) => {
+      await overrides.beforeEnqueue?.();
+      enqueued.push({ queue: name, payload, key: options?.key });
+    },
   } as unknown as Jobs;
   const alerts: any[][] = [];
   const messaging = { send: overrides.send ?? (async (...args: any[]) => { alerts.push(args); return 'sent'; }) };
@@ -291,4 +294,42 @@ test('outside a transaction, an event that arrives while the database is not con
   assert.equal(res.status, 500);
   assert.equal(await stateOf(r, paymentId), 'created');
   assert.deepEqual(await db.query(`select 1 from billing_event_ids where event_id = 'closed-1'`), []);
+});
+
+// m4 finding 1 (AC1): the pool closing inside a caller's db.tx does not turn the caller's transaction into "no transaction".
+// `db.close()` drops the pool at once, but the caller's tx keeps its client until it ends: a 500 there would let it commit
+// the event id and the state move with no event published, and the provider's resend would be "already recorded".
+test('inside a caller\'s db.tx, a pool closed between the state move and the publish throws, rolls back, and the resend confirms', async () => {
+  let closing: Promise<void> | null = null;
+  let closeOnEnqueue = false;
+  const r = await rig({
+    // jobs.enqueue's own first act is db.tx(...), which throws once the pool is closed: the same throw, by the same path.
+    beforeEnqueue: async () => {
+      if (!closeOnEnqueue) return;
+      closeOnEnqueue = false;
+      closing = db.close();
+      await db.query('select 1');
+    },
+  });
+  const { paymentId, order } = await openPayment(r);
+  const event = () => r.fake.webhook(order.providerOrderId, 'completed', { eventId: 'intx-closed-1' });
+  const quiet = console.error;
+  console.error = () => {};
+  closeOnEnqueue = true;
+  try {
+    await assert.rejects(db.tx(async () => r.billing.handleProviderEvent(event())), /not connected/);
+  } finally {
+    console.error = quiet;
+    await closing;
+    db.connect(pg.url);
+  }
+  assert.equal(await stateOf(r, paymentId), 'created');
+  assert.deepEqual(await db.query(`select 1 from billing_event_ids where event_id = 'intx-closed-1'`), []);
+  assert.deepEqual(r.enqueued, []);
+
+  const again = await r.billing.handleProviderEvent(event());
+  assert.equal(again.status, 200);
+  assert.equal((await again.json()).what, 'captured');
+  assert.equal(await stateOf(r, paymentId), 'unclaimed');
+  assert.deepEqual(r.enqueued.map((e) => e.payload.event), ['PaymentConfirmed']);
 });
