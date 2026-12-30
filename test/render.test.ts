@@ -15,7 +15,7 @@ import { inflateSync } from 'node:zlib';
 import sharp from 'sharp';
 import * as render from '../src/modules/render/index.ts';
 import { checkEngine, createRender, settingsFromEnv, type Engine } from '../src/modules/render/index.ts';
-import { compose } from '../src/modules/layout/index.ts';
+import { compose, type TextStyle } from '../src/modules/layout/index.ts';
 import type { BookContent } from '../src/modules/book-model/index.ts';
 import type { CostRef } from '../src/modules/metering/index.ts';
 import { sampleContent } from './helpers/course-book.ts';
@@ -804,8 +804,9 @@ test('real engine: a quiz question is on the page of its options, and a table ro
   };
   let at = 0;
   for (const chapter of content.body.chapters) {
-    for (const [n, mcq] of (chapter.extras.mcqs ?? []).entries()) {
-      at = next(`${n + 1}. ${mcq.question}`, at);
+    // The question's number hangs in a column of its own, a run of its own (p6-f03-05b.m1 AC6).
+    for (const mcq of chapter.extras.mcqs ?? []) {
+      at = next(mcq.question, at);
       const question = runs[at];
       for (const option of mcq.options) assert.equal(runs[firstLine(runs, option, at)].page, question.page, `"${mcq.question}" and its option "${option}"`);
     }
@@ -1035,7 +1036,7 @@ test('real engine, AC1 (p6-f03-05b): quiz options are in two columns, and so is 
     if (quiz?.kind !== 'mcqs') continue;
     let at = 0;
     for (const q of quiz.questions) {
-      at = indexOf(runs, `${q.number}. ${q.question.text}`, at);
+      at = indexOf(runs, q.question.text, at);
       const [a, b, cc] = q.options.map((o) => runs[firstLine(runs, o.text.text, at)]);
       assert.ok(Math.abs(a.y - b.y) < 0.5 && b.x - a.x >= 30, `options A and B of "${q.question.text}" side by side: ${JSON.stringify([a, b])}`);
       assert.ok(Math.abs(cc.x - a.x) < 0.5 && cc.y < a.y - 2, `option C of "${q.question.text}" under A: ${JSON.stringify([a, cc])}`);
@@ -1064,7 +1065,9 @@ test('real engine, AC1 (p6-f03-05b): the contents have dotted leaders and, after
   ];
   const numbers = runs.filter((r) => r.page === page && /^\d+$/.test(r.text) && r.x > input.page.widthMm / 2).sort((p, q) => q.y - p.y);
   assert.deepEqual(numbers.map((r) => Number(r.text)), expected, 'the page numbers down the contents: each chapter, its sections and its extras line, then the answer key');
-  const extrasLines = runs.filter((r) => r.page === page && r.size === input.styles.contentsSection.sizePt && r.text.startsWith(chapters[0].extras[0].heading.text));
+  const extrasText = contents.entries.find((e) => e.level === 'chapter' && e.extras !== null);
+  assert.ok(extrasText?.level === 'chapter' && extrasText.extras);
+  const extrasLines = runs.filter((r) => r.page === page && r.size === input.styles.contentsSection.sizePt && r.text === extrasText.extras!.text.text);
   assert.equal(extrasLines.length, chapters.length, 'one extras line a chapter');
   const leaders = shapes.filter((s) => s.page === page && s.kind === 'stroke' && s.dashed);
   assert.ok(leaders.length >= expected.length, `a dotted leader to each of the ${expected.length} page numbers: ${leaders.length}`);
@@ -1359,25 +1362,26 @@ test('real engine, p6-f05-02 AC2: with no subtitle, the cover and the title page
   const { styles } = a.input;
   /**
    * The room the subtitle takes on `page`, in mm: from the foot of the title's last line to the foot of the subtitle's last, so
-   * its lines and the gap above them. A line's box is 1 em, 0.2 em of it below the baseline.
+   * its lines and the gap above them. A line's box is its style's line height: 1 em, 0.2 em of it below the baseline, and half
+   * the leading below that (p6-f03-05b.m1 AC2).
    */
-  const subtitleRoom = (page: number, titleSize: number, size: number) => {
-    const foot = (runs: TextRun[], pt: number) => runs.at(-1)!.y - (0.2 * pt) / PT;
-    const title = a.runs.filter((r) => r.page === page && r.size === titleSize);
-    const lines = a.runs.filter((r) => r.page === page && r.size === size && withSub.cover.subtitle.includes(r.text) && r.text !== '');
-    assert.ok(title.length >= 1 && lines.length >= 1, `the title and the subtitle are on page ${page}`);
-    return foot(title, titleSize) - foot(lines, size);
+  const subtitleRoom = (page: number, title: TextStyle, subtitle: TextStyle) => {
+    const foot = (runs: TextRun[], s: TextStyle) => runs.at(-1)!.y - ((0.2 + (s.lineHeight - 1) / 2) * s.sizePt) / PT;
+    const titles = a.runs.filter((r) => r.page === page && r.size === title.sizePt);
+    const lines = a.runs.filter((r) => r.page === page && r.size === subtitle.sizePt && withSub.cover.subtitle.includes(r.text) && r.text !== '');
+    assert.ok(titles.length >= 1 && lines.length >= 1, `the title and the subtitle are on page ${page}`);
+    return foot(titles, title) - foot(lines, subtitle);
   };
   for (const page of [1, 2]) assert.ok(!b.runs.some((r) => r.page === page && withSub.cover.subtitle.includes(r.text) && r.text !== ''), `page ${page} shows no subtitle`);
   // The cover: the picture's frame (paper on the accent ground) moves up by the subtitle and its gap.
   const frame = (drawn: typeof a) => drawn.shapes.find((s) => s.page === 1 && s.kind === 'fill' && s.colour === drawn.input.colours.paper.rgb && Math.abs(s.right - s.left - 160) < 0.5)!;
   const coverShift = frame(b).top - frame(a).top;
-  const coverExpected = subtitleRoom(1, styles.coverTitle.sizePt, styles.coverSubtitle.sizePt);
+  const coverExpected = subtitleRoom(1, styles.coverTitle, styles.coverSubtitle);
   assert.ok(Math.abs(coverShift - coverExpected) < 0.5, `the cover picture moves up ${coverShift.toFixed(2)} mm, the subtitle's ${coverExpected.toFixed(2)} mm`);
   // The title page: the author moves up by the same.
   const author = (drawn: typeof a) => drawn.runs.find((r) => r.page === 2 && r.text === withSub.cover.author)!;
   const titleShift = author(b).y - author(a).y;
-  const titleExpected = subtitleRoom(2, styles.titlePageTitle.sizePt, styles.titlePageSubtitle.sizePt);
+  const titleExpected = subtitleRoom(2, styles.titlePageTitle, styles.titlePageSubtitle);
   assert.ok(Math.abs(titleShift - titleExpected) < 0.5, `the title page's author moves up ${titleShift.toFixed(2)} mm, the subtitle's ${titleExpected.toFixed(2)} mm`);
 });
 
@@ -1445,15 +1449,14 @@ test('p4-render-speed-theme-dict AC3: no element function of book.typ is given t
   const book = definitions.find((d) => d.name === 'book')!.source.replace(/^#let book\(input\) =/, '');
   assert.ok(!book.startsWith('#let'), '`book` takes the input as its one parameter');
   // Every line of `book`'s body is one of the exact lines it needs today, or a `set` or `show` rule that does not name the input:
-  // so the input is read only into the five-key theme, the contents' `chapters` (each chapter's id and extras headings) and the
-  // part loop, and each element function is given only the theme, its part and, for the contents, `chapters`. Nothing else taken
-  // from the input, the parts filtered or not, reaches the theme or an element function (round 1 of this card, finding 1: every
-  // full chapter given to each part brought a 302-page render from 12 s back to 90 s).
+  // so the input is read only into the five-key theme and the part loop, and each element function is given only the theme and
+  // its part. Nothing else taken from the input, the parts filtered or not, reaches the theme or an element function (round 1 of
+  // this card, finding 1: every full chapter given to each part brought a 302-page render from 12 s back to 90 s). The contents
+  // read each chapter's extras line from their own entries (p6-f03-05b.m1 AC3), so they too are given only their part.
   const needed = new Set([
     'let theme = (page: input.page, styles: input.styles, colours: input.colours, spacingMm: input.spacingMm, language: input.language)',
-    'let chapters = input.parts.filter(p => p.kind == "chapter").map(c => (id: c.id, extras: c.extras.map(e => (heading: e.heading))))',
     'for part in input.parts {',
-    'if part.kind == "contents" { contents(theme, part, chapters) } else { (draw.at(part.kind))(theme, part) }',
+    '(draw.at(part.kind))(theme, part)',
     '{',
     '}',
   ]);
@@ -1468,6 +1471,10 @@ test('p4-render-speed-theme-dict AC3: no element function of book.typ is given t
  * input (p4-render-speed-theme-dict AC1): their sha256, made with the pinned Typst 0.15.1 and the font files whose sha256 are
  * listed. With other font files the PDFs differ for that reason alone, so the test is skipped, saying so. A card that changes
  * what is drawn records its own PDFs here, naming itself.
+ * Recorded again by p6-f03-05b-match-the-approved-course-layout.m1-gathered, which changes what is drawn: the extras' notes and the
+ * answer key's line, line boxes of their style's line height, the short extras line, bold numbers, an extra kept on one page when
+ * it fits, balanced titles. The longCourse(56) book is one page longer for it: 303 pages. Its round 1 re-pins the three English
+ * books once more, as their back cover's title is now balanced too (Low 2); the Hindi sample's one-line title is unchanged.
  */
 const DRAWN = {
   fonts: {
@@ -1477,10 +1484,10 @@ const DRAWN = {
     'Kohinoor.ttc': '464b1d1eb2bde3bdd68bed5a2e87af1c54c35712ba532d2c7ec9822be17a01d7',
   } as Record<string, string>,
   books: [
-    { name: 'the English sample', content: english, sha256: '2247cf638e920317b36cee7d4c00c8b1c6b140a3c6e006ed6aad6490093526f1' },
-    { name: 'the Hindi sample', content: () => sampleContent('hi') as unknown as BookContent, sha256: 'd780b5531c09c425e7ba4e31addf2598ffc64cb46324d2e99f865567cc7b9cb4' },
-    { name: 'the 24-page order with every extra', content: () => withDisclaimer('en', ['medical']), sha256: 'f27c6add9d7116f149536c500c56b495783abaeccddc7ef61976c33348ad1cbd' },
-    { name: 'the 302-page longCourse(56)', content: () => longCourse(56), sha256: 'fca16f9a4435592efe0da91a3d35a46ebe97e4674e2ea727d1350d56ebefc880' },
+    { name: 'the English sample', content: english, sha256: '6353c6ab3b9b954750ad32885f840e768c3cfa86d737e97905884661ee51a859' },
+    { name: 'the Hindi sample', content: () => sampleContent('hi') as unknown as BookContent, sha256: '5b87b642288566c802375bd85289788b684925feb9d2959da6950f4dcee74fa8' },
+    { name: 'the 24-page order with every extra', content: () => withDisclaimer('en', ['medical']), sha256: '99df186d5057fe469871eb03ae33241b269699f8c5627d60d54f2ca181d533ca' },
+    { name: 'the 303-page longCourse(56)', content: () => longCourse(56), sha256: 'dcfe9ad33804bf6d9fa0594a8c0c008b4b27dd211dca7297eda4e68f13bee465' },
   ],
 };
 const otherFonts = absent
@@ -1491,10 +1498,205 @@ const onDrawnFonts: TestOptions = {
   timeout: 2 * 300_000,
 };
 
-test('real engine, p4-render-speed-theme-dict AC1: the sample, the Hindi sample, the every-extra order and the 302-page book are byte-identical to the PDFs recorded before the change', onDrawnFonts, async () => {
+test('real engine, p4-render-speed-theme-dict AC1: the sample, the Hindi sample, the every-extra order and the 303-page book are byte-identical to the PDFs recorded', onDrawnFonts, async () => {
   const make = await realRender();
   for (const book of DRAWN.books) {
     const made = await make(book.content(), 'screen', { costRef });
     assert.equal(createHash('sha256').update(made.bytes).digest('hex'), book.sha256, `${book.name}'s PDF is the one recorded`);
   }
+});
+
+// ---- p6-f03-05b-match-the-approved-course-layout.m1-gathered: the sample's notes, line heights, short extras line, bold numbers,
+// table lead and balanced titles, written first ----
+
+/** The pages each part of chapter `i` of the sample is on, in the sample's page map (style-spec §Page map): its opener at 5 + 5i. */
+const sampleMap = (i: number) => ({ opener: 5 + 5 * i, sections: [6, 6, 7].map((p) => p + 5 * i), extras: { tips: 7, worksheet: 8, mcqs: 8, qna: 9, checklist: 9 } });
+
+/** The run of each extra's heading in chapter order: a worksheet's heading carries its title after it. */
+function extrasHeadings(input: ReturnType<typeof compose>, runs: TextRun[]) {
+  const found: { c: ChapterPart; e: ChapterPart['extras'][number]; run: TextRun; at: number }[] = [];
+  let at = 0;
+  for (const c of chapterParts(input)) {
+    at = runs.findIndex((r, k) => k >= at && r.size === input.styles.chapterNumeral.sizePt && r.text === c.numeral.text);
+    for (const e of c.extras) {
+      at = runs.findIndex((r, k) => k > at && r.size === input.styles.extrasHeading.sizePt && r.text.startsWith(e.heading.text));
+      assert.ok(at >= 0, `the heading "${e.heading.text}" of chapter ${c.number} is shown`);
+      found.push({ c, e, run: runs[at], at });
+    }
+  }
+  return found;
+}
+
+test('real engine, p6-f03-05b.m1 AC1: each extra\'s note is in the side column level with its heading, and the answer key opens with its line', onRealEngine, async () => {
+  const { input, runs } = await drawnEnglish();
+  const { page, styles } = input;
+  const m = page.margins, cols = page.columns;
+  const headings = extrasHeadings(input, runs);
+  assert.equal(headings.length, 4 * 5);
+  for (const { c, e, run } of headings) {
+    const label = runs.find((r) => r.page === run.page && r.size === styles.calloutLabel.sizePt && r.text === e.note.label.text && Math.abs(r.y - run.y) < 4);
+    assert.ok(label, `chapter ${c.number}'s ${e.kind} note "${e.note.label.text}" is level with its heading on page ${run.page}`);
+    const [left, right] = run.page % 2 === 1 ? [m.innerMm + cols.mainMm + cols.gapMm, page.widthMm - m.outerMm] : [m.outerMm, m.outerMm + cols.sideMm];
+    assert.ok(label.x >= left - 0.01 && label.x <= right, `the note "${label.text}" on page ${run.page} is at ${label.x.toFixed(1)} mm, in the side column ${left}-${right}`);
+    const text = runs[firstLine(runs, e.note.text.text, runs.indexOf(label))];
+    assert.deepEqual([text.page, text.size, text.x.toFixed(1)], [run.page, styles.calloutText.sizePt, label.x.toFixed(1)], `the note's text "${e.note.text.text.slice(0, 30)}…" is under its label`);
+  }
+  // The answer key: its line is under its title, above the first chapter's answers, on its page.
+  const key = input.parts.find((p) => p.kind === 'answer-key')!;
+  const title = runOf(runs, key.title.text, styles.answerKeyTitle.sizePt);
+  const line = runs[firstLine(runs, key.note.text, runs.indexOf(title))];
+  const first = runOf(runs, key.chapters[0].title.text, styles.answerKeyHeading.sizePt);
+  assert.ok(line.page === title.page && line.y < title.y && line.y > first.y, `the key's line (${line.y.toFixed(1)} mm) is between its title (${title.y.toFixed(1)}) and its first chapter (${first.y.toFixed(1)})`);
+  assert.equal(line.size, styles.answerKey.sizePt);
+});
+
+test('real engine, p6-f03-05b.m1 AC2: a line box is its style\'s line height, and the English sample is on the sample\'s page map, page by page', onRealEngine, async () => {
+  const { input, runs, pages } = await drawnEnglish();
+  const { styles, spacingMm } = input;
+  // A callout's label is a line of its own over its text, s1 between them (`.callout .lab`): from baseline to baseline, the
+  // label's line box below its baseline, s1, and the text's line box above its baseline, the label's line height in all.
+  const [section] = chapterParts(input)[0].sections;
+  const [callout] = section.callouts;
+  const label = runs.find((r) => r.text === callout.label.text && r.size === styles.calloutLabel.sizePt)!;
+  const text = runs[firstLine(runs, callout.text.text, runs.indexOf(label))];
+  const expected = (styles.calloutLabel.lineHeight * styles.calloutLabel.sizePt) / PT + spacingMm.steps[0];
+  assert.ok(Math.abs(label.y - text.y - expected) < 0.05, `the label "${label.text}" is ${(label.y - text.y).toFixed(2)} mm over its text, not ${expected.toFixed(2)} mm`);
+  // The page map: no page of a chapter holds only its self check, nor the quiz and the questions together.
+  assert.equal(pages, 26);
+  for (const [i, c] of chapterParts(input).entries()) {
+    const map = sampleMap(i);
+    assert.deepEqual(c.sections.map((s) => runOf(runs, s.heading.text, styles.sectionHeading.sizePt).page), map.sections, `chapter ${c.number}'s sections`);
+  }
+  for (const { c, e, run } of extrasHeadings(input, runs)) {
+    assert.equal(run.page, map(c.number - 1, e.kind), `chapter ${c.number}'s ${e.kind} starts on page ${map(c.number - 1, e.kind)}, not ${run.page}`);
+  }
+  function map(i: number, kind: string) {
+    return (sampleMap(i).extras as Record<string, number>)[kind] + 5 * i;
+  }
+});
+
+test('real engine, p6-f03-05b.m1 AC3: each chapter\'s extras line is the sample\'s short one, on one line in the contents and on its opener', onRealEngine, async () => {
+  const { input, runs } = await drawnEnglish();
+  const contents = input.parts.find((p) => p.kind === 'contents')!;
+  const page = runOf(runs, contents.title.text, input.styles.contentsTitle.sizePt).page;
+  const onContents = runs.filter((r) => r.page === page && r.text === 'Tips, worksheet, quiz, questions, self check');
+  assert.equal(onContents.length, 4, 'one whole extras line a chapter in the contents');
+  for (const [i, c] of chapterParts(input).entries()) {
+    const line = runs.filter((r) => r.page === sampleMap(i).opener && r.text === 'Tips, worksheet, quiz, questions and self check');
+    assert.equal(line.length, 1, `chapter ${c.number}'s opener lists its extras on one line`);
+  }
+});
+
+test('real engine, p6-f03-05b.m1 AC4: opener-list, tip, quiz and model-answer numbers are set bold, each in its own style', onRealEngine, async () => {
+  const { input, runs } = await drawnEnglish();
+  const { styles } = input;
+  for (const [i, c] of chapterParts(input).entries()) {
+    const opener = sampleMap(i).opener;
+    for (const s of c.sections) {
+      const number = runs.find((r) => r.page === opener && r.text === s.number && r.size === styles.openerNumber.sizePt);
+      assert.equal(number?.face, 'AvenirNext-Bold', `"${s.number}" in chapter ${c.number}'s opener list is bold: ${JSON.stringify(number)}`);
+      assert.equal(runs.find((r) => r.page === opener && r.text === s.heading.text)?.face, 'AvenirNext-Regular', `"${s.heading.text}" beside it is regular`);
+    }
+    const tips = c.extras.find((e) => e.kind === 'tips');
+    assert.ok(tips?.kind === 'tips');
+    const discs = runs.filter((r) => r.page === sampleMap(i).extras.tips + 5 * i && /^\d+$/.test(r.text) && r.size === styles.tipNumber.sizePt);
+    assert.deepEqual(discs.map((r) => [r.text, r.face]), tips.tips.map((_, k) => [String(k + 1), 'AvenirNext-Heavy']), `chapter ${c.number}'s tip numbers`);
+    const quiz = c.extras.find((e) => e.kind === 'mcqs');
+    assert.ok(quiz?.kind === 'mcqs');
+    const numbers = runs.filter((r) => r.page === sampleMap(i).extras.mcqs + 5 * i && /^\d+\.$/.test(r.text) && r.size === styles.quizNumber.sizePt);
+    assert.deepEqual(numbers.map((r) => [r.text, r.face]), quiz.questions.map((q) => [`${q.number}.`, 'AvenirNext-Bold']), `chapter ${c.number}'s quiz numbers`);
+  }
+  const key = input.parts.find((p) => p.kind === 'answer-key')!;
+  const page = runOf(runs, key.title.text, styles.answerKeyTitle.sizePt).page;
+  const numbers = runs.filter((r) => r.page === page && /^\d+\.$/.test(r.text) && r.size === styles.answerKeyNumber.sizePt);
+  assert.deepEqual(numbers.map((r) => [r.text, r.face]), key.chapters.flatMap((c) => c.qna.map((q) => [`${q.number}.`, 'AvenirNext-Bold'])), 'the model answers\' numbers');
+});
+
+test('real engine, p6-f03-05b.m1 AC5: a worksheet table that fits below its heading is kept whole, however tall the note beside it', onRealEngine, async () => {
+  // Each chapter's worksheet: a table of 18 to 30 rows, then two drawing areas, so the worksheet is taller than a page and only the
+  // table can be kept whole; once with a note far taller than the heading, once with the fixed sentence alone.
+  const long = Array.from({ length: 12 }, () => 'Fill in one row for each day, and say what you did in a few words.').join(' ');
+  const cases = [18, 20, 22, 24, 26, 28, 30].flatMap((rows) => [true, false].map((tall) => ({ rows, tall })));
+  const content = sampleContent('en');
+  const first = content.body.chapters[0];
+  const columns = first.extras.worksheet.items.find((item: Json) => item.kind === 'table').columns;
+  content.body.chapters = cases.map((c, i) => {
+    const chapter = structuredClone(first);
+    chapter.title = `${first.title} ${i + 1}`;
+    if (c.tall) chapter.extras.worksheet.instructions = long;
+    else delete chapter.extras.worksheet.instructions;
+    chapter.extras.worksheet.items = [
+      { kind: 'table', columns: [`${columns[0]} ${i + 1}`, ...columns.slice(1)], rows: Array.from({ length: c.rows }, (_, r) => [`${i + 1}-${r + 1}`, '']) },
+      { kind: 'draw', label: 'Draw the zone before' },
+      { kind: 'draw', label: 'Draw the zone after' },
+    ];
+    return chapter;
+  });
+  const input = compose(content as unknown as BookContent, 'screen');
+  const runs = textRuns((await (await realRender())(content as unknown as BookContent, 'screen', { costRef })).bytes);
+  const whole = content.body.chapters.map((chapter: Json) => new Set(chapter.extras.worksheet.items[0].rows.map((row: string[]) => runs.find((r) => r.text === row[0])!.page)).size === 1);
+  for (let i = 0; i < cases.length; i += 2) {
+    assert.equal(whole[i], whole[i + 1], `${cases[i].rows} rows: whole beside the tall note ${whole[i]}, beside the short one ${whole[i + 1]}`);
+  }
+  assert.ok(whole.some((w: boolean, i: number) => w && cases[i].tall && cases[i].rows >= 24), `a table of 24 rows or more is kept whole beside the tall note: ${JSON.stringify(whole)}`);
+  assert.ok(whole.some((w: boolean) => !w), 'the sweep reaches a table too long to keep whole');
+  // The tall note is taller than the room a 24-row table leaves on the page below the heading.
+  const note = chapterParts(input)[0].extras.find((e) => e.kind === 'worksheet')!.note.text.text;
+  assert.ok(note.split(' ').length > 120, 'the note is long');
+});
+
+test('real engine, p6-f03-05b.m1 AC6: the cover and title page titles are balanced as the sample breaks them, and quiz numbers hang in their own column', onRealEngine, async () => {
+  const content = sampleContent('en');
+  content.body.chapters[0].extras.mcqs[0].question = 'How long should each daily task take, if you want it to fit into an ordinary day of work, meals and sleep?';
+  const input = compose(content as unknown as BookContent, 'screen');
+  const runs = textRuns((await (await realRender())(content as unknown as BookContent, 'screen', { costRef })).bytes);
+  const { styles } = input;
+  assert.deepEqual(runs.filter((r) => r.page === 1 && r.size === styles.coverTitle.sizePt).map((r) => r.text), ['Organise Your', 'Home in Small Steps']);
+  assert.deepEqual(runs.filter((r) => r.page === 2 && r.size === styles.titlePageTitle.sizePt).map((r) => r.text), ['Organise Your', 'Home in Small Steps']);
+  const quiz = chapterParts(input)[0].extras.find((e) => e.kind === 'mcqs');
+  assert.ok(quiz?.kind === 'mcqs');
+  for (const q of quiz.questions) {
+    const at = firstLine(runs, q.question.text);
+    const question = runs[at];
+    const number = runs.findLast((r, k) => k < at && r.text === `${q.number}.`)!;
+    assert.ok(number && Math.abs(number.y - question.y) < 0.01 && question.x - number.x >= input.spacingMm.steps[3] - 0.01, `"${q.number}." hangs left of its question: ${JSON.stringify([number, question])}`);
+    if (q.number === 1) {
+      const next = runs[at + 1];
+      assert.ok(next.y < question.y && Math.abs(next.x - question.x) < 0.01, `the long question's second line starts under its first, not under its number: ${JSON.stringify(next)}`);
+    }
+  }
+});
+
+// ---- p6-f03-05b.m1 round 1: the answer key's columns balanced (High 1), the back cover's title balanced (Low 2) ----
+
+/** The answer key's chapter headings as drawn, in order: the key is one page, and a heading's x says which column it is in. */
+async function keyColumns(content: Json) {
+  const input = compose(content as unknown as BookContent, 'screen');
+  const runs = textRuns((await (await realRender())(content as unknown as BookContent, 'screen', { costRef })).bytes);
+  const key = input.parts.find((p) => p.kind === 'answer-key')!;
+  const heads = key.chapters.map((c) => runOf(runs, c.title.text, input.styles.answerKeyHeading.sizePt));
+  assert.equal(new Set(heads.map((h) => h.page)).size, 1, `the key is one page: ${heads.map((h) => h.page)}`);
+  const left = Math.min(...heads.map((h) => h.x));
+  return heads.map((h) => (Math.abs(h.x - left) < 0.5 ? 'left' : 'right'));
+}
+
+test('real engine, p6-f03-05b.m1 round 1 High 1: the answer key\'s columns are balanced: the sample 2+2, the sample with longer first answers 2+2, three chapters on both columns', onRealEngine, async () => {
+  // The sample: four groups of about the same height, two a column. Unbalanced (the room taken as nothing, or as too little),
+  // the first column takes three and the second one.
+  assert.deepEqual(await keyColumns(sampleContent('en')), ['left', 'left', 'right', 'right'], 'the sample');
+  // The review's case: one sentence more in the first model answer of chapters 1 and 2 puts the best split at about 389 pt, which
+  // the room measured with the head set word by word (380 pt) refused, so the key came out 3+1.
+  const longer = sampleContent('en');
+  for (const c of longer.body.chapters.slice(0, 2)) c.extras.qna[0].modelAnswer += ' Keep a short note of it on the fridge door.';
+  assert.deepEqual(await keyColumns(longer), ['left', 'left', 'right', 'right'], 'the sample with longer first answers');
+  // Three chapters: no column is left empty.
+  const three = sampleContent('en');
+  three.body.chapters = three.body.chapters.slice(0, 3);
+  const columns = await keyColumns(three);
+  assert.ok(columns.includes('left') && columns.includes('right'), `three chapters on both columns: ${columns}`);
+});
+
+test('real engine, p6-f03-05b.m1 round 1 Low 2: the back cover\'s title is balanced as the sample breaks it', onRealEngine, async () => {
+  const { input, runs, pages } = await drawnEnglish();
+  assert.deepEqual(runs.filter((r) => r.page === pages && r.size === input.styles.backCoverTitle.sizePt).map((r) => r.text), ['Organise Your', 'Home in Small Steps']);
 });

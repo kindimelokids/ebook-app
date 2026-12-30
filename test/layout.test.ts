@@ -335,18 +335,27 @@ test('AC1 (round 1 H2): every extra keeps all it holds: tips with their headings
   const input = compose(content, 'screen');
   partsOf(input, 'chapter').forEach((chapter, i) => {
     const x = content.body.chapters[i].extras;
+    // Each extra's side note (p6-f03-05b.m1 AC1): the worksheet's instructions open its note.
+    const note = (kind: string, before?: string) => {
+      const fixed = t(`book.note.${kind}` as Parameters<typeof t>[0], 'en');
+      return {
+        variant: kind === 'checklist' ? 'key-point' : 'tip',
+        label: t(kind === 'worksheet' ? 'book.extras.worksheet' : (`book.note.${kind}.label` as Parameters<typeof t>[0]), 'en'),
+        text: before === undefined ? fixed : `${before} ${fixed}`,
+      };
+    };
     assert.deepEqual(plain(chapter.extras), [
-      { id: `chapter-${i + 1}-extras-tips`, kind: 'tips', heading: 'Tips', tips: x.tips.map((tip: Json) => ({ heading: tip.heading ?? null, text: tip.text })) },
+      { id: `chapter-${i + 1}-extras-tips`, note: note('tips'), kind: 'tips', heading: 'Tips', tips: x.tips.map((tip: Json) => ({ heading: tip.heading ?? null, text: tip.text })) },
       {
-        id: `chapter-${i + 1}-extras-worksheet`, kind: 'worksheet', heading: 'Worksheet', title: x.worksheet.title ?? null, instructions: x.worksheet.instructions ?? null,
+        id: `chapter-${i + 1}-extras-worksheet`, note: note('worksheet', x.worksheet.instructions), kind: 'worksheet', heading: 'Worksheet', title: x.worksheet.title ?? null,
         items: x.worksheet.items.map((item: Json) => (item.kind === 'table' ? { blankRows: 0, ...item } : item)),
       },
       {
-        id: `chapter-${i + 1}-extras-mcqs`, kind: 'mcqs', heading: 'Quiz: choose one answer',
+        id: `chapter-${i + 1}-extras-mcqs`, note: note('mcqs'), kind: 'mcqs', heading: 'Quiz: choose one answer',
         questions: x.mcqs.map((m: Json, q: number) => ({ number: q + 1, question: m.question, options: m.options.map((o: string, k: number) => ({ label: 'ABCD'[k], text: o })) })),
       },
-      { id: `chapter-${i + 1}-extras-qna`, kind: 'qna', heading: 'Questions and answers', questions: x.qna.map((q: Json, k: number) => ({ number: k + 1, question: q.question })) },
-      { id: `chapter-${i + 1}-extras-checklist`, kind: 'checklist', heading: 'How much did you learn?', columns: ['I can ...', 'Yes', 'Partly', 'Not yet'], statements: x.checklist },
+      { id: `chapter-${i + 1}-extras-qna`, note: note('qna'), kind: 'qna', heading: 'Questions and answers', questions: x.qna.map((q: Json, k: number) => ({ number: k + 1, question: q.question })) },
+      { id: `chapter-${i + 1}-extras-checklist`, note: note('checklist'), kind: 'checklist', heading: 'How much did you learn?', columns: ['I can ...', 'Yes', 'Partly', 'Not yet'], statements: x.checklist },
     ]);
   });
   const first = (partsOf(input, 'chapter')[0].extras as Json[]);
@@ -423,6 +432,11 @@ const THEME_CSS: Record<string, [face: 'body' | 'head', size: number, lineHeight
   answerKeyTitle: ['head', 17, 1.2, 900, false, '#000000', null],
   answerKeyHeading: ['head', 11, 1.2, 900, false, '#000000', null],
   answerKey: ['head', 10, 1.4, 400, false, '#000000', null],
+  // p6-f03-05b.m1 AC4: `.inthis b`, `.tips li::before` (Heavy; its s5 line height only centres it in its disc), `.mcq .q span.n`, `.key2 p b`.
+  openerNumber: ['head', 11, 1.4, 700, false, '#000000', null],
+  tipNumber: ['head', 11, 1.4, 900, false, '#000000', null],
+  quizNumber: ['head', 11, 1.4, 700, false, '#000000', null],
+  answerKeyNumber: ['head', 10, 1.4, 700, false, '#000000', null],
   runningHead: ['head', 9, 1, 400, false, '#000000', null],
   folio: ['head', 9, 1, 700, false, '#000000', null],
   backCoverTitle: ['head', 30, 1.2, 900, false, '#FFFFFF', '#0B5C63'],
@@ -718,7 +732,7 @@ test('p6-f05-02 AC5: a type adds only its body: its parts go between the content
   const input = composeBook(content, 'screen', otherTheme(), new Map(), (kit) => {
     const title = kit.fixed('book.answerKey', 'answerKeyTitle');
     return {
-      parts: [{ kind: 'answer-key', folio: true, id: 'answer-key', title, runningHead: { odd: title, even: title }, chapters: [] }],
+      parts: [{ kind: 'answer-key', folio: true, id: 'answer-key', title, runningHead: { odd: title, even: title }, note: title, chapters: [] }],
       entries: [{ level: 'answer-key', number: null, text: kit.run(title.text, 'contentsChapter'), target: 'answer-key' }],
     };
   });
@@ -847,13 +861,17 @@ test('m2-render-styles-checked AC1: a page-numbered part in a theme with no `fol
   const title = (kit: Kit<'cover', (typeof FRONT_STYLES)[number] | 'answerKeyTitle'>) => kit.fixed('book.answerKey', 'answerKeyTitle');
   const answerKey = (kit: Parameters<typeof title>[0]): Part => {
     const t = title(kit);
-    return { kind: 'answer-key', folio: true, id: 'answer-key', title: t, runningHead: { odd: t, even: t }, chapters: [] };
+    return { kind: 'answer-key', folio: true, id: 'answer-key', title: t, runningHead: { odd: t, even: t }, note: t, chapters: [] };
   };
-  const without: Theme<never, 'answerKeyTitle'> = { ...front, stylesFor: (script) => ({ ...front.stylesFor(script), answerKeyTitle: fixtureStyle(20, INK) }) };
+  // `answerKeyNumber`, the answers' numbers (p6-f03-05b.m1 AC4), is the other style `render` reads on an answer key: only `folio` is missing.
+  const without: Theme<never, 'answerKeyTitle' | 'answerKeyNumber'> = {
+    ...front,
+    stylesFor: (script) => ({ ...front.stylesFor(script), answerKeyTitle: fixtureStyle(20, INK), answerKeyNumber: fixtureStyle(10, INK) }),
+  };
   const body = (kit: Parameters<typeof title>[0]) => ({ parts: [answerKey(kit)], entries: [] });
   assert.throws(() => composeBook(sampleContent('en') as BookContent, 'screen', without, new Map(), body), /"folio"/);
   // With `folio` in its theme, the same body composes, and the style is in the book.
-  const withFolio: Theme<never, 'answerKeyTitle' | 'folio'> = { ...without, stylesFor: (script) => ({ ...without.stylesFor(script), folio: fixtureStyle(8, INK) }) };
+  const withFolio: Theme<never, 'answerKeyTitle' | 'answerKeyNumber' | 'folio'> = { ...without, stylesFor: (script) => ({ ...without.stylesFor(script), folio: fixtureStyle(8, INK) }) };
   const input = composeBook(sampleContent('en') as BookContent, 'screen', withFolio, new Map(), body);
   assert.ok('folio' in input.styles);
   // Pages with no page number need no `folio`: the front pages alone compose in a theme without it.
@@ -898,8 +916,15 @@ test('m2-render-styles-checked AC2: a body that asks for a place its theme lacks
 
 // p6-f03-04-compose-course-book.m1-gathered (AC2, AC5, AC6): written first.
 
-/** The extras headings a chapter's extras row names, in the book's language, in AC18's order. */
-const EXTRAS_HEADINGS = ['book.extras.tips', 'book.extras.worksheet', 'book.extras.mcqs', 'book.extras.qna', 'book.extras.checklist'] as const;
+/**
+ * The extras' short names a chapter's extras row lists, in the book's language, in AC18's order, joined with commas, the first
+ * letter a capital (p6-f03-05b.m1 AC3: the sample's "Tips, worksheet, quiz, questions, self check", in place of the headings).
+ */
+const EXTRAS_SHORT = ['book.extras.short.tips', 'book.extras.short.worksheet', 'book.extras.short.mcqs', 'book.extras.short.qna', 'book.extras.short.checklist'] as const;
+const listed = (keys: readonly (typeof EXTRAS_SHORT)[number][], lang: 'en' | 'hi') => {
+  const text = keys.map((k) => t(k, lang)).join(', ');
+  return text.charAt(0).toLocaleUpperCase(lang) + text.slice(1);
+};
 
 test('m1 AC2: the contents carry one extras row per chapter that has extras, after its sections, pointing at an id its extras carry, in the book\'s language', () => {
   for (const lang of ['en', 'hi'] as const) {
@@ -911,7 +936,7 @@ test('m1 AC2: the contents carry one extras row per chapter that has extras, aft
     assert.equal(new Set(ids).size, ids.length, 'ids are unique');
     for (const chapter of chapters) {
       const entry = contents.entries.find((e: Json) => e.level === 'chapter' && e.target === chapter.id);
-      assert.deepEqual(entry.extras.text.text, EXTRAS_HEADINGS.map((k) => t(k, lang)).join(' \u00b7 '));
+      assert.deepEqual(entry.extras.text.text, listed(EXTRAS_SHORT, lang));
       assert.deepEqual([entry.extras.text.style, entry.extras.text.lang, entry.extras.text.dir], ['contentsSection', lang, content.profile.language.direction]);
       for (const extra of chapter.extras) assert.equal(typeof extra.id, 'string');
       assert.equal(entry.extras.target, chapter.extras[0].id, 'the row points at the first of the chapter\'s extras');
@@ -935,7 +960,7 @@ test('m1 AC2: a chapter with no extras has no extras row, and one with some name
   const row = (chapter: Json) => contents.entries.find((e: Json) => e.level === 'chapter' && e.target === chapter.id).extras;
   assert.equal(first.extras.length, 0);
   assert.equal(row(first), null);
-  assert.equal(row(second).text.text, [t('book.extras.worksheet', 'en'), t('book.extras.mcqs', 'en'), t('book.extras.checklist', 'en')].join(' \u00b7 '));
+  assert.equal(row(second).text.text, listed(['book.extras.short.worksheet', 'book.extras.short.mcqs', 'book.extras.short.checklist'], 'en'));
   assert.equal(row(second).target, second.extras[0].id);
   assert.equal(row(third).target, third.extras[0].id);
   assert.notEqual(row(second).target, row(third).target);
@@ -963,7 +988,9 @@ test('m1 AC5: each run the template makes has the style of its kind', () => {
   assert.deepEqual([...new Set(tips.tips.map((x: Json) => style(x.text)))], ['body']);
   assert.deepEqual([...new Set(tips.tips.filter((x: Json) => x.heading !== null).map((x: Json) => style(x.heading)))], ['question']);
   if (worksheet.title !== null) assert.equal(style(worksheet.title), 'extrasHeading');
-  if (worksheet.instructions !== null) assert.equal(style(worksheet.instructions), 'body');
+  for (const extra of chapter.extras as Json[]) assert.deepEqual([style(extra.note.label), style(extra.note.text)], ['calloutLabel', 'calloutText']);
+  assert.equal(style(key.note), 'answerKey');
+  for (const c of [chapter, ...rest]) assert.equal(style(c.openerExtras), 'contentsSection');
   assert.deepEqual([...new Set(mcqs.questions.map((q: Json) => style(q.question)))], ['question']);
   assert.deepEqual([...new Set(mcqs.questions.flatMap((q: Json) => q.options.map((o: Json) => style(o.text))))], ['option']);
   assert.deepEqual([...new Set(mcqs.questions.flatMap((q: Json) => q.options.map((o: Json) => style(o.label))))], ['optionLetter']);
@@ -999,4 +1026,91 @@ test('m1 AC6: the spacing steps and every colour\'s RGB and CMYK values are the 
       rule: ['#7A7A7A', [0, 0, 0, 52]],
     },
   );
+});
+
+// p6-f03-05b-match-the-approved-course-layout.m1-gathered (AC1, AC3, AC4): written first. The English wordings are the approved
+// sample's (design/book-themes/course-workbook/sample-screen.html, pages 4, 5, 7-9 and 25), word for word.
+
+type FixedKey = Parameters<typeof t>[0];
+
+/** The side note of each extra on the sample's pages 7-9: its ground, label and text (the worksheet's opens with its instructions). */
+const SAMPLE_NOTES: Record<string, [variant: string, label: string, text: string]> = {
+  tips: ['tip', 'How to use these', 'Pick one tip and try it this week. Come back to the others next week.'],
+  worksheet: ['tip', 'Worksheet', 'Fill this in before you touch a single item. Write straight onto the page, or copy it into a notebook.'],
+  mcqs: ['tip', 'Answers', 'Check your answers in the answer key at the back of the book.'],
+  qna: ['tip', 'Your own words', 'Write two or three sentences for each. A model answer is in the answer key.'],
+  checklist: ['key-point', 'Next step', 'Any \u201cNot yet\u201d? Read that section again before you move on.'],
+};
+
+test('p6-f03-05b.m1 AC1: each extra carries the side note the sample gives it, in the book\'s language; the checklist\'s is a key point', () => {
+  const input = compose(sampleContent('en'), 'screen');
+  const [first] = partsOf(input, 'chapter');
+  assert.deepEqual(Object.fromEntries((first.extras as Json[]).map((e) => [e.kind, [e.note.variant, e.note.label.text, e.note.text.text]])), SAMPLE_NOTES);
+  for (const lang of ['en', 'hi'] as const) {
+    const content = sampleContent(lang);
+    for (const [i, chapter] of partsOf(compose(content, 'screen'), 'chapter').entries()) {
+      for (const e of chapter.extras as Json[]) {
+        const label = e.kind === 'worksheet' ? t('book.extras.worksheet', lang) : t(`book.note.${e.kind}.label` as FixedKey, lang);
+        const instructions = e.kind === 'worksheet' ? content.body.chapters[i].extras.worksheet.instructions : undefined;
+        const text = [instructions, t(`book.note.${e.kind}` as FixedKey, lang)].filter((x) => x !== undefined).join(' ');
+        assert.deepEqual(plain(e.note), { variant: e.kind === 'checklist' ? 'key-point' : 'tip', label, text }, `${lang} chapter ${i + 1} ${e.kind}`);
+        assert.deepEqual([e.note.label.lang, e.note.text.lang], [lang, lang]);
+      }
+    }
+  }
+  // A worksheet with no instructions has the fixed sentence alone.
+  const content = sampleContent('en');
+  delete content.body.chapters[0].extras.worksheet.instructions;
+  const worksheet = (partsOf(compose(content, 'screen'), 'chapter')[0].extras as Json[]).find((e) => e.kind === 'worksheet');
+  assert.equal(worksheet!.note.text.text, 'Write straight onto the page, or copy it into a notebook.');
+});
+
+test('p6-f03-05b.m1 AC1: the answer key opens with the sample\'s line, a sentence for each kind of answer it holds', () => {
+  const key = (content: Json) => partsOf(compose(content, 'screen'), 'answer-key')[0];
+  assert.equal(key(sampleContent('en')).note.text, 'Quiz answers are letters. The questions and answers section shows a model answer; your own words may differ.');
+  const quizOnly = sampleContent('en');
+  for (const c of quizOnly.body.chapters) delete c.extras.qna;
+  assert.equal(key(quizOnly).note.text, 'Quiz answers are letters.');
+  const questionsOnly = sampleContent('en');
+  for (const c of questionsOnly.body.chapters) delete c.extras.mcqs;
+  assert.equal(key(questionsOnly).note.text, 'The questions and answers section shows a model answer; your own words may differ.');
+  // One chapter with a quiz is enough for its sentence.
+  const mixed = sampleContent('en');
+  mixed.body.chapters.forEach((c: Json, i: number) => (i === 2 ? delete c.extras.qna : delete c.extras.mcqs));
+  assert.equal(key(mixed).note.text, 'Quiz answers are letters. The questions and answers section shows a model answer; your own words may differ.');
+  const hi = key(sampleContent('hi'));
+  assert.deepEqual([hi.note.text, hi.note.style, hi.note.lang], [`${t('book.answerKey.note.mcqs', 'hi')} ${t('book.answerKey.note.qna', 'hi')}`, 'answerKey', 'hi']);
+});
+
+test('p6-f03-05b.m1 AC3: the extras line is the sample\'s short one: commas in the contents, "and" before the last on the opener', () => {
+  const lines = (content: Json) => {
+    const input = compose(content, 'screen');
+    const [contents] = partsOf(input, 'contents');
+    return partsOf(input, 'chapter').map((c) => [contents.entries.find((e: Json) => e.target === c.id).extras?.text.text ?? null, c.openerExtras?.text ?? null]);
+  };
+  for (const pair of lines(sampleContent('en'))) assert.deepEqual(pair, ['Tips, worksheet, quiz, questions, self check', 'Tips, worksheet, quiz, questions and self check']);
+  const some = sampleContent('en');
+  const [a, b, c, d] = some.body.chapters;
+  for (const kind of ['tips', 'qna']) delete a.extras[kind];
+  for (const kind of ['worksheet', 'mcqs', 'checklist']) delete b.extras[kind];
+  for (const kind of ['tips', 'worksheet', 'mcqs', 'checklist']) delete c.extras[kind];
+  d.extras = {};
+  assert.deepEqual(lines(some), [
+    ['Worksheet, quiz, self check', 'Worksheet, quiz and self check'],
+    ['Tips, questions', 'Tips and questions'],
+    ['Questions', 'Questions'],
+    [null, null],
+  ]);
+  assert.deepEqual(lines(sampleContent('hi')), [['सुझाव, कार्यपत्रक, प्रश्नोत्तरी, प्रश्न, आत्म-जाँच', 'सुझाव, कार्यपत्रक, प्रश्नोत्तरी, प्रश्न और आत्म-जाँच']]);
+});
+
+test('p6-f03-05b.m1 AC4: a chapter in a theme with no opener, tip or quiz number style, or an answer key with no answer number style, fails at compose, naming it', () => {
+  const input = compose(richContent(), 'screen');
+  const chapters = partsOf(input, 'chapter') as Part[];
+  const key = partsOf(input, 'answer-key') as Part[];
+  for (const [name, parts] of [['openerNumber', chapters], ['tipNumber', chapters], ['quizNumber', chapters], ['answerKeyNumber', key]] as const) {
+    const theme: Theme<'chapter-opener' | 'section-figure', never> = { ...course, stylesFor: (script) => stylesWithout(course.stylesFor(script), [name]) as ReturnType<Theme['stylesFor']> };
+    assert.throws(() => composeBook(sampleContent('en') as BookContent, 'screen', theme, new Map(), () => ({ parts, entries: [] })), new RegExp(`"${name}"`), name);
+    assert.doesNotThrow(() => composeBook(sampleContent('en') as BookContent, 'screen', course, new Map(), () => ({ parts, entries: [] })));
+  }
 });
