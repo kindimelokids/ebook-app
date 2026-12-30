@@ -1,11 +1,8 @@
 import type en from './en.ts';
 
 const hi: Record<keyof typeof en, string> = {
-  'app.name': 'बुक वर्कशॉप',
   'meta.newBook': 'नई किताब',
   'meta.signIn': 'साइन इन',
-  'nav.main': 'मुख्य',
-  'nav.newBook': 'नई किताब',
   'rail.label': 'चरण {n} / {total}',
   'rail.idea': 'आपका विचार',
   'rail.price': 'कीमत',
@@ -86,11 +83,6 @@ const hi: Record<keyof typeof en, string> = {
   'form.notYet.language': 'अभी केवल अंग्रेज़ी की किताबें उपलब्ध हैं। दूसरी भाषाएँ बाद में आएँगी।',
   'signin.title': 'किताब शुरू करने के लिए कृपया साइन इन करें',
   'signin.body': 'कुछ बनाया नहीं गया है और कुछ वसूला नहीं गया है।',
-  'notfound.title': 'यह पन्ना नहीं मिला',
-  'notfound.body': 'आपने जो पता खोला, वहाँ कुछ नहीं है। आप यहाँ से नई किताब शुरू कर सकते हैं।',
-  'error.title': 'कुछ गड़बड़ हो गई',
-  'error.body': 'हम यह पन्ना नहीं दिखा सके। कुछ वसूला नहीं गया है। कृपया फिर कोशिश करें।',
-  'error.retry': 'फिर कोशिश करें',
   // "Make my book" in local mode (p6-f02-17): where the price step will be, with no price and no payment.
   'form.make.title': 'अपनी किताब अभी बनाएँ',
   'form.make.body': 'इस कंप्यूटर पर आपकी किताब तुरंत बनती है, बिना कीमत और बिना भुगतान के।',
@@ -135,28 +127,6 @@ const hi: Record<keyof typeof en, string> = {
   'order.check.other': 'तैयार किताब की एक जाँच',
   'order.part.chapter': 'अध्याय {n}',
   'order.part.backCover': 'पिछला कवर',
-  // The fixed words of a book's template (p6-f03-04): `layout` sets them in the book's language.
-  'book.contents': 'विषय-सूची',
-  'book.chapter': 'अध्याय {n}',
-  'book.chapter.runningHead': 'अध्याय {n}: {title}',
-  'book.answerKey': 'उत्तर-कुंजी',
-  'book.copyright': '© {year} {author}',
-  'book.summary': 'सारांश',
-  'book.callout.tip': 'सुझाव',
-  'book.callout.keyPoint': 'मुख्य बात',
-  'book.extras.tips': 'सुझाव',
-  'book.extras.worksheet': 'कार्यपत्रक',
-  'book.extras.mcqs': 'प्रश्नोत्तरी: एक सही उत्तर चुनें',
-  'book.extras.qna': 'प्रश्न और उत्तर',
-  'book.extras.checklist': 'आपने कितना सीखा?',
-  'book.checklist.statement': 'मैं ...',
-  'book.checklist.yes': 'हाँ',
-  'book.checklist.partly': 'कुछ हद तक',
-  'book.checklist.notYet': 'अभी नहीं',
-  'book.option.1': 'क',
-  'book.option.2': 'ख',
-  'book.option.3': 'ग',
-  'book.option.4': 'घ',
 };
 
 export default hi;

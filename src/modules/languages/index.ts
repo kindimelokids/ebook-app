@@ -1,5 +1,4 @@
-import en from './catalogue/en.ts';
-import hi from './catalogue/hi.ts';
+import { en, hi } from './catalogue/index.ts';
 
 /** The languages the app offers in the core. The other seven come with their launch (feature 12). */
 export type Lang = 'en' | 'hi';
