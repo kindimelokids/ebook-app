@@ -83,16 +83,22 @@ const FIELDS = (f: number) => `(() => { ${FORM(f)}
 
 const VISIBLE_STEP = `(document.querySelector('[data-step]:not([hidden])')?.dataset.step ?? null)`;
 
-/** The buttons a visitor can press in a step (or in the form, when it has no steps), as `{ go, label }`. */
-const buttons = (f: number, step: string | null) => `(() => { ${FORM(f)}
-  const scope = ${step === null ? 'form' : `form.querySelector('[data-step=${q(step)}]') ?? form`};
-  return [...scope.querySelectorAll('button, input[type=submit], input[type=button]')]
-    .filter((b) => !b.disabled && b.checkVisibility())
-    .map((b) => ({ go: b.dataset.go ?? null, label: (b.textContent || b.value || '').trim().slice(0, 30) })); })()`;
+/**
+ * The buttons a visitor can press in a step: the step's own, then those of the form outside every step (p6-f02-01 m2: one there is
+ * pressed with the fields of each step at a plausible value); in a form with no steps, all of them.
+ */
+const PRESSABLE = (step: string | null) => `const all = (root) => [...root.querySelectorAll('button, input[type=submit], input[type=button]')]
+  .filter((b) => !b.disabled && b.checkVisibility());
+  const pressable = ${step === null
+    ? 'all(form)'
+    : `[...all(form.querySelector('[data-step=${q(step)}]') ?? form), ...all(form).filter((b) => !b.closest('[data-step]'))]`};`;
 
-const press = (f: number, step: string | null, i: number) => `(() => { ${FORM(f)}
-  const scope = ${step === null ? 'form' : `form.querySelector('[data-step=${q(step)}]') ?? form`};
-  const b = [...scope.querySelectorAll('button, input[type=submit], input[type=button]')].filter((b) => !b.disabled && b.checkVisibility())[${i}];
+/** The buttons a visitor can press in a step (or in the form, when it has no steps), as `{ go, label }`. */
+const buttons = (f: number, step: string | null) => `(() => { ${FORM(f)} ${PRESSABLE(step)}
+  return pressable.map((b) => ({ go: b.dataset.go ?? null, label: (b.textContent || b.value || '').trim().slice(0, 30) })); })()`;
+
+const press = (f: number, step: string | null, i: number) => `(() => { ${FORM(f)} ${PRESSABLE(step)}
+  const b = pressable[${i}];
   if (!b) return false;
   b.click();
   return true; })()`;
@@ -112,12 +118,14 @@ async function waitUntil(page: Page, js: string, ms: number): Promise<boolean> {
  * Drives every `<form>` of a page and reads after every change, so that a state is read or the suite names it:
  *  - each control alone, at each of its values, and (with `pairs`) each two controls together at every pair of values,
  *    hidden controls included (a value is set the way the page's own scripts see it);
- *  - every enabled button a visitor can press, in each step, with the fields at a plausible value, and what follows;
+ *  - every enabled button a visitor can press, in each step (those of the form outside every step too), with the fields at a
+ *    plausible value, and what follows;
  *  - a button that such a press makes appear (one that goes away as soon as a field changes: "Make my book" once the order went
  *    on, p6-f02-17), pressed once as the form then stands, and what follows;
  *  - every `[data-step]` reached through the buttons; a step no button opens with any plausible value is named in `stuck`.
- * It does not know a rule that needs three controls together, a value outside the lists above, a control that is not an
- * input, select or textarea (a slider drawn with divs), or a button that appears only after another was pressed twice.
+ * It does not know a rule that needs three controls together, a value no list above meets (a rule at more than 99999 pages, or at
+ * exactly 5000; one at 5000 and up is met by 99999), a control that is not an input, select or textarea (a slider drawn with divs), or
+ * a button that appears only after another was pressed twice (test/explore.test.ts, "Limits, plainly").
  */
 export async function explore(
   page: Page,
