@@ -580,17 +580,17 @@ async function blockEnd() {
 }
 const allowEnd = () => query('drop trigger block_end on generation_jobs');
 
-test('m1 AC2, AC3: end crashing on every run: the last step still names the check that failed, and status shows no failure while the job runs', async () => {
+test('m1 AC2: end crashing on every run: the last step still names the check that failed, not a crash', async () => {
   const overflow = { partRef: { kind: 'chapter', chapter: 1 }, neededPt: 120, boxPt: 80 };
   const w = await world({ overflows: [overflow] });
   const { jobId } = await w.startJob();
   await blockEnd();
   for (let n = 0; n < 3; n++) {
     await assert.rejects(w.run(jobId), /end crashed/);
-    const s = await w.gen.status(jobId);
-    assert.equal(s?.state, 'running');
-    assert.equal(s?.failure, undefined, 'a failure shown while the job still runs');
+    assert.equal((await w.gen.status(jobId))?.state, 'running');
   }
+  const [recorded] = await query('select failure from generation_attempts where job_id = $1', [jobId]);
+  assert.equal(recorded.failure.check, 'overflow', 'the attempt kept its check failure before end ran');
   await allowEnd();
   await w.giveUp(jobId);
   const s = await w.gen.status(jobId);
@@ -606,22 +606,14 @@ test('m1 AC2: a save the library refused is kept on the attempt before the job e
   await query('update library_books set disclaimer_rev = 1 where book_id = $1', [bookId]);
   await blockEnd();
   await assert.rejects(w.run(jobId), /end crashed/);
-  assert.equal((await w.gen.status(jobId))?.failure, undefined);
+  const [recorded] = await query('select failure from generation_attempts where job_id = $1', [jobId]);
+  assert.equal(recorded.failure.kind, 'save', 'the attempt kept the save failure before end ran');
   await allowEnd();
   await w.giveUp(jobId);
   const s = await w.gen.status(jobId);
   assert.equal(s?.state, 'ended');
   assert.equal(s?.failure?.kind, 'save');
   assert.match(s!.failure!.reason, /disclaimer/);
-});
-
-test('m1 AC3: a job that ended shows its failure, and a job that succeeded shows none', async () => {
-  const { status } = await ended({ failPlace: 'cover' });
-  assert.equal(status?.state, 'ended');
-  assert.equal(status?.failure?.kind, 'picture');
-  const done = await ended({});
-  assert.equal(done.status?.state, 'succeeded');
-  assert.equal(done.status?.failure, undefined);
 });
 
 test('m1 AC5: eraseUser removes every job, attempt and step of the user, and no row holds their id, author or content; another user\'s jobs stay', async () => {

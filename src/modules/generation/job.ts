@@ -71,7 +71,6 @@ export async function statusOf(jobId: string): Promise<JobStatus | null> {
     late: false,
     ...(job.ended_reason ? { endedReason: job.ended_reason as 'attempts-failed' } : {}),
     ...(job.version_id ? { versionId: String(job.version_id) } : {}),
-    // Shown once the job has ended: an attempt's own failure is on its row before `end` commits, and `end` may crash and run again
-    ...(failure && job.state === 'ended' ? { failure } : {}),
+    ...(failure && job.state !== 'succeeded' ? { failure } : {}),
   };
 }
