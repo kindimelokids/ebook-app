@@ -256,6 +256,57 @@ test('AC1: an English chapter for a Hindi book is refused naming its running tex
   assert.match(titles.calls[1].prompt, /step titles is not in Hindi/);
 });
 
+test('AC1 (round 1 High 2): a Hindi chapter with Hindi titles and list but English achieve, steps, mistakes and check is refused naming its running text', async () => {
+  const english = howToSample().body.chapters[0];
+  const t = setup((request, n) => {
+    const answer = answerTo('hi', request);
+    if (n === 0) {
+      Object.assign(answer, { achieve: english.achieve, mistakes: english.mistakes, check: english.check });
+      answer.steps.forEach((s: Json, i: number) => (s.text = english.steps[i % english.steps.length].text));
+    }
+    return answer;
+  });
+  const { part } = await t.writer.writePart(specOf(howToProfile('hi'), 7, outlineOf('hi', 3)), { kind: 'howto-chapter', chapter: 0 });
+  assert.equal(t.calls.length, 2, 'the English running text is refused');
+  assert.match(t.calls[1].prompt, /the running text is not in Hindi/);
+  assert.ok(deva((part as Json).achieve[0]) > 10 && deva((part as Json).check[0]) > 10);
+});
+
+test('AC1 (round 1 Medium 4): an English "What you need" list in a Hindi chapter is refused naming it, though the rest is Hindi', async () => {
+  const t = setup((request, n) => {
+    const answer = answerTo('hi', request);
+    if (n === 0) answer.needs = ['A fifteen millimetre spanner', 'An old towel or a clean floor', 'A pair of tyre levers', 'A pump that fits the valve'];
+    return answer;
+  });
+  const { part } = await t.writer.writePart(specOf(howToProfile('hi'), 7, outlineOf('hi', 3)), { kind: 'howto-chapter', chapter: 0 });
+  assert.equal(t.calls.length, 2);
+  assert.match(t.calls[1].prompt, /the list of what you need is not in Hindi/);
+  assert.ok(deva((part as Json).needs[0]) > 3);
+});
+
+test('AC1 (round 1 Medium 5): a step title that starts with a quantity is not a numbered step; "1)", "2:" and "Step 4" are', async () => {
+  const profile = howToProfile('en');
+  const quantities = ['10-minute soak', '24-hour cure', '1.5 litres of water', '3-way valve: open it'];
+  const kept = setup((request) => {
+    const answer = answerTo('en', request);
+    answer.steps.forEach((s: Json, i: number) => (s.title = quantities[i % quantities.length]));
+    return answer;
+  });
+  const { part } = await kept.writer.writePart(specOf(profile, 7, outlineOf('en', 3)), { kind: 'howto-chapter', chapter: 0 });
+  assert.equal(kept.calls.length, 1, 'no re-ask for a quantity');
+  assert.deepEqual((part as Json).steps.slice(0, 4).map((s: Json) => s.title), quantities);
+  for (const numbered of ['1) Turn the bike over', '2: Let the brake go', 'Step 4 Slide it out', '1 - Turn the bike over']) {
+    const t = setup((request, n) => {
+      const answer = answerTo('en', request);
+      if (n === 0) answer.steps[0].title = numbered;
+      return answer;
+    });
+    await t.writer.writePart(specOf(profile, 7, outlineOf('en', 3)), { kind: 'howto-chapter', chapter: 0 });
+    assert.equal(t.calls.length, 2, numbered);
+    assert.match(t.calls[1].prompt, /has a number/);
+  }
+});
+
 test('AC1: the figure description is not book text: English for a Hindi book is kept, uncounted, and not in the part', async () => {
   const profile = howToProfile('hi');
   const t = setup((request) => answerTo('hi', request));
@@ -317,40 +368,68 @@ const sampleWords = () => {
   };
 };
 
-/** The pages a planned how-to takes, counted here from page-fit's measures and each chapter's target, not from the writer's code. */
-const pagesOf = (profile: Profile, outline: Outline): number => {
+const MCQS_ONLY = { ...NO_EXTRAS, mcqs: true };
+const QNA_ONLY = { ...NO_EXTRAS, qna: true };
+
+/**
+ * The pages a planned how-to takes, counted here from page-fit's measures and each chapter's target, not from the writer's code, with
+ * strict rounding up: a chapter starts a page, so a chapter over its last page by a word takes one page more. Each chapter's `room` is
+ * what is left of its last page: page-fit's plan (`fit.py` `WordsBook.plan`) keeps half a page for the partly filled last page.
+ */
+const planOf = (profile: Profile, outline: Outline): { pages: number; room: number[]; steps: number[] } => {
   const { fiveParts, extras } = sampleWords();
   const ordered = EXTRAS_ORDER.filter((e) => (profile.extrasOrdered as Json)[e]);
   const extrasPages = ordered.reduce((s, e) => s + EXTRA_PAGES[e], 0);
   const extrasWords = ordered.reduce((s, e) => s + extras[e], 0);
   const chapters = outline.chapters.length;
   const hasKey = profile.extrasOrdered.mcqs || profile.extrasOrdered.qna;
-  const body = outline.chapters.reduce((s, c) => {
-    const steps = (c.targetWords as number) - fiveParts - extrasWords;
-    assert.ok(steps >= 35, `a chapter has room for its steps: ${steps}`);
-    return s + Math.ceil(0.81 + extrasPages + steps / 126 - 0.05);
-  }, 0);
+  const steps = outline.chapters.map((c) => (c.targetWords as number) - fiveParts - extrasWords);
+  for (const words of steps) assert.ok(words >= 35, `a chapter has room for its steps: ${words}`);
+  const filled = steps.map((words) => 0.81 + extrasPages + words / 126);
+  const body = filled.reduce((s, f) => s + Math.ceil(f), 0);
   const key = hasKey ? Math.ceil(0.46 * chapters - 1e-9) : 0;
   const contents = Math.max(1, Math.ceil(0.06 * (chapters + (hasKey ? 1 : 0)) - 1e-9));
-  return 3 + (profile.sensitiveTick ? 1 : 0) + contents + body + key + 1;
+  return { pages: 3 + (profile.sensitiveTick ? 1 : 0) + contents + body + key + 1, room: filled.map((f) => Math.ceil(f) - f), steps };
 };
+const pagesOf = (profile: Profile, outline: Outline): number => planOf(profile, outline).pages;
+
+const EXTRA_CASES = [['no extras', NO_EXTRAS], ['every extra', ALL_EXTRAS], ['MCQs only', MCQS_ONLY], ['QnA only', QNA_ONLY]] as const;
 
 for (const n of [24, 50, 300]) {
-  for (const [name, extras] of [['no extras', NO_EXTRAS], ['every extra', ALL_EXTRAS]] as const) {
-    test(`AC2: ${n} pages with ${name}: page-fit's chapters, each with a word target, planned to N+1 pages`, async () => {
+  for (const [name, extras] of EXTRA_CASES) {
+    test(`AC2: ${n} pages with ${name}: page-fit's chapters, each with a word target, planned to N+1 pages with half a page of room in each`, async () => {
       const cap = n === 300 ? 45 : 7;
       const profile = howToProfile('en', { pagesOrdered: n, extrasOrdered: extras });
       const t = setup(obedient('en'));
       const outline = await t.writer.outline(specOf(profile, cap));
       assert.equal(t.calls.length, 1);
-      assert.equal(outline.chapters.length, Math.min(cap, Math.max(3, Math.round(n / 8))), 'page-fit\'s chapters, max(3, round(N/8)), under K');
+      // page-fit's chapters, max(3, round(N/8)) under K, fewer while a chapter would hold under 250 words of steps: 2 at 24 pages, every extra
+      const expected = n === 24 && name === 'every extra' ? 2 : Math.min(cap, Math.max(3, Math.round(n / 8)));
+      assert.equal(outline.chapters.length, expected);
       for (const c of outline.chapters) assert.ok(Number.isInteger(c.targetWords) && (c.targetWords as number) > 0, 'each chapter carries its target');
       const targets = outline.chapters.map((c) => c.targetWords as number);
       assert.ok(Math.max(...targets) - Math.min(...targets) <= 127, 'the pages are spread evenly: at most a page of steps between chapters');
-      assert.equal(pagesOf(profile, outline), n + 1);
+      const plan = planOf(profile, outline);
+      assert.equal(plan.pages, n + 1, 'N+1 under strict rounding up');
+      for (const room of plan.room) assert.ok(room >= 0.45 && room <= 0.55, `half a page of room on each chapter's last page: ${room}`);
     });
   }
 }
+
+test('AC2 (round 1 High 1): page-fit\'s own book, 120 pages with every extra in 15 chapters, plans its 4,680 words of steps; 24 and 300 pages with no extras land in N to N+2', async () => {
+  const pinned = howToProfile('en', { pagesOrdered: 120, extrasOrdered: ALL_EXTRAS });
+  const outline = await setup(obedient('en')).writer.outline(specOf(pinned, 45));
+  assert.equal(outline.chapters.length, 15);
+  const plan = planOf(pinned, outline);
+  const words = plan.steps.reduce((s, w) => s + w, 0);
+  assert.ok(Math.abs(words - 4680) <= 15, `page-fit planned 4,680 words of steps (ac2_renders.csv); this plan ${words}`);
+  assert.ok(plan.pages >= 120 && plan.pages <= 122, `${plan.pages} pages`);
+  for (const [n, cap] of [[24, 7], [300, 45]]) {
+    const profile = howToProfile('en', { pagesOrdered: n, extrasOrdered: NO_EXTRAS });
+    const pages = pagesOf(profile, await setup(obedient('en')).writer.outline(specOf(profile, cap)));
+    assert.ok(pages >= n && pages <= n + 2, `${n} ordered, ${pages} planned under strict rounding up`);
+  }
+});
 
 test('AC2: writing a chapter with no feedback asks for its outline target; feedback.targetWords takes its place', async () => {
   const profile = howToProfile('en');
