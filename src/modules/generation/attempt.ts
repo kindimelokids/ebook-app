@@ -4,7 +4,9 @@ import type { StyleGuide } from '../images/index.ts';
 import type { Overflow } from '../render/index.ts';
 import { WriterError, type Feedback, type Outline, type Written } from '../writer/index.ts';
 import { askFor, firstPlan, LEAST_CHAPTER_WORDS, MAX_RENDERS, REGENERATIONS, shortest, wordsPerPage, wordTargets, type Asked, type Measure } from './fit.ts';
+import { atMost, runsOf } from './parallel.ts';
 import { pictureCount, placesOf, type Place } from './places.ts';
+import { concurrencyOf } from './settings.ts';
 import { advance, begin, fail, step, type Progress } from './store.ts';
 import type { AttemptFailure, AttemptJob, AttemptResult, GenerationDeps, Made, Stage, Verdict, Verify } from './types.ts';
 
@@ -65,9 +67,12 @@ function assemble(job: AttemptJob, createdAt: string, outline: Outline, chapters
  * writer's feedback its last word target), and the book fitted and checked again, while the part has a regeneration left, fit changes
  * among them (feature-04 AC18, AC19); a failure with no part to write again, or on a part with none left, ends the attempt. Each call to
  * another module is a step that a run after a crash does not run again. A typed failure ends the attempt and is recorded; any other error
- * is thrown, for the queue to run the attempt again.
+ * is thrown, for the queue to run the attempt again. The chapters and the back cover are written, the pictures made, and a round of
+ * rewrites written, `concurrency` at a time; each is kept in its place whatever order they finish in. A part that fails fails only
+ * itself: the others under way finish and are kept, none begins after it, and its failure (the first in book order) is the attempt's.
  */
-export function createAttempt({ now, writer, images, layout, render }: GenerationDeps) {
+export function createAttempt({ now, writer, images, layout, render, concurrency }: GenerationDeps) {
+  const k = concurrencyOf(concurrency);
   return async function attempt(job: AttemptJob, verify?: Verify): Promise<AttemptResult> {
     if (inTx()) throw new Error('An attempt runs outside any db.tx (module map rule 9): call it from the queue, never inside a transaction.');
     const key = { jobId: job.jobId, attempt: job.attempt };
@@ -116,23 +121,26 @@ export function createAttempt({ now, writer, images, layout, render }: Generatio
     };
     const planned = firstPlan(spec.profile.pagesOrdered, n);
     /** Each chapter's word target at its last write, before the writer's bias is allowed for. */
-    const aims: number[] = [];
-    const written: Written[] = [];
-    for (let chapter = 0; chapter < n; chapter++) {
-      written.push(await write(chapter, 0, { targetWords: planned }));
-      aims.push(planned);
-      await moveTo('chapters', { chaptersDone: chapter + 1 });
-    }
-    const left = written.map(() => REGENERATIONS);
-    /** A chapter's revision: 0 as first written, then one more at each regeneration. */
-    const revision = (chapter: number) => REGENERATIONS - left[chapter];
+    const aims: number[] = Array.from({ length: n }, () => planned);
     const backCoverRef: PartRef = { kind: 'back-cover' };
     let backLeft = REGENERATIONS;
     const writeBackCover = async (rewrites: number): Promise<Part> => {
       const name = rewrites === 0 ? 'back-cover' : `back-cover:${rewrites}`;
       return (await step(key, name, async () => ({ value: await asWriter(backCoverRef, () => writer.writePart(writing, backCoverRef)) }))).value.part;
     };
-    let backCover = await writeBackCover(0);
+    // The back cover is the last part begun: one at a time, it is written after the chapters, as before
+    let chaptersDone = 0;
+    const firsts = await atMost(k, [...aims.keys(), null], async (chapter) => {
+      if (chapter === null) return writeBackCover(0);
+      const first = await write(chapter, 0, { targetWords: planned });
+      await moveTo('chapters', { chaptersDone: ++chaptersDone });
+      return first;
+    });
+    const written = firsts.slice(0, n) as Written[];
+    let backCover = firsts[n] as Part;
+    const left = written.map(() => REGENERATIONS);
+    /** A chapter's revision: 0 as first written, then one more at each regeneration. */
+    const revision = (chapter: number) => REGENERATIONS - left[chapter];
 
     const type = TYPES[spec.profile.type];
     if (!type) throw new Error(`generation makes no ${spec.profile.type} book yet`);
@@ -141,16 +149,17 @@ export function createAttempt({ now, writer, images, layout, render }: Generatio
     const pictures = new Map<string, Picture>();
     const pictureKey = (place: Place) => (place.kind === 'section-figure' ? `${place.placeRef}@${revision(place.chapter! - 1)}` : place.placeRef);
     const pictureOf = (place: Place) => pictures.get(pictureKey(place))!;
-    let guide: StyleGuide | undefined;
+    // Asked once, by the first picture made, and shared by the pictures under way beside it
+    let guide: Promise<StyleGuide> | undefined;
     const makePicture = async (place: Place): Promise<void> => {
       const made = await step<{ assetId: string; standIn: boolean }>(key, `picture:${pictureKey(place)}`, async () => {
-        guide ??= await images.styleGuide(spec.bookId, spec.presetId);
+        const style = await (guide ??= images.styleGuide(spec.bookId, spec.presetId));
         const frame = frames.get(place.kind);
         if (!frame) throw new Error(`layout gives no frame for the place ${place.kind}`);
         let reason = '';
         for (let tries = 1; tries <= 1 + REMAKES; tries++) {
           const request = { placeRef: place.placeRef, widthPx: frame.widthPx, heightPx: frame.heightPx, description: place.description, attempt: tries, references: [] };
-          const answer = await images.make(guide, request, costRef);
+          const answer = await images.make(style, request, costRef);
           if (answer.ok) return { value: { assetId: answer.assetId, standIn: answer.standIn }, bytes: answer.bytes };
           reason = answer.failure.reason;
         }
@@ -162,13 +171,13 @@ export function createAttempt({ now, writer, images, layout, render }: Generatio
     let placed = placesOf({ title: outline.title, chapters: chapters() }, m);
     const placeNew = async () => {
       placed = placesOf({ title: outline.title, chapters: chapters() }, m);
-      for (const place of placed) if (!pictures.has(pictureKey(place))) await makePicture(place);
+      await atMost(k, placed.filter((place) => !pictures.has(pictureKey(place))), makePicture);
     };
     await moveTo('images');
-    for (const place of placed) {
+    await atMost(k, placed, async (place) => {
       await makePicture(place);
       await moveTo('images', { imagesDone: pictures.size });
-    }
+    });
 
     await moveTo('checking');
     const range = pageRange(spec.profile.pagesOrdered);
@@ -177,23 +186,42 @@ export function createAttempt({ now, writer, images, layout, render }: Generatio
     // Each fit change's word target and the words written for it, so a writer that writes long or short every time is asked accordingly
     const asked: Asked[] = [];
     const leftOf = (ref: PartRef): number => (ref.kind === 'back-cover' ? backLeft : (left[ref.chapter] ?? 0));
+    /**
+     * Writes `parts` again, each spending a regeneration, `k` at a time: each run of `k` is asked its words (from `targetOf`, corrected
+     * by `askFor`) from what the runs before it wrote, and kept in the order given, so no word target hangs on which call finishes first.
+     * Before any rewrite has shown the writer's bias, the first chapter is written alone, so the others are asked with it. With `k` 1 each
+     * chapter is asked from all the writes before it, one after another.
+     */
+    const writeAgain = async (parts: readonly PartRef[], targetOf: (chapter: number) => number): Promise<void> => {
+      const first = asked.length === 0 && k > 1 ? parts.findIndex((ref) => ref.kind === 'chapter') : -1;
+      const runs = first < 0 ? runsOf(k, parts) : [[parts[first]], ...runsOf(k, parts.filter((_, i) => i !== first))];
+      for (const run of runs) {
+        const asks = run.map((ref) => {
+          if (ref.kind === 'back-cover') {
+            backLeft--;
+            return 0;
+          }
+          left[ref.chapter]--;
+          aims[ref.chapter] = targetOf(ref.chapter);
+          return askFor(aims[ref.chapter], asked);
+        });
+        const again = await atMost(k, run, (ref, i) => (ref.kind === 'back-cover' ? writeBackCover(REGENERATIONS - backLeft) : write(ref.chapter, revision(ref.chapter), { targetWords: asks[i] })));
+        run.forEach((ref, i) => {
+          if (ref.kind === 'back-cover') {
+            backCover = again[i] as Part;
+            return;
+          }
+          written[ref.chapter] = again[i] as Written;
+          asked.push({ words: asks[i], got: written[ref.chapter].words });
+        });
+      }
+    };
     /** Writes each failing part again, unless the verdict has none to write or one has no regeneration left: then the attempt fails. */
     const rewrite = async (verdict: Exclude<Verdict, { checkRecord: unknown }>): Promise<void> => {
       if (!verdict.rewrite.length) throw new AttemptFailed(verdict.failure);
       const spent = verdict.rewrite.find(({ partRef }) => leftOf(partRef) <= 0);
       if (spent) throw new AttemptFailed({ ...spent.failure, reason: `${spent.failure.reason}; ${partName(spent.partRef)} has no regeneration left` });
-      for (const { partRef } of verdict.rewrite) {
-        if (partRef.kind === 'back-cover') {
-          backLeft--;
-          backCover = await writeBackCover(REGENERATIONS - backLeft);
-          continue;
-        }
-        const chapter = partRef.chapter;
-        left[chapter]--;
-        const ask = askFor(aims[chapter], asked);
-        written[chapter] = await write(chapter, revision(chapter), { targetWords: ask });
-        asked.push({ words: ask, got: written[chapter].words });
-      }
+      await writeAgain(verdict.rewrite.map(({ partRef }) => partRef), (chapter) => aims[chapter]);
       await placeNew();
     };
     // `fitting` counts the renders since a part was last written again for a check: a rewritten book gets the fit's renders afresh
@@ -245,13 +273,8 @@ export function createAttempt({ now, writer, images, layout, render }: Generatio
         targets = wordTargets(pages, range, wordsPerPage(measures), words, left);
         if (!targets.length) throw new AttemptFailed({ stage, kind: 'page-fit', reason: `${outside}; no chapter can be made shorter` });
       }
-      for (const { chapter, targetWords } of targets) {
-        left[chapter]--;
-        aims[chapter] = targetWords;
-        const ask = askFor(targetWords, asked);
-        written[chapter] = await write(chapter, revision(chapter), { targetWords: ask });
-        asked.push({ words: ask, got: written[chapter].words });
-      }
+      const targetOf = new Map(targets.map(({ chapter, targetWords }) => [chapter, targetWords]));
+      await writeAgain([...targetOf.keys()].map((chapter) => ({ kind: 'chapter', chapter })), (chapter) => targetOf.get(chapter)!);
       await placeNew();
       await moveTo('checking', { imagesDone: placed.length });
     }

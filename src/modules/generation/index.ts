@@ -8,6 +8,7 @@ import { recordJob, statusOf } from './job.ts';
 import { createRun, QUEUE, QUEUE_SETTINGS, type Entry } from './run.ts';
 import type { AttemptJob, AttemptResult, GenerationDeps, JobSpec, JobStatus, Policy } from './types.ts';
 
+export { settingsFromEnv, type GenerationSettings } from './settings.ts';
 export type { AttemptFailure, AttemptJob, AttemptResult, AttemptStatus, GenerationDeps, GenerationJobs, JobSpec, JobStatus, Made, Policy, Stage } from './types.ts';
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), 'migrations');
@@ -53,7 +54,8 @@ function refuse(spec: JobSpec, policy: Policy): void {
  * `generation` on the instances it calls (A16). Defines `generation.attempts` on `jobs` here, not in `setup()` (which makes the tables
  * only), so the queue is defined before the worker starts `jobs` (ADR 0002 §Queues: 2 crash retries that
  * resume the same attempt, expiry 3,600 s, 2 at once), whose handler runs an attempt, checks it and saves a passing book, and whose
- * last step ends the job. The attempt policy, the timers and the events are `p6-f03-11`'s and `p6-f03-12`'s.
+ * last step ends the job. The attempt policy, the timers and the events are `p6-f03-11`'s and `p6-f03-12`'s. A `concurrency` that is
+ * not a whole number, 1 or more, is refused before the queue is defined.
  */
 export async function createGeneration(deps: GenerationDeps): Promise<Generation> {
   const attempt = createAttempt(deps);
