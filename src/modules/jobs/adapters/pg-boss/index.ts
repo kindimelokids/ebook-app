@@ -92,10 +92,15 @@ export function createPgBossJobs({ now, role, pollingIntervalSeconds, retryDelay
    * Gives every entry of the queue that has not ended the queue's dead letter, called once the queue row reads it.
    *
    * Under a lock on the queue's job table that no other write to it can share (owner-delegated 2026-12-30: recommended
-   * option). pg-boss's insert copies the queue's dead letter when its statement runs, and a write locks the table before
-   * that, so the lock waits for every transaction that wrote an entry under the old dead letter: an enqueue in a caller's
-   * transaction left open across the start, or a move to `retry`, which deletes the row and inserts it again under the same
-   * id. Once granted, the UPDATE sees all of them, and a write after it reads the new dead letter.
+   * option). pg-boss's insert copies the queue's dead letter when its statement runs. A write that names the queue's table
+   * locks it before that, so the lock waits for every such transaction that wrote an entry under the old dead letter: an
+   * enqueue in a caller's transaction left open across the start, or a move to `retry`, which deletes the row and inserts it
+   * again under the same id. Once granted, the UPDATE sees all of them, and such a write after it reads the new dead letter.
+   *
+   * Not covered: an insert through the parent `pgboss.job` locks the queue's table only when it routes the row, after its
+   * snapshot, so it can still carry the old dead letter. pg-boss inserts so in `sendScheduledJobs` (here only `jobs.lost`,
+   * always at `jobs.giveup`) and in the dead letter's copy (into `jobs.giveup`, whose dead letter is always null). A new
+   * parent-routed insert into a queue whose dead letter changes needs its own guard.
    */
   async function backfillDeadLetter(name: string, deadLetter: string | null): Promise<void> {
     await tx(async () => {
