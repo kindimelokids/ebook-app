@@ -87,10 +87,11 @@ export async function startWorker(env: Env, options: StartOptions = {}): Promise
       validator: createValidator({ ai }),
       freeChecks,
     });
-    jobsStarted = true;
-    await jobs.start();
+    // Before the runner starts: an attempt it takes at once makes pictures and keeps files
     images.connect(imageSettings);
     blobs.connect(blobs.localFolder(blobDir));
+    jobsStarted = true;
+    await jobs.start();
   } catch (e) {
     await stop().catch(() => {});
     throw e;
