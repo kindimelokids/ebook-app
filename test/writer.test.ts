@@ -811,61 +811,25 @@ test('AC2: a formula alone, an error value alone or a code-shaped token alone is
   assert.equal(t.calls.length, 1, 'section headings with a formula and an error value among Hindi headings are accepted');
 });
 
-test('AC2: MCQs in Hindi whose options are bare function names are accepted: a code-only text beside Hindi in its group counts for nothing', async () => {
+/** A text marked as code, as the prompt asks a model to write it: between single backticks. */
+const code = (text: string): string => `\`${text}\``;
+
+test('AC2: MCQs in Hindi whose options are function names, in backticks as the prompt asks, are accepted: what is marked counts for nothing', async () => {
   const chapter = chapterAnswer('hi', 0);
   chapter.extras.mcqs = [
-    { question: 'निम्न में से कौन सा लुकअप फ़ंक्शन नहीं है?', options: ['VLOOKUP', 'HLOOKUP', 'XLOOKUP', 'SUMPRODUCT'], answer: 3 },
-    { question: 'किसी रेंज का कुल योग निकालने के लिए कौन सा फ़ंक्शन है?', options: ['SUM', 'SUMIF', 'SUMIFS', 'SUMPRODUCT'], answer: 0 },
-    { question: 'खाली सेल गिनने के लिए कौन सा फ़ंक्शन है?', options: ['COUNT', 'COUNTA', 'COUNTIF', 'COUNTBLANK'], answer: 3 },
-    { question: 'आज की तारीख़ कौन सा फ़ंक्शन देता है?', options: ['TODAY', 'NOW', 'DATE', 'DATEVALUE'], answer: 0 },
-    { question: 'सबसे बड़ी संख्या कौन सा फ़ंक्शन बताता है?', options: ['MAX', 'MAXA', 'MAXIFS', 'LARGE'], answer: 0 },
+    { question: 'निम्न में से कौन सा लुकअप फ़ंक्शन नहीं है?', options: ['VLOOKUP', 'HLOOKUP', 'XLOOKUP', 'SUMPRODUCT'].map(code), answer: 3 },
+    { question: 'किसी रेंज का कुल योग निकालने के लिए कौन सा फ़ंक्शन है?', options: ['SUM', 'SUMIF', 'SUMIFS', 'SUMPRODUCT'].map(code), answer: 0 },
+    { question: 'खाली सेल गिनने के लिए कौन सा फ़ंक्शन है?', options: ['COUNT', 'COUNTA', 'COUNTIF', 'COUNTBLANK'].map(code), answer: 3 },
+    { question: 'आज की तारीख़ कौन सा फ़ंक्शन देता है?', options: ['TODAY', 'NOW', 'DATE', 'DATEVALUE'].map(code), answer: 0 },
+    { question: 'सबसे बड़ी संख्या कौन सा फ़ंक्शन बताता है?', options: ['MAX', 'MAXA', 'MAXIFS', 'LARGE'].map(code), answer: 0 },
   ];
   const t = setup((request, n) => (n === 0 ? chapter : chapterAnswer('hi', 0)));
   await t.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
   assert.equal(t.calls.length, 1, 'the MCQs are accepted in 1 call');
 });
 
-// ---- p6-f03-01-write-course-book.m1-gathered.f2-code-in-extras: program code in an extra is code, not English
-
-const pythonWorksheet = {
-  title: 'पायथन अभ्यास',
-  instructions: 'हर कोड का आउटपुट लिखें।',
-  items: [
-    { kind: 'write', label: 'print("नमस्ते" * 2)' },
-    { kind: 'write', label: 'for i in range(3): print(i)' },
-    { kind: 'write', label: 'x = 5; print(x + 2)' },
-    { kind: 'write', label: 'print(len("पायथन"))' },
-    { kind: 'table', columns: ['कोड', 'आउटपुट'], rows: [['print(10 // 3)', ''], ['print(type(3.5))', '']] },
-  ],
-};
-
-const pythonMcqs = [
-  { question: 'तीन संख्याओं की सूची कैसे बनाते हैं?', options: ['my_list = [1, 2, 3]', 'my_list = (1, 2, 3)', 'my_list = {1, 2, 3}', 'my_list = "1, 2, 3"'], answer: 0 },
-  { question: 'सूची की लंबाई कौन सा फ़ंक्शन बताता है?', options: ['len()', 'size()', 'count()', 'length()'], answer: 0 },
-  { question: 'type(3.5) का आउटपुट क्या है?', options: ["<class 'float'>", "<class 'int'>", "<class 'str'>", "<class 'list'>"], answer: 0 },
-  { question: 'bool(0) का मान क्या है?', options: ['True', 'False', 'None', '0'], answer: 1 },
-  { question: 'यह लूप कितनी बार चलेगा: for item in items: print(item), जब सूची में तीन चीज़ें हों?', options: ['1', '2', '3', '4'], answer: 2 },
-];
-
-const jsWorksheet = {
-  title: 'जावास्क्रिप्ट अभ्यास',
-  instructions: 'हर पंक्ति का आउटपुट लिखें।',
-  items: [
-    { kind: 'write', label: 'console.log("नमस्ते".length)' },
-    { kind: 'write', label: 'let x = 5; console.log(x * 2);' },
-    { kind: 'write', label: 'const nums = [1, 2, 3]; nums.push(4);' },
-    { kind: 'write', label: 'for (let i = 0; i < 3; i++) { console.log(i); }' },
-    { kind: 'choose', label: 'typeof 42 का मान क्या है?', options: ['"number"', '"string"', '"object"', 'undefined'] },
-  ],
-};
-
-const jsMcqs = [
-  { question: 'ऐसा चर कैसे बनाते हैं जो बदले नहीं?', options: ['const x = 5;', 'let x = 5;', 'var x = 5;', 'x := 5'], answer: 0 },
-  { question: 'typeof null का आउटपुट क्या है?', options: ['"object"', '"null"', '"undefined"', '"number"'], answer: 0 },
-  { question: 'सख़्त बराबरी कौन सा ऑपरेटर जाँचता है?', options: ['x === 5', 'x == 5', 'x = 5', 'x => 5'], answer: 0 },
-  { question: 'सूची के अंत में मान कैसे जोड़ते हैं?', options: ['nums.push(4)', 'nums.pop()', 'nums.shift()', 'nums.add(4)'], answer: 0 },
-  { question: 'Boolean("") का मान क्या है?', options: ['true', 'false', 'null', 'undefined'], answer: 1 },
-];
+// ---- risk-006-operator-pseudocode-heads.f1-marked-code: the model marks its code with backticks; in a worksheet and in MCQs the
+// check drops only what is marked and counts everything else as written (the chain's earlier rounds guessed code by its shape)
 
 /** A Hindi chapter whose worksheet and MCQs are the ones given. */
 const withExtras = (worksheet: unknown, mcqs: unknown): Record<string, any> => {
@@ -881,120 +845,57 @@ const chapterCalls = async (chapter: Record<string, any>) => {
   return t.calls;
 };
 
-test('AC1: a Hindi Python worksheet and Python MCQs, whose items and options are code, are accepted in 1 call', async () => {
-  const calls = await chapterCalls(withExtras(pythonWorksheet, pythonMcqs));
-  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
-});
+/** The re-ask the writer sent: the last line of the second call's prompt. */
+const reask = (calls: AdapterRequest[]): string | undefined => calls[1]?.prompt.split('\n').at(-1);
 
-test('AC2: a Hindi JavaScript worksheet and JavaScript MCQs, whose items and options are code, are accepted in 1 call', async () => {
-  const calls = await chapterCalls(withExtras(jsWorksheet, jsMcqs));
-  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
-});
+/** A worksheet of the given items under the title अभ्यास (4 Devanagari letters), in a Hindi chapter, and the calls it takes. */
+const worksheetCalls = (labels: string[], title?: string) =>
+  chapterCalls(withExtras({ ...(title === undefined ? {} : { title }), items: labels.map((label) => ({ kind: 'write', label })) }, chapterAnswer('hi', 0).extras.mcqs));
 
-test('AC1: code beside Hindi in one text is left out too: a Hindi question around a Python line is judged by its Hindi', async () => {
-  const worksheet = {
-    title: 'पायथन अभ्यास',
-    instructions: 'कोड पढ़ें और लिखें।',
-    items: [
-      { kind: 'write', label: 'आउटपुट लिखें: for item in items: print(item)' },
-      { kind: 'write', label: 'आउटपुट लिखें: total = sum(numbers); print(total)' },
-      { kind: 'write', label: 'आउटपुट लिखें: name = input("नाम?"); print(name.upper())' },
-    ],
-  };
-  const calls = await chapterCalls(withExtras(worksheet, chapterAnswer('hi', 0).extras.mcqs));
-  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
-});
+/** Five Hindi MCQs of short questions, with the given options for each. */
+const shortMcqs = (options: string[][]) => options.map((o, i) => ({ question: `प्रश्न ${i + 1}: सही कोड चुनें`, options: o, answer: 0 }));
 
-test('AC2: a plainly English worksheet and English MCQs for a Hindi book are still refused, naming each', async () => {
-  const english = chapterAnswer('en', 0);
-  const w = await chapterCalls(withExtras(english.extras.worksheet, chapterAnswer('hi', 0).extras.mcqs));
-  assert.equal(w.length, 2);
-  assert.match(w[1].prompt, /the extras\.worksheet is not in Hindi/);
-  const m = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, english.extras.mcqs));
-  assert.equal(m.length, 2);
-  assert.match(m[1].prompt, /the extras\.mcqs is not in Hindi/);
-});
+/** The Python the chain's reviews and their tests used (`.f2-code-in-extras` rounds 1-2, `.f1-colon-lines-and-property-reads` rounds 1-2, risk-006 rounds 1-2), one line each. */
+const pythonLines = [
+  'print("नमस्ते" * 2)', 'for i in range(3): print(i)', 'x = 5; print(x + 2)', 'print(len("पायथन"))', 'print(10 // 3)', 'print(type(3.5))', 'print(2 ** 3)',
+  'my_list = [1, 2, 3]', 'my_list = (1, 2, 3)', 'my_list = {1, 2, 3}', 'my_list = "1, 2, 3"', 'len()', 'size()', "<class 'float'>", "<class 'int'>", 'True', 'False', 'None',
+  'name = input("Enter your name: ")', 'print("Hello, " + name)', 'print("Welcome to the course")', 'x = 2 + 3  # add two numbers', 'print(x)',
+  'def', 'func', 'function', 'define', 'int', 'float', 'str', 'bool', 'list', 'tuple', 'dict', 'set', 'Error', 'break', 'continue', 'pass', 'stop',
+  'import math', 'from math import sqrt', 'return result', 'del result', 'import random', 'from random import randint', 'import os as system', 'from os import path',
+  'else:', 'elif:', 'if:', 'try:', 'while True:', 'while False:', 'if True:', 'for i in range(0):', 'except ValueError:', 'except KeyError:', 'except TypeError:', 'finally:',
+  'for item in items:', 'while item in items:', 'if item in items:', 'with item as items:', 'if x > 5:', 'if x < 5:', 'if x == 5:', 'elif x != 5:',
+  'x = 7', '    print("बड़ा")', '    print("छोटा")', 'n = 0', 'while n < 3:', '    n += 1', 'print(n)', 'for i in range(5):', '    if i % 2 == 0:', '        continue', '    print(i)',
+  '    x = int("abc")', '    print("गलत संख्या")', 'if i % 2 == 0:', 'if x is not None:', 'except ValueError as error:', 'except Exception:', 'for key, value in pairs:',
+  'with open("डेटा") as f:', 'with self.lock as held:', 'if a > b:', 'elif score >= 50:', 'def greet(name):', 'class Student:', 'if a and b > 0:', 'except ParseFailure:',
+  'if is_ready:', 'if total - spent:', 'if word == "the":', 'os.path', 'sys.argv', 'if items[0] > 3:', 'if len(items) == 0:', 'while n > 0 and not done_flag:', 'if not x:',
+  'if x > 5: print(x)', 'if total // 2 > limit_2:', 'for index, value in enumerate(items):', 'for word in text.split():', 'for key, value in data.items():',
+  'for i, ch in enumerate(word):', 'for row in range(rows):', 'for name, marks in zip(names, scores):', 'for item in cart.items:', 'while count < len(nums):',
+  'if arr[mid] == target:', 'if total > max(values):', 'while head is not None:', 'for student in students[:3]:', 'while low <= high:', 'if len(name) > limit:',
+  'elif score >= 75:', 'for ch in word:', 'for key in data:', 'while head:', 'if ch in "अआइ":', 'for k, v in sorted(d.items()):', 'while stack and stack[-1] > x:',
+  'if node.left is None:', 'for name, age, city in zip(names, ages, cities):', 'except (ValueError, TypeError):', 'except (KeyError, IndexError) as e:',
+  'except (ValueError, ZeroDivisionError):', 'except (TypeError, ValueError) as err:', 'for idx, (name, score) in enumerate(results):', 'for (key, value) in data.items():',
+  'if (score > 90) or (bonus):', 'except Exception as e:', 'except:', 'for prime in [2, 3, 5, 7]:', 'for num in (1, 2, 3):', 'for value in {1, 2, 3}:',
+  'for fruit in ["सेब", "आम", "केला"]:', 'for name in ("राम", "श्याम"):', 'if choice in ("y", "n"):', 'name.strip().lower().split()', 'return a if a > b else b',
+  'async def fetch(url):', 'if any(n < 0 for n in nums):', 'if 0 in nums:', 'while not done:', 'while queue:', 'if not found:', 'for line in open("data.txt"):',
+  'with open("data.txt") as file:',
+];
 
-test('AC2: English sentences laid out to look like code are still refused, in a worksheet and in MCQs', async () => {
-  const worksheet = {
-    title: 'अभ्यास',
-    instructions: 'लिखें।',
-    items: [
-      { kind: 'write', label: 'answer = Write the output of this program in your own words' },
-      { kind: 'write', label: 'print("Explain what this loop does and why it stops")' },
-      { kind: 'write', label: 'explain(the difference between a list and a tuple)' },
-      { kind: 'write', label: 'step_one: Read the question carefully before you start writing' },
-    ],
-  };
-  const w = await chapterCalls(withExtras(worksheet, chapterAnswer('hi', 0).extras.mcqs));
-  assert.equal(w.length, 2);
-  assert.match(w[1].prompt, /the extras\.worksheet is not in Hindi/);
-  const mcqs = chapterAnswer('hi', 0).extras.mcqs.map((mcq: any) => ({
-    ...mcq,
-    question: 'question("What does this short program print when it runs?")',
-    options: ['answer = It prints every number in the list', 'answer = It prints nothing at all here', 'answer = It stops with an error message', 'answer = It prints the list only once'],
-  }));
-  const m = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
-  assert.equal(m.length, 2);
-  assert.match(m[1].prompt, /the extras\.mcqs is not in Hindi/);
-});
+/** The JavaScript the chain's reviews and their tests used, one line each, and Excel's formulas and function names. */
+const jsLines = [
+  'console.log("नमस्ते".length)', 'let x = 5; console.log(x * 2);', 'const nums = [1, 2, 3]; nums.push(4);', 'for (let i = 0; i < 3; i++) { console.log(i); }', 'typeof 42',
+  '"number"', '"string"', '"object"', 'undefined', 'const x = 5;', 'let x = 5;', 'var x = 5;', 'x := 5', '"null"', 'x === 5', 'x == 5', 'x = 5', 'x => 5', 'nums.push(4)',
+  'nums.pop()', 'nums.shift()', 'nums.add(4)', 'true', 'false', 'null', 'const', 'let', 'var', 'static', 'object', 'array', 'NaN', 'void', 'lambda', 'class', 'return', 'throw',
+  'let total = 0;', 'const name = "राम";', 'var count = 10;', 'let user = { name: "राम", city: "दिल्ली" };', 'const book = { title: "गीता", pages: 700 };', 'arr.length',
+  'arr.size', 'Math.PI', 'Math.E', 'Number.PI', 'a === b', 'a !== b', 'a && b', 'a || b', '!a', 'a ?? b', 'x > y', 'str.length', 'document.title', 'window.title', 'user.name',
+  'total === limit', 'count >= limit', 'ready && valid', 'name === "राम"', 'score > 50 && score < 90', 'JSON.Parse', 'Object.Keys', 'console.log', 'Number.MAX_VALUE',
+  'for (let i = 0; i < n; i++) {', 'for (let i = 0; i < arr.length; i++) {', 'if (a && b) {', '} else if (marks >= 60) {', 'while (count < 10) {', 'for (const item of items) {',
+  'switch (day) {', 'case 1:', 'default:', 'try {', '} catch (error) {', 'nums.map((n) => n * 2)',
+  '=VLOOKUP(A2,B:C,2,FALSE)', '=SUM(A1:A10)', 'VLOOKUP', 'COUNTBLANK', 'SUMPRODUCT', 'CTRL SHIFT ENTER',
+];
 
-test('AC1: MCQ options that are values a program writes as a word (True, None, undefined) are code', async () => {
-  const mcqs = [
-    { question: 'bool(0) का मान?', options: ['True', 'False', 'None'], answer: 1 },
-    { question: 'bool(1) का मान?', options: ['True', 'False', 'None'], answer: 0 },
-    { question: 'typeof null का मान?', options: ['true', 'false', 'null', 'undefined'], answer: 2 },
-    { question: 'Boolean(0) का मान?', options: ['true', 'false', 'null', 'undefined'], answer: 1 },
-    { question: 'print(None) का मान?', options: ['True', 'False', 'None'], answer: 2 },
-  ];
-  const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
-  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
-});
+// The English the chain's reviews found taken for code, and the titles and headings its round 1 found let through.
 
-test('AC1: Hindi in the same text as a line of code still counts: only the code beside it is left out', async () => {
-  const worksheet = {
-    title: 'Practice',
-    items: [
-      { kind: 'write', label: 'इस कोड का आउटपुट लिखें: print(x + 1)' },
-      { kind: 'write', label: 'इस कोड का आउटपुट लिखें: print(x * 2)' },
-      { kind: 'write', label: 'इस कोड का आउटपुट लिखें: print(x - 3)' },
-    ],
-  };
-  const calls = await chapterCalls(withExtras(worksheet, chapterAnswer('hi', 0).extras.mcqs));
-  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
-});
-
-test('AC2: English inside string literals is English: a worksheet of print("…") lines in English is refused', async () => {
-  const worksheet = {
-    title: 'अभ्यास',
-    items: [
-      { kind: 'write', label: 'print("Write the output of this program in your own words")' },
-      { kind: 'write', label: 'print("Explain what this loop does and why it stops")' },
-      { kind: 'write', label: 'print("Read the question carefully before you start writing")' },
-    ],
-  };
-  const calls = await chapterCalls(withExtras(worksheet, chapterAnswer('hi', 0).extras.mcqs));
-  assert.equal(calls.length, 2);
-  assert.match(calls[1].prompt, /the extras\.worksheet is not in Hindi/);
-});
-
-test('AC2: English full of short words, laid out as code, is still refused: a keyword is never passed over', async () => {
-  const worksheet = {
-    title: 'अभ्यास',
-    items: [
-      { kind: 'write', label: 'answer = if you are not sure, write it in the box' },
-      { kind: 'write', label: 'note = this is not in the book and it is for you' },
-      { kind: 'write', label: 'tip = do it with care or ask for help as you go' },
-    ],
-  };
-  const calls = await chapterCalls(withExtras(worksheet, chapterAnswer('hi', 0).extras.mcqs));
-  assert.equal(calls.length, 2);
-  assert.match(calls[1].prompt, /the extras\.worksheet is not in Hindi/);
-});
-
-// ---- round 1 of the card: code is left out only in worksheets and MCQs, only on a strong mark, and a lone keyword or statement is code
-
-test('AC2 (round 1 Critical 1): English programming chapter titles for a Hindi book are refused: code is left out only in a worksheet and MCQs', async () => {
+test('AC2 (round 1 Critical 1): English programming chapter titles for a Hindi book are refused: code is left out only in a worksheet and MCQs, and only in backticks', async () => {
   const chapters = [
     'Python: print() and input()',
     'Variables & Data Types: int/float/str',
@@ -1047,223 +948,6 @@ const englishWithMarks = [
   'x = 5; print(x) - what is printed?',
 ];
 
-test('AC2 (round 1 High 2): each English text with a mark of code or keywords in it is counted: alone in a worksheet, it is refused', async () => {
-  for (const label of englishWithMarks) {
-    const calls = await chapterCalls(withExtras({ items: [{ kind: 'write', label }] }, chapterAnswer('hi', 0).extras.mcqs));
-    assert.equal(calls.length, 2, `${label} is counted as English`);
-    assert.match(calls[1].prompt, /the extras\.worksheet is not in Hindi/);
-  }
-});
-
-test('AC2 (round 1 High 2): Hindi MCQs whose options are those English texts are refused', async () => {
-  const questions = ['सूची और टपल में क्या अंतर है?', 'my_list क्या है?', 'जोड़ कैसे करते हैं?', 'x = 5 क्या है?', 'इनपुट कैसे लेते हैं?'];
-  const mcqs = questions.map((question, i) => ({ question, options: englishWithMarks.slice(i * 3, i * 3 + 3), answer: 0 }));
-  const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
-  assert.equal(calls.length, 2);
-  assert.match(calls[1].prompt, /the extras\.mcqs is not in Hindi/);
-});
-
-test('AC1 (round 1 High 3): Hindi Python MCQs whose options are bare keywords, type names or a lone value are accepted in 1 call', async () => {
-  const mcqs = [
-    { question: 'पायथन में फ़ंक्शन किस कीवर्ड से बनता है?', options: ['def', 'func', 'function', 'define'], answer: 0 },
-    { question: '3.5 का डेटा टाइप क्या है?', options: ['int', 'float', 'str', 'bool'], answer: 1 },
-    { question: 'कौन सा डेटा टाइप बदला नहीं जा सकता?', options: ['list', 'tuple', 'dict', 'set'], answer: 1 },
-    { question: 'len([1, 2, 3]) का आउटपुट क्या होगा?', options: ['2', '3', '4', 'Error'], answer: 1 },
-    { question: 'लूप को बीच में रोकने के लिए कौन सा कीवर्ड है?', options: ['break', 'continue', 'pass', 'stop'], answer: 0 },
-  ];
-  const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
-  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
-});
-
-test('AC2 (round 1 High 3): Hindi JavaScript MCQs whose options are bare keywords and type names are accepted in 1 call', async () => {
-  const mcqs = [
-    { question: 'जावास्क्रिप्ट में स्थिर चर किस कीवर्ड से बनता है?', options: ['const', 'let', 'var', 'static'], answer: 0 },
-    { question: '[1, 2] का टाइप क्या है?', options: ['object', 'array', 'list', 'undefined'], answer: 0 },
-    { question: 'लूप से बाहर कौन सा कीवर्ड लाता है?', options: ['break', 'continue', 'return', 'throw'], answer: 0 },
-    { question: 'खाली मान कौन सा है?', options: ['null', 'undefined', 'NaN', 'void'], answer: 0 },
-    { question: 'फ़ंक्शन किस कीवर्ड से बनता है?', options: ['function', 'def', 'lambda', 'class'], answer: 0 },
-  ];
-  const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
-  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
-});
-
-test('AC1 (round 1 High 3): a Python statement alone (import math, from math import sqrt, return result) is code', async () => {
-  const mcqs = [
-    { question: 'math मॉड्यूल कैसे लाते हैं?', options: ['import math', 'from math import sqrt', 'return result', 'pass'], answer: 0 },
-    { question: 'फ़ंक्शन से मान कैसे लौटाते हैं?', options: ['return result', 'import math', 'del result', 'break'], answer: 0 },
-    { question: 'केवल sqrt कैसे लाते हैं?', options: ['from math import sqrt', 'import math', 'return sqrt', 'pass'], answer: 0 },
-    { question: 'random मॉड्यूल कैसे लाते हैं?', options: ['import random', 'from random import randint', 'return random', 'continue'], answer: 0 },
-    { question: 'os मॉड्यूल को नया नाम कैसे देते हैं?', options: ['import os as system', 'import os', 'from os import path', 'pass'], answer: 0 },
-  ];
-  const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
-  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
-});
-
-/** A worksheet of the given items under the title अभ्यास (4 Devanagari letters), in a Hindi chapter, and the calls it takes. */
-const worksheetCalls = (labels: string[]) => chapterCalls(withExtras({ title: 'अभ्यास', items: labels.map((label) => ({ kind: 'write', label })) }, chapterAnswer('hi', 0).extras.mcqs));
-
-test('AC2 (round 1 High 2): a call is code only with no space before its bracket: "Charts (bar)" is English', async () => {
-  const calls = await worksheetCalls(['Charts (bar)', 'Tables (pivot)', 'Ranges (named)']);
-  assert.equal(calls.length, 2);
-});
-
-test('AC2 (round 1 High 2): English prose inside a call\'s brackets is counted', async () => {
-  const calls = await worksheetCalls(['explain(the difference between a list and a tuple)', 'describe(what this loop does when it runs)']);
-  assert.equal(calls.length, 2);
-});
-
-test('AC1 (round 1 High 2): let, const and var belong to the assignment they open, and { } is code: JS declarations are accepted', async () => {
-  const calls = await worksheetCalls(['let total = 0;', 'const name = "राम";', 'var count = 10;', 'let user = { name: "राम", city: "दिल्ली" };', 'const book = { title: "गीता", pages: 700 };']);
-  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
-});
-
-test("AC1: Python's type names as type() prints them (<class 'float'>) are code: MCQs of them are accepted", async () => {
-  const mcqs = ['3.5', '7', '"राम"', '[1, 2]', '(1, 2)'].map((value) => ({
-    question: `type(${value}) का आउटपुट?`,
-    options: ["<class 'float'>", "<class 'int'>", "<class 'str'>", "<class 'list'>"],
-    answer: 0,
-  }));
-  const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
-  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
-});
-
-// ---- p6-f03-01-write-course-book.m1-gathered.f2-code-in-extras.f1-colon-lines-and-property-reads: Python lines with their colon, JS property reads and comparisons
-
-test('AC1: Hindi Python MCQs whose options are lines with their colon (else:, while True:, except ValueError:, for item in items:, if x > 5:) are accepted in 1 call', async () => {
-  const mcqs = [
-    { question: 'शर्त गलत हो तो कौन सा भाग चलता है?', options: ['else:', 'elif:', 'if:', 'try:'], answer: 0 },
-    { question: 'हमेशा चलने वाला लूप कौन सा है?', options: ['while True:', 'while False:', 'if True:', 'for i in range(0):'], answer: 0 },
-    { question: 'गलत संख्या की त्रुटि कैसे पकड़ते हैं?', options: ['except ValueError:', 'except KeyError:', 'except TypeError:', 'finally:'], answer: 0 },
-    { question: 'सूची की हर चीज़ पर कौन सा लूप चलता है?', options: ['for item in items:', 'while item in items:', 'if item in items:', 'with item as items:'], answer: 0 },
-    { question: 'x पाँच से बड़ा है, यह कैसे जाँचते हैं?', options: ['if x > 5:', 'if x < 5:', 'if x == 5:', 'elif x != 5:'], answer: 0 },
-  ];
-  const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
-  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
-});
-
-/** The review's Python worksheet, one line of code per item: a text may hold no line break (the book schema refuses one first). */
-const pythonBlocks = [
-  ['x = 7', 'if x > 5:', '    print("बड़ा")', 'else:', '    print("छोटा")'],
-  ['n = 0', 'while n < 3:', '    n += 1', 'print(n)'],
-  ['for i in range(5):', '    if i % 2 == 0:', '        continue', '    print(i)'],
-  ['try:', '    x = int("abc")', 'except ValueError:', '    print("गलत संख्या")'],
-];
-
-test('AC1: a Hindi Python worksheet of if/else, while, for/continue and try/except lines is accepted in 1 call', async () => {
-  const worksheet = {
-    title: 'पायथन अभ्यास',
-    instructions: 'हर कोड का आउटपुट लिखें।',
-    items: [
-      ...pythonBlocks.flat().map((label) => ({ kind: 'write', label })),
-      { kind: 'table', columns: ['कोड', 'आउटपुट'], rows: [['print(10 // 3)', ''], ['print(2 ** 3)', '']] },
-    ],
-  };
-  const calls = await chapterCalls(withExtras(worksheet, chapterAnswer('hi', 0).extras.mcqs));
-  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
-});
-
-test('AC1: Hindi JavaScript MCQs whose options are property reads and comparisons (arr.length, Math.PI, a === b, a && b) are accepted in 1 call', async () => {
-  const mcqs = [
-    { question: 'सूची की लंबाई कैसे पढ़ते हैं?', options: ['arr.length', 'arr.size', 'arr.count', 'arr.len'], answer: 0 },
-    { question: 'पाई का मान कहाँ मिलता है?', options: ['Math.PI', 'Math.pi', 'Number.PI', 'Math.E'], answer: 0 },
-    { question: 'सख़्त बराबरी कैसे जाँचते हैं?', options: ['a === b', 'a == b', 'a !== b', 'a != b'], answer: 0 },
-    { question: 'दोनों शर्तें सही हों, यह कैसे लिखते हैं?', options: ['a && b', 'a || b', '!a', 'a ?? b'], answer: 0 },
-    { question: 'कौन सा सबसे बड़ा होने की जाँच है?', options: ['x > y', 'x < y', 'x >= y', 'x <= y'], answer: 0 },
-  ];
-  const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
-  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
-});
-
-test('AC2: English around a colon line, a dotted name or a comparison is still counted: alone in a worksheet, each is refused', async () => {
-  for (const label of [
-    'if you are not sure, write it in the box:',
-    'for each answer you give, explain why:',
-    'The arr.length value is the number of items in the list',
-    'Read Math.PI and write down what it means here',
-    'When a === b is true, the two values are the same',
-    'Use a && b when both of the checks must pass',
-  ]) {
-    const calls = await worksheetCalls([label]);
-    assert.equal(calls.length, 2, `${label} is counted as English`);
-  }
-});
-
-/** Five Hindi MCQs of short questions, with the given options for each. */
-const shortMcqs = (options: string[][]) => options.map((o, i) => ({ question: `प्रश्न ${i + 1}: सही कोड चुनें`, options: o, answer: 0 }));
-
-test('AC1: property reads are code: MCQs whose options are all dotted names are accepted in 1 call', async () => {
-  const mcqs = shortMcqs([
-    ['arr.length', 'arr.size', 'arr.count', 'arr.len'],
-    ['Math.PI', 'Math.pi', 'Number.PI', 'Math.E'],
-    ['str.length', 'str.size', 'str.chars', 'str.len'],
-    ['document.title', 'document.name', 'window.title', 'page.title'],
-    ['user.name', 'user.title', 'person.name', 'user.id'],
-  ]);
-  const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
-  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
-});
-
-test('AC1: comparisons and logical expressions are code: MCQs whose options are all of them are accepted in 1 call', async () => {
-  const mcqs = shortMcqs([
-    ['total === limit', 'total == limit', 'total !== limit', 'total != limit'],
-    ['count >= limit', 'count <= limit', 'count > limit', 'count < limit'],
-    ['ready && valid', 'ready || valid', 'ready ?? valid', 'valid && ready'],
-    ['name === "राम"', 'name == "राम"', 'name !== "राम"', 'name != "राम"'],
-    ['score > 50 && score < 90', 'score >= 50', 'score <= 90', 'score == 70'],
-  ]);
-  const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
-  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
-});
-
-test('AC1: a header keyword is passed over only inside the header: MCQs of for/while headers with word names are accepted in 1 call', async () => {
-  const mcqs = shortMcqs([
-    ['for item in items:', 'for name in names:', 'for row in rows:', 'for word in words:'],
-    ['while item in items:', 'while name in names:', 'while row in rows:', 'while word in words:'],
-    ['for item in items:', 'while item in items:', 'if item in items:', 'with item as items:'],
-    ['for name in names:', 'while name in names:', 'if name in names:', 'with name as names:'],
-    ['for row in rows:', 'while row in rows:', 'if row in rows:', 'with row as rows:'],
-  ]);
-  const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
-  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
-});
-
-test('AC2: a string literal stays as written: a dotted file name inside one is not a property read, and its English is counted', async () => {
-  const calls = await worksheetCalls(['open("notes.txt")', 'open("report.csv")', 'open("summary.doc")']);
-  assert.equal(calls.length, 2);
-});
-
-test('AC1: Hindi in a string literal inside a comparison still counts', async () => {
-  const worksheet = { title: 'Quiz', items: [{ kind: 'write', label: 'name === "राम"' }, { kind: 'write', label: 'city !== "दिल्ली"' }] };
-  const calls = await chapterCalls(withExtras(worksheet, chapterAnswer('hi', 0).extras.mcqs));
-  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
-});
-
-// ---- round 1 of the card: a header is code only when its body is empty, has a strong mark with no English function word, or is a Python shape
-
-test('AC2 (round 1 High 1): a worksheet of English pseudocode headers for a Hindi book is refused', async () => {
-  const worksheet = {
-    title: 'छद्म कोड अभ्यास',
-    instructions: 'हर पंक्ति को पायथन में लिखें।',
-    items: ['for each number in the list:', 'if the number is not in the set:', 'if the value is not a number:', 'else:', 'while the list is not empty:', 'for each object in this array:'].map((label) => ({ kind: 'write', label })),
-  };
-  const calls = await chapterCalls(withExtras(worksheet, chapterAnswer('hi', 0).extras.mcqs));
-  assert.equal(calls.length, 2);
-  assert.match(calls[1].prompt, /the extras\.worksheet is not in Hindi/);
-});
-
-test('AC2 (round 1 High 1): Hindi MCQs whose options are English pseudocode headers are refused', async () => {
-  const mcqs = [
-    { question: 'खाली सूची की जाँच कैसे लिखें?', options: ['if the list is empty:', 'if the list is full:'], answer: 0 },
-    { question: 'सूची में संख्या न हो तो?', options: ['if the number is not in the list:', 'if the number is in the list:'], answer: 0 },
-    { question: 'कौन सा लूप सही है?', options: ['while the string is not a number:', 'while the string is a number:'], answer: 0 },
-    { question: 'नई स्ट्रिंग के साथ क्या करें?', options: ['with the new string:', 'with the old string:'], answer: 0 },
-    { question: 'हर नई वस्तु के लिए?', options: ['for each new object:', 'for each old object:'], answer: 0 },
-  ];
-  const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
-  assert.equal(calls.length, 2);
-  assert.match(calls[1].prompt, /the extras\.mcqs is not in Hindi/);
-});
-
 /** English clauses that start with a Python keyword and end in a colon: the review found each dropped whole. */
 const englishHeaders = [
   'if the number is not in the list:',
@@ -1300,38 +984,6 @@ const englishHeaders = [
   'try x = 5 first:',
 ];
 
-test('AC2 (round 1 High 1): each English header is counted: alone in a worksheet, it is refused', async () => {
-  for (const label of englishHeaders) {
-    const calls = await chapterCalls(withExtras({ items: [{ kind: 'write', label }] }, chapterAnswer('hi', 0).extras.mcqs));
-    assert.equal(calls.length, 2, `${label} is counted as English`);
-  }
-});
-
-test('AC1 (round 1 High 1): Python headers with a strong mark or in a Python shape are still code: alone in a worksheet, each is accepted', async () => {
-  for (const label of [
-    'else:', 'try:', 'finally:', 'if x > 5:', 'while n < 3:', 'if i % 2 == 0:', 'for i in range(5):', 'while True:', 'if x is not None:',
-    'except ValueError:', 'except ValueError as error:', 'except Exception:', 'for item in items:', 'for key, value in pairs:', 'with open("डेटा") as f:',
-    'with self.lock as held:', 'if item in items:', 'while item in items:', 'if a > b:', 'elif score >= 50:', 'def greet(name):', 'class Student:',
-    'if a and b > 0:', 'except ParseFailure:', 'if is_ready:', 'if total - spent:', 'if word == "the":',
-  ]) {
-    const calls = await chapterCalls(withExtras({ title: 'अभ्यास', items: [{ kind: 'write', label }] }, chapterAnswer('hi', 0).extras.mcqs));
-    assert.equal(calls.length, 1, `${label} is code`);
-  }
-});
-
-test('AC2 (round 1 Low 2): sentences joined by a full stop with no space are English, not property reads; a known global is still code', async () => {
-  for (const label of ['Hello.World', 'Done.Next.Finish', 'I.e.Explain.Why', 'Step one.Step two']) {
-    const calls = await chapterCalls(withExtras({ items: [{ kind: 'write', label }] }, chapterAnswer('hi', 0).extras.mcqs));
-    assert.equal(calls.length, 2, `${label} is counted as English`);
-  }
-  for (const label of ['Math.PI', 'Math.E', 'JSON.Parse', 'Object.Keys', 'console.log', 'os.path', 'sys.argv', 'Number.MAX_VALUE']) {
-    const calls = await chapterCalls(withExtras({ title: 'अभ्यास', items: [{ kind: 'write', label }] }, chapterAnswer('hi', 0).extras.mcqs));
-    assert.equal(calls.length, 1, `${label} is code`);
-  }
-});
-
-// ---- risk-006-operator-pseudocode-heads: in a head only the code tokens are dropped; every other word stays counted English
-
 /** English pseudocode heads with an operator, a call or a CamelCase word in them: the review found each dropped whole. */
 const operatorHeads = [
   'if marks >= 33, print pass:',
@@ -1356,118 +1008,277 @@ const operatorHeads = [
   'try total > 0 first:',
 ];
 
-test('risk-006 AC1: a worksheet of English pseudocode heads with operators for a Hindi book is refused', async () => {
-  const worksheet = {
-    title: 'छद्म कोड अभ्यास',
-    instructions: 'हर पंक्ति को पायथन में लिखें।',
-    items: ['if marks >= 33, print pass:', 'if marks < 33, print fail:', 'while count < 10, keep adding numbers:', 'if age >= 18, allow vote:', 'if temperature > 40, show warning:', 'else:'].map((label) => ({ kind: 'write', label })),
-  };
-  const calls = await chapterCalls(withExtras(worksheet, chapterAnswer('hi', 0).extras.mcqs));
-  assert.equal(calls.length, 2);
-  assert.match(calls[1].prompt, /the extras\.worksheet is not in Hindi/);
+test('AC1 (marked code): a Hindi chapter is asked to put every code fragment in single backticks; an English chapter is not', async () => {
+  const hi = await chapterCalls(chapterAnswer('hi', 0));
+  assert.match(hi[0].prompt, /single backticks/);
+  assert.match(hi[0].prompt, /worksheet item/);
+  assert.match(hi[0].prompt, /MCQ option/);
+  const t = setup(() => chapterAnswer('en', 0));
+  await t.writer.writePart(specOf('en', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
+  assert.doesNotMatch(t.calls[0].prompt, /backtick/);
 });
 
-test('risk-006 AC1: Hindi MCQs whose options are English pseudocode heads with operators are refused', async () => {
-  const questions = ['पास होने की शर्त कौन सी है?', 'फ़ेल होने की शर्त कौन सी है?', 'लूप कब तक चलता है?', 'वोट की शर्त कौन सी है?', 'गलत पासवर्ड पर क्या होता है?'];
-  const options = [
-    ['if marks >= 33, print pass:', 'if marks < 33, print pass:'],
-    ['if marks < 33, print fail:', 'if marks >= 33, print fail:'],
-    ['while count < 10, keep adding numbers:', 'while count > 10, keep adding numbers:'],
-    ['if age >= 18, allow vote:', 'if age < 18, allow vote:'],
-    ['if password != saved password, show error:', 'if temperature > 40, show warning:'],
+test('AC5 (marked code): every line of code from the reviews, in backticks as the prompt asks, is accepted alone in a worksheet', async () => {
+  for (const line of [...pythonLines, ...jsLines]) {
+    const calls = await worksheetCalls([code(line)], 'अभ्यास');
+    assert.equal(calls.length, 1, `${code(line)}: ${reask(calls)}`);
+  }
+});
+
+test('AC5 (marked code): the reviews\' Hindi worksheets, their code in backticks, are accepted in 1 call', async () => {
+  const items = (labels: string[]) => labels.map((label) => ({ kind: 'write', label: code(label) }));
+  const worksheets = [
+    {
+      title: 'पायथन अभ्यास',
+      instructions: 'हर कोड का आउटपुट लिखें।',
+      items: [
+        ...items(['print("नमस्ते" * 2)', 'for i in range(3): print(i)', 'x = 5; print(x + 2)', 'print(len("पायथन"))']),
+        { kind: 'table', columns: ['कोड', 'आउटपुट'], rows: [[code('print(10 // 3)'), ''], [code('print(type(3.5))'), '']] },
+      ],
+    },
+    {
+      title: 'जावास्क्रिप्ट अभ्यास',
+      instructions: 'हर पंक्ति का आउटपुट लिखें।',
+      items: [
+        ...items(['console.log("नमस्ते".length)', 'let x = 5; console.log(x * 2);', 'const nums = [1, 2, 3]; nums.push(4);', 'for (let i = 0; i < 3; i++) { console.log(i); }']),
+        { kind: 'choose', label: `${code('typeof 42')} का मान क्या है?`, options: ['"number"', '"string"', '"object"', 'undefined'].map(code) },
+      ],
+    },
+    {
+      title: 'पायथन अभ्यास',
+      instructions: 'हर कोड का आउटपुट लिखें।',
+      items: items(['x = 7', 'if x > 5:', '    print("बड़ा")', 'else:', '    print("छोटा")', 'n = 0', 'while n < 3:', '    n += 1', 'print(n)', 'for i in range(5):', '    if i % 2 == 0:', '        continue', '    print(i)', 'try:', '    x = int("abc")', 'except ValueError:', '    print("गलत संख्या")']),
+    },
+    { title: 'लूप का अभ्यास', instructions: 'हर पंक्ति का आउटपुट लिखें।', items: items(['for index, value in enumerate(items):', 'for word in text.split():', 'for key, value in data.items():', 'for i, ch in enumerate(word):', 'for student in students[:3]:', 'while count < len(nums):']) },
+    { title: 'खोज', instructions: 'हर पंक्ति समझाइए।', items: items(['if arr[mid] == target:', 'while low <= high:', 'if len(name) > limit:', 'if total > max(values):', 'elif score >= 75:', 'else:']) },
+    { title: 'त्रुटियाँ', instructions: 'हर पंक्ति समझाइए।', items: items(['except (ValueError, TypeError):', 'except (KeyError, IndexError) as e:', 'except (ValueError, ZeroDivisionError):', 'except Exception as e:', 'except:', 'finally:']) },
+    { title: 'फ़ाइल और त्रुटि', instructions: 'हर पंक्ति समझाइए।', items: items(['with open("data.txt") as file:', 'for line in open("data.txt"):', 'except (TypeError, ValueError) as err:', 'for idx, (name, score) in enumerate(results):', 'for (key, value) in data.items():', 'if (score > 90) or (bonus):']) },
+    { title: 'लूप', instructions: 'आउटपुट लिखिए।', items: items(['for prime in [2, 3, 5, 7]:', 'for num in (1, 2, 3):', 'for value in {1, 2, 3}:', 'for fruit in ["सेब", "आम", "केला"]:', 'for name in ("राम", "श्याम"):', 'if choice in ("y", "n"):']) },
+    { title: 'जावास्क्रिप्ट लूप', instructions: 'हर पंक्ति समझाइए।', items: items(['for (let i = 0; i < n; i++) {', 'for (let i = 0; i < arr.length; i++) {', 'if (a && b) {', '} else if (marks >= 60) {', 'while (count < 10) {', 'for (const item of items) {']) },
+    {
+      title: 'Practice',
+      items: [
+        { kind: 'write', label: `इस कोड का आउटपुट लिखें: ${code('print(x + 1)')}` },
+        { kind: 'write', label: `इस कोड का आउटपुट लिखें: ${code('total = sum(numbers); print(total)')}` },
+        { kind: 'write', label: `इस कोड का आउटपुट लिखें: ${code('name = input("नाम?"); print(name.upper())')}` },
+      ],
+    },
   ];
-  const mcqs = questions.map((question, i) => ({ question, options: options[i], answer: 0 }));
-  const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
-  assert.equal(calls.length, 2);
-  assert.match(calls[1].prompt, /the extras\.mcqs is not in Hindi/);
-});
-
-test('risk-006 AC1: each English head with an operator, a call or a CamelCase word keeps its English counted: alone in a worksheet, it is refused', async () => {
-  for (const label of operatorHeads) {
-    const calls = await chapterCalls(withExtras({ items: [{ kind: 'write', label }] }, chapterAnswer('hi', 0).extras.mcqs));
-    assert.equal(calls.length, 2, `${label} is counted as English`);
+  for (const worksheet of worksheets) {
+    const calls = await chapterCalls(withExtras(worksheet, chapterAnswer('hi', 0).extras.mcqs));
+    assert.equal(calls.length, 1, `${worksheet.title}: ${reask(calls)}`);
   }
 });
 
-test('risk-006 AC2: only the code tokens of a head are dropped: the English beside them outweighs a short Hindi title', async () => {
-  for (const label of ['if marks >= 33, print pass:', 'if possible, use print():', 'with YouTube videos:', 'if PowerPoint is open:', 'for class-10 students:']) {
-    const calls = await chapterCalls(withExtras({ title: 'अभ्यास', items: [{ kind: 'write', label }] }, chapterAnswer('hi', 0).extras.mcqs));
-    assert.equal(calls.length, 2, `${label} keeps more than 4 English letters`);
+test('AC5 (marked code): the reviews\' Hindi MCQs, their code in backticks, are accepted in 1 call', async () => {
+  const marked = (mcqs: { question: string; options: string[] }[]) => mcqs.map((mcq) => ({ question: mcq.question, options: mcq.options.map(code), answer: 0 }));
+  const sets = [
+    marked([
+      { question: 'तीन संख्याओं की सूची कैसे बनाते हैं?', options: ['my_list = [1, 2, 3]', 'my_list = (1, 2, 3)', 'my_list = {1, 2, 3}', 'my_list = "1, 2, 3"'] },
+      { question: 'सूची की लंबाई कौन सा फ़ंक्शन बताता है?', options: ['len()', 'size()', 'count()', 'length()'] },
+      { question: `${code('type(3.5)')} का आउटपुट क्या है?`, options: ["<class 'float'>", "<class 'int'>", "<class 'str'>", "<class 'list'>"] },
+      { question: `${code('bool(0)')} का मान क्या है?`, options: ['True', 'False', 'None', '0'] },
+      { question: `यह लूप कितनी बार चलेगा: ${code('for item in items: print(item)')}, जब सूची में तीन चीज़ें हों?`, options: ['1', '2', '3', '4'] },
+    ]),
+    marked([
+      { question: 'ऐसा चर कैसे बनाते हैं जो बदले नहीं?', options: ['const x = 5;', 'let x = 5;', 'var x = 5;', 'x := 5'] },
+      { question: `${code('typeof null')} का आउटपुट क्या है?`, options: ['"object"', '"null"', '"undefined"', '"number"'] },
+      { question: 'सख़्त बराबरी कौन सा ऑपरेटर जाँचता है?', options: ['x === 5', 'x == 5', 'x = 5', 'x => 5'] },
+      { question: 'सूची के अंत में मान कैसे जोड़ते हैं?', options: ['nums.push(4)', 'nums.pop()', 'nums.shift()', 'nums.add(4)'] },
+      { question: `${code('Boolean("")')} का मान क्या है?`, options: ['true', 'false', 'null', 'undefined'] },
+    ]),
+    marked([
+      { question: 'पायथन में फ़ंक्शन किस कीवर्ड से बनता है?', options: ['def', 'func', 'function', 'define'] },
+      { question: '3.5 का डेटा टाइप क्या है?', options: ['int', 'float', 'str', 'bool'] },
+      { question: 'कौन सा डेटा टाइप बदला नहीं जा सकता?', options: ['list', 'tuple', 'dict', 'set'] },
+      { question: 'जावास्क्रिप्ट में स्थिर चर किस कीवर्ड से बनता है?', options: ['const', 'let', 'var', 'static'] },
+      { question: 'खाली मान कौन सा है?', options: ['null', 'undefined', 'NaN', 'void'] },
+    ]),
+    marked([
+      { question: 'math मॉड्यूल कैसे लाते हैं?', options: ['import math', 'from math import sqrt', 'return result', 'pass'] },
+      { question: 'शर्त गलत हो तो कौन सा भाग चलता है?', options: ['else:', 'elif:', 'if:', 'try:'] },
+      { question: 'हमेशा चलने वाला लूप कौन सा है?', options: ['while True:', 'while False:', 'if True:', 'for i in range(0):'] },
+      { question: 'गलत संख्या की त्रुटि कैसे पकड़ते हैं?', options: ['except ValueError:', 'except KeyError:', 'except TypeError:', 'finally:'] },
+      { question: 'x पाँच से बड़ा है, यह कैसे जाँचते हैं?', options: ['if x > 5:', 'if x < 5:', 'if x == 5:', 'elif x != 5:'] },
+    ]),
+    shortMcqs([
+      ['arr.length', 'arr.size', 'arr.count', 'arr.len'],
+      ['Math.PI', 'Math.pi', 'Number.PI', 'Math.E'],
+      ['a === b', 'a == b', 'a !== b', 'a != b'],
+      ['ready && valid', 'ready || valid', 'ready ?? valid', 'valid && ready'],
+      ['for item in items:', 'while item in items:', 'if item in items:', 'with item as items:'],
+    ].map((options) => options.map(code))),
+    marked([
+      { question: 'अक्षर और स्थान?', options: ['for i, ch in enumerate(word):', 'for ch in word:'] },
+      { question: 'कुंजी और मान?', options: ['for key, value in data.items():', 'for key in data:'] },
+      { question: 'हर शब्द?', options: ['for word in text.split():', 'for word in text:'] },
+      { question: 'सूची का अंत?', options: ['while head is not None:', 'while head:'] },
+      { question: 'हर पंक्ति?', options: ['for row in range(rows):', 'for row in rows:'] },
+    ]),
+    marked([
+      { question: 'दो त्रुटियाँ एक साथ कैसे पकड़ें?', options: ['except (ValueError, TypeError):', 'except ValueError:'] },
+      { question: 'त्रुटि को नाम कैसे दें?', options: ['except (KeyError, IndexError) as e:', 'except KeyError:'] },
+      { question: 'शून्य से भाग की त्रुटि?', options: ['except (ValueError, ZeroDivisionError):', 'except ZeroDivisionError:'] },
+      { question: 'जोड़ियों पर लूप?', options: ['for idx, (name, score) in enumerate(results):', 'for (key, value) in data.items():'] },
+      { question: 'कौन सी शर्त सही है?', options: ['if (score > 90) or (bonus):', 'if choice in ("y", "n"):'] },
+    ]),
+    marked([
+      { question: 'अभाज्य संख्याओं पर लूप?', options: ['for prime in [2, 3, 5, 7]:', 'for num in (1, 2, 3):'] },
+      { question: 'समुच्चय पर लूप?', options: ['for value in {1, 2, 3}:', 'for value in [1, 2, 3]:'] },
+      { question: 'फलों पर लूप?', options: ['for fruit in ["सेब", "आम", "केला"]:', 'for name in ("राम", "श्याम"):'] },
+      { question: 'खाली सूची?', options: ['if not found:', 'while queue:'] },
+      { question: 'फ़ाइल कैसे खोलें?', options: ['with open("data.txt") as file:', 'for line in open("data.txt"):'] },
+    ]),
+    marked([
+      { question: 'निम्न में से कौन सा लुकअप फ़ंक्शन नहीं है?', options: ['VLOOKUP', 'HLOOKUP', 'XLOOKUP', 'SUMPRODUCT'] },
+      { question: 'किसी रेंज का कुल योग निकालने के लिए कौन सा फ़ंक्शन है?', options: ['SUM', 'SUMIF', 'SUMIFS', 'SUMPRODUCT'] },
+      { question: 'खाली सेल गिनने के लिए कौन सा फ़ंक्शन है?', options: ['COUNT', 'COUNTA', 'COUNTIF', 'COUNTBLANK'] },
+      { question: 'आज की तारीख़ कौन सा फ़ंक्शन देता है?', options: ['TODAY', 'NOW', 'DATE', 'DATEVALUE'] },
+      { question: 'कुल योग का सूत्र कौन सा है?', options: ['=SUM(A1:A10)', '=VLOOKUP(A2,B:C,2,FALSE)', '#N/A', 'CTRL SHIFT ENTER'] },
+    ]),
+  ];
+  for (const mcqs of sets) {
+    const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
+    assert.equal(calls.length, 1, `${mcqs[0].question}: ${reask(calls)}`);
   }
 });
 
-test('risk-006 AC2: a head made only of code tokens is still code, keyword and all: alone in a worksheet, each is accepted', async () => {
-  for (const label of ['if items[0] > 3:', 'if len(items) == 0:', 'while n > 0 and not done_flag:', 'if not x:', 'if x > 5: print(x)', 'if total // 2 > limit_2:']) {
-    const calls = await chapterCalls(withExtras({ title: 'अभ्यास', items: [{ kind: 'write', label }] }, chapterAnswer('hi', 0).extras.mcqs));
-    assert.equal(calls.length, 1, `${label} is code`);
-  }
-});
-
-// ---- risk-006 round 1: Python heads whose operands are calls, indexes or dotted names are code, whatever the length of their names
-
-/** Python heads with calls, indexes or dotted names beside names of two letters or more: the review found each counted as English. */
-const operandHeads = [
-  'for index, value in enumerate(items):',
-  'for word in text.split():',
-  'for key, value in data.items():',
-  'for i, ch in enumerate(word):',
-  'for row in range(rows):',
-  'for name, marks in zip(names, scores):',
-  'for item in cart.items:',
-  'while count < len(nums):',
-  'if arr[mid] == target:',
-  'if total > max(values):',
-  'while head is not None:',
-  'for student in students[:3]:',
-  'while low <= high:',
-  'if len(name) > limit:',
-  'elif score >= 75:',
-  'if ch in "अआइ":',
-  'for k, v in sorted(d.items()):',
-  'while stack and stack[-1] > x:',
-  'if node.left is None:',
-  'for name, age, city in zip(names, ages, cities):',
+const pseudocodeWithOperators = [
+  'if speed > 80 and road is wet:', 'if temperature > 30 and sky is clear:', 'while fuel > 0 and engine is on:', 'if balance >= price and card is valid:',
+  'if marks > 90 or student is topper:', 'while count < 10 and game is running:', 'if score > 50 and player is alive:', 'if age >= 18 and voter is registered:',
+  'if marks >= 33 and attendance is good:',
 ];
 
-test('risk-006 round 1: each Python head with a call, an index or a dotted name is code: alone in a worksheet, it counts for nothing', async () => {
-  for (const label of operandHeads) {
-    const calls = await chapterCalls(withExtras({ items: [{ kind: 'write', label }] }, chapterAnswer('hi', 0).extras.mcqs));
-    assert.equal(calls.length, 1, `${label} is code`);
+/** English the reviews found taken for code, laid out as code or with marks of it: nothing in backticks. */
+const englishLaidOutAsCode = [
+  ...pseudocodeWithOperators,
+  'answer = Write the output of this program in your own words', 'print("Explain what this loop does and why it stops")',
+  'explain(the difference between a list and a tuple)', 'step_one: Read the question carefully before you start writing',
+  'answer = if you are not sure, write it in the box', 'note = this is not in the book and it is for you', 'tip = do it with care or ask for help as you go',
+  'Charts (bar)', 'describe(what this loop does when it runs)', 'open("notes.txt")', 'Hello.World', 'Done.Next.Finish', 'I.e.Explain.Why', 'Step one.Step two',
+  'if you are not sure, write it in the box:', 'for each answer you give, explain why:', 'The arr.length value is the number of items in the list',
+  'Read Math.PI and write down what it means here', 'When a === b is true, the two values are the same', 'Use a && b when both of the checks must pass',
+];
+
+test('AC5 (marked code): English, unmarked, is counted wherever it stands: each text the reviews found taken for code is refused alone in a worksheet', async () => {
+  for (const label of [...englishWithMarks, ...englishHeaders, ...operatorHeads, ...englishLaidOutAsCode]) {
+    const calls = await worksheetCalls([label]);
+    assert.equal(calls.length, 2, `${label} is counted as English`);
+    assert.match(calls[1].prompt, /the extras\.worksheet is not in Hindi/);
   }
 });
 
-test('risk-006 round 1: the review\'s two Hindi worksheets of loops and a binary search are accepted in 1 call', async () => {
-  const loops = {
-    title: 'लूप का अभ्यास',
-    instructions: 'हर पंक्ति का आउटपुट लिखें।',
-    items: ['for index, value in enumerate(items):', 'for word in text.split():', 'for key, value in data.items():', 'for i, ch in enumerate(word):', 'for student in students[:3]:', 'while count < len(nums):'].map((label) => ({ kind: 'write', label })),
-  };
-  const search = {
-    title: 'खोज',
-    instructions: 'हर पंक्ति समझाइए।',
-    items: ['if arr[mid] == target:', 'while low <= high:', 'if len(name) > limit:', 'if total > max(values):', 'elif score >= 75:', 'else:'].map((label) => ({ kind: 'write', label })),
-  };
-  for (const worksheet of [loops, search]) {
-    const calls = await chapterCalls(withExtras(worksheet, chapterAnswer('hi', 0).extras.mcqs));
-    assert.equal(calls.length, 1, `${worksheet.title}: ${calls[1]?.prompt.split('\n').at(-1)}`);
-  }
-});
-
-test('risk-006 round 1: the review\'s Hindi MCQs of Python loop heads are accepted in 1 call', async () => {
-  const mcqs = [
-    { question: 'अक्षर और स्थान?', options: ['for i, ch in enumerate(word):', 'for ch in word:'], answer: 0 },
-    { question: 'कुंजी और मान?', options: ['for key, value in data.items():', 'for key in data:'], answer: 0 },
-    { question: 'हर शब्द?', options: ['for word in text.split():', 'for word in text:'], answer: 0 },
-    { question: 'सूची का अंत?', options: ['while head is not None:', 'while head:'], answer: 0 },
-    { question: 'हर पंक्ति?', options: ['for row in range(rows):', 'for row in rows:'], answer: 0 },
+test('AC5 (marked code): the reviews\' worksheets and MCQs of English pseudocode, unmarked, are refused', async () => {
+  const worksheets = [
+    ['for each number in the list:', 'if the number is not in the set:', 'if the value is not a number:', 'else:', 'while the list is not empty:', 'for each object in this array:'],
+    ['if marks >= 33, print pass:', 'if marks < 33, print fail:', 'while count < 10, keep adding numbers:', 'if age >= 18, allow vote:', 'if temperature > 40, show warning:', 'else:'],
+    pseudocodeWithOperators.slice(0, 6),
   ];
-  const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
-  assert.equal(calls.length, 1, calls[1]?.prompt.split('\n').at(-1));
+  for (const labels of worksheets) {
+    const worksheet = { title: 'छद्म कोड', instructions: 'हर पंक्ति को पायथन में लिखें।', items: labels.map((label) => ({ kind: 'write', label })) };
+    const calls = await chapterCalls(withExtras(worksheet, chapterAnswer('hi', 0).extras.mcqs));
+    assert.equal(calls.length, 2, labels[0]);
+    assert.match(calls[1].prompt, /the extras\.worksheet is not in Hindi/);
+  }
+  const optionSets = [
+    englishWithMarks.slice(0, 10),
+    ['if the list is empty:', 'if the list is full:', 'if the number is not in the list:', 'if the number is in the list:', 'while the string is not a number:', 'while the string is a number:', 'with the new string:', 'with the old string:', 'for each new object:', 'for each old object:'],
+    operatorHeads.slice(0, 10),
+    [...pseudocodeWithOperators, 'if speed < 80 and road is dry:'],
+  ];
+  for (const options of optionSets) {
+    const mcqs = ['कौन सी शर्त सही है?', 'पास होने की शर्त कौन सी है?', 'लूप कब तक चलता है?', 'वोट की शर्त कौन सी है?', 'सही पंक्ति चुनें।'].map((question, i) => ({ question, options: options.slice(i * 2, i * 2 + 2), answer: 0 }));
+    const calls = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
+    assert.equal(calls.length, 2, options[0]);
+    assert.match(calls[1].prompt, /the extras\.mcqs is not in Hindi/);
+  }
 });
 
-test('risk-006 round 1: word operators alone between bare words do not make code: English heads stay counted', async () => {
-  for (const label of ['if PowerPoint is open:', 'if A is true:', 'if the light is on and the door is shut:', 'if rain or snow:', 'while people are in line:', 'if age is 18 or more:', 'if marks is 33 or above:']) {
-    const calls = await chapterCalls(withExtras({ items: [{ kind: 'write', label }] }, chapterAnswer('hi', 0).extras.mcqs));
+test('AC2 (marked code): English in backticks where prose goes counts whole: instructions, a question or a whole worksheet in backticks are refused', async () => {
+  const lines = ['print(x)', 'for i in range(3):', 'if x > 5:'].map((label) => ({ kind: 'write', label: code(label) }));
+  const instructions = { title: 'अभ्यास', instructions: code('Write the output of each line of the program below in the box.'), items: lines };
+  const all = { title: code('Loop Practice'), instructions: code('Write the output of each line.'), items: ['Read the code carefully', 'Write what it prints', 'Check your answer twice'].map((label) => ({ kind: 'write', label: code(label) })) };
+  const itemsOnly = { items: ['Read the code carefully', 'Write what it prints', 'Check your answer twice'].map((label) => ({ kind: 'write', label: code(label) })) };
+  for (const worksheet of [instructions, all, itemsOnly]) {
+    const calls = await chapterCalls(withExtras(worksheet, chapterAnswer('hi', 0).extras.mcqs));
+    assert.equal(calls.length, 2, JSON.stringify(worksheet).slice(0, 80));
+    assert.match(calls[1].prompt, /the extras\.worksheet is not in Hindi/);
+  }
+  const mcqs = chapterAnswer('hi', 0).extras.mcqs.map((mcq: any) => ({ ...mcq, question: code('What does this short program print when it runs?'), options: ['1', '2', '3'].map(code), answer: 0 }));
+  const m = await chapterCalls(withExtras(chapterAnswer('hi', 0).extras.worksheet, mcqs));
+  assert.equal(m.length, 2);
+  assert.match(m[1].prompt, /the extras\.mcqs is not in Hindi/);
+});
+
+test('AC2 (marked code): only what is in backticks is dropped: English around marked code is counted, and Hindi in backticks counts for nothing', async () => {
+  for (const label of [`Write the output of ${code('print(x)')} in the box below`, `Explain what ${code('for i in range(3):')} does and why it stops`]) {
+    const calls = await worksheetCalls([label], 'अभ्यास');
     assert.equal(calls.length, 2, `${label} is counted as English`);
   }
+  const calls = await worksheetCalls([code('name === "राम"'), code('city !== "दिल्ली"')], 'Quiz');
+  assert.equal(calls.length, 2, 'only the English title is left to count');
+});
+
+test('AC2 (marked code): titles, headings and running text keep their rules: English in backticks there is counted, a Hindi paragraph with marked code is kept', async () => {
+  const titled = chapterAnswer('hi', 0);
+  titled.title = code('Working with Files: open()');
+  const t = await chapterCalls(titled);
+  assert.equal(t.length, 2);
+  assert.match(t[1].prompt, /the title is not in Hindi/);
+  const headed = chapterAnswer('hi', 0);
+  headed.sections = headed.sections.slice(0, 2);
+  headed.sections[0].heading = code('Reading Files: read()');
+  headed.sections[1].heading = code('Writing Files: write()');
+  const h = await chapterCalls(headed);
+  assert.equal(h.length, 2);
+  assert.match(h[1].prompt, /the section headings is not in Hindi/);
+  const running = chapterAnswer('hi', 0);
+  running.intro = `इस अध्याय में हम ${code('print()')} और ${code('input()')} से आउटपुट और इनपुट सीखेंगे।`;
+  assert.equal((await chapterCalls(running)).length, 1);
+});
+
+test('AC3 (marked code): unmarked code in a worksheet or MCQs is refused, the re-ask names the backtick rule, and the marked answer is accepted in 2 calls', async () => {
+  const labels = ['for i in range(3): print(i)', 'while count < len(nums):', 'except (ValueError, TypeError):', 'if speed > 80 and road is wet:'];
+  const plain = { title: 'अभ्यास', items: labels.map((label) => ({ kind: 'write', label })) };
+  const marked = { title: 'अभ्यास', items: labels.map((label) => ({ kind: 'write', label: code(label) })) };
+  const hindiMcqs = chapterAnswer('hi', 0).extras.mcqs;
+  const t = setup((request, n) => (n === 0 ? withExtras(plain, hindiMcqs) : withExtras(marked, hindiMcqs)));
+  const written = await t.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
+  assert.equal(t.calls.length, 2);
+  assert.match(reask(t.calls) ?? '', /the extras\.worksheet is not in Hindi/);
+  assert.match(reask(t.calls) ?? '', /single backticks/);
+  assert.deepEqual((written.part as any).extras.worksheet.items.map((item: any) => item.label), labels);
+  const options = shortMcqs([labels, labels, labels, labels, labels].map((o) => o.slice(0, 2)));
+  const m = setup((request, n) => (n === 0 ? withExtras(chapterAnswer('hi', 0).extras.worksheet, options) : withExtras(chapterAnswer('hi', 0).extras.worksheet, options.map((mcq) => ({ ...mcq, options: mcq.options.map(code) })))));
+  await m.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
+  assert.equal(m.calls.length, 2);
+  assert.match(reask(m.calls) ?? '', /the extras\.mcqs is not in Hindi.*single backticks/);
+  const title = setup((request, n) => {
+    const chapter = chapterAnswer('hi', 0);
+    if (n === 0) chapter.title = 'Working with Files';
+    return chapter;
+  });
+  await title.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
+  assert.doesNotMatch(reask(title.calls) ?? '', /backtick/, 'a title is not where code goes: its re-ask is as before');
+});
+
+test('AC4 (marked code): the chapter a Hindi book gets back holds no backticks, and its words are counted without them; an English book is returned as written', async () => {
+  const chapter = withExtras(
+    { title: 'अभ्यास', items: [{ kind: 'write', label: code('print(x)') }, { kind: 'write', label: `आउटपुट लिखें: ${code('for i in range(3): print(i)')}` }] },
+    chapterAnswer('hi', 0).extras.mcqs.map((mcq: any) => ({ ...mcq, options: mcq.options.map(code) })),
+  );
+  chapter.intro = `इस अध्याय में हम ${code('print()')} सीखेंगे।`;
+  const t = setup(() => chapter);
+  const written = await t.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
+  const part = written.part as any;
+  assert.equal(JSON.stringify(part).includes('`'), false);
+  assert.equal(part.intro, 'इस अध्याय में हम print() सीखेंगे।');
+  assert.deepEqual(part.extras.worksheet.items.map((item: any) => item.label), ['print(x)', 'आउटपुट लिखें: for i in range(3): print(i)']);
+  assert.deepEqual(part.extras.mcqs[0].options, chapterAnswer('hi', 0).extras.mcqs[0].options);
+  assert.equal(written.words, wordsIn(part));
+  const english = chapterAnswer('en', 0);
+  english.intro = `In this chapter we learn ${code('print()')}.`;
+  const e = setup(() => english);
+  const kept = await e.writer.writePart(specOf('en', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
+  assert.equal((kept.part as any).intro, english.intro);
 });
