@@ -75,14 +75,13 @@ test('t: fills {params}, and refuses an unknown key or a language with no words'
 });
 
 test('every English key has a Hindi entry, and the reverse', async () => {
-  const en = await import('../src/modules/languages/catalogue/en.ts');
-  const hi = await import('../src/modules/languages/catalogue/hi.ts');
-  assert.deepEqual(Object.keys(hi.default).sort(), Object.keys(en.default).sort());
-  for (const [k, v] of Object.entries(hi.default)) assert.ok((v as string).length > 0, k);
+  const { en, hi } = await import('../src/modules/languages/catalogue/index.ts');
+  assert.deepEqual(Object.keys(hi).sort(), Object.keys(en).sort());
+  for (const [k, v] of Object.entries(hi)) assert.ok((v as string).length > 0, k);
 });
 
 test('the Hindi entries are Hindi: each holding a letter of its own holds a Devanagari one', async () => {
-  const hi = (await import('../src/modules/languages/catalogue/hi.ts')).default as Record<string, string>;
+  const hi = (await import('../src/modules/languages/catalogue/index.ts')).hi as Record<string, string>;
   for (const [k, v] of Object.entries(hi)) {
     if (!/\p{L}/u.test(v.replace(/\{\w+\}/g, ''))) continue;
     assert.match(v, /[\u0900-\u097F]/, `${k} has no Devanagari`);
@@ -90,8 +89,8 @@ test('the Hindi entries are Hindi: each holding a letter of its own holds a Deva
 });
 
 test('p6-f03-04: an entry with no letter of its own is the same in English and Hindi, so the exemption above hides no English', async () => {
-  const en = (await import('../src/modules/languages/catalogue/en.ts')).default as Record<string, string>;
-  const hi = (await import('../src/modules/languages/catalogue/hi.ts')).default as Record<string, string>;
+  const en = (await import('../src/modules/languages/catalogue/index.ts')).en as Record<string, string>;
+  const hi = (await import('../src/modules/languages/catalogue/index.ts')).hi as Record<string, string>;
   const letterless = Object.keys(hi).filter((k) => !/\p{L}/u.test(hi[k].replace(/\{\w+\}/g, '')));
   assert.deepEqual(letterless, ['book.copyright']);
   for (const k of letterless) assert.equal(hi[k], en[k]);
