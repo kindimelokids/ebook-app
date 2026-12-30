@@ -538,7 +538,8 @@ test('AC2: still outside N to N+2 after 6 fit renders, the attempt fails and nev
 });
 
 test('AC2: with no regeneration left to spend, the attempt fails at once, before the 6th render', async () => {
-  const w = await world({ chapters: 1, pages: 24, pagesOf: () => 40 });
+  // a chapter of 4,000 words, each of whose cuts moves a page or two, which a chapter of 800 words or fewer cannot do: the book stays out
+  const w = await world({ chapters: 1, pages: 24, words: firstThen(4000), pagesOf: (_content, n) => (n === 1 ? 40 : 38) });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, false);
   assert.equal(regenerationsOf(w).length, 2);
