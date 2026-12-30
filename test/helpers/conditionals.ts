@@ -83,6 +83,7 @@ export const KNOWN: { file: string; condition: string; reaches: Key[] }[] = [
   // p6-f02-17: "Make my book" once the order went on (local mode), and what it says on the local stand-in text AI.
   { file: 'src/modules/orders/order-form.tsx', condition: "told?.kind === 'on' && makeBook", reaches: ['form.make.title', 'form.make.body', 'form.make.button'] },
   { file: 'src/modules/orders/order-form.tsx', condition: "told?.kind === 'stand-in-ai'", reaches: ['form.make.standIn.title', 'form.make.standIn.body'] },
+  { file: 'src/modules/orders/order-form.tsx', condition: 'i % 2 === 1', reaches: ['form.make.standIn.body'] },
   // p6-f02-17: the order's page, read at the sample orders `seedOrders` makes (being made, made, failed on a check).
   {
     file: 'src/modules/orders/order-screen.tsx',

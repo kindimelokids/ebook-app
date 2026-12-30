@@ -4,18 +4,19 @@ import hi from './catalogue/hi.ts';
 /** The languages the app offers in the core. The other seven come with their launch (feature 12). */
 export type Lang = 'en' | 'hi';
 export type Key = keyof typeof en;
-export type LangInfo = { code: string; name: string; dir: 'ltr' | 'rtl'; offered: boolean };
+/** A language: its ISO 639-1 code, its own name, its direction, whether the core offers it, and its script (ISO 15924). */
+export type LangInfo = { code: string; name: string; dir: 'ltr' | 'rtl'; offered: boolean; script: string };
 
 export const LANGS: readonly LangInfo[] = [
-  { code: 'en', name: 'English', dir: 'ltr', offered: true },
-  { code: 'hi', name: 'हिन्दी', dir: 'ltr', offered: true },
-  { code: 'mr', name: 'मराठी', dir: 'ltr', offered: false },
-  { code: 'bn', name: 'বাংলা', dir: 'ltr', offered: false },
-  { code: 'ta', name: 'தமிழ்', dir: 'ltr', offered: false },
-  { code: 'te', name: 'తెలుగు', dir: 'ltr', offered: false },
-  { code: 'ur', name: 'اردو', dir: 'rtl', offered: false },
-  { code: 'ml', name: 'മലയാളം', dir: 'ltr', offered: false },
-  { code: 'kn', name: 'ಕನ್ನಡ', dir: 'ltr', offered: false },
+  { code: 'en', name: 'English', dir: 'ltr', offered: true, script: 'Latn' },
+  { code: 'hi', name: 'हिन्दी', dir: 'ltr', offered: true, script: 'Deva' },
+  { code: 'mr', name: 'मराठी', dir: 'ltr', offered: false, script: 'Deva' },
+  { code: 'bn', name: 'বাংলা', dir: 'ltr', offered: false, script: 'Beng' },
+  { code: 'ta', name: 'தமிழ்', dir: 'ltr', offered: false, script: 'Taml' },
+  { code: 'te', name: 'తెలుగు', dir: 'ltr', offered: false, script: 'Telu' },
+  { code: 'ur', name: 'اردو', dir: 'rtl', offered: false, script: 'Arab' },
+  { code: 'ml', name: 'മലയാളം', dir: 'ltr', offered: false, script: 'Mlym' },
+  { code: 'kn', name: 'ಕನ್ನಡ', dir: 'ltr', offered: false, script: 'Knda' },
 ];
 
 export const OFFERED: readonly Lang[] = ['en', 'hi'];

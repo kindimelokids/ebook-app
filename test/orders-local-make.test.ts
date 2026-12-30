@@ -447,6 +447,8 @@ const viewOf = (progress: generationModule.JobStatus, o: Json = {}): OrderView =
     state: progress.state === 'running' ? 'accepted' : progress.state === 'succeeded' ? 'delivered' : 'failed', progress, ...o,
   }) as OrderView;
 const screen = (view: OrderView, lang: Lang = 'en') => renderToStaticMarkup(createElement(OrderScreen, { lang, view }));
+/** The order's own part of the page: the app's frame around it (its nav links to /new) is not the order's. */
+const sectionOf = (html: string) => /<section[^>]*data-order[\s\S]*<\/section>/.exec(html)?.[0] ?? '';
 const textOf = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
 
 test('AC3: a running order shows each stage marked, with the counts status gives ("3 of 8", "2 of 5"), and no control', () => {
@@ -458,7 +460,7 @@ test('AC3: a running order shows each stage marked, with the counts status gives
     assert.ok(text.includes(t('order.count', lang, { done: 3, total: 8 })), `${lang}: ${text}`);
     assert.ok(text.includes(t('order.count', lang, { done: 2, total: 5 })), `${lang}: ${text}`);
     for (const stage of ['contents', 'chapters', 'images', 'checking', 'files', 'ready'] as const) assert.ok(text.includes(t(`order.stage.${stage}`, lang)), `${lang}: ${stage}`);
-    assert.doesNotMatch(html, /<button|<form/, 'a control on the page of an order being made');
+    assert.doesNotMatch(sectionOf(html), /<button|<form|href=/, 'a control on the page of an order being made');
     assert.doesNotMatch(html, /data-notice="book-(ready|failed)"/);
   }
 });
@@ -490,7 +492,8 @@ test('AC3: an ended order says the book could not be made, the stage, the check 
     assert.ok(text.includes(t('order.failed.check', lang, { check: t('order.check.judge', lang) })), text);
     assert.ok(text.includes(t('order.failed.part', lang, { part: t('order.part.chapter', lang, { n: 3 }) })), text);
     assert.doesNotMatch(text, /too hard/, 'the model\'s own words are not shown');
-    assert.doesNotMatch(html, /<button|<form|href="\/new/, 'a retry is offered');
+    assert.ok(sectionOf(html), 'no order section');
+    assert.doesNotMatch(sectionOf(html), /<button|<form|href=/, 'a retry is offered');
   }
 });
 
@@ -549,9 +552,10 @@ test('AC1, AC5: the web\'s composition with AI_LIVE=on takes the order to a kept
   let web: Awaited<ReturnType<typeof composeFor>> | null = null;
   try {
     web = await composeFor(env, { fetch: ai.fetch });
-    const drafted = (await web.orders.draft(form({ pages: '24' }), { userId: USER })) as Json;
+    // Every extra, as the fake writer's sample chapter holds them all
+    const drafted = (await web.orders.draft(form({ pages: '24', extras: ['mcq', 'qna', 'checklist', 'tips', 'worksheets'] }), { userId: USER })) as Json;
     assert.ok(!('refused' in drafted), JSON.stringify(drafted));
-    assert.ok(ai.prompts.some((p) => p.includes('<topic>')), 'the topic was not checked by the live (fake) AI');
+    assert.ok(ai.prompts.some((p) => p.startsWith('You check the topic of a book')), 'the topic was not checked by the live (fake) AI');
     assert.deepEqual(await web.orders.makeLocally(drafted.orderId, { userId: USER }), { orderId: drafted.orderId });
     const until = Date.now() + 180_000;
     let view = (await web.orders.order(drafted.orderId)) as OrderView;
@@ -575,7 +579,7 @@ test('AC1, AC5: the web\'s composition with AI_LIVE=on takes the order to a kept
   }
 });
 
-/** A text-AI provider on fakes: the topic check clears every topic; the writer and the judge answer a 2-chapter course book. */
+/** A text-AI provider on fakes (test/worker-entry.test.ts's, with the topic check): it clears every topic; the writer and the judge answer a 2-chapter course book. */
 function fakeProvider() {
   const prompts: string[] = [];
   const fetch = (async (_url: unknown, init: { body: string }) => {
@@ -583,7 +587,7 @@ function fakeProvider() {
     prompts.push(prompt);
     const { outlineAnswer, chapterAnswer, backCoverAnswer } = courseBook;
     const chapter = /Write chapter (\d+)/.exec(prompt);
-    const answer = prompt.includes('<topic>')
+    const answer = prompt.startsWith('You check the topic of a book')
       ? { category: 'none', kind: 'none' }
       : prompt.includes('You judge one chapter')
         ? { simplicity: 5, accuracy: 5, repetition: 5, topicFit: 5, kinds: [], reason: 'fake: no problem found' }
