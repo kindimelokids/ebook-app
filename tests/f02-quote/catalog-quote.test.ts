@@ -170,13 +170,18 @@ test('a quote is stored with its user: it reads back with the userId it was give
 test('a stored quote holds the user, tier, page range, price and time', async () => {
   const clock = fakeClock();
   const c = await newCatalog(clock);
-  const q = await c.quoteById((await c.quote('u1', spec({ tier: 'premium', pages: 300 }), 'USD')).quoteId);
+  const given = await c.quote('u1', spec({ tier: 'premium', pages: 300 }), 'USD');
+  const q = await c.quoteById(given.quoteId);
   assert.equal(q.tierId, 'premium');
   assert.ok(q.pageRange, 'quote has no page range');
   assert.deepEqual(q.price, { minor: 214, currency: 'USD' });
   // The map gives `at` no type: a number of milliseconds (the clock's `now()`) or a Date of the same instant both hold the time.
-  assert.ok(typeof q.at === 'number' || q.at instanceof Date, `quote.at must be a number of milliseconds or a Date, got ${typeof q.at}`);
-  assert.equal(q.at instanceof Date ? q.at.getTime() : q.at, clock.now());
+  const instant = (label: string, at: unknown): number => {
+    assert.ok(typeof at === 'number' || at instanceof Date, `${label}.at must be a number of milliseconds or a Date, got ${typeof at}`);
+    return at instanceof Date ? at.getTime() : at;
+  };
+  assert.equal(instant('stored quote', q.at), clock.now());
+  assert.equal(instant('returned quote', given.at), instant('stored quote', q.at), 'quote() returned another instant than the one it stored');
 });
 
 // ---- Standard is not for sale ----
