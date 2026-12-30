@@ -56,10 +56,12 @@ type Read = { readings: Reading[]; steps: string[]; reached: string[]; stuck: st
 /** A page for a route, in a language, as a visitor or as the signed-in local user, at a width, once it has settled. */
 async function readPage(route: string, lang: string, visitor: boolean, width: number): Promise<Read> {
   const url = app.url;
+  // Every page of one Chrome shares its cookies: a signed-in read sets the cookie to '0', or a visitor read before it would make it a
+  // visitor too (p6-f02-17: the order's page, the first route after /new that a visitor cannot see).
   const page = await chrome.page({
     width,
     acceptLanguage: lang,
-    cookies: visitor ? [{ name: 'local_visitor', value: '1', url }] : [],
+    cookies: [{ name: 'local_visitor', value: visitor ? '1' : '0', url }],
   });
   await page.open(url + route);
   await page.waitFor(`document.readyState === 'complete'`);
@@ -171,9 +173,21 @@ test('AC15: every conditional that draws words is reached, and its words were se
   const all = (await everything()).filter((r) => r.lang === 'hi');
   const text = all.flatMap((r) => r.readings.flatMap((x) => x.seen.map((s) => s.text))).join('\n');
   const entries = KNOWN.flatMap((k) => k.reaches.map((key) => ({ where: `${k.file}: ${k.condition}`, key })));
-  /** A key's Hindi words, a `{name}` in them standing for whatever was filled in (a tier's name, a number). */
-  const wordsOf = (key: Key) => new RegExp(t(key, 'hi').split(/\{\w+\}/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\s\\S]*?'));
-  const unseen = entries.filter((e) => !wordsOf(e.key).test(text)).map((e) => `${e.where} shows "${e.key}", never seen`);
+  /**
+   * Whether a key's Hindi words were seen, a `{name}` in them standing for whatever was filled in (a tier's name, a number, a name typed
+   * as is): each fixed part, in order, anything between. Searched part by part, in one pass: a pattern of lazy wildcards over the whole
+   * drive's text backtracks for hours on a key never seen that starts with a `{name}` (p6-f02-17's "{total} of {done}" order).
+   */
+  const wasSeen = (key: Key) => {
+    let at = 0;
+    for (const part of t(key, 'hi').split(/\{\w+\}/).filter(Boolean)) {
+      const found = text.indexOf(part, at);
+      if (found < 0) return false;
+      at = found + part.length;
+    }
+    return true;
+  };
+  const unseen = entries.filter((e) => !wasSeen(e.key)).map((e) => `${e.where} shows "${e.key}", never seen`);
   assert.deepEqual([...new Set(unseen)], [], 'a conditional the drive does not reach: drive it, or fix test/helpers/explore.ts');
 });
 
@@ -239,8 +253,8 @@ test('the check collects every way text reaches a visitor, and finds each', { ti
     <input aria-describedby="e1"><span id="e1" hidden>Rf</span>
     <input aria-labelledby="e2"><span id="e2" hidden>Lb</span>
     <details><summary>देवनागरी</summary>Dx</details><noscript>Ns</noscript>
-    <code translate="no">AI_LIVE=on</code><code translate="no">.env.local</code><span translate="no">Two words</span>
-    <code translate="no">Plain</code><code translate="no">Inside<b>Bold</b></code><code>Un_marked</code></body></html>`;
+    <p><code translate="no">AI_LIVE=on</code> <code translate="no">.env.local</code> <span translate="no">Two words</span></p>
+    <p><code translate="no">Plain</code> <code translate="no">Inside <b>Bold</b></code> <code>Un_marked</code></p></body></html>`;
   await page.open(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
   const words = latinWords(await seen(page)).map((w) => w.split(': ')[1]);
   for (const w of ['Tt', 'Dd', 'Aa', 'Bb', 'Ll', 'Ti', 'Al', 'Ph', 'Vv', 'Oo', 'Xx', 'Ss', 'Body', 'Hh', 'Rf', 'Lb', 'Dx', 'Ns']) {
