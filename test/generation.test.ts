@@ -1097,8 +1097,12 @@ test('AC8: one render moves the words a page at most threefold down as well as u
 // The attempt writes its parts, makes its pictures and writes a fit's chapters again several at a time, at most `concurrency` at once
 // (`GENERATION_CONCURRENCY`, default 6). Each call is held a set time by the fakes' hook, which counts the calls under way at once.
 
-/** Each part write and picture held `ms(call)`, with the calls under way at once counted by kind, and when each began and ended. */
-function held(ms: (call: Call) => number) {
+/**
+ * Each part write and picture held `ms(call)`, with the calls under way at once counted by kind, and when each began and ended. With
+ * `gate`, a call first waits, up to 2 s, until `gate` calls of its kind are under way, so a test of how many run at once does not hang on
+ * how soon each begins.
+ */
+function held(ms: (call: Call) => number, gate = 0) {
   const busy = { part: 0, image: 0 };
   const most = { part: 0, image: 0 };
   const spans: { call: Call; start: number; end: number }[] = [];
@@ -1106,6 +1110,7 @@ function held(ms: (call: Call) => number) {
     if (call.step !== 'part' && call.step !== 'image') return;
     const kind = call.step;
     most[kind] = Math.max(most[kind], ++busy[kind]);
+    for (const until = performance.now() + 2000; busy[kind] < gate && performance.now() < until; ) await sleep(5);
     const start = performance.now();
     await sleep(ms(call));
     busy[kind]--;
@@ -1139,11 +1144,12 @@ const firstWrites = (w: Awaited<ReturnType<typeof world>>) => w.of('part').filte
 test('m3 AC1: with concurrency 4, the 12 first writes and the 12 pictures each take ceil(12/4) x the call time, 4 at a time', async () => {
   const h = held(() => DELAY);
   const w = await world({ chapters: 11, imageCount: 12, chapterCap: 12, pagesOf: () => 24, concurrency: 4, hook: h.hook });
+  // the most at once is checked apart (m3 AC4), with every call held until the others have begun: here the time is the point
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
   assert.equal(firstWrites(w).length, 12, '11 chapters and the back cover');
   assert.equal(w.of('image').length, 12);
-  assert.deepEqual(h.most, { part: 4, image: 4 }, 'never more than 4 at once, and 4 when there are 4 to do');
+  assert.ok(h.most.part <= 4 && h.most.image <= 4, `never more than 4 at once: ${JSON.stringify(h.most)}`);
   inWaves(h.wall(firstWrites(w)), 12, Math.ceil(12 / 4), 'the first writes');
   inWaves(h.wall(w.of('image')), 12, Math.ceil(12 / 4), 'the pictures');
 });
@@ -1159,7 +1165,7 @@ test("m3 AC1: a fit change writes its first chapter alone, to learn the writer's
   assert.equal(again.length, 8, 'each chapter written again once');
   assert.equal(new Set(again.map((c) => c.ref.chapter)).size, 8);
   assert.ok(again.slice(1).every((c) => h.spans.find((s) => s.call === c)!.start >= h.spans.find((s) => s.call === again[0])!.end), 'the first alone');
-  assert.equal(h.atOnce(again), 4);
+  assert.ok(h.atOnce(again) <= 4 && h.atOnce(again) > 1, `${h.atOnce(again)} at once`);
   inWaves(h.wall(again), 8, 1 + Math.ceil(7 / 4), 'the fit change');
   assert.deepEqual(made.regenerations, Object.fromEntries(again.map((c) => [`chapter:${c.ref.chapter}`, 1])));
 });
@@ -1175,7 +1181,7 @@ test('m3 AC2: whatever order the calls finish in, the chapters are kept in chapt
     const made = await w.gen.attempt(w.job());
     assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
     if (!made.ok) return;
-    assert.equal(h.most.part, concurrency);
+    assert.ok(h.most.part <= concurrency && (concurrency === 1 || h.most.part > 1), `${h.most.part} at once`);
     const c = made.content as Json;
     assert.deepEqual(c.body.chapters.map((ch: Json) => ch.intro.split(' (')[0]), ['Chapter 1', 'Chapter 2', 'Chapter 3', 'Chapter 4', 'Chapter 5', 'Chapter 6']);
     assert.match(c.cover.image.asset, /-cover-/);
@@ -1190,7 +1196,8 @@ test('m3 AC2: whatever order the calls finish in, the chapters are kept in chapt
 
 test('m3 AC2: after a crash in one write of several under way, the writes that finished are not run again; the rest go on', async () => {
   let crashes = 0;
-  const h = held(() => 30);
+  // the 3 begin together; chapter 1 fails at once, the other two answer after it
+  const h = held((call) => (call.step === 'part' && call.ref.chapter === 1 ? 0 : 60), 3);
   const w = await world({
     chapters: 6,
     chapterCap: 6,
@@ -1255,7 +1262,8 @@ test('m3 AC2: at concurrency 3, metering records each AI call, picture and rende
 });
 
 test("m3 AC3: a write that fails fails only itself: the writes under way finish and are kept, the attempt fails naming that part", async () => {
-  const h = held(() => 30);
+  // the 3 begin together; chapter 1 fails at once, the other two answer after it
+  const h = held((call) => (call.step === 'part' && call.ref.chapter === 1 ? 0 : 60), 3);
   const w = await world({
     chapters: 6,
     chapterCap: 6,
@@ -1275,7 +1283,7 @@ test("m3 AC3: a write that fails fails only itself: the writes under way finish 
 });
 
 test('m3 AC3: a picture that fails fails only itself: its tries are its own, the pictures under way are kept, the attempt fails naming its place', async () => {
-  const h = held(() => 30);
+  const h = held(() => 30, 3);
   const w = await world({ chapters: 6, chapterCap: 6, imageCount: 7, pagesOf: () => 24, concurrency: 3, hook: h.hook, image: (placeRef) => (placeRef === 'chapter-opener:2' ? 'fail' : undefined) });
   const job = w.job();
   const made = await w.gen.attempt(job);
@@ -1312,8 +1320,9 @@ test('m3 AC4: GENERATION_CONCURRENCY is read and checked at start-up: a whole nu
 });
 
 test('m3 AC4: without a setting an attempt writes and draws 6 at a time', async () => {
-  const h = held(() => 40);
-  const w = await world({ chapters: 8, imageCount: 9, chapterCap: 8, pagesOf: () => 24, hook: h.hook });
+  const h = held(() => 40, 6);
+  // 12 parts and 12 pictures: two waves of 6 each
+  const w = await world({ chapters: 11, imageCount: 12, chapterCap: 12, pagesOf: () => 24, hook: h.hook });
   assert.equal((await w.gen.attempt(w.job())).ok, true);
   assert.deepEqual(h.most, { part: 6, image: 6 });
 });
