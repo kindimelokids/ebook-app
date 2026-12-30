@@ -272,3 +272,23 @@ test('billing finds its migrations folder in a form the bundler resolves', () =>
   assert.doesNotMatch(text, /new URL\(\s*['"][^'"]*migrations['"]/, 'a migrations folder named by new URL(...) cannot be bundled');
   assert.match(text, /join\(dirname\(fileURLToPath\(import\.meta\.url\)\)/);
 });
+
+// Finding 6 (AC2): an event that arrives while no pool is open is answered 500, as before the transaction marker, not thrown.
+test('outside a transaction, an event that arrives while the database is not connected is answered 500, so the provider sends it again', async () => {
+  const r = await rig();
+  const { paymentId, order } = await openPayment(r);
+  const event = r.fake.webhook(order.providerOrderId, 'completed', { eventId: 'closed-1', amount: 1 });
+  const quiet = console.error;
+  console.error = () => {};
+  await db.close();
+  let res: Response;
+  try {
+    res = await r.billing.handleProviderEvent(event);
+  } finally {
+    console.error = quiet;
+    db.connect(pg.url);
+  }
+  assert.equal(res.status, 500);
+  assert.equal(await stateOf(r, paymentId), 'created');
+  assert.deepEqual(await db.query(`select 1 from billing_event_ids where event_id = 'closed-1'`), []);
+});
