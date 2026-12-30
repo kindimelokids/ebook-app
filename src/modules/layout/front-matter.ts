@@ -44,21 +44,43 @@ export type Theme<P extends PlaceRef = never, S extends StyleName = never> = {
 
 /**
  * What a type's template makes its body with: text in the book's language and direction, the template's fixed words, pictures in
- * their frames. `composeBook` gives a body the kit of its theme's places `P` and styles `S`.
+ * their frames. `composeBook` gives a body the kit of its theme's places `P` and styles `S`. The members are function-typed
+ * properties, not methods, so tsc checks their parameters strictly: a body typed for more places or styles than its theme has is
+ * not one `composeBook` takes for that theme.
  */
 export type Kit<P extends PlaceRef = PlaceRef, S extends StyleName = StyleName> = {
-  run(text: string, style: S): Run;
+  run: (text: string, style: S) => Run;
   /** A fixed word of the template in the book's language; never another language's (feature-05 AC5). */
-  fixed(key: Key, style: S, params?: Record<string, string | number>): Run;
+  fixed: (key: Key, style: S, params?: Record<string, string | number>) => Run;
   /** A picture in the theme's frame for its place; an empty frame of that size while its bytes are not given. */
-  image(placeRef: P, asset: string): ImageElement;
+  image: (placeRef: P, asset: string) => ImageElement;
 };
+
+/** The kit `composeBook` gives the body of a book in the theme `T`: the front pages' places and styles and the theme's own, no others. */
+export type KitOf<T> = T extends Theme<infer P, infer S> ? Kit<FrontPlace | P, FrontStyle | S> : never;
 
 /** A type's body: its parts in book order, between the contents and the back cover, and the entries its contents list. */
 export type Body = { parts: Part[]; entries: ContentsEntry[] };
 
 /** The order the disclaimer page sets its wordings in, whatever order the content holds them in (feature-04 AC26). */
 const DISCLAIMER_ORDER: readonly DisclaimerWording['kind'][] = ['medical', 'legal', 'financial'];
+
+/**
+ * The styles `render` reads for a part without a run of the part naming them, so its type's theme must carry them: the page
+ * number on every page of a part with a folio, and on a chapter its opener's list and the contents' extras line
+ * (`contentsSection`) and its extras' callouts (`calloutLabel`, `calloutText`). `runningHead`, read on every page, is a front style.
+ */
+const FOLIO_STYLES: readonly StyleName[] = ['folio'];
+const KIND_STYLES: Partial<Record<Part['kind'], readonly StyleName[]>> = { chapter: ['contentsSection', 'calloutLabel', 'calloutText'] };
+
+/** Throws, naming the style, when a part needs a style `render` reads that the theme does not carry. */
+function checkStyles(parts: readonly Part[], styles: Partial<Record<StyleName, TextStyle>>): void {
+  for (const part of parts) {
+    for (const name of [...(part.folio ? FOLIO_STYLES : []), ...(KIND_STYLES[part.kind] ?? [])]) {
+      if (styles[name] === undefined) throw new Error(`the theme has no style "${name}", which render reads on a ${part.kind} part`);
+    }
+  }
+}
 
 /** A length in millimetres as pixels at 300 ppi, rounded: the size a picture is made at (tokens.md §Image frames). */
 export const px = (mm: number): number => Math.round((mm * 300) / 25.4);
@@ -86,7 +108,9 @@ export function composeBook<P extends PlaceRef = never, S extends StyleName = ne
     return run(t(key, lang, params), style);
   };
   const image = (placeRef: FrontPlace | P, asset: string): ImageElement => {
-    const { widthMm, heightMm } = theme.frames[placeRef];
+    const frame: Frame | undefined = theme.frames[placeRef];
+    if (frame === undefined) throw new Error(`the theme has no frame for the place "${placeRef}"`);
+    const { widthMm, heightMm } = frame;
     return { placeRef, asset, widthMm, heightMm, widthPx: px(widthMm), heightPx: px(heightMm), bytes: pictures.get(asset) ?? null };
   };
 
@@ -111,13 +135,17 @@ export function composeBook<P extends PlaceRef = never, S extends StyleName = ne
           },
         ];
 
+  const styles = theme.stylesFor(script);
+  checkStyles(parts, styles);
+
   return {
     format,
     language: { code, dir },
     page: structuredClone(theme.page),
     colours: structuredClone(theme.colours),
-    // `styles` holds the type's own styles, not every type's: they are all its runs name, and all `render` looks up for it.
-    styles: theme.stylesFor(script) as RenderInput['styles'],
+    // `styles` holds the type's own styles, not every type's: all its runs name (its kit's types) and all `render` reads for
+    // its parts (`checkStyles`).
+    styles: styles as RenderInput['styles'],
     fonts: theme.fontsFor(script),
     spacingMm: { ...theme.spacingMm, steps: [...theme.spacingMm.steps] },
     parts: [

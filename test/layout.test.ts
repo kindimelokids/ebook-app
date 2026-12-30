@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isAbsolute } from 'node:path';
 import * as layout from '../src/modules/layout/index.ts';
-import { imagePlaces, type Colour, type Format, type ImageElement, type RenderInput, type Run, type TextStyle } from '../src/modules/layout/index.ts';
+import { imagePlaces, type Colour, type Format, type ImageElement, type Part, type RenderInput, type Run, type StyleName, type TextStyle } from '../src/modules/layout/index.ts';
 import type { BookContent } from '../src/modules/book-model/index.ts';
 import { t } from '../src/modules/languages/index.ts';
-import { composeBook, FRONT_STYLES, type Theme } from '../src/modules/layout/front-matter.ts';
+import { composeBook, FRONT_STYLES, type Kit, type KitOf, type Theme } from '../src/modules/layout/front-matter.ts';
 import { course } from '../src/modules/layout/themes/course.ts';
 import { sampleContent } from './helpers/course-book.ts';
 
@@ -827,4 +827,65 @@ test('m1-theme-contract AC2: a type\'s own place and style live in its own theme
   // The course theme keeps Course's own frames and styles.
   assert.deepEqual(Object.keys(course.frames), ['cover', 'chapter-opener', 'section-figure']);
   assert.deepEqual(Object.keys(course.stylesFor('Latn')).sort(), Object.keys(THEME_CSS).sort());
+});
+
+// p6-f05-02-shared-front-pages.m2-render-styles-checked: a theme that lacks a style `render` reads without a run naming it, or a
+// body that asks for a place its theme lacks, fails here or in tsc, before any Typst. Written first.
+
+/** A theme's styles for a script, without the named ones. */
+const stylesWithout = (styles: Record<string, TextStyle>, names: readonly string[]) =>
+  Object.fromEntries(Object.entries(styles).filter(([name]) => !names.includes(name)));
+
+test('m2-render-styles-checked AC1: a page-numbered part in a theme with no `folio` style fails at compose, naming the style', () => {
+  const front = frontOnlyTheme();
+  const title = (kit: Kit<'cover', (typeof FRONT_STYLES)[number] | 'answerKeyTitle'>) => kit.fixed('book.answerKey', 'answerKeyTitle');
+  const answerKey = (kit: Parameters<typeof title>[0]): Part => {
+    const t = title(kit);
+    return { kind: 'answer-key', folio: true, id: 'answer-key', title: t, runningHead: { odd: t, even: t }, chapters: [] };
+  };
+  const without: Theme<never, 'answerKeyTitle'> = { ...front, stylesFor: (script) => ({ ...front.stylesFor(script), answerKeyTitle: fixtureStyle(20, INK) }) };
+  const body = (kit: Parameters<typeof title>[0]) => ({ parts: [answerKey(kit)], entries: [] });
+  assert.throws(() => composeBook(sampleContent('en') as BookContent, 'screen', without, new Map(), body), /"folio"/);
+  // With `folio` in its theme, the same body composes, and the style is in the book.
+  const withFolio: Theme<never, 'answerKeyTitle' | 'folio'> = { ...without, stylesFor: (script) => ({ ...without.stylesFor(script), folio: fixtureStyle(8, INK) }) };
+  const input = composeBook(sampleContent('en') as BookContent, 'screen', withFolio, new Map(), body);
+  assert.ok('folio' in input.styles);
+  // Pages with no page number need no `folio`: the front pages alone compose in a theme without it.
+  assert.doesNotThrow(() => composeBook(sampleContent('en') as BookContent, 'screen', front, new Map(), noBody));
+});
+
+test('m2-render-styles-checked AC1: a chapter in a theme with no `contentsSection`, `calloutLabel` or `calloutText` fails at compose, naming the style', () => {
+  const chapters = partsOf(compose(richContent(), 'screen'), 'chapter') as Part[];
+  for (const name of ['contentsSection', 'calloutLabel', 'calloutText', 'folio'] satisfies StyleName[]) {
+    // Every other Course style is there, so only the style `render` reads without a run naming it is missing.
+    const theme: Theme<'chapter-opener' | 'section-figure', never> = { ...course, stylesFor: (script) => stylesWithout(course.stylesFor(script), [name]) as ReturnType<Theme['stylesFor']> };
+    assert.throws(() => composeBook(sampleContent('en') as BookContent, 'screen', theme, new Map(), () => ({ parts: chapters, entries: [] })), new RegExp(`"${name}"`), name);
+  }
+  assert.doesNotThrow(() => composeBook(sampleContent('en') as BookContent, 'screen', course, new Map(), () => ({ parts: chapters, entries: [] })));
+});
+
+test('m2-render-styles-checked AC1: the course theme carries every style `render` reads for a Course book', () => {
+  for (const content of [sampleContent('en'), sampleContent('hi'), richContent(), withPage('hi', ['medical'])]) assert.doesNotThrow(() => compose(content, 'screen'));
+});
+
+test('m2-render-styles-checked AC2: a body that asks for a place its theme lacks does not type-check, and fails at compose naming the place', () => {
+  const front = frontOnlyTheme();
+  const own: Theme<never, 'caption'> = { ...front, stylesFor: (script) => ({ ...front.stylesFor(script), caption: fixtureStyle(7.5, INK) }) };
+  // A body typed with the bare `Kit` (every place and style) is not one `composeBook` takes for a theme that lacks some.
+  const anyPlace = (kit: Kit) => ({ parts: [], entries: [], picture: kit.image('section-figure', 'own-1') });
+  // @ts-expect-error -- the theme has no `section-figure` frame, so its kit cannot be the bare `Kit`.
+  assert.throws(() => composeBook(sampleContent('en') as BookContent, 'screen', own, new Map(), anyPlace), /"section-figure"/);
+  // A body typed with its theme's own kit cannot ask for a place the theme lacks.
+  const ownPlaces = (kit: KitOf<typeof own>) => {
+    kit.image('cover', 'own-1');
+    // @ts-expect-error -- `section-figure` is not a place of this theme.
+    kit.image('section-figure', 'own-1');
+    // @ts-expect-error -- `chapterTitle` is not a style of this theme.
+    kit.run('A title', 'chapterTitle');
+    return noBody();
+  };
+  assert.throws(() => composeBook(sampleContent('en') as BookContent, 'screen', own, new Map(), ownPlaces), /"section-figure"/);
+  // The course theme's kit takes every place and style of the course theme.
+  const coursePlaces = (kit: KitOf<typeof course>) => ({ ...noBody(), pictures: (['cover', 'chapter-opener', 'section-figure'] as const).map((p) => kit.image(p, 'a')) });
+  assert.doesNotThrow(() => composeBook(sampleContent('en') as BookContent, 'screen', course, new Map(), coursePlaces));
 });
