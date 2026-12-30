@@ -349,7 +349,11 @@ test('AC2: when one failing part has no regeneration left, the attempt fails nam
 // Decided by the spec (the card's AC1): a fit change is one of a part's 2 regenerations (feature-04 AC19), so a check failure on a part
 // the fit wrote twice ends the attempt (AC20); the next attempt gives the part 2 again.
 
-/** 23, 23, 23 then 24 pages of 24 to 26: the fit writes chapter 2 (index 1) twice and chapter 1 once, and its 4th render fits. */
+/**
+ * 23, 23, 23 then 24 pages of 24 to 26: the fit writes chapter 2 (index 1) twice and chapter 1 once, and its 4th render fits. Both m4
+ * tests hang on which chapter the fit picks at each change, through `wordTargets` in fit.ts: a fit that picks otherwise fails their
+ * write and render counts, not the rule they test, and this pattern must then be found again.
+ */
 const fitSpendsCh1 = (n: number) => (n <= 3 ? 23 : 24);
 
 test('m4 AC1 AC2: a chapter the fit wrote twice that the judge then fails ends the attempt: it is not written a 4th time', async () => {
