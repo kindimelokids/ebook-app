@@ -21,7 +21,7 @@ import {
 } from '../src/modules/orders/form-model.ts';
 import { problemText } from '../src/modules/orders/problem-words.ts';
 import { t } from '../src/modules/languages/index.ts';
-import hi from '../src/modules/languages/catalogue/hi.ts';
+import { hi } from '../src/modules/languages/catalogue/index.ts';
 
 test('the form offers the four book types, three tiers, four reader levels and five extras', () => {
   assert.deepEqual([...BOOK_TYPES], ['course', 'reference', 'howto', 'picture']);
