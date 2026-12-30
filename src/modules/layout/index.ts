@@ -4,7 +4,7 @@ import { frames, px } from './themes/course.ts';
 import type { Format, ImagePlace, PlaceRef, RenderInput } from './types.ts';
 
 export type {
-  Callout, Colour, ColourName, ContentsEntry, Extra, FontFile, Format, ImageElement, ImagePlace, Page, Part, PlaceRef, RenderInput,
+  Callout, Colour, ColourName, ContentsEntry, DisclaimerWording, Extra, FontFile, Format, ImageElement, ImagePlace, Page, Part, PlaceRef, RenderInput,
   Run, RunningHead, Section, StyleName, TextStyle, WorksheetItem,
 } from './types.ts';
 

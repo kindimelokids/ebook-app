@@ -83,6 +83,9 @@ export type Extra =
   | { kind: 'qna'; heading: Run; questions: { number: number; question: Run }[] }
   | { kind: 'checklist'; heading: Run; columns: Run[]; statements: Run[] };
 
+/** A disclaimer wording on the disclaimer page: its kind's heading, then its paragraphs (feature-04 AC26). */
+export type DisclaimerWording = { kind: 'medical' | 'legal' | 'financial'; heading: Run; paragraphs: Run[] };
+
 export type ContentsEntry = { level: 'chapter' | 'section' | 'answer-key'; number: string | null; text: Run; target: string };
 
 /** Running heads: odd pages and even pages (style-spec §Running heads). */
@@ -96,6 +99,8 @@ export type Part =
   | { kind: 'cover'; folio: false; title: Run; subtitle: Run | null; author: Run; image: ImageElement }
   | { kind: 'title-page'; folio: false; title: Run; subtitle: Run | null; author: Run }
   | { kind: 'copyright'; folio: false; line: Run; title: Run }
+  /** Its own page after the copyright page, running onto more pages when it needs them (feature-05 AC8; ADR 0003 Decision 5). */
+  | { kind: 'disclaimer'; folio: false; wordings: DisclaimerWording[] }
   | { kind: 'contents'; folio: false; title: Run; entries: ContentsEntry[] }
   | {
       kind: 'chapter'; folio: true; id: string; number: number;
