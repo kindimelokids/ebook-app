@@ -81,7 +81,6 @@ const badLines: Array<[string, string]> = [
   ['a file, not a directory', 'tests/live/l.test.ts  p9-card-one'],
   ['a doubled slash', 'tests/pend//  p9-card-one'],
   ['a directory spelled in the wrong case', 'tests/PEND  p9-card-one'],
-  ['a directory whose parent does not exist', 'tests/nope/b  p9-card-one'],
   ['a path below a file', 'tests/live/l.test.ts/b  p9-card-one'],
   ['a directory name with a space', 'tests/with space  p9-card-one'],
   ['no implementer card', 'tests/pend'],
@@ -133,13 +132,49 @@ for (const [what, parent, listed] of [
   });
 }
 
-test('AC2: npm test does not follow a symlinked directory, so its files neither run twice nor escape tests/PENDING', () => {
+test('m1 AC2: npm test does not follow a symlinked directory, so its files neither run twice nor escape tests/PENDING', () => {
   const run = runNpmTest(
     { 'test/a.test.ts': passes, 'tests/real/r.test.ts': fails, 'tests/live/z.test.ts': passes, 'tests/PENDING': 'tests/real  p9-card-one\n' },
     { 'tests/link': 'real', 'tests/livelink': 'live', 'tests/loop': '..' },
   );
   assert.equal(run.status, 0, run.output);
   assert.deepEqual(run.ran, ['test/a.test.ts', 'tests/live/z.test.ts']);
+});
+
+test('m1 AC3: npm test names a line whose directory has a parent that does not exist, with no stack trace', () => {
+  const line = 'tests/nope/b  p9-card-one';
+  const run = runNpmTest({ ...dirs, 'tests/PENDING': `# header\n\n${line}\n` });
+  assert.notEqual(run.status, 0, run.output);
+  assert.ok(run.stderr.includes(`tests/PENDING line 3 (${line})`), run.stderr);
+  assert.ok(!run.stderr.includes('    at '), `a stack trace was printed:\n${run.stderr}`);
+  assert.deepEqual(run.ran, []);
+});
+
+for (const [what, line, links] of [
+  ['a symlinked directory', 'tests/link  p9-card-one', { 'tests/link': 'real' }],
+  ['a path through a symlinked directory', 'tests/link/sub  p9-card-one', { 'tests/link': 'real' }],
+  ['a symlink to the repo root', 'tests/loop  p9-card-one', { 'tests/loop': '..' }],
+] as Array<[string, string, Record<string, string>]>) {
+  test(`m2 AC2: npm test refuses ${what}, naming the line, and runs no suite`, () => {
+    const run = runNpmTest(
+      { 'test/a.test.ts': passes, 'tests/real/r.test.ts': fails, 'tests/real/sub/s.test.ts': fails, 'tests/PENDING': `${line}\n` },
+      links,
+    );
+    assert.notEqual(run.status, 0, run.output);
+    assert.ok(run.stderr.includes(`tests/PENDING line 1 (${line})`), run.stderr);
+    assert.ok(!run.output.includes('skipping'), run.output);
+    assert.deepEqual(run.ran, []);
+  });
+}
+
+test('m2 AC3: npm test runs a test file that is a symlink, under test/ and under tests/', () => {
+  const linked = (name: string) => `import { appendFileSync } from 'node:fs';\nappendFileSync('ran.txt', '${name}\\n');\n`;
+  const run = runNpmTest(
+    { 'test/real.ts': linked('test/linked.test.ts'), 'tests/d/real.ts': linked('tests/d/linked.test.ts') },
+    { 'test/linked.test.ts': 'real.ts', 'tests/d/linked.test.ts': 'real.ts' },
+  );
+  assert.equal(run.status, 0, run.output);
+  assert.deepEqual(run.ran, ['test/linked.test.ts', 'tests/d/linked.test.ts']);
 });
 
 for (const [what, line, links] of [
