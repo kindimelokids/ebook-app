@@ -370,6 +370,8 @@ test('m3 AC2: enum, type, anyOf and oneOf that no value can satisfy are refused 
     [{ type: null }, /type.*type name/],
     [{ type: [null] }, /type.*type name/],
     [{ type: [3] }, /type.*type name/],
+    [{ type: ['string', null] }, /type.*type name/],
+    [{ allOf: [] }, /allOf.*at least one schema/],
   ];
   for (const [schema, words] of wrong) {
     const full = { type: 'object', properties: { k: schema }, required: ['k'] };
