@@ -3,7 +3,7 @@
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { connect, close, query, tx, inTx } from '../src/modules/db/index.ts';
@@ -13,6 +13,7 @@ import * as images from '../src/modules/images/index.ts';
 import { imagePlaces } from '../src/modules/layout/index.ts';
 import { createAiText, settingsFromEnv, fakeAdapter } from '../src/modules/ai-text/index.ts';
 import { createWriter, WriterError } from '../src/modules/writer/index.ts';
+import { checkEngine, createRender, settingsFromEnv as renderSettings } from '../src/modules/render/index.ts';
 import { validate, versionTime } from '../src/modules/book-model/index.ts';
 import * as generation from '../src/modules/generation/index.ts';
 import { startTestPg, type TestPg } from './helpers/pg.ts';
@@ -135,8 +136,9 @@ function world(o: Options = {}) {
     const pages = o.pagesOf ? o.pagesOf(content, n) : modelPages(content);
     return { bytes: new TextEncoder().encode(`pdf ${n}`), pages, overflows: [] };
   };
-  const gen = generation.createGeneration({ now: () => NOW, writer, images: imgs, layout, render });
-  const job = (attempt = 1, jobId = randomUUID()) => ({
+  // The fakes answer as the modules do, typed loosely; the real modules' types are checked by the last AC5 test.
+  const gen = generation.createGeneration({ now: () => NOW, writer, images: imgs, layout, render } as unknown as generation.GenerationDeps);
+  const job = (attempt = 1, jobId: string = randomUUID()) => ({
     jobId,
     attempt,
     spec: {
@@ -294,6 +296,8 @@ test('AC2: a render under N pages gives the writer per-chapter word targets from
   const rewrites = regenerationsOf(w);
   assert.ok(rewrites.length > 0);
   assert.equal(rewrites[0].ref.chapter, 2, 'the last chapter first');
+  // 7 pages missing at 3,000 words in 18 pages: 1,167 words. The last chapter takes what doubles it, the one before it the rest
+  assert.deepEqual(rewrites.slice(0, 2).map((r) => [r.ref.chapter, r.feedback.targetWords]), [[2, 2000], [1, 1167]]);
   for (const r of rewrites) assert.ok(Number.isInteger(r.feedback.targetWords) && r.feedback.targetWords > 1000, 'each a longer word target');
   const used: Record<string, number> = {};
   for (const r of rewrites) used[`chapter:${r.ref.chapter}`] = (used[`chapter:${r.ref.chapter}`] ?? 0) + 1;
@@ -311,14 +315,42 @@ test('AC2: a render over N+2 pages asks for shorter chapters', async () => {
   for (const r of regenerationsOf(w)) assert.ok(r.feedback.targetWords < 2500);
 });
 
+for (const [bias, first] of [[1.76, 700], [0.71, 2600]] as const) {
+  test(`AC2: a writer that writes ${Math.round((bias - 1) * 100)}% off every word target still lands in N to N+2: words a page are learnt from the renders`, async () => {
+    // p4-08's measured length errors reach -29% and +76% (known-issues-architecture.md §p4-12 round 2, finding 1)
+    const w = world({ chapters: 4, pages: 40, words: (_c, f) => (f?.targetWords ? Math.round(f.targetWords * bias) : first) });
+    const made = await w.gen.attempt(w.job());
+    assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
+    if (!made.ok) return;
+    assert.ok(made.rendered.pages >= 40 && made.rendered.pages <= 42);
+    assert.ok(made.renders <= 6);
+  });
+}
+
+for (const [front, perPage, first, pages] of [[20, 400, 400, 30], [20, 400, 600, 34], [16, 400, 1600, 26], [30, 300, 900, 34], [14, 500, 1500, 30]] as const) {
+  test(`AC2: a book whose fixed pages are many (${front}) still lands in N to N+2 (N ${pages}, ${perPage} words a page, chapters of ${first})`, async () => {
+    // The contents, openers, pictures and extras take pages no word changes, as the real theme's do: the book's words a page are
+    // then far fewer than a body page's, and the fit learns the body's from its own renders
+    const w = world({
+      chapters: 4,
+      pages,
+      words: (_c, f) => f?.targetWords ?? first,
+      pagesOf: (content) => front + content.body.chapters.reduce((n: number, c: Json) => n + Math.ceil(wordsOf(c) / perPage), 0),
+    });
+    const made = await w.gen.attempt(w.job());
+    assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
+  });
+}
+
 test('AC2: still outside N to N+2 after 6 fit renders, the attempt fails and never answers a book', async () => {
-  const w = world({ chapters: 3, pages: 24, pagesOf: () => 27 });
+  // A book that swings from one side of N to N+2 to the other at every render
+  const w = world({ chapters: 6, pages: 24, pagesOf: (_content, n) => (n % 2 ? 27 : 23) });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, false);
   if (made.ok) return;
   assert.equal(w.of('render').length, 6);
   assert.deepEqual({ stage: made.failure.stage, kind: made.failure.kind }, { stage: 'checking', kind: 'page-fit' });
-  assert.match(made.failure.reason, /27 pages/);
+  assert.match(made.failure.reason, /23 pages after 6 renders/);
   const per = new Map<number, number>();
   for (const r of regenerationsOf(w)) per.set(r.ref.chapter, (per.get(r.ref.chapter) ?? 0) + 1);
   for (const [chapter, n] of per) assert.ok(n <= 2, `chapter ${chapter} regenerated ${n} times`);
@@ -491,4 +523,48 @@ test('AC5: on the real writer (a fake text AI) and the real placeholder pictures
   assert.deepEqual(kinds.filter((k) => k === 'image').length, 2, 'm = max(2, 1 + 1)');
   assert.deepEqual(kinds.filter((k) => k === 'render').length, renders);
   for (const r of rows) assert.deepEqual(r.cost_ref, { bookId, jobId, attempt: 1 }, r.kind as string);
+});
+
+// ---- The real engine: Typst 0.15.1 and the theme's fonts, the owner's one-time step (milestones §A) ----------------------------
+
+const real = renderSettings(process.env);
+const absent =
+  real.binaryPath && real.fontDir && existsSync(real.binaryPath)
+    ? false
+    : "needs the real Typst 0.15.1 and the course theme fonts (milestones §A, the owner's setup): set RENDER_TYPST_PATH and RENDER_FONT_DIR";
+
+test('real engine, AC1-AC2: an attempt on the real render and placeholder pictures fits a 30-page book, every picture drawn', { skip: absent }, async () => {
+  await metering.setup();
+  await images.setup();
+  blobs.close();
+  blobs.connect(blobs.localFolder(blobDir));
+  images.close();
+  images.connect(images.settingsFromEnv({ IMAGE_PROVIDER: 'placeholder' }));
+  const words = (x: unknown): number =>
+    typeof x === 'string' ? x.split(/\s+/).filter(Boolean).length
+      : Array.isArray(x) ? x.reduce((n: number, v) => n + words(v), 0)
+      : x && typeof x === 'object' ? Object.entries(x).reduce((n: number, [k, v]) => (k === 'kind' ? n : n + words(v)), 0) : 0;
+  // A writer that writes about the words asked for, by repeating a paragraph of the sample chapter: 600 words when none are asked
+  const writer = {
+    async outline() {
+      return outlineAnswer('en', 4);
+    },
+    async writePart(_spec: unknown, ref: Json, feedback?: Json) {
+      if (ref.kind === 'back-cover') return { part: backCoverAnswer('en'), words: 100 };
+      const part = chapterAnswer('en', ref.chapter);
+      const target = feedback?.targetWords ?? 600;
+      for (let k = 0; words(part) < target; k++) part.sections[k % part.sections.length].paragraphs.push(part.sections[0].paragraphs[0]);
+      return { part, words: words(part) };
+    },
+  };
+  const render = createRender({ engine: await checkEngine(real), inTx });
+  const gen = generation.createGeneration({ now: () => NOW, writer: writer as never, images, layout: { imagePlaces }, render });
+  const profile = { ...profileOf('en'), pagesOrdered: 30 } as any;
+  const made = await gen.attempt({ jobId: randomUUID(), attempt: 1, spec: { owner: 'orders', ownerRef: 'o', userId: 'u', bookId: randomUUID(), profile, imageCount: 7, chapterCap: 7, presetId: null } });
+  assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
+  if (!made.ok) return;
+  assert.ok(made.rendered.pages >= 30 && made.rendered.pages <= 32, `${made.rendered.pages} pages`);
+  assert.deepEqual(validate(made.content, made.createdAt), { valid: true });
+  const pdf = Buffer.from(made.rendered.bytes).toString('latin1');
+  assert.equal((pdf.match(/\/Subtype\s*\/Image/g) ?? []).length, 7, 'm = max(7, 1 + 4) pictures, each drawn');
 });
