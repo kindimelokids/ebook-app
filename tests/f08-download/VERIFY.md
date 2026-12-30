@@ -20,8 +20,9 @@ Failing tests, written before the link exists. `p6-f08-04` makes them pass uncha
   (English, and Hindi for one case); no generation runs.
 - **Files:** a 0-byte file; a 40-page middle case (about 1.6 MB); a 300-page book's file (24 MB, Premium's maximum, at 80 kB a page:
   ADR 0006's 25 MB is `UNVERIFIED`). Each is a deterministic `%PDF-1.7` header, page markers and xorshift bytes.
-- **Tokens that are no link:** an unknown well-formed token; the real token with its last character changed, upper-cased, one
-  character short and one long; `abc`; base64 with `+ / =`; a path `../../library/x.pdf`; unicode (`टोकन-✓-ü`); 10,000 characters;
+- **Tokens that are no link:** an unknown well-formed token; the real token with its last character changed (the top of its 6 bits
+  flipped, so its decoded bytes always differ: changing only the 2 unused low bits would decode to the real token's bytes), upper-cased,
+  one character short and one long; `abc`; base64 with `+ / =`; a path `../../library/x.pdf`; unicode (`टोकन-✓-ü`); 10,000 characters;
   an SQL fragment; a NUL byte; the token's SHA-256 (what the database holds).
 - **Tampered storage addresses:** `sig` with one digit changed, removed or empty; `exp` one second or a day later, removed or not a
   number; another file's key; another prefix; the key with a character added.
@@ -73,6 +74,10 @@ Names this suite fixes where the plan leaves them open, each in one place of `su
 - **The clock** of the app's wiring is the system clock, read at each call; the suite moves it by mocking `Date`.
 - **Stores** are connected by `src/app/composition.ts`'s `libraryStore()`, as the routes connect them.
 - **`token_hash`** may hold the SHA-256 of the token's text or of its 32 bytes, as hex, base64url, base64 or `bytea`.
+- **Non-canonical encodings are not required to be refused.** A 43-character token whose last character differs only in its 2 unused
+  bits decodes to the same 32 bytes; a build that hashes the bytes may accept it. No criterion asks for its refusal, so no test
+  checks it, and every bad-token fixture is checked to decode to other bytes than the real token (owner-delegated 2026-12-30:
+  recommended option, `p6-f08-01` round 1 High 1).
 - **Times** in `library_links` may be `timestamptz` or ISO text; they are compared as instants.
 
 ## Criteria to tests

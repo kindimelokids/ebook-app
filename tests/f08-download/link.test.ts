@@ -92,10 +92,19 @@ test('AC2 — an expired link is refused alike for the owner and a visitor: anyo
   for (const headers of [AS_SIGNED_IN, AS_VISITOR]) assert.equal(refusedReason(await openLink(token, headers)), 'expired');
 });
 
+const B64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+/**
+ * The real token with its last character changed so that its decoded bytes always differ. A 43-character token's last character
+ * carries 4 bits of the 32 bytes and 2 unused low bits; changing only those (`A` to `B`) decodes to the same bytes. So the top bit of
+ * the character's 6 is flipped, which is always one of the 4 kept.
+ */
+const lastCharChanged = (real: string): string => real.slice(0, -1) + B64URL[B64URL.indexOf(real.slice(-1)) ^ 0b100000];
+
 /** Tokens that are not a link: unknown, near misses of a real one, and malformed (wrong length, alphabet, unicode, huge, injection). */
 const badTokens = (real: string): [string, string][] => [
   ['an unknown well-formed token', randomBytes(32).toString('base64url')],
-  ['the real token with its last character changed', real.slice(0, -1) + (real.endsWith('A') ? 'B' : 'A')],
+  ['the real token with its last character changed', lastCharChanged(real)],
   ['the real token upper-cased', real.toUpperCase() === real ? real.toLowerCase() : real.toUpperCase()],
   ['the real token cut by one character', real.slice(0, -1)],
   ['the real token with one character more', `${real}A`],
@@ -114,7 +123,13 @@ test('AC2 — an unknown or malformed token answers 302 /link-refused?reason=inv
   const versionId = await keepVersion(owner, FILES.middle);
   const { token } = await issueLink(versionId);
   setNow(T0 + 60_000);
-  for (const [what, bad] of badTokens(token)) {
+  const bads = badTokens(token);
+  // Self-check: no fixture may name the real link, as text or as its decoded bytes (token_hash may be the SHA-256 of either).
+  for (const [what, bad] of bads) {
+    assert.notEqual(bad, token, `fixture self-check: ${what} is the real token`);
+    assert.notDeepEqual(Buffer.from(bad, 'base64url'), Buffer.from(token, 'base64url'), `fixture self-check: ${what} decodes to the real token's bytes`);
+  }
+  for (const [what, bad] of bads) {
     const res = await openLink(bad);
     assert.equal(refusedReason(res.clone()), 'invalid', what);
     assert.equal(redirectOf(res.clone()).search, '?reason=invalid', what);
