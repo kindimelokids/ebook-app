@@ -1,0 +1,61 @@
+# The type check, the full test suite and the build on GitHub's Linux runners (card p0f-66-github-test-runners).
+# How to read a run's result without `gh`: .github/README-ci.md.
+name: test
+
+on:
+  push:
+    branches: [master, 'card/**']
+  pull_request:
+
+# A newer push to the same branch cancels the run it supersedes.
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # No paid AI and no secret: every key is set to empty here, and no `secrets.*` is read anywhere.
+    env:
+      DEEPSEEK_API_KEY: ''
+      AI_API_KEY: ''
+      AI_LIVE: ''
+      ANTHROPIC_API_KEY: ''
+      OPENAI_API_KEY: ''
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - name: Refuse a non-empty AI key
+        run: |
+          bad=''
+          for v in DEEPSEEK_API_KEY AI_API_KEY AI_LIVE ANTHROPIC_API_KEY OPENAI_API_KEY; do
+            if [ -n "${!v}" ]; then bad="$bad $v"; fi
+          done
+          if [ -n "$bad" ]; then echo "::error::non-empty:$bad"; exit 1; fi
+          echo "every AI key is empty"
+
+      - uses: actions/checkout@v5
+
+      - name: Refuse a .env.local
+        run: |
+          if ls .env*.local .env 2>/dev/null; then echo "::error::an env file is in the checkout"; exit 1; fi
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: package.json
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
