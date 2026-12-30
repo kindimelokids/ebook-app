@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { connect, close, query } from '../src/modules/db/index.ts';
 import { setup, freeChecks, createValidator } from '../src/modules/validator/index.ts';
 import { createAiText, settingsFromEnv, fakeAdapter, fakeJudge, judgeSchema, type AdapterRequest, type Adapter, type Usage } from '../src/modules/ai-text/index.ts';
-import { schemaProblem } from '../src/modules/book-model/index.ts';
+import { schemaProblem, bookSchema } from '../src/modules/book-model/index.ts';
 import { sampleContent, CREATED_AT } from './helpers/course-book.ts';
 import { startTestPg, type TestPg } from './helpers/pg.ts';
 
@@ -51,6 +51,47 @@ test('content book-model refuses fails the schema check, naming each part and th
     assert.match(detail.part, /^body\.chapters\[\d\]/);
     assert.ok(detail.problem.length > 0);
   }
+});
+
+// m1-gathered AC1 (round 1 finding 2)
+test('three chapters with three different schema defects are all named in one call, each part once', async () => {
+  const content = sampleContent('en');
+  delete content.body.chapters[0].summary;
+  content.body.chapters[1].extras.mcqs = 'x';
+  content.body.chapters[2].title = 7;
+  const report = await run(content);
+  assert.equal(report.passed, false);
+  const schema = report.failures.filter((f) => f.check === 'schema');
+  assert.deepEqual(
+    schema.map((f) => f.partRef),
+    [0, 1, 2].map((chapter) => ({ kind: 'chapter', chapter })),
+  );
+  assert.deepEqual(
+    schema.map((f) => (f.detail as { part: string }).part),
+    ['body.chapters[0]', 'body.chapters[1].extras.mcqs', 'body.chapters[2].title'],
+  );
+  assert.equal(new Set(schema.map((f) => JSON.stringify(f.detail))).size, schema.length, 'no part repeated');
+});
+
+test('a defect in the back cover and one in a chapter are both reported, the chapter ones in order', async () => {
+  const content = sampleContent('en');
+  content.body.chapters[3].title = 7;
+  content.backCover.description = 'one string, not a list';
+  content.body.chapters[1].title = 7;
+  const parts = (await run(content)).failures.filter((f) => f.check === 'schema').map((f) => JSON.stringify(f.partRef));
+  assert.deepEqual([...parts].sort(), [JSON.stringify({ kind: 'back-cover' }), JSON.stringify({ kind: 'chapter', chapter: 1 }), JSON.stringify({ kind: 'chapter', chapter: 3 })].sort());
+});
+
+// m1-gathered AC3 (round 1 finding 5)
+test('a defect in the cover is named cover, one in the copyright page copyrightPage, and neither is named content', async () => {
+  const cover = sampleContent('en');
+  cover.cover.title = 7;
+  const coverFailures = (await run(cover)).failures.filter((f) => f.check === 'schema');
+  assert.deepEqual(coverFailures.map((f) => f.partRef), ['cover']);
+  const page = sampleContent('en');
+  page.copyrightPage.year = 2025;
+  const pageFailures = (await run(page)).failures.filter((f) => f.check === 'schema');
+  assert.deepEqual(pageFailures.map((f) => f.partRef), ['copyrightPage']);
 });
 
 test('a table row with the wrong cell count, a wrong copyright year and a bad back cover each fail the schema check on their part', async () => {
@@ -151,6 +192,29 @@ test('a required picture place with no picture fails that place, and a place who
   );
 });
 
+// m1-gathered AC2 (round 1 finding 4): today the schema refuses every empty picture place as well, so it is relaxed here, as a future schema might.
+test('an empty picture place the schema accepts fails the book by itself, on the image-missing check alone', async () => {
+  const defs = bookSchema.$defs as Record<string, { pattern: string }>;
+  const pattern = defs.Id.pattern;
+  defs.Id.pattern = '^.*$';
+  try {
+    const content = sampleContent('en');
+    content.cover.image = { asset: ' ', source: 'generated' };
+    content.body.chapters[1].openerImage = { asset: '', source: 'generated' };
+    content.body.chapters[2].sections[0].figure.image = { asset: '  ', source: 'generated' };
+    assert.equal(schemaProblem(content, { $ref: '#/$defs/BookContent', $defs: bookSchema.$defs } as never), null, 'the schema accepts it');
+    const report = await run(content);
+    assert.equal(report.passed, false);
+    assert.deepEqual([...new Set(report.failures.map((f) => f.check))], ['image-missing']);
+    assert.deepEqual(
+      report.failures.map((f) => f.partRef),
+      ['cover', { kind: 'chapter', chapter: 1 }, { kind: 'chapter', chapter: 2 }],
+    );
+  } finally {
+    defs.Id.pattern = pattern;
+  }
+});
+
 test('an unfilled optional place (figure null) is not a missing picture', async () => {
   const content = sampleContent('en');
   for (const chapter of content.body.chapters) for (const section of chapter.sections) section.figure = null;
@@ -200,6 +264,23 @@ test('each call stores its own report: two attempts of one job are two rows', as
   for (const attempt of [1, 2]) await run(sampleContent('en'), N, [], { createdAt: CREATED_AT, costRef: { bookId: 'b3', jobId: 'j3', attempt } });
   const rows = await query('select attempt from validator_reports where job_id = $1 order by attempt', ['j3']);
   assert.deepEqual(rows.map((r) => r.attempt), [1, 2]);
+});
+
+// m1-gathered AC4 and AC5
+test('validator takes CostRef from metering and holds no copy of it', () => {
+  for (const file of ['index.ts', 'judge.ts']) {
+    const source = readFileSync(new URL(`../src/modules/validator/${file}`, import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /type CostRef\s*=/, file);
+  }
+  const index = readFileSync(new URL('../src/modules/validator/index.ts', import.meta.url), 'utf8');
+  assert.match(index, /import type \{ CostRef \} from '\.\.\/metering\/index\.ts';/);
+});
+
+test('the image-missing check and the README say that only the Course places are read', () => {
+  const index = readFileSync(new URL('../src/modules/validator/index.ts', import.meta.url), 'utf8');
+  const readme = readFileSync(new URL('../src/modules/validator/README.md', import.meta.url), 'utf8');
+  assert.match(index, /only the Course places/i);
+  assert.match(readme, /only the Course places/i);
 });
 
 test('setup is safe to run twice', async () => {

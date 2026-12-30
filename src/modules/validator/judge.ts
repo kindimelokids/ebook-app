@@ -1,7 +1,7 @@
 import { AiTextError, JUDGE_CRITERIA, judgeChapterLine, judgeSchema, type AiText, type JudgeAnswer, type JudgeCriterion } from '../ai-text/index.ts';
 import type { BookContent, Kind, PartRef, Profile } from '../book-model/index.ts';
 import { query } from '../db/index.ts';
-import type { CostRef } from './index.ts';
+import type { CostRef } from '../metering/index.ts';
 
 /** A chapter passes only with this score or more on every criterion (feature-04 AC16, SPEC N6). */
 export const PASS_SCORE = 4;

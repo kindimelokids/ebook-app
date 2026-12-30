@@ -8,6 +8,8 @@ type Json = Record<string, any>;
 
 /** The order a chapter's extras follow it in (feature-05 AC18). */
 const EXTRAS_ORDER = ['tips', 'worksheet', 'mcqs', 'qna', 'checklist'] as const;
+/** What joins the extras' headings on the contents' extras row (the render's own line on the chapter opener uses the same). */
+const EXTRAS_JOIN = ' \u00b7 ';
 const OPTION_KEYS: Key[] = ['book.option.1', 'book.option.2', 'book.option.3', 'book.option.4'];
 
 /**
@@ -51,20 +53,22 @@ function courseBody(content: BookContent, { run, fixed, image }: KitOf<typeof co
       runningHead: { odd: fixed('book.chapter.runningHead', 'runningHead', { n, title: chapter.title }), even: bookTitleHead },
       sections,
       summary: { label: fixed('book.summary', 'summaryLabel'), paragraphs: (chapter.summary as string[]).map((p) => run(p, 'body')) },
-      extras: EXTRAS_ORDER.filter((kind) => chapter.extras[kind] !== undefined).map((kind) => extra(kind, chapter.extras[kind])),
+      extras: EXTRAS_ORDER.filter((kind) => chapter.extras[kind] !== undefined).map((kind) => extra(`chapter-${n}-extras-${kind}`, kind, chapter.extras[kind])),
     };
   });
 
-  function extra(kind: (typeof EXTRAS_ORDER)[number], value: any): Extra {
+  function extra(id: string, kind: (typeof EXTRAS_ORDER)[number], value: any): Extra {
     switch (kind) {
       case 'tips':
         return {
+          id,
           kind,
           heading: fixed('book.extras.tips', 'extrasHeading'),
           tips: (value as Json[]).map((tip) => ({ heading: tip.heading === undefined ? null : run(tip.heading, 'question'), text: run(tip.text, 'body') })),
         };
       case 'worksheet':
         return {
+          id,
           kind,
           heading: fixed('book.extras.worksheet', 'extrasHeading'),
           title: value.title === undefined ? null : run(value.title, 'extrasHeading'),
@@ -73,6 +77,7 @@ function courseBody(content: BookContent, { run, fixed, image }: KitOf<typeof co
         };
       case 'mcqs':
         return {
+          id,
           kind,
           heading: fixed('book.extras.mcqs', 'extrasHeading'),
           questions: (value as Json[]).map((mcq, q) => ({
@@ -82,9 +87,10 @@ function courseBody(content: BookContent, { run, fixed, image }: KitOf<typeof co
           })),
         };
       case 'qna':
-        return { kind, heading: fixed('book.extras.qna', 'extrasHeading'), questions: (value as Json[]).map((q, k) => ({ number: k + 1, question: run(q.question, 'question') })) };
+        return { id, kind, heading: fixed('book.extras.qna', 'extrasHeading'), questions: (value as Json[]).map((q, k) => ({ number: k + 1, question: run(q.question, 'question') })) };
       case 'checklist':
         return {
+          id,
           kind,
           heading: fixed('book.extras.checklist', 'extrasHeading'),
           columns: (['book.checklist.statement', 'book.checklist.yes', 'book.checklist.partly', 'book.checklist.notYet'] as Key[]).map((k) => fixed(k, 'tableHeader')),
@@ -136,7 +142,13 @@ function courseBody(content: BookContent, { run, fixed, image }: KitOf<typeof co
         };
 
   const entries: ContentsEntry[] = chapters.flatMap((chapter) => [
-    { level: 'chapter' as const, number: String(chapter.number), text: run(chapter.title.text, 'contentsChapter'), target: chapter.id },
+    {
+      level: 'chapter' as const,
+      number: String(chapter.number),
+      text: run(chapter.title.text, 'contentsChapter'),
+      target: chapter.id,
+      extras: chapter.extras.length === 0 ? null : { text: run(chapter.extras.map((e) => e.heading.text).join(EXTRAS_JOIN), 'contentsSection'), target: chapter.extras[0].id },
+    },
     ...chapter.sections.map((s) => ({ level: 'section' as const, number: s.number, text: run(s.heading.text, 'contentsSection'), target: s.id })),
   ]);
   if (answerKey) entries.push({ level: 'answer-key', number: null, text: run(answerKey.title.text, 'contentsChapter'), target: answerKey.id });

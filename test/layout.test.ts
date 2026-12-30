@@ -336,17 +336,17 @@ test('AC1 (round 1 H2): every extra keeps all it holds: tips with their headings
   partsOf(input, 'chapter').forEach((chapter, i) => {
     const x = content.body.chapters[i].extras;
     assert.deepEqual(plain(chapter.extras), [
-      { kind: 'tips', heading: 'Tips', tips: x.tips.map((tip: Json) => ({ heading: tip.heading ?? null, text: tip.text })) },
+      { id: `chapter-${i + 1}-extras-tips`, kind: 'tips', heading: 'Tips', tips: x.tips.map((tip: Json) => ({ heading: tip.heading ?? null, text: tip.text })) },
       {
-        kind: 'worksheet', heading: 'Worksheet', title: x.worksheet.title ?? null, instructions: x.worksheet.instructions ?? null,
+        id: `chapter-${i + 1}-extras-worksheet`, kind: 'worksheet', heading: 'Worksheet', title: x.worksheet.title ?? null, instructions: x.worksheet.instructions ?? null,
         items: x.worksheet.items.map((item: Json) => (item.kind === 'table' ? { blankRows: 0, ...item } : item)),
       },
       {
-        kind: 'mcqs', heading: 'Quiz: choose one answer',
+        id: `chapter-${i + 1}-extras-mcqs`, kind: 'mcqs', heading: 'Quiz: choose one answer',
         questions: x.mcqs.map((m: Json, q: number) => ({ number: q + 1, question: m.question, options: m.options.map((o: string, k: number) => ({ label: 'ABCD'[k], text: o })) })),
       },
-      { kind: 'qna', heading: 'Questions and answers', questions: x.qna.map((q: Json, k: number) => ({ number: k + 1, question: q.question })) },
-      { kind: 'checklist', heading: 'How much did you learn?', columns: ['I can ...', 'Yes', 'Partly', 'Not yet'], statements: x.checklist },
+      { id: `chapter-${i + 1}-extras-qna`, kind: 'qna', heading: 'Questions and answers', questions: x.qna.map((q: Json, k: number) => ({ number: k + 1, question: q.question })) },
+      { id: `chapter-${i + 1}-extras-checklist`, kind: 'checklist', heading: 'How much did you learn?', columns: ['I can ...', 'Yes', 'Partly', 'Not yet'], statements: x.checklist },
     ]);
   });
   const first = (partsOf(input, 'chapter')[0].extras as Json[]);
@@ -489,15 +489,21 @@ test('AC2 (m2 AC2): each answer-key chapter heading reads "Chapter N: title", in
   assert.deepEqual(key.chapters.map((c: Json) => c.title.text), content.body.chapters.slice(1).map((c: Json, i: number) => `Chapter ${i + 2}: ${c.title}`));
 });
 
-test('round 1 M4: a change to one RenderInput reaches no later one', () => {
+test('round 1 M4 (m1 AC4): a change to one RenderInput reaches no later one, whatever object it changed', () => {
+  // A value taken before any change: a deep copy of one composed input, not a second composed input that could share an object with the first.
   const first = compose(sampleContent('en'), 'screen');
-  const before = compose(sampleContent('en'), 'screen');
+  const before = structuredClone(first);
   first.page.margins.topMm = 99;
+  first.page.columns.mainMm = 1;
   first.colours.ink.rgb = '#123456';
   (first.colours.accent.cmyk as unknown as number[])[0] = 1;
   (first.styles.body.family as string[]).push('Nowhere');
+  first.styles.body.sizePt = 1;
   (first.styles.body.colour.cmyk as unknown as number[])[3] = 1;
+  (first.styles.coverTitle.reversedOn!.cmyk as unknown as number[])[0] = 2;
   (first.spacingMm.steps as number[]).length = 0;
+  (first.spacingMm as { radius: number }).radius = 77;
+  first.fonts[0].path = '/nowhere';
   const after = compose(sampleContent('en'), 'screen');
   for (const key of ['page', 'colours', 'styles', 'fonts', 'spacingMm'] as const) assert.deepEqual(after[key], before[key], key);
 });
@@ -888,4 +894,109 @@ test('m2-render-styles-checked AC2: a body that asks for a place its theme lacks
   // The course theme's kit takes every place and style of the course theme.
   const coursePlaces = (kit: KitOf<typeof course>) => ({ ...noBody(), pictures: (['cover', 'chapter-opener', 'section-figure'] as const).map((p) => kit.image(p, 'a')) });
   assert.doesNotThrow(() => composeBook(sampleContent('en') as BookContent, 'screen', course, new Map(), coursePlaces));
+});
+
+// p6-f03-04-compose-course-book.m1-gathered (AC2, AC5, AC6): written first.
+
+/** The extras headings a chapter's extras row names, in the book's language, in AC18's order. */
+const EXTRAS_HEADINGS = ['book.extras.tips', 'book.extras.worksheet', 'book.extras.mcqs', 'book.extras.qna', 'book.extras.checklist'] as const;
+
+test('m1 AC2: the contents carry one extras row per chapter that has extras, after its sections, pointing at an id its extras carry, in the book\'s language', () => {
+  for (const lang of ['en', 'hi'] as const) {
+    const content = sampleContent(lang);
+    const input = compose(content, 'screen');
+    const [contents] = partsOf(input, 'contents');
+    const chapters = partsOf(input, 'chapter');
+    const ids = every(input.parts, 'id').map((p) => p.id);
+    assert.equal(new Set(ids).size, ids.length, 'ids are unique');
+    for (const chapter of chapters) {
+      const entry = contents.entries.find((e: Json) => e.level === 'chapter' && e.target === chapter.id);
+      assert.deepEqual(entry.extras.text.text, EXTRAS_HEADINGS.map((k) => t(k, lang)).join(' \u00b7 '));
+      assert.deepEqual([entry.extras.text.style, entry.extras.text.lang, entry.extras.text.dir], ['contentsSection', lang, content.profile.language.direction]);
+      for (const extra of chapter.extras) assert.equal(typeof extra.id, 'string');
+      assert.equal(entry.extras.target, chapter.extras[0].id, 'the row points at the first of the chapter\'s extras');
+      assert.ok(ids.includes(entry.extras.target), `no extra ${entry.extras.target}`);
+      // Its place is after the chapter's own sections: the entries list the chapter, then its sections, and the row belongs to the chapter.
+      const at = contents.entries.indexOf(entry);
+      assert.deepEqual(contents.entries.slice(at + 1, at + 1 + chapter.sections.length).map((e: Json) => e.level), chapter.sections.map(() => 'section'));
+    }
+    assert.ok(contents.entries.filter((e: Json) => e.level !== 'chapter').every((e: Json) => !('extras' in e)), 'only a chapter entry has an extras row');
+  }
+});
+
+test('m1 AC2: a chapter with no extras has no extras row, and one with some names only those it has', () => {
+  const content = sampleContent('en');
+  content.body.chapters[0].extras = {};
+  delete content.body.chapters[1].extras.tips;
+  delete content.body.chapters[1].extras.qna;
+  const input = compose(content, 'screen');
+  const [contents] = partsOf(input, 'contents');
+  const [first, second, third] = partsOf(input, 'chapter');
+  const row = (chapter: Json) => contents.entries.find((e: Json) => e.level === 'chapter' && e.target === chapter.id).extras;
+  assert.equal(first.extras.length, 0);
+  assert.equal(row(first), null);
+  assert.equal(row(second).text.text, [t('book.extras.worksheet', 'en'), t('book.extras.mcqs', 'en'), t('book.extras.checklist', 'en')].join(' \u00b7 '));
+  assert.equal(row(second).target, second.extras[0].id);
+  assert.equal(row(third).target, third.extras[0].id);
+  assert.notEqual(row(second).target, row(third).target);
+});
+
+test('m1 AC5: each run the template makes has the style of its kind', () => {
+  const content = richContent();
+  const input = compose(content, 'screen');
+  const [chapter, ...rest] = partsOf(input, 'chapter');
+  const [key] = partsOf(input, 'answer-key');
+  const style = (run: Json) => run.style;
+  const section = chapter.sections[0];
+  assert.equal(style(chapter.title), 'chapterTitle');
+  assert.equal(style(chapter.intro), 'lead');
+  assert.equal(style(section.heading), 'sectionHeading');
+  assert.deepEqual([...new Set(section.paragraphs.map(style))], ['body']);
+  assert.deepEqual([...new Set(section.callouts.map((c: Json) => style(c.label)))], ['calloutLabel']);
+  assert.deepEqual([...new Set(section.callouts.map((c: Json) => style(c.text)))], ['calloutText']);
+  const figure = chapter.sections.find((s: Json) => s.figure !== null).figure;
+  assert.equal(style(figure.caption), 'caption');
+  assert.equal(style(chapter.summary.label), 'summaryLabel');
+  assert.deepEqual([...new Set(chapter.summary.paragraphs.map(style))], ['body']);
+  const [tips, worksheet, mcqs, qna, checklist] = chapter.extras as Json[];
+  for (const extra of chapter.extras as Json[]) assert.equal(style(extra.heading), 'extrasHeading');
+  assert.deepEqual([...new Set(tips.tips.map((x: Json) => style(x.text)))], ['body']);
+  assert.deepEqual([...new Set(tips.tips.filter((x: Json) => x.heading !== null).map((x: Json) => style(x.heading)))], ['question']);
+  if (worksheet.title !== null) assert.equal(style(worksheet.title), 'extrasHeading');
+  if (worksheet.instructions !== null) assert.equal(style(worksheet.instructions), 'body');
+  assert.deepEqual([...new Set(mcqs.questions.map((q: Json) => style(q.question)))], ['question']);
+  assert.deepEqual([...new Set(mcqs.questions.flatMap((q: Json) => q.options.map((o: Json) => style(o.text))))], ['option']);
+  assert.deepEqual([...new Set(mcqs.questions.flatMap((q: Json) => q.options.map((o: Json) => style(o.label))))], ['optionLetter']);
+  assert.deepEqual([...new Set(qna.questions.map((q: Json) => style(q.question)))], ['question']);
+  assert.deepEqual([...new Set(checklist.statements.map(style))], ['checkStatement']);
+  for (const other of rest) assert.equal(style(other.title), 'chapterTitle');
+  assert.equal(style(key.title), 'answerKeyTitle');
+  assert.deepEqual([...new Set(key.chapters.map((c: Json) => style(c.title)))], ['answerKeyHeading']);
+  const answers = key.chapters.flatMap((c: Json) => [...c.mcqs.flatMap((m: Json) => [m.answer, m.explanation]), ...c.qna.map((q: Json) => q.modelAnswer)]).filter((r: Json | null) => r !== null);
+  assert.ok(answers.length > 0);
+  assert.deepEqual([...new Set(answers.map(style))], ['answerKey']);
+  const [contents] = partsOf(input, 'contents');
+  assert.deepEqual([...new Set(contents.entries.filter((e: Json) => e.level === 'section').map((e: Json) => style(e.text)))], ['contentsSection']);
+  assert.deepEqual([...new Set(contents.entries.filter((e: Json) => e.level !== 'section').map((e: Json) => style(e.text)))], ['contentsChapter']);
+});
+
+test('m1 AC6: the spacing steps and every colour\'s RGB and CMYK values are the theme\'s tokens', () => {
+  const input = compose(sampleContent('en'), 'screen');
+  assert.deepEqual(
+    { ...input.spacingMm, steps: [...input.spacingMm.steps] },
+    { steps: [1.5, 3, 4.5, 6, 9, 12, 18], radius: 2, ruleHair: 0.25, rule: 0.5, ruleBar: 1.5, writeLine: 8 },
+  );
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(input.colours).map(([name, c]) => [name, [c.rgb, [...c.cmyk]]])),
+    {
+      ink: ['#000000', [0, 0, 0, 100]],
+      paper: ['#FFFFFF', [0, 0, 0, 0]],
+      accent: ['#0B5C63', [89, 7, 0, 61]],
+      accentTint: ['#E2F0F0', [6, 0, 0, 6]],
+      key: ['#F4B740', [0, 25, 74, 4]],
+      keyTint: ['#FDF1D8', [0, 5, 15, 1]],
+      write: ['#EBEBEB', [0, 0, 0, 8]],
+      rule: ['#7A7A7A', [0, 0, 0, 52]],
+    },
+  );
 });
