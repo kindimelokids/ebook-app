@@ -11,11 +11,13 @@ const PAGE = new URL('../public/index.html', import.meta.url);
 export function createApp({ fill = fillOrder } = {}) {
   const jobs = new Map();
   let busy = false;
+  let latest = null;
 
   const start = (order) => {
     const id = randomUUID();
     const job = { status: 'working', step: 'Starting', share: 0, order };
     jobs.set(id, job);
+    latest = id;
     busy = true;
     fill(order, { id, progress: (step, share) => Object.assign(job, { step, share }) })
       .then(({ pdf, record }) => Object.assign(job, { status: 'ready', share: 1, pdf, record }))
@@ -48,6 +50,8 @@ export function createApp({ fill = fillOrder } = {}) {
         return json(400, { error: e instanceof SyntaxError ? 'The order was not valid JSON.' : e.message });
       }
     }
+    // A reloaded page asks which book it was following.
+    if (req.method === 'GET' && !id) return json(200, { id: latest });
     const job = jobs.get(id);
     if (req.method !== 'GET' || !job) return json(404, { error: 'That book is not here. The server may have been restarted.' });
     if (file === 'pdf' && job.status === 'ready') {
