@@ -68,3 +68,29 @@ test('AC15 / Medium 2: a step no input opens is named, with the field it was wai
   assert.match(r.stuck[0], /step b/);
   assert.match(r.stuck[0], /pages/);
 });
+
+test('p6-f02-01 m2 AC1 (d): a button in the form but outside every step is pressed with plausible values, and what it shows is read', { timeout: 120_000 }, async () => {
+  const r = await drive(`<form><section data-step="a"><input type="number" name="pages">
+    <button type="button" data-go="b" id="next">Next</button></section><section data-step="b" hidden>Step B</section>
+    <button type="button" id="send">Send</button><p id="o"></p></form>
+    <script>const f = document.forms[0];
+      document.getElementById('next').onclick = () => { document.querySelector('[data-step=a]').hidden = true; document.querySelector('[data-step=b]').hidden = false; };
+      document.getElementById('send').onclick = () => { if (Number(f.pages.value) >= 24) document.getElementById('o').textContent = 'Could not send'; };</script>`);
+  assert.deepEqual(r.reached.sort(), ['a', 'b']);
+  assert.ok(r.saw('Could not send'), 'the button outside the steps was not pressed with a value');
+});
+
+const atPages = (rule: string) => `<form><input type="number" name="pages"><p id="o"></p></form>
+  <script>const f = document.forms[0]; f.addEventListener('input', () => { document.getElementById('o').textContent = ${rule} ? 'Rule met' : ''; });</script>`;
+
+test(
+  'Limits, plainly (p6-f02-01 m2 AC1): the drive tries two controls together, not three; it types only the values listed in explore.ts, so ' +
+    'a rule no listed value meets (more than 99999 pages, or exactly 5000) is not found, while a rule at 5000 pages and up is (99999 meets ' +
+    'it); a control that is not an input, select or textarea is not tried; a button that appears only after another was pressed twice is not pressed',
+  { timeout: 120_000 },
+  async () => {
+    assert.ok((await drive(atPages('Number(f.pages.value) >= 5000'))).saw('Rule met'), 'a rule at 5000 pages and up was not found');
+    assert.ok(!(await drive(atPages('Number(f.pages.value) > 100000'))).saw('Rule met'), 'a rule above 99999 is found now: take it off the limits');
+    assert.ok(!(await drive(atPages('Number(f.pages.value) === 5000'))).saw('Rule met'), 'a rule at exactly 5000 is found now: take it off the limits');
+  },
+);
