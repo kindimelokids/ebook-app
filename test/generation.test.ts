@@ -18,6 +18,7 @@ import { createWriter, WriterError } from '../src/modules/writer/index.ts';
 import { checkEngine, createRender, settingsFromEnv as renderSettings } from '../src/modules/render/index.ts';
 import { validate, versionTime } from '../src/modules/book-model/index.ts';
 import * as generation from '../src/modules/generation/index.ts';
+import { wordsPerPage, wordTargets } from '../src/modules/generation/fit.ts';
 import { startTestPg, type TestPg } from './helpers/pg.ts';
 import { backCoverAnswer, chapterAnswer, outlineAnswer, profileOf } from './helpers/course-book.ts';
 
@@ -537,7 +538,8 @@ test('AC2: still outside N to N+2 after 6 fit renders, the attempt fails and nev
 });
 
 test('AC2: with no regeneration left to spend, the attempt fails at once, before the 6th render', async () => {
-  const w = await world({ chapters: 1, pages: 24, pagesOf: () => 40 });
+  // a chapter of 4,000 words, each of whose cuts moves a page or two, which a chapter of 800 words or fewer cannot do: the book stays out
+  const w = await world({ chapters: 1, pages: 24, words: firstThen(4000), pagesOf: (_content, n) => (n === 1 ? 40 : 38) });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, false);
   assert.equal(regenerationsOf(w).length, 2);
@@ -906,3 +908,178 @@ for (const [writer, words] of [['writes what it is asked', WRITERS['writes what 
     assert.ok(rewrites <= 7, `${rewrites} rewrites`);
   });
 }
+
+// ---- p6-f03-10-attempt-makes-book.m1-gathered -----------------------------------------------------------------------------------
+
+// AC4 (round 2, Medium 5): the pictures a fit rewrite makes again. Chapter 2 has 1 section at its first write and 3 after the fit's
+// rewrite, with m = 6: its section 2.1 is drawn again for its new heading, and 2.2 is a new place, both while the attempt is at `checking`
+const REWRITTEN = {
+  chapters: 2,
+  imageCount: 6,
+  words: firstThen(1000),
+  sections: (chapter: number, n: number) => (chapter === 0 ? 1 : n === 1 ? 1 : 3),
+  pagesOf: (_content: Json, n: number) => (n === 1 ? 22 : 24),
+};
+const afterRewrite = ['section-figure:2.1', 'section-figure:2.2'];
+
+test('AC4: a picture made again after a fit rewrite is retried like any other: made on its third try, the attempt goes on', async () => {
+  // the second call for 2.1 is its remake, the first for 2.2 its first make: both fail twice
+  const failing = (placeRef: string, n: number) => (placeRef === 'section-figure:2.1' ? n >= 2 && n <= 3 : placeRef === 'section-figure:2.2' ? n <= 2 : false);
+  const w = await world({ ...REWRITTEN, image: (placeRef, n) => (failing(placeRef, n) ? 'fail' : undefined) });
+  const made = await w.gen.attempt(w.job());
+  assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
+  assert.deepEqual(regenerationsOf(w).map((r) => r.ref.chapter), [1], 'the fit rewrote chapter 2 once');
+  for (const placeRef of afterRewrite) {
+    const tries = w.of('image').filter((c) => c.request.placeRef === placeRef).map((c) => c.request.attempt);
+    assert.deepEqual(tries.slice(-3), [1, 2, 3], `${placeRef}: each try asked for as the next attempt`);
+  }
+  assert.equal(w.of('image').filter((c) => c.request.placeRef === 'section-figure:2.1').length, 1 + 3, 'made once before the rewrite, three tries after');
+});
+
+test('AC4: a picture made again after a fit rewrite that still fails after 2 more tries fails the attempt at stage checking, naming its place', async () => {
+  const w = await world({ ...REWRITTEN, image: (placeRef) => (placeRef === 'section-figure:2.2' ? 'fail' : undefined) });
+  const job = w.job();
+  const made = await w.gen.attempt(job);
+  assert.equal(made.ok, false);
+  if (made.ok) return;
+  assert.deepEqual({ stage: made.failure.stage, kind: made.failure.kind, placeRef: made.failure.placeRef }, { stage: 'checking', kind: 'picture', placeRef: 'section-figure:2.2' });
+  assert.match(made.failure.reason, /3 tries/);
+  assert.equal(w.of('image').filter((c) => c.request.placeRef === 'section-figure:2.2').length, 3, 'one make, and two more tries');
+  const [row] = await query('select stage, failure from generation_attempts where job_id = $1', [job.jobId]);
+  assert.deepEqual({ stage: row.stage, failure: (row.failure as Json).stage }, { stage: 'checking', failure: 'checking' }, 'the row and its failure agree');
+  assert.equal(w.of('render').length, 1, 'no render after it');
+});
+
+test("AC4: every picture made again after a fit rewrite carries the attempt's costRef, and runs outside a db.tx", async () => {
+  const w = await world(REWRITTEN);
+  const job = w.job(2);
+  assert.equal((await w.gen.attempt(job)).ok, true);
+  const again = w.of('image').filter((c) => afterRewrite.includes(c.request.placeRef));
+  assert.equal(again.length, 3, '2.1 before and after the rewrite, and the new 2.2');
+  for (const c of again) {
+    assert.deepEqual(c.costRef, { bookId: 'book-1', jobId: job.jobId, attempt: 2 }, c.request.placeRef);
+    assert.equal(c.inTx, false);
+  }
+});
+
+// AC5 (round 2, Low 6)
+test('AC5: a run after a crash in the pictures, reading back the ones it made, never moves the count of pictures done back', async () => {
+  // every write to an attempt's progress, logged by a trigger: the run after the crash starts its count again from the first picture
+  await query('create table attempt_log (n bigserial primary key, stage text, images_done integer)');
+  await query(`create function log_attempt() returns trigger language plpgsql as $$
+    begin insert into attempt_log (stage, images_done) values (new.stage, new.images_done); return new; end $$`);
+  await query('create trigger log_attempt after update on generation_attempts for each row execute function log_attempt()');
+  let crashes = 0;
+  const w = await world({ image: (placeRef) => (placeRef === 'chapter-opener:3' && crashes++ < 1 ? new Error('the image service died') : undefined) });
+  const job = w.job();
+  await assert.rejects(w.gen.attempt(job), /the image service died/);
+  const before = await query('select max(images_done) as most from attempt_log');
+  assert.equal(before[0].most, 3, 'the cover and two openers were made before the crash');
+  assert.equal((await w.gen.attempt(job)).ok, true);
+  const log = await query('select stage, images_done from attempt_log order by n');
+  for (let i = 1; i < log.length; i++) {
+    assert.ok((log[i].images_done as number) >= (log[i - 1].images_done as number), `write ${i}: ${JSON.stringify(log[i - 1])} then ${JSON.stringify(log[i])}`);
+  }
+  assert.equal(log.at(-1)!.images_done, 5);
+});
+
+// AC6 (f1 round 1, Medium 1): the finding's inputs. N = 34 in 6 chapters, a writer that writes what it is asked, the first plan's 773
+// words a chapter, and a theme on which a chapter is 4 pages up to 800 words and a page more for every 450: 7 front and back pages, so
+// the renders are the finding's real ones, 31, 37, 37, 37, 35
+const theme450 = (content: Json): number => 7 + content.body.chapters.reduce((n: number, c: Json) => n + 4 + Math.max(0, Math.ceil((wordsOf(c) - 800) / 450)), 0);
+
+test('AC6: a change that loses pages never rewrites a chapter of 800 words or fewer, whose cut cannot move a page (N = 34 in 6 chapters)', async () => {
+  const last: number[] = [];
+  const cuts: { chapter: number; from: number; to: number }[] = [];
+  const w = await world({
+    chapters: 6,
+    pages: 34,
+    pagesOf: theme450,
+    words: (chapter, f) => {
+      const asked = f!.targetWords;
+      if (last[chapter] !== undefined && asked < last[chapter]) cuts.push({ chapter, from: last[chapter], to: asked });
+      last[chapter] = asked;
+      return asked;
+    },
+  });
+  assert.equal(plan(34, 6), 773);
+  const made = await w.gen.attempt(w.job());
+  assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
+  if (!made.ok) return;
+  assert.ok(made.rendered.pages >= 34 && made.rendered.pages <= 36);
+  assert.ok(cuts.length > 0, 'the book first overshoots, so some chapter is cut');
+  for (const c of cuts) assert.ok(c.from > 800, `chapter ${c.chapter + 1} of ${c.from} words cut to ${c.to}: no page moves`);
+  assert.ok(made.renders <= 4, `${made.renders} renders`);
+});
+
+test('AC6: to lose pages, the chapters that can lose a page come before any with more regenerations left', () => {
+  // chapters 3 and 4 have used one regeneration each; 1 and 2 have both, but are 773 words, which 490 does not shorten by a page
+  const targets = wordTargets(30, [24, 26], 580, [773, 773, 2400, 2400], [2, 2, 1, 1]);
+  assert.deepEqual(targets.map((t) => t.chapter).sort(), [2, 3]);
+  assert.deepEqual(wordTargets(30, [24, 26], 580, [773, 773, 773, 773], [2, 2, 2, 2]), [], 'nothing to cut: no chapter can lose a page');
+  // a chapter just over the 4 pages can lose one
+  assert.deepEqual(wordTargets(27, [24, 26], 580, [900, 773], [2, 2]), [{ chapter: 0, targetWords: 490 }]);
+});
+
+// AC7 (f1 round 1, Medium 2): the finding's inputs. Recorded, not fixed: the first writes' bias is not learnt
+test('AC7: a one-chapter book of N = 50 with a writer 30% over runs out of changes: the bias of the first writes is not learnt, on purpose', async () => {
+  // 6 front and back pages, a chapter 4 pages up to 800 words and a page more for every 550: the finding's real renders, 66, 62, 53.
+  // `askFor` learns from the fit changes' answers only. The first writes were asked the first plan (a guess from the theme's figures),
+  // and a writer that does not follow it (the sample chapter's 568 words whatever it is asked, review round 2, finding 2) would show a
+  // bias that is not one: its later answers would be asked for far too much. A one-chapter outline is far from the suggested round(N/7),
+  // and the book has 2 regenerations; the fit is for the outlines the writer is asked for (N = 40 in 1 chapter fits, below).
+  const model = (content: Json) => 6 + content.body.chapters.reduce((n: number, c: Json) => n + 4 + Math.max(0, Math.ceil((wordsOf(c) - 800) / 550)), 0);
+  const asks: number[] = [];
+  const w = await world({ chapters: 1, pages: 50, words: (_c, f) => (asks.push(f!.targetWords), Math.round(f!.targetWords * 1.3)), pagesOf: model });
+  const made = await w.gen.attempt(w.job());
+  assert.equal(made.ok, false);
+  if (made.ok) return;
+  assert.deepEqual(w.of('render').map((c) => model(c.content)), [66, 62, 53]);
+  assert.deepEqual(asks, [24070, 22591, 18464]);
+  assert.match(made.failure.reason, /53 pages after 3 renders.*no chapter has a regeneration left/);
+  for (const bias of [1.3, 1, 0.7]) {
+    const again = await world({ chapters: 1, pages: 40, words: (_c, f) => Math.round(f!.targetWords * bias), pagesOf: model });
+    const book = await again.gen.attempt(again.job());
+    assert.equal(book.ok, true, `N = 40, ${bias}: ${book.ok ? '' : book.failure.reason}`);
+  }
+});
+
+// AC8 (f1 round 1, Medium 3): mutants F20, F3, F24
+test('AC8: a book over N+2 pages after a growth change asks the chapters that can lose pages for fewer words, not every chapter for the least (F20)', async () => {
+  // N = 24 in 7 chapters, each first asked 490. The first render is 5 pages short: chapters 7 and 6 grow, and the book then overshoots
+  // by 4. Chapters 1 to 5 were asked 490 and cannot lose a page; chapters 6 and 7 can, so the others' being at the least must not decide
+  const w = await world({ chapters: 7, pages: 24, words: (_c, f) => f!.targetWords, pagesOf: (_content, n) => (n === 1 ? 20 : n === 2 ? 30 : 25) });
+  const made = await w.gen.attempt(w.job());
+  assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
+  assert.deepEqual(
+    regenerationsOf(w).map((r) => [r.ref.chapter, r.feedback.targetWords]),
+    [[6, 490 + 3 * 580], [5, 490 + 2 * 580], [6, 1343], [5, 1059]],
+    'grown by 3 and 2 pages; then cut by the 3 and 2 pages that 10 pages for 2,900 words (296 words a page) say they hold',
+  );
+});
+
+test("AC8: words a page come from every change between the book's renders, by least squares, not from the last change alone (F3)", () => {
+  // The start figure, 580 words for 1 page; then +1,160 words for +2 pages, then +300 words for +1 page (a chapter's last page filled):
+  // (580^2 + 1160^2 + 300^2) / (580 + 1160 x 2 + 300) = 553.75. The last change alone says 300
+  const perPage = wordsPerPage([
+    { words: 10000, pages: 30 },
+    { words: 11160, pages: 32 },
+    { words: 11460, pages: 33 },
+  ]);
+  assert.ok(Math.abs(perPage - 553.75) < 0.01, `${perPage}`);
+  assert.equal(wordsPerPage([{ words: 10000, pages: 30 }]), 580, 'no change yet: the start figure');
+});
+
+test('AC8: one render moves the words a page at most threefold down as well as up (F24)', () => {
+  // +100 words moved +30 pages: (580^2 + 100^2) / (580 + 100 x 30) = 96.8 words a page; at most a third of 580 is 193.33
+  const down = wordsPerPage([
+    { words: 10000, pages: 30 },
+    { words: 10100, pages: 60 },
+  ]);
+  assert.ok(Math.abs(down - 580 / 3) < 0.01, `${down}`);
+  const up = wordsPerPage([
+    { words: 10000, pages: 30 },
+    { words: 20000, pages: 31 },
+  ]);
+  assert.ok(Math.abs(up - 580 * 3) < 0.01, `${up}`);
+});
