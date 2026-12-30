@@ -2,6 +2,8 @@
 // p6-f03-17c: the worker checks its Typst and fonts at start-up, so every worker start here is given the stub Typst
 // (`helpers/stub-typst.mjs`) and a temporary font folder, spawned through `helpers/worker-stub-entry.ts`, or in-process with the
 // stub's sha256; only the no-Typst start (AC2) runs `src/worker/index.ts` itself.
+// p6-f03-17: the worker defines `generation.attempts` and runs an order's one attempt to a kept version or a failure record, on a
+// fake text AI behind `fetch` (no paid call) and the placeholder pictures.
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -16,6 +18,10 @@ import { databaseUrl, SETUP_MODULES } from '../src/instrumentation.ts';
 import * as blobs from '../src/modules/blob-store/index.ts';
 import * as images from '../src/modules/images/index.ts';
 import { startWorker } from '../src/worker/index.ts';
+import { tx } from '../src/modules/db/index.ts';
+import * as library from '../src/modules/library/index.ts';
+import type { JobSpec, Policy } from '../src/modules/generation/index.ts';
+import { backCoverAnswer, chapterAnswer, outlineAnswer, profileOf } from './helpers/course-book.ts';
 import { startTestPg } from './helpers/pg.ts';
 import { STUB_TYPST, stubTypstSha256 } from './helpers/worker-stub-entry.ts';
 import { freePort, stopLocalPg } from './helpers/local-pg.ts';
@@ -119,7 +125,7 @@ test('AC5, AC3: Node starts the worker entry with no bundler or hook; it runs ev
     } finally {
       assert.deepEqual(await first.stop(), { code: 0, signal: null }, first.output());
     }
-    assert.deepEqual(MODULES, ['metering', 'catalog', 'content-policy', 'orders', 'validator', 'library', 'images']);
+    assert.deepEqual(MODULES, ['metering', 'catalog', 'content-policy', 'orders', 'validator', 'library', 'images', 'generation']);
     assert.deepEqual(await setupOrder(db.url), [...MODULES, 'jobs'], 'not every setup() ran, in order, before jobs started');
     assert.equal((await rows(db.url, "select count(*)::int as n from information_schema.schemata where schema_name = 'pgboss'"))[0].n, 1, 'jobs did not start the runner');
     assert.equal((await rows(db.url, "select count(*)::int as n from pgboss.schedule where name = 'jobs.lost'"))[0].n, 1, 'jobs did not start in the worker role (only a worker schedules the jobs.lost sweep)');
@@ -420,6 +426,112 @@ test('AC2, AC3: the started worker has images by setting and blob-store on LOCAL
     await assert.rejects(images.presets(), /not connected/);
     const again = await startWorker({ APP_MODE: 'local', ...stubRender(), DATABASE_URL: db.url, IMAGE_PROVIDER: 'placeholder', LOCAL_BLOB_DIR: blobDir }, { engineSha256: stubTypstSha256() });
     await again.stop();
+  } finally {
+    await db.stop();
+    rmSync(blobDir, { recursive: true, force: true });
+  }
+});
+
+/**
+ * A text AI provider answering as the writer and the judge expect, by the prompt it is sent: an outline of two chapters, a sample
+ * chapter, the sample back cover, and a judge's report with every score 5 and no kind. It answers both ways a route may ask (content
+ * and the strict mode's tool call). No network: the worker reaches it only through the `fetch` the test hands it.
+ */
+function fakeProvider() {
+  const prompts: string[] = [];
+  const fetch = (async (_url: unknown, init: { body: string }) => {
+    const prompt = String(JSON.parse(init.body).messages[1].content);
+    prompts.push(prompt);
+    const chapter = /Write chapter (\d+)/.exec(prompt);
+    const answer = prompt.includes('You judge one chapter')
+      ? { simplicity: 5, accuracy: 5, repetition: 5, topicFit: 5, kinds: [], reason: 'fake: no problem found' }
+      : prompt.includes('You plan a course book')
+        ? outlineAnswer('en', 2)
+        : chapter
+          ? chapterAnswer('en', Number(chapter[1]) - 1)
+          : backCoverAnswer('en');
+    const json = JSON.stringify(answer);
+    return new Response(JSON.stringify({ choices: [{ message: { content: json, tool_calls: [{ type: 'function', function: { name: 'answer', arguments: json } }] } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }));
+  }) as unknown as typeof globalThis.fetch;
+  return { fetch, prompts };
+}
+
+/** Starts an order's job as `orders` will: its book and `generation.start`, in one db.tx. */
+async function startOrderJob(worker: { generation: { start: (spec: JobSpec, policy: Policy) => Promise<string> } }, author: string) {
+  const profile = { ...profileOf('en'), pagesOrdered: 24 } as JobSpec['profile'];
+  return tx(async () => {
+    const bookId = await library.createBook('user-1', profile);
+    const spec: JobSpec = { owner: 'orders', ownerRef: 'order-1', userId: 'user-1', bookId, profile, imageCount: 3, chapterCap: 7, presetId: null, author };
+    return { bookId, jobId: await worker.generation.start(spec, { maxAttempts: 4, lateAt: new Date(Date.now() + 1_800_000), endAt: new Date(Date.now() + 86_400_000) }) };
+  });
+}
+
+/** Waits until the job is no longer running, and answers its status. */
+async function outcome(worker: { generation: { status: (jobId: string) => Promise<{ state: string } | null> } }, jobId: string, ms: number) {
+  const until = Date.now() + ms;
+  for (;;) {
+    const s = await worker.generation.status(jobId);
+    if (s && s.state !== 'running') return s as Record<string, any>;
+    if (Date.now() > until) throw new Error(`the job was still running after ${ms} ms: ${JSON.stringify(s)}`);
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
+
+test('p6-f03-17 AC2: the worker, booted on a fresh database, runs one order job on fakes to a kept version, with no paid call', { timeout: 180_000 }, async () => {
+  const db = await startTestPg();
+  const blobDir = folder();
+  const ai = fakeProvider();
+  let renders = 0;
+  // The stub Typst draws 2 pages; this render answers N pages, so the book fits at once.
+  const render = async (content: Record<string, any>) => (renders++, { bytes: new TextEncoder().encode('%PDF-1.7 fake'), pages: content.profile.pagesOrdered, overflows: [] });
+  try {
+    const worker = await startWorker(
+      { APP_MODE: 'local', AI_LIVE: 'on', DEEPSEEK_API_KEY: KEY, ...stubRender(), DATABASE_URL: db.url, IMAGE_PROVIDER: 'placeholder', LOCAL_BLOB_DIR: blobDir },
+      { fetch: ai.fetch, engineSha256: stubTypstSha256(), render },
+    );
+    try {
+      const queue = await rows(db.url, "select retry_limit, retry_delay, expire_seconds, dead_letter from pgboss.queue where name = 'generation.attempts'");
+      assert.deepEqual(queue, [{ retry_limit: 2, retry_delay: 0, expire_seconds: 3600, dead_letter: 'jobs.giveup' }], 'generation.attempts as ADR 0002 sets it');
+      const { jobId, bookId } = await startOrderJob(worker, 'Asha Rao');
+      const s = await outcome(worker, jobId, 120_000);
+      assert.equal(s.state, 'succeeded', JSON.stringify(s));
+      assert.equal(s.stage, 'ready');
+      const kept = await library.version(s.versionId);
+      assert.equal(kept?.bookId, bookId);
+      assert.equal(kept?.content.cover.author, 'Asha Rao');
+      assert.equal(kept?.origin, 'order');
+      assert.equal(renders, 1);
+      assert.ok(ai.prompts.some((p) => p.includes('You judge one chapter')), 'the AI judge ran');
+      assert.ok(existsSync(join(blobDir, 'library')), 'the screen PDF is in the library');
+    } finally {
+      await worker.stop();
+    }
+  } finally {
+    await db.stop();
+    rmSync(blobDir, { recursive: true, force: true });
+  }
+});
+
+test('p6-f03-17 AC4: with no render given, the worker hands generation its own Typst render: the stub\'s 2 pages end the job as a page-fit failure', { timeout: 180_000 }, async () => {
+  const db = await startTestPg();
+  const blobDir = folder();
+  const ai = fakeProvider();
+  try {
+    const worker = await startWorker(
+      { APP_MODE: 'local', AI_LIVE: 'on', DEEPSEEK_API_KEY: KEY, ...stubRender(), DATABASE_URL: db.url, IMAGE_PROVIDER: 'placeholder', LOCAL_BLOB_DIR: blobDir },
+      { fetch: ai.fetch, engineSha256: stubTypstSha256() },
+    );
+    try {
+      const { jobId, bookId } = await startOrderJob(worker, 'Asha Rao');
+      const s = await outcome(worker, jobId, 150_000);
+      assert.equal(s.state, 'ended', JSON.stringify(s));
+      assert.equal(s.endedReason, 'attempts-failed');
+      assert.equal(s.failure.kind, 'page-fit');
+      assert.match(s.failure.reason, /has 2 pages/, 'the stub Typst rendered the book');
+      assert.deepEqual(await rows(db.url, `select 1 from library_versions where book_id = '${bookId}'`), []);
+    } finally {
+      await worker.stop();
+    }
   } finally {
     await db.stop();
     rmSync(blobDir, { recursive: true, force: true });
