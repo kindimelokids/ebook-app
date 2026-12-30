@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -240,10 +240,25 @@ test('second', async () => {
 
 const CHILD = `
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 const { startTestPg, testPgRunDir } = await import(process.env.FIXTURE_HELPER);
+// 'dying': the run is keyed by a process of its own, which this child ends as soon as the helper has started an owner.
+const runner = process.env.CHILD_MODE === 'dying' ? spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }) : null;
+if (runner) process.env.EBOOK_TEST_PG_RUN = 'p' + runner.pid;
 const runDir = testPgRunDir();
 const say = (o) => console.log(JSON.stringify({ runDir, ...o }));
+const owners = new Set();
+let watcher;
+if (runner) {
+  watcher = setInterval(() => {
+    try {
+      owners.add(readFileSync(join(runDir, 'lock', 'pid'), 'utf8'));
+      runner.kill('SIGTERM');
+    } catch { /* no owner yet */ }
+  }, 5);
+}
+const began = Date.now();
 if (process.env.CHILD_MODE === 'fail') {
   mkdirSync(runDir, { recursive: true });
   writeFileSync(join(runDir, 'data'), 'a file where the data folder goes');
@@ -254,17 +269,19 @@ if (process.env.CHILD_MODE === 'stale') {
 }
 try {
   const one = await startTestPg();
-  say({ url: one.url, owner: JSON.parse(readFileSync(join(runDir, 'cluster.json'), 'utf8')).owner });
+  say({ url: one.url, owner: JSON.parse(readFileSync(join(runDir, 'cluster.json'), 'utf8')).owner, ms: Date.now() - began });
 } catch (e) {
-  say({ error: String(e.message), left: existsSync(runDir) });
+  say({ error: String(e.message), left: existsSync(runDir), owners: owners.size, ms: Date.now() - began });
 }
+clearInterval(watcher);
+runner?.kill('SIGTERM');
 if (process.env.CHILD_MODE === 'serve') setInterval(() => {}, 1000);
 `;
 
-type Said = { runDir: string; url?: string; owner?: number; error?: string; left?: boolean };
+type Said = { runDir: string; url?: string; owner?: number; error?: string; left?: boolean; owners?: number; ms?: number };
 
 /** A bare `node` process (its own run, keyed by its own pid) that does what `mode` says and prints one line. */
-async function child(mode: 'fail' | 'stale' | 'serve') {
+async function child(mode: 'fail' | 'stale' | 'serve' | 'dying') {
   const proc = spawn(process.execPath, ['--input-type=module', '-e', CHILD], {
     stdio: ['ignore', 'pipe', 'inherit'],
     env: cleanEnv({ FIXTURE_HELPER: pathToFileURL(PG_HELPER).href, CHILD_MODE: mode }),
@@ -339,6 +356,8 @@ test('Medium 2: an error file left by an earlier run does not fail a new one', {
   await exited;
   assert.equal(said.error, undefined);
   assert.match(said.url ?? '', /^postgres:/);
+  // A plain-text error is cleared at once as unreadable; only the 30 s rule for an old lock would clear it later.
+  assert.ok((said.ms ?? Infinity) < 25_000, `the stale error held the start for ${said.ms} ms`);
   await gone(said.runDir);
 });
 
@@ -351,3 +370,90 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     for (const { proc } of rounds) proc.kill('SIGTERM');
   });
 }
+
+// ---- round 2 of the review: a runner that dies mid-call, a signal while starting, three cleanup branches -------------------
+
+/** The owner process, run by hand on a run folder of its own, watching `watch`. */
+function ownerOf(runDir: string, watch: number) {
+  mkdirSync(join(runDir, 'lock'), { recursive: true });
+  const proc = spawn(process.execPath, [PG_HELPER, '--run-owner', runDir, String(watch)], { stdio: 'ignore', env: cleanEnv({}) });
+  started.push(proc);
+  const exited = new Promise<number | null>((resolve) => proc.on('exit', (code) => resolve(code)));
+  return { proc, exited };
+}
+const freshRunDir = () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ebook-pg-run-owner-'));
+  made.push(dir);
+  return dir;
+};
+/** The pid of a process that has already ended. */
+async function deadPid(): Promise<number> {
+  const proc = spawn(process.execPath, ['-e', ''], { stdio: 'ignore' });
+  await new Promise((resolve) => proc.on('exit', resolve));
+  return proc.pid!;
+}
+
+test('Low 1: a runner that dies while startTestPg waits gives "runner is gone" at once, with one owner at most', { timeout: 120000 }, async () => {
+  const { exited, said } = await child('dying');
+  await exited;
+  assert.match(said.error ?? '', /is gone/, `the call answered: ${said.error ?? said.url}`);
+  assert.ok((said.ms ?? Infinity) < 15_000, `the call took ${said.ms} ms`);
+  assert.ok((said.owners ?? 99) <= 1, `${said.owners} owners were started for a runner that was gone`);
+  await gone(said.runDir);
+});
+
+test('Low 2: SIGTERM to an owner that is still starting leaves no folder, no initdb and no Postgres', { timeout: 120000 }, async () => {
+  const runDir = freshRunDir();
+  const { proc, exited } = ownerOf(runDir, process.pid);
+  await waitFor('initdb to begin', () => existsSync(join(runDir, 'data')), 60000);
+  proc.kill('SIGTERM');
+  await exited;
+  await gone(runDir);
+});
+
+test('Low 2: SIGTERM to the owner while it starts does not fail the caller', { timeout: 120000 }, async () => {
+  const proc = spawn(process.execPath, ['--input-type=module', '-e', CHILD], {
+    stdio: ['ignore', 'pipe', 'inherit'],
+    env: cleanEnv({ FIXTURE_HELPER: pathToFileURL(PG_HELPER).href, CHILD_MODE: 'serve' }),
+  });
+  started.push(proc);
+  let text = '';
+  proc.stdout!.on('data', (d) => (text += d));
+  const runDir = join(tmpdir(), `ebook-pg-run-p${proc.pid}`);
+  await waitFor('the owner to be started', () => existsSync(join(runDir, 'lock', 'pid')), 60000);
+  const first = Number(readFileSync(join(runDir, 'lock', 'pid'), 'utf8'));
+  await waitFor('initdb to begin', () => existsSync(join(runDir, 'data')), 60000);
+  process.kill(first, 'SIGTERM');
+  await waitFor('the caller to answer', () => text.includes('\n'), 90000);
+  const said = JSON.parse(text.trim()) as Said;
+  assert.equal(said.error, undefined);
+  assert.match(said.url ?? '', /^postgres:/);
+  proc.kill('SIGTERM');
+  await gone(runDir);
+});
+
+test('Low 3 (the owner\'s runner check): an owner whose runner is gone starts no cluster and removes its folder', { timeout: 120000 }, async () => {
+  const runDir = freshRunDir();
+  const { exited } = ownerOf(runDir, await deadPid());
+  let initdbBegan = false;
+  let done = false;
+  void exited.then(() => (done = true));
+  while (!done) {
+    if (existsSync(join(runDir, 'data'))) initdbBegan = true;
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  assert.equal(initdbBegan, false, 'the owner started a cluster for a runner that was gone');
+  assert.equal(await exited, 0);
+  assert.ok(!existsSync(runDir));
+});
+
+test('Low 3 (the owner\'s failed start): the owner keeps no data folder, and leaves its error where the waiter reads it', { timeout: 120000 }, async () => {
+  const runDir = freshRunDir();
+  writeFileSync(join(runDir, 'data'), 'a file where the data folder goes');
+  const { exited } = ownerOf(runDir, process.pid);
+  assert.equal(await exited, 1);
+  assert.ok(!existsSync(join(runDir, 'data')), 'the data folder was kept after the failed start');
+  const failure = JSON.parse(readFileSync(join(runDir, 'lock', 'error'), 'utf8'));
+  assert.equal(typeof failure.at, 'number');
+  assert.ok(String(failure.message).length > 0);
+});
