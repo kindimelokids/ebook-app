@@ -46,11 +46,12 @@ async function raceAt(w: World, op: string) {
       clearTimeout(timer);
     }
   });
+  let drained = false; // whether the entry's queue was quiet before the answer window began (m2-gathered round 1 Low 1)
   try {
     w.clock.advance(10 * MIN);
     await sweep(w);
     await drainFor(w, [p.paymentId]).catch(() => {});
-    await drainFor(w, [p.paymentId]).catch(() => {});
+    await drainFor(w, [p.paymentId]).then(() => { drained = true; }, () => { drained = false; });
   } finally {
     w.disarmAll();
   }
@@ -60,7 +61,7 @@ async function raceAt(w: World, op: string) {
     closed!.then(() => false),
     new Promise<boolean>((done) => { timer = setTimeout(() => done(true), ANSWER_MS); }),
   ]).finally(() => clearTimeout(timer));
-  assert.ok(!hung, `resolveRefund gave no answer: the entry's ${op} call was held ${HOLD_MS / 1000} s for it, then let go, and the entry drained; ${ANSWER_MS / 1000} s later the close still hangs (a close may wait for an entry in flight, but must answer once it ends)`);
+  assert.ok(!hung, `resolveRefund gave no answer: the entry's ${op} call was held ${HOLD_MS / 1000} s for it, then let go; ${drained ? 'the entry drained, and' : 'the entry had not drained within the drain\'s 30 s (it may still be running), and'} ${ANSWER_MS / 1000} s later the close still hangs (a close may wait for an entry in flight, but must answer once it ends)`);
   assert.equal(r.threw, null, `resolveRefund threw (${r.threw}); a refusal resolves to {refused: <reason>} and never throws`);
   assert.ok(r.answer && typeof r.answer === 'object', `resolveRefund answered ${JSON.stringify(r.answer)}`);
   return r;
