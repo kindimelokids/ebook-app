@@ -345,6 +345,39 @@ test('AC2: when one failing part has no regeneration left, the attempt fails nam
   assert.match(r.status!.failure!.reason, /again 1/);
 });
 
+// ---- p6-f03-10-attempt-makes-book.m4: a check after the fit spent a part's regenerations -----------------------------------------
+// Decided by the spec (the card's AC1): a fit change is one of a part's 2 regenerations (feature-04 AC19), so a check failure on a part
+// the fit wrote twice ends the attempt (AC20); the next attempt gives the part 2 again.
+
+/**
+ * 23, 23, 23 then 24 pages of 24 to 26: the fit writes chapter 2 (index 1) twice and chapter 1 once, and its 4th render fits. Both m4
+ * tests hang on which chapter the fit picks at each change, through `wordTargets` in fit.ts: a fit that picks otherwise fails their
+ * write and render counts, not the rule they test, and this pattern must then be found again.
+ */
+const fitSpendsCh1 = (n: number) => (n <= 3 ? 23 : 24);
+
+test('m4 AC1 AC2: a chapter the fit wrote twice that the judge then fails ends the attempt: it is not written a 4th time', async () => {
+  const r = await made({ pages: fitSpendsCh1, judge: judgeFails(1, 1) });
+  assert.equal(r.w.of('render').length, 4, 'the fit renders 4 times, and only the 4th fits');
+  assert.equal(r.w.writesOf(CH1).length, 3, 'chapter 2: its first write and the fit\'s 2; no rewrite for the judge');
+  assert.equal(r.w.writesOf(CH0).length, 2, 'chapter 1: its first write and the fit\'s 1; not written again once the attempt cannot pass');
+  assert.equal(r.w.of('judge').length, 1, 'the judge is asked once, of the book that fits');
+  const steps = r.w.log.map((l) => l.step);
+  assert.equal(steps.lastIndexOf('part') < steps.indexOf('judge'), true, 'no part is written after the judge');
+  assert.equal(steps.lastIndexOf('render') < steps.indexOf('judge'), true, 'no render after the judge');
+  await assertFailed(r, { stage: 'checking', kind: 'check', check: 'judge', partRef: CH1, reason: '' });
+  assert.match(r.status!.failure!.reason, /too hard, try 1/, 'the reason is the judge\'s');
+  assert.match(r.status!.failure!.reason, /chapter 2 has no regeneration left/, 'and names the part whose regenerations the fit spent');
+});
+
+test('m4 AC2: on the same fit, a judge failure on the chapter the fit wrote once spends its last regeneration, and the book is kept', async () => {
+  const r = await made({ pages: fitSpendsCh1, judge: judgeFails(0, 1) });
+  assert.equal(r.w.writesOf(CH0).length, 3, 'chapter 1: its first write, the fit\'s 1, and the judge\'s rewrite');
+  assert.equal(r.w.writesOf(CH1).length, 3, 'chapter 2 is not written again');
+  assert.equal(r.w.of('judge').length, 2);
+  await assertKept(r.bookId, r.status);
+});
+
 // ---- AC3 ------------------------------------------------------------------------------------------------------------------------
 
 test('AC3: during a rewrite, status shows the stage checking with the counts unchanged', async () => {
