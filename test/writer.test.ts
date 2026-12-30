@@ -1420,6 +1420,11 @@ const operandHeads = [
   'while low <= high:',
   'if len(name) > limit:',
   'elif score >= 75:',
+  'if ch in "अआइ":',
+  'for k, v in sorted(d.items()):',
+  'while stack and stack[-1] > x:',
+  'if node.left is None:',
+  'for name, age, city in zip(names, ages, cities):',
 ];
 
 test('risk-006 round 1: each Python head with a call, an index or a dotted name is code: alone in a worksheet, it counts for nothing', async () => {
@@ -1459,7 +1464,7 @@ test('risk-006 round 1: the review\'s Hindi MCQs of Python loop heads are accept
 });
 
 test('risk-006 round 1: word operators alone between bare words do not make code: English heads stay counted', async () => {
-  for (const label of ['if PowerPoint is open:', 'if A is true:', 'if the light is on and the door is shut:', 'if rain or snow:', 'while people are in line:']) {
+  for (const label of ['if PowerPoint is open:', 'if A is true:', 'if the light is on and the door is shut:', 'if rain or snow:', 'while people are in line:', 'if age is 18 or more:', 'if marks is 33 or above:']) {
     const calls = await chapterCalls(withExtras({ items: [{ kind: 'write', label }] }, chapterAnswer('hi', 0).extras.mcqs));
     assert.equal(calls.length, 2, `${label} is counted as English`);
   }
