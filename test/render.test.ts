@@ -1444,14 +1444,23 @@ test('p4-render-speed-theme-dict AC3: no element function of book.typ is given t
   // `book`'s body: what follows its one parameter, the input.
   const book = definitions.find((d) => d.name === 'book')!.source.replace(/^#let book\(input\) =/, '');
   assert.ok(!book.startsWith('#let'), '`book` takes the input as its one parameter');
-  const uses = [...book.matchAll(/(?<![\w-])input(?![\w-])(\.[\w]+)?/g)].map((m) => m[0]);
-  const theme = ['input.page', 'input.styles', 'input.colours', 'input.spacingMm', 'input.language'];
-  assert.deepEqual(uses.filter((use) => !theme.includes(use) && use !== 'input.parts'), [], '`book` reads the input field by field and never passes it on whole');
-  // The parts are looped over, or the chapters picked from them for the contents, never passed on whole.
-  const parts = [...book.matchAll(/(.{3})(?<![\w-])input\.parts(.{0,8})/g)].map((m) => ({ use: m[0], before: m[1], after: m[2] }));
-  assert.match(book, /for part in input\.parts \{/, '`book` draws each part in turn');
-  const looped = (p: { before: string; after: string }) => p.before === 'in ' && p.after.startsWith(' {');
-  assert.deepEqual(parts.filter((p) => !looped(p) && p.after !== '.filter(').map((p) => p.use), [], '`book` passes no function the parts whole');
+  // Every line of `book`'s body is one of the exact lines it needs today, or a `set` or `show` rule that does not name the input:
+  // so the input is read only into the five-key theme, the contents' `chapters` (each chapter's id and extras headings) and the
+  // part loop, and each element function is given only the theme, its part and, for the contents, `chapters`. Nothing else taken
+  // from the input, the parts filtered or not, reaches the theme or an element function (round 1 of this card, finding 1: every
+  // full chapter given to each part brought a 302-page render from 12 s back to 90 s).
+  const needed = new Set([
+    'let theme = (page: input.page, styles: input.styles, colours: input.colours, spacingMm: input.spacingMm, language: input.language)',
+    'let chapters = input.parts.filter(p => p.kind == "chapter").map(c => (id: c.id, extras: c.extras.map(e => (heading: e.heading))))',
+    'for part in input.parts {',
+    'if part.kind == "contents" { contents(theme, part, chapters) } else { (draw.at(part.kind))(theme, part) }',
+    '{',
+    '}',
+  ]);
+  const rule = (line: string) => /^(set|show) /.test(line) && !/(?<![\w-])input(?![\w-])/.test(line);
+  const lines = book.split('\n').map((line) => line.trim()).filter((line) => line !== '');
+  assert.deepEqual(lines.filter((line) => !needed.has(line) && !rule(line)), [], '`book` lines beyond the theme, the contents\' chapters and the part loop');
+  for (const line of needed) assert.ok(lines.includes(line), `\`book\` has the line: ${line}`);
 });
 
 /**
