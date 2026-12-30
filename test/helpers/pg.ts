@@ -94,7 +94,9 @@ async function ensureCluster(): Promise<number> {
     // error file exists is seen before its text is read, so a file that is there but unreadable is an old one's.
     const starter = readPid(join(runDir, 'lock', 'pid'));
     const starterGone = starter !== null && !alive(starter);
-    if (starter !== null && !starterGone) seen.add(starter);
+    // Only an owner seen alive while no error was there yet: an error already there when its pid is seen alive is from
+    // before that process (a pid reused after the owner that wrote it died), not one this call saw being written.
+    if (starter !== null && !starterGone && modified(join(runDir, 'lock', 'error')) === 0) seen.add(starter);
     const cluster = readCluster(runDir);
     if (cluster && alive(cluster.owner)) return cluster.port;
     const errorSeen = modified(join(runDir, 'lock', 'error')) > 0;
