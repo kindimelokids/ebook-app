@@ -127,9 +127,35 @@ export const caseSchema = (set: CaseHeadingSet): Json => {
  * answer and its explanation), each QnA with its model answer, as the book schema already requires.
  */
 export const extrasSchema = (profile: Profile): Json => {
+  const defs = explainedDefs();
+  return withDefs(orderedExtras(profile, defs), defs);
+};
+
+/** `answeredDefs`, with each MCQ's explanation required as well: the answer key prints it (feature-05 AC20). */
+const explainedDefs = (): Json => {
   const defs = answeredDefs();
   defs.Mcq.required = [...defs.Mcq.required, 'explanation'];
-  return withDefs(orderedExtras(profile, defs), defs);
+  return defs;
+};
+
+/**
+ * One how-to chapter as the model writes it: the book schema's own `HowToBody` chapter, its five parts in order, less each step's picture
+ * place (`images` fills it), which the model describes instead in `figureDescription` (one sentence in English, not printed and not
+ * counted); `extras` holds the extras ordered and no other, each MCQ marked and explained, each QnA with its model answer.
+ */
+export const howToSchema = (profile: Profile): Json => {
+  const defs = explainedDefs();
+  const chapter = structuredClone(defs.HowToBody.properties.chapters.items) as Json;
+  const step = chapter.properties.steps.items;
+  // Only the step's text keys are kept: a picture place, `figure` and any later one (schema 1.2's optional `diagram`, ADR 0014), is not asked for.
+  const kept = ['title', 'text'];
+  step.properties = {
+    ...Object.fromEntries(kept.map((k) => [k, step.properties[k]])),
+    figureDescription: { ...text, description: "What the step's picture shows, for the picture maker; not printed." },
+  };
+  step.required = [...kept, 'figureDescription'];
+  chapter.properties.extras = orderedExtras(profile, defs);
+  return withDefs(chapter, defs);
 };
 
 /** `{description: [3 or 4 paragraphs]}` (feature-05 AC6). */
