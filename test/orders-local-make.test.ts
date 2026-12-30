@@ -81,9 +81,10 @@ afterEach(async () => {
 
 /**
  * `orders` as the web builds it in local mode: the real catalog, library and `generation` (on a `web` jobs instance), a topic check that
- * answers `check` and counts its calls, and the text AI `textAi`. `start` wraps generation's own, or replaces it.
+ * answers `check` and counts its calls, and the text AI `textAi`. `start` wraps generation's own, or replaces it; `catalog` replaces the
+ * real one.
  */
-async function world(o: { textAi?: 'live' | 'stand-in'; check?: (topic: string) => TopicCheck; checkTakes?: number; start?: (real: generationModule.Generation['start']) => generationModule.Generation['start'] } = {}) {
+async function world(o: { textAi?: 'live' | 'stand-in'; check?: (topic: string) => TopicCheck; checkTakes?: number; start?: (real: generationModule.Generation['start']) => generationModule.Generation['start']; catalog?: Parameters<typeof createOrders>[0]['catalog'] } = {}) {
   jobs = createJobs({ now: () => NOW, role: 'web' });
   const real = await generationModule.createGeneration({
     now: () => NOW,
@@ -113,7 +114,7 @@ async function world(o: { textAi?: 'live' | 'stand-in'; check?: (topic: string) 
       return (o.check ?? (() => ({ refused: false })))(topic);
     },
   };
-  const orders = createOrders({ now: () => NOW, catalog: createCatalog({ now: () => NOW }), accounts: {}, contentPolicy, library, generation, textAi: o.textAi ?? 'live' });
+  const orders = createOrders({ now: () => NOW, catalog: o.catalog ?? createCatalog({ now: () => NOW }), accounts: {}, contentPolicy, library, generation, textAi: o.textAi ?? 'live' });
   return { orders, starts, checks, generation };
 }
 
@@ -969,4 +970,40 @@ test('m2 AC1: a second live copy of composition.ts on a db of its own (the PDF r
       else process.env[k] = v;
     }
   }
+});
+
+test('m2 AC3: a request that read the order before another kept the live outcome and accepted it makes no second check, and answers the order', { timeout: 60_000 }, async () => {
+  const standIn = await world({ textAi: 'stand-in' });
+  const { orderId } = (await standIn.orders.draft(form(), { userId: USER })) as { orderId: string };
+  await jobs?.stop();
+  jobs = null;
+  // The first catalog read (the late request's `decide`, after it read the row) waits until it is let go.
+  const real = createCatalog({ now: () => NOW });
+  let reached!: () => void;
+  const atDecide = new Promise<void>((r) => (reached = r));
+  let letGo!: () => void;
+  const held = new Promise<void>((r) => (letGo = r));
+  let first = true;
+  const catalog = {
+    tier: async (tierId: string) => {
+      if (first) {
+        first = false;
+        reached();
+        await held;
+      }
+      return real.tier(tierId);
+    },
+  };
+  const live = await world({ textAi: 'live', catalog });
+  const late = live.orders.makeLocally(orderId, { userId: USER });
+  await atDecide;
+  assert.deepEqual(await live.orders.makeLocally(orderId, { userId: USER }), { orderId });
+  assert.equal((await rowOf(orderId)).state, 'accepted');
+  assert.deepEqual(live.checks, ['Beekeeping for beginners']);
+  letGo();
+  assert.deepEqual(await late, { orderId });
+  assert.deepEqual(live.checks, ['Beekeeping for beginners'], 'a second paid check was made for an order already accepted');
+  assert.equal(live.starts.length, 1);
+  assert.equal(await count('library_books'), 1);
+  assert.equal(await count('generation_jobs'), 1);
 });
