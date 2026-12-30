@@ -294,7 +294,7 @@ test('AC1 (round 1 Medium 5): a step title that starts with a quantity is not a 
   });
   const { part } = await kept.writer.writePart(specOf(profile, 7, outlineOf('en', 3)), { kind: 'howto-chapter', chapter: 0 });
   assert.equal(kept.calls.length, 1, 'no re-ask for a quantity');
-  assert.deepEqual((part as Json).steps.slice(0, 4).map((s: Json) => s.title), quantities);
+  assert.deepEqual((part as Json).steps.map((s: Json) => s.title), (part as Json).steps.map((_: Json, i: number) => quantities[i % quantities.length]));
   for (const numbered of ['1) Turn the bike over', '2: Let the brake go', 'Step 4 Slide it out', '1 - Turn the bike over']) {
     const t = setup((request, n) => {
       const answer = answerTo('en', request);
@@ -482,7 +482,7 @@ test('AC2: an outline off the planned chapter count, in English for a Hindi book
     assert.match(t.calls[1].prompt, /refused/);
     assert.equal(outline.chapters.length, plannedChapters(t.calls[0].prompt));
   }
-  const over = setup((request) => outlineAnswerFor('en', plannedChapters(request.prompt) + 5));
+  const over = setup(() => outlineAnswerFor('en', 8));
   await assert.rejects(over.writer.outline(specOf(howToProfile('en'), 7)), (e: WriterError) => e instanceof WriterError && e.kind === 'too-many-chapters');
   assert.equal(over.calls.length, 3);
 });

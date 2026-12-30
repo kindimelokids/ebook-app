@@ -24,7 +24,15 @@ const FIVE_PARTS_WORDS = 107;
 const EXTRA_WORDS: Record<string, number> = { tips: 82, worksheet: 45, mcqs: 179, qna: 90, checklist: 43 };
 /** The words of one step as the theme lays it out: a one-line title and 2 or 3 lines of text (style-spec §Fit rules for the generator). */
 export const STEP_WORDS = 35;
-/** The least words a chapter's steps are planned at: two steps. */
+/**
+ * What is left of a chapter's last page, kept as room for its partly filled last page (page-fit's plan, `fit.py` `WordsBook.plan`: the
+ * steps' words are the chapter's pages less its other parts and half a page). A chapter starts a page, so a chapter planned to fill its
+ * last page to the end takes one page more for its first word over.
+ */
+const ROOM_HUNDREDTHS = 50;
+/** Page-fit's chapters hold at least this many words of steps on average; a book with fewer has fewer chapters (`WordsBook.plan`). */
+const FEWEST_STEP_WORDS = 250;
+/** The least words one chapter's steps are planned at: two steps. */
 const LEAST_STEP_WORDS = 2 * STEP_WORDS;
 
 const pagesOf = (hundredths: number): number => Math.ceil(hundredths / 100);
@@ -40,9 +48,10 @@ const spread = (total: number, chapters: number): number[] =>
 const otherWords = (profile: Profile): number => FIVE_PARTS_WORDS + extrasOrdered(profile).reduce((sum, name) => sum + EXTRA_WORDS[name], 0);
 
 /**
- * Each chapter's word target, so the book comes to N+1 pages: each chapter starts a page and fills its pages to their end, after the
- * front matter (the disclaimer page when the order was ticked), the contents and the answer key. K caps the chapters; with too few pages
- * for each chapter to hold two steps, the book has fewer chapters. `null` when the pages cannot hold a chapter.
+ * Each chapter's word target, so the book comes to N+1 pages: the pages left after the front matter (the disclaimer page when the order
+ * was ticked), the contents and the answer key go to the chapters in whole pages, and each chapter fills its pages to half a page short
+ * of its end (`ROOM_HUNDREDTHS`). K caps the chapters; page-fit's rule then takes chapters away while they would average fewer than 250
+ * words of steps, down to one chapter of two steps or more. `null` when the pages cannot hold that.
  */
 export function howToPlan(profile: Profile, cap: number): number[] | null {
   const extras = extrasOrdered(profile).reduce((sum, name) => sum + EXTRA_HUNDREDTHS[name], 0);
@@ -53,8 +62,9 @@ export function howToPlan(profile: Profile, cap: number): number[] | null {
     const contents = Math.max(1, pagesOf(CONTENTS_HUNDREDTHS_PER_LINE * (chapters + (hasKey ? 1 : 0))));
     const body = profile.pagesOrdered + 1 - fixed - contents - key;
     if (body < chapters) continue;
-    const steps = spread(body, chapters).map((pages) => Math.round(((pages * 100 - CHAPTER_HUNDREDTHS - extras) * STEP_WORDS_PER_PAGE) / 100));
-    if (Math.min(...steps) >= LEAST_STEP_WORDS) return steps.map((words) => words + otherWords(profile));
+    const steps = spread(body, chapters).map((pages) => Math.round(((pages * 100 - CHAPTER_HUNDREDTHS - extras - ROOM_HUNDREDTHS) * STEP_WORDS_PER_PAGE) / 100));
+    const enough = chapters === 1 || steps.reduce((sum, words) => sum + words, 0) >= FEWEST_STEP_WORDS * chapters;
+    if (enough && Math.min(...steps) >= LEAST_STEP_WORDS) return steps.map((words) => words + otherWords(profile));
   }
   return null;
 }
