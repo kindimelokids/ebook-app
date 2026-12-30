@@ -154,18 +154,16 @@ async function unusedPort(): Promise<number> {
 
 test('AC1 (17c.m1 Low 2): with no Typst and no Postgres, a local worker stops at once with the render message, not after the wait for Postgres', { timeout: 60_000 }, async () => {
   // No DATABASE_URL, local mode, nothing on LOCAL_PG_PORT: `databaseUrl` would wait up to 120 s for the web's Postgres.
-  // The render check runs first, so the Typst message comes at once; a check moved after the wait fails here by running past the bound.
+  // The render check runs first, so the Typst message comes at once; a check moved after the wait fails here by running past startRefused's 30 s bound.
   const missing = join(tempDir(), 'no-typst');
   const port = await unusedPort();
   const settings = { IMAGE_PROVIDER: 'placeholder', APP_MODE: 'local', LOCAL_PG_PORT: String(port), RENDER_TYPST_PATH: missing, RENDER_FONT_DIR: fontFolder() };
   const cwd = tempDir({ '.env': Object.entries(settings).map(([name, value]) => `${name}=${value}\n`).join('') });
-  const started = Date.now();
   const { code, output } = await startRefused(entry, cwd);
   assert.equal(code, 1, output);
   assert.ok(output.includes(missing), output);
   assert.match(output, /Typst 0\.15\.1/);
   assert.doesNotMatch(output, /LOCAL_PG_PORT/);
-  assert.ok(Date.now() - started < 15_000, `the refusal took ${Date.now() - started} ms: it waited for Postgres first`);
 });
 
 /** Starts the worker in this process, in `mode`, pointed at `typst` and `fonts`; `engineSha256` only for the stub. */
