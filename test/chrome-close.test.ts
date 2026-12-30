@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { launchChrome, type Browser } from './helpers/chrome.ts';
+import { launchChrome, removeProfile, type Browser } from './helpers/chrome.ts';
 
 // bug-test-chrome-close-hang: close() must return in bounded time, signal only the Chrome it spawned,
 // and leave nothing that keeps the test process alive. Every process here is a fake Chrome this file starts.
