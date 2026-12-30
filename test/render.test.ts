@@ -1023,20 +1023,45 @@ test('real engine, AC3 (p6-f03-05b): a worksheet table that fits on a page but n
 
 test('real engine, AC4 (p6-f03-05b): a tip, a question or a callout taller than a page breaks across pages, and none of its text runs off the page', { skip: absent }, async () => {
   const content = sampleContent('en');
-  const words = (prefix: string) => Array.from({ length: 1600 }, (_, i) => `${prefix}${i + 1}`);
+  // About 2.9 pages (t, q, k), and between one and two pages (u, r): a group just over a page tall may not be kept whole either.
+  const counts: Record<string, number> = { t: 1600, q: 1600, k: 1600, u: 700, r: 700 };
+  const words = (prefix: string) => Array.from({ length: counts[prefix] }, (_, i) => `${prefix}${i + 1}`);
   content.body.chapters[0].extras.tips[0].text = words('t').join(' ');
   content.body.chapters[1].extras.qna[0].question = words('q').join(' ');
   // A side column taller than a page cannot stay beside its section: it is set in the main column, where it can break.
   content.body.chapters[2].sections[0].callouts[0].text = words('k').join(' ');
+  content.body.chapters[3].extras.tips[0].text = words('u').join(' ');
+  content.body.chapters[3].extras.qna[0].question = words('r').join(' ');
   const input = compose(content as unknown as BookContent, 'screen');
   const made = await (await realRender())(content as unknown as BookContent, 'screen', { costRef });
   const runs = textRuns(made.bytes);
   const { heightMm, margins } = input.page;
-  for (const prefix of ['t', 'q', 'k']) {
+  for (const prefix of Object.keys(counts)) {
     const holding = runs.filter((r) => new RegExp(`\\b${prefix}\\d+\\b`).test(r.text));
     const shown = holding.flatMap((r) => r.text.match(new RegExp(`\\b${prefix}\\d+\\b`, 'g')) ?? []);
-    assert.deepEqual(shown, words(prefix), `every word of the long ${{ t: 'tip', q: 'question', k: 'callout' }[prefix]} is shown, in order`);
+    assert.deepEqual(shown, words(prefix), `every word of the long ${{ t: 'tip', q: 'question', k: 'callout', u: 'tip', r: 'question' }[prefix]} (${prefix}) is shown, in order`);
     assert.ok(new Set(holding.map((r) => r.page)).size >= 2, 'it breaks across pages');
     for (const r of holding) assert.ok(r.y >= margins.bottomMm - 0.5 && r.y <= heightMm - margins.topMm, `"${r.text.slice(0, 30)}…" on page ${r.page} is set at ${r.y.toFixed(1)} mm, outside the text area`);
   }
+});
+
+test('real engine, AC1 (p6-f03-05b): a block is at least as tall as its side column, so the next callout starts below it', { skip: absent }, async () => {
+  const content = sampleContent('en');
+  const [first, second] = content.body.chapters[0].sections;
+  first.paragraphs = ['Start small.'];
+  first.figure = null;
+  first.callouts = [{ kind: 'key-point', text: 'Finish a small area completely before you start another. A finished shelf shows you what a finished room will look like.' }];
+  assert.ok(second.callouts.length >= 1);
+  const input = compose(content as unknown as BookContent, 'screen');
+  const { runs, shapes } = pageMarks((await (await realRender())(content as unknown as BookContent, 'screen', { costRef })).bytes);
+  const tints = new Set([input.colours.accentTint.rgb, input.colours.keyTint.rgb].map((c) => c.toUpperCase()));
+  const page = runOf(runs, second.heading, input.styles.sectionHeading.sizePt).page;
+  assert.equal(runOf(runs, first.heading, input.styles.sectionHeading.sizePt).page, page, 'both sections start on one page');
+  const { margins, columns } = input.page;
+  const sideLeft = page % 2 === 1 ? margins.innerMm + columns.mainMm + columns.gapMm : margins.outerMm;
+  const boxes = shapes
+    .filter((s) => s.page === page && s.kind === 'fill' && tints.has(s.colour!) && Math.abs(s.left - sideLeft) < 1)
+    .sort((a, b) => b.top - a.top);
+  assert.ok(boxes.length >= 2, `the two sections' callouts are drawn on page ${page}: ${JSON.stringify(boxes)}`);
+  for (let i = 1; i < boxes.length; i++) assert.ok(boxes[i].top <= boxes[i - 1].bottom, `a callout (top ${boxes[i].top.toFixed(1)} mm) is drawn over the one above it (bottom ${boxes[i - 1].bottom.toFixed(1)} mm)`);
 });
