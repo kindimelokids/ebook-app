@@ -3,12 +3,12 @@ export type JsonSchema = Record<string, unknown>;
 
 export type ProfileType = 'course-workbook' | 'reference-case-book' | 'how-to-guide' | 'picture-book';
 /**
- * The types a template is built for (`layout`'s image places, `generation`'s attempt). The case book joins when its layout does
- * (`p6-f05-04`); `sectionsOf` knows it already (`SectionsType`). How-to and picture books come with `p6-f05-03`, `-05`.
+ * The types a template is built for (`layout`'s image places, `generation`'s attempt). The case book and the how-to join when their
+ * layouts do (`p6-f05-04`, `-06`); `sectionsOf` knows them already (`SectionsType`). Picture books come with `p6-f05-05`.
  */
 export type BookType = 'course';
 /** The types `sectionsOf` knows. */
-export type SectionsType = BookType | 'reference-case-book';
+export type SectionsType = BookType | 'reference-case-book' | 'how-to-guide';
 export type Kind = 'medical' | 'legal' | 'financial';
 /** Which seven headings a case book's cases use (feature-05 AC13, D6): medical exactly when the topic check found medical. */
 export type CaseHeadingSet = 'medical' | 'general';
@@ -42,12 +42,14 @@ export type BookContent = {
 
 /**
  * The place in a book a writer is asked for. Indexes count from 0 into the outline. A Course book has a chapter and the back cover; a case
- * book has a case of a chapter (`case` equal to the chapter's case count is one more case), a chapter's extras and the back cover.
+ * book has a case of a chapter (`case` equal to the chapter's case count is one more case), a chapter's extras and the back cover; a how-to
+ * has a chapter, its five parts and its extras together (`howto-chapter`), and the back cover.
  */
 export type PartRef =
   | { kind: 'chapter'; chapter: number }
   | { kind: 'case'; chapter: number; case: number }
   | { kind: 'extras'; chapter: number }
+  | { kind: 'howto-chapter'; chapter: number }
   | { kind: 'back-cover' };
 /** What one part holds, as the schema gives it. */
 export type Part = Record<string, unknown>;

@@ -151,3 +151,33 @@ test('AC5: an app a test never stopped has its temporary folder removed and its 
   assert.equal(existsSync(dir), false, 'the temporary LOCAL_PG_DIR was left');
   assert.equal(await listening(port), false, 'the Postgres outlived the test process');
 });
+
+/**
+ * Starts the app (`mode`) with Next run from a new empty folder and given the app's folder, as `next start <appdir>` from elsewhere:
+ * it must answer, have its database with the modules set up, and neither the build nor the server may warn about the Edge Runtime.
+ */
+async function assertStartsFromElsewhere(mode: 'dev' | 'built'): Promise<void> {
+  const elsewhere = mkdtempSync(join(tmpdir(), 'ebook-cwd-'));
+  try {
+    const app = await startApp({ APP_MODE: 'local' }, mode, { cwd: elsewhere });
+    try {
+      const page = await fetch(`${app.url}/sign-in`, { redirect: 'manual' });
+      assert.ok(page.status < 500, `the app answered ${page.status}:\n${app.log()}`);
+      const names = await tables(urlOf(app.pgPort));
+      for (const t of ['orders_orders', 'metering_usage', 'catalog_tiers', 'policy_refused_topics']) assert.ok(names.includes(t), `${t} missing:\n${app.log()}`);
+      assert.doesNotMatch(app.log(), /Edge Runtime/, 'a warning about the Edge Runtime was printed');
+    } finally {
+      await app.stop();
+    }
+  } finally {
+    rmSync(elsewhere, { recursive: true, force: true });
+  }
+}
+
+test('p6-f02-05a.m1 AC1, AC4: next dev, run from another folder, starts the database and sets up the modules, with no Edge Runtime warning', { timeout: 200_000 }, async () => {
+  await assertStartsFromElsewhere('dev');
+});
+
+test('p6-f02-05a.m1 AC1, AC4: next build and next start, run from another folder, start the database and set up the modules, with no Edge Runtime warning', { timeout: 450_000 }, async () => {
+  await assertStartsFromElsewhere('built');
+});

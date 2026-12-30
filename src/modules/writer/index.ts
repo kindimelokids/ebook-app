@@ -2,29 +2,32 @@ import { AiTextError, type AiText } from '../ai-text/index.ts';
 import type { CostRef } from '../metering/index.ts';
 import { casePartsOf, type CaseHeadingSet, type Part, type PartRef, type Profile } from '../book-model/index.ts';
 import { casePlan } from './case-plan.ts';
-import { caseGroups, caseOutlineGroups, chapterGroups, countWords, extrasGroups, languageProblem, LENGTH_TOLERANCE, outlineGroups, titleKey } from './checks.ts';
+import { caseGroups, caseOutlineGroups, chapterGroups, countWords, extrasGroups, howToGroups, languageProblem, LENGTH_TOLERANCE, numberedStep, outlineGroups, titleKey } from './checks.ts';
+import { howToPlan } from './howto-plan.ts';
 import { marksCode, unmarked } from './marked-code.ts';
 import { backCoverPrompt } from './prompts/back-cover.ts';
 import { caseOutlinePrompt, casePrompt, extrasPrompt } from './prompts/case.ts';
 import { chapterPrompt } from './prompts/chapter.ts';
+import { howToOutlinePrompt, howToPrompt } from './prompts/how-to.ts';
 import { outlinePrompt } from './prompts/outline.ts';
-import { backCoverSchema, caseOutlineSchema, caseSchema, chapterSchema, extrasOrdered, extrasSchema, outlineSchema } from './schemas.ts';
+import { backCoverSchema, caseOutlineSchema, caseSchema, chapterSchema, extrasOrdered, extrasSchema, howToSchema, outlineSchema } from './schemas.ts';
 
 /**
  * A book's outline: its title and its chapters' titles. A case book's chapters are categories, each with its cases' titles in `cases`;
- * a Course book's chapters have none.
+ * a how-to's chapters each carry the words planned for them in `targetWords` (`howToPlan`); a Course book's chapters have neither.
  */
-export type Outline = { title: string; chapters: { title: string; cases?: { title: string }[] }[] };
+export type Outline = { title: string; chapters: { title: string; cases?: { title: string }[]; targetWords?: number }[] };
 type CaseOutline = { title: string; chapters: { title: string; cases: { title: string }[] }[] };
 
 /** What the writer needs of an order: `generation`'s job spec, its `costRef`, and once written, the outline (`writePart` reads it). */
 export type WriterSpec = { profile: Profile; chapterCap: number; costRef: CostRef; outline?: Outline };
 export type Feedback = { targetWords?: number };
 /**
- * A part as the schema holds it, and its words counted in code. A chapter has no pictures, and a case no photo: `images` makes them, a
- * case's from its `photoDescription` (one sentence in English, not printed and not counted).
+ * A part as the schema holds it, and its words counted in code. A chapter has no pictures, a case no photo and a how-to step no figure
+ * (its place is `null`): `images` makes them, a case's from its `photoDescription` and a how-to chapter's steps' from its
+ * `figureDescriptions`, one a step in the steps' order (each one sentence in English, not printed and not counted).
  */
-export type Written = { part: Part; words: number; photoDescription?: string };
+export type Written = { part: Part; words: number; photoDescription?: string; figureDescriptions?: string[] };
 
 export type WriterFailure = 'failed' | 'timeout' | 'invalid-answer' | 'too-many-chapters' | 'unsupported';
 
@@ -49,8 +52,8 @@ export type Writer = {
 };
 
 /**
- * Writes a Course book's or a reference / case book's outline and parts through the text-AI port. Each answer is checked against the
- * book schema's own rules.
+ * Writes a Course book's, a reference / case book's or a how-to's outline and parts through the text-AI port. Each answer is checked
+ * against the book schema's own rules.
  */
 export function createWriter({ ai }: { ai: AiText }): Writer {
   /**
@@ -95,20 +98,23 @@ export function createWriter({ ai }: { ai: AiText }): Writer {
     throw new WriterError(refused?.kind ?? 'invalid-answer', refused?.message ?? 'no valid answer');
   };
 
-  /** The book's type, once its spec is one the writer builds: a Course book, or a case book with its heading set. */
-  const typeOf = (spec: WriterSpec): 'course' | 'case' => {
+  /** The book's type, once its spec is one the writer builds: a Course book, a how-to, or a case book with its heading set. */
+  const typeOf = (spec: WriterSpec): 'course' | 'case' | 'how-to' => {
     const { type, caseHeadingSet } = spec.profile;
-    if (type !== 'course-workbook' && type !== 'reference-case-book') {
-      throw new WriterError('unsupported', `the writer builds only a Course book or a case book here, not ${type}`);
+    if (type !== 'course-workbook' && type !== 'reference-case-book' && type !== 'how-to-guide') {
+      throw new WriterError('unsupported', `the writer builds only a Course book, a case book or a how-to here, not ${type}`);
     }
     if (!Number.isInteger(spec.chapterCap) || spec.chapterCap < 1) throw new WriterError('unsupported', `the chapter cap must be 1 or more, not ${spec.chapterCap}`);
     if (type === 'course-workbook') return 'course';
+    if (type === 'how-to-guide') return 'how-to';
     if (caseHeadingSet !== 'medical' && caseHeadingSet !== 'general') throw new WriterError('unsupported', 'a case book needs its heading set, medical or general');
     return 'case';
   };
 
   const outline = async (spec: WriterSpec): Promise<Outline> => {
-    if (typeOf(spec) === 'case') return caseOutline(spec);
+    const type = typeOf(spec);
+    if (type === 'case') return caseOutline(spec);
+    if (type === 'how-to') return howToOutline(spec);
     return ask<Outline>(spec, 'outline', outlinePrompt(spec.profile, spec.chapterCap), outlineSchema(), (json) => {
       if (json.chapters.length > spec.chapterCap) {
         return { problem: `the outline had ${json.chapters.length} chapters but at most ${spec.chapterCap} are allowed`, kind: 'too-many-chapters' };
@@ -139,6 +145,20 @@ export function createWriter({ ai }: { ai: AiText }): Writer {
     });
   };
 
+  /** The how-to's plan from its pages (`howToPlan`), then its outline to that plan: exactly the chapters planned, each with its target. */
+  const howToOutline = async (spec: WriterSpec): Promise<Outline> => {
+    const targets = howToPlan(spec.profile, spec.chapterCap);
+    if (!targets) throw new WriterError('unsupported', `${spec.profile.pagesOrdered} pages cannot hold a how-to guide`);
+    const json = await ask<Outline>(spec, 'outline', howToOutlinePrompt(spec.profile, targets.length), outlineSchema(), (answer) => {
+      const n = answer.chapters.length;
+      if (n > spec.chapterCap) return { problem: `the outline had ${n} chapters but at most ${spec.chapterCap} are allowed`, kind: 'too-many-chapters' };
+      if (n !== targets.length) return { problem: `the outline had ${n} chapters but exactly ${targets.length} are planned` };
+      const problem = languageProblem(spec.profile, outlineGroups(answer));
+      return problem ? { problem } : null;
+    });
+    return { title: json.title, chapters: json.chapters.map((c, i) => ({ title: c.title, targetWords: targets[i] })) };
+  };
+
   /** A case book's outline, with each chapter's cases: the outline a case book's parts are written from. */
   const caseBook = (book: Outline): CaseOutline => {
     if (!book.chapters.every((c) => Array.isArray(c.cases))) throw new WriterError('unsupported', 'a case book is written from a case outline, with each chapter\'s cases');
@@ -149,17 +169,25 @@ export function createWriter({ ai }: { ai: AiText }): Writer {
     if (!Number.isInteger(chapter) || chapter < 0 || chapter >= book.chapters.length) throw new WriterError('unsupported', `the outline has no chapter ${chapter}`);
   };
 
-  /** Case `index` of a chapter, or one more case for it; its seven parts come back in the heading set's order. */
+  /**
+   * Case `index` of a chapter, or one more case for it (`index` equal to its case count); its seven parts come back in the heading set's
+   * order. An existing case comes back with its outline title, whatever title the answer gives: the outline judge already held that
+   * title to the book's language and to no other case's, so the answer's is set to it, not asked for again. One more case is titled
+   * anew, refused if its title is any title in the outline. The outline is the book's written titles: once one more case is written,
+   * `generation` adds `{title}` (the title written) to its chapter's `cases` in `spec.outline` before writing the next part (`p6-f05-09`),
+   * and from then on it is an existing case, held to that title.
+   */
   const writeCase = async (spec: WriterSpec, book: CaseOutline, chapter: number, index: number, targetWords?: number): Promise<Written> => {
     const set = spec.profile.caseHeadingSet as CaseHeadingSet;
     const { cases } = book.chapters[chapter];
     if (!Number.isInteger(index) || index < 0 || index > cases.length) throw new WriterError('unsupported', `chapter ${chapter} has no case ${index}`);
     const slots = casePartsOf(set);
-    const taken = new Set(book.chapters.flatMap((c, i) => c.cases.filter((_, j) => i !== chapter || j !== index).map((x) => titleKey(x.title))));
-    const asPart = (json: Record<string, any>) => ({ title: json.title as string, parts: slots.map((slot) => json[slot]) });
+    const own = index < cases.length ? cases[index].title : undefined;
+    const taken = new Set(book.chapters.flatMap((c) => c.cases.map((x) => titleKey(x.title))));
+    const asPart = (json: Record<string, any>) => ({ title: own ?? (json.title as string), parts: slots.map((slot) => json[slot]) });
     const json = await ask<Record<string, any>>(spec, 'write', casePrompt(spec.profile, set, book, chapter, index, targetWords), caseSchema(set), (answer) => {
       if (!String(answer.photoDescription).trim()) return { problem: 'the photo description is empty: write one sentence that says what the photo shows' };
-      if (taken.has(titleKey(answer.title))) return { problem: `the title ${JSON.stringify(answer.title)} is already another case's; give this case a title of its own` };
+      if (own === undefined && taken.has(titleKey(answer.title))) return { problem: `the title ${JSON.stringify(answer.title)} is already another case's; give this case a title of its own` };
       const part = asPart(answer);
       const problem = languageProblem(spec.profile, caseGroups(part));
       if (problem) return { problem };
@@ -184,6 +212,39 @@ export function createWriter({ ai }: { ai: AiText }): Writer {
     return { part, words: countWords(part) };
   };
 
+  /**
+   * How-to chapter `chapter`, to `feedback.targetWords` or else the outline's target for it: its title and five parts in
+   * `sectionsOf('how-to-guide')`'s order, each step's figure place `null`, and its extras. A step that numbers itself is refused.
+   */
+  const writeHowTo = async (spec: WriterSpec, book: Outline, chapter: number, feedback: Feedback): Promise<Written> => {
+    const { profile } = spec;
+    chapterOf(book, chapter);
+    const targetWords = feedback.targetWords ?? book.chapters[chapter].targetWords;
+    if (targetWords === undefined) throw new WriterError('unsupported', 'a how-to is written from a how-to outline, with each chapter\'s target');
+    const asPart = (json: Record<string, any>): Part => ({
+      title: json.title,
+      achieve: json.achieve,
+      needs: json.needs,
+      steps: json.steps.map((s: Record<string, unknown>) => ({ title: s.title, text: s.text, figure: null })),
+      mistakes: json.mistakes,
+      check: json.check,
+      extras: Object.fromEntries(extrasOrdered(profile).map((name) => [name, json.extras[name]])),
+    });
+    const json = await ask<Record<string, any>>(spec, 'write', howToPrompt(profile, book, chapter, targetWords), howToSchema(profile), (answer) => {
+      const numbered = answer.steps.findIndex((s: Record<string, string>) => numberedStep(s.title));
+      if (numbered >= 0) return { problem: `step ${numbered + 1}'s title ${JSON.stringify(answer.steps[numbered].title)} has a number: the book numbers the steps, so leave the number out` };
+      const blank = answer.steps.findIndex((s: Record<string, string>) => !s.figureDescription.trim());
+      if (blank >= 0) return { problem: `step ${blank + 1}'s figure description is empty: write one sentence that says what its picture shows` };
+      const part = asPart(answer);
+      const problem = languageProblem(profile, howToGroups(part));
+      if (problem) return { problem };
+      return lengthVerdict(part, targetWords);
+    });
+    const written = asPart(json);
+    const part = marksCode(profile) ? (unmarked(written) as Part) : written; // the marks were for the check only
+    return { part, words: countWords(part), figureDescriptions: json.steps.map((s: Record<string, string>) => s.figureDescription) };
+  };
+
   const writePart = async (spec: WriterSpec, ref: PartRef, feedback: Feedback = {}): Promise<Written> => {
     const type = typeOf(spec);
     const book = spec.outline;
@@ -194,6 +255,10 @@ export function createWriter({ ai }: { ai: AiText }): Writer {
       const cases = caseBook(book);
       chapterOf(book, ref.chapter);
       return ref.kind === 'case' ? writeCase(spec, cases, ref.chapter, ref.case, feedback.targetWords) : writeExtras(spec, cases, ref.chapter, feedback.targetWords);
+    }
+    if (type === 'how-to' && ref.kind !== 'back-cover') {
+      if (ref.kind !== 'howto-chapter') throw new WriterError('unsupported', `a how-to has no part ${JSON.stringify(ref)}`);
+      return writeHowTo(spec, book, ref.chapter, feedback);
     }
     if (ref.kind === 'chapter') {
       if (!Number.isInteger(ref.chapter) || ref.chapter < 0 || ref.chapter >= book.chapters.length) {
