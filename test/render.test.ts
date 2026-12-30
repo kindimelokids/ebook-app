@@ -1473,7 +1473,8 @@ test('p4-render-speed-theme-dict AC3: no element function of book.typ is given t
  * what is drawn records its own PDFs here, naming itself.
  * Recorded again by p6-f03-05b-match-the-approved-course-layout.m1-gathered, which changes what is drawn: the extras' notes and the
  * answer key's line, line boxes of their style's line height, the short extras line, bold numbers, an extra kept on one page when
- * it fits, balanced titles. The longCourse(56) book is one page longer for it: 303 pages.
+ * it fits, balanced titles. The longCourse(56) book is one page longer for it: 303 pages. Its round 1 re-pins the three English
+ * books once more, as their back cover's title is now balanced too (Low 2); the Hindi sample's one-line title is unchanged.
  */
 const DRAWN = {
   fonts: {
@@ -1483,10 +1484,10 @@ const DRAWN = {
     'Kohinoor.ttc': '464b1d1eb2bde3bdd68bed5a2e87af1c54c35712ba532d2c7ec9822be17a01d7',
   } as Record<string, string>,
   books: [
-    { name: 'the English sample', content: english, sha256: 'c36414ed9b34d3e6cf6c4253f642c1965daa08fb7c948101d44326647c222673' },
+    { name: 'the English sample', content: english, sha256: '6353c6ab3b9b954750ad32885f840e768c3cfa86d737e97905884661ee51a859' },
     { name: 'the Hindi sample', content: () => sampleContent('hi') as unknown as BookContent, sha256: '5b87b642288566c802375bd85289788b684925feb9d2959da6950f4dcee74fa8' },
-    { name: 'the 24-page order with every extra', content: () => withDisclaimer('en', ['medical']), sha256: '25fc64d00a4f05f4c414a119b8935c30ff5fd96d4a97af150588bbd0c9faf7b1' },
-    { name: 'the 303-page longCourse(56)', content: () => longCourse(56), sha256: '0d56468c364382e5df54bcc7b4038a2a9dfaf3d9fb6d0180e0dc65315852c36e' },
+    { name: 'the 24-page order with every extra', content: () => withDisclaimer('en', ['medical']), sha256: '99df186d5057fe469871eb03ae33241b269699f8c5627d60d54f2ca181d533ca' },
+    { name: 'the 303-page longCourse(56)', content: () => longCourse(56), sha256: 'dcfe9ad33804bf6d9fa0594a8c0c008b4b27dd211dca7297eda4e68f13bee465' },
   ],
 };
 const otherFonts = absent

@@ -490,7 +490,8 @@
   context {
     let gutter = step(theme, 4)
     let width = (mm(theme.page.widthMm - theme.page.margins.innerMm - theme.page.margins.outerMm) - gutter) / 2
-    let room = text-height(theme) - measure(block(width: 100%, head)).height - step(theme, 3)
+    // The head measured at the text's width: a block of 100% measured with no width given would set it word by word.
+    let room = text-height(theme) - measure(head, width: width * 2 + gutter).height - step(theme, 3)
     let heights = part.chapters.map(c => measure(block(width: width, group(c))).height + step(theme, 3))
     let total = heights.sum(default: 0pt)
     let (split, left) = (none, 0pt)
@@ -506,11 +507,11 @@
   }
 })
 
-// The back cover: title, a key bar, the description no wider than the main column, and the author at the foot. Its text is one
+// The back cover: title (balanced, as the cover's), a key bar, the description no wider than the main column, and the author at the foot. Its text is one
 // fixed box, the page inside the theme's s7 all round: a description too long for it is clipped and marked.
 #let back-cover(theme, part) = part-page(theme, part, fill: colour(theme.styles.backCoverTitle.reversedOn), margin: step(theme, 6), {
   fixed-box((kind: "back-cover"), mm(theme.page.heightMm) - 2 * step(theme, 6), {
-    para(theme, part.title, after: none)
+    balanced(theme, part.title)
     v(step(theme, 4))
     mark(theme, theme.colours.key)
     v(step(theme, 4))
