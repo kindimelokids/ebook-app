@@ -210,15 +210,17 @@ test('p6-f02-01 m5 AC1: a test reads a key only by writing the whole key as a st
   for (const source of ["t('m.hello', 'en')", 't("m.hello", "hi")', 'say(`m.hello`)', "const keys = ['m.other', 'm.hello'];"]) {
     assert.doesNotMatch(readBy(source), /no test it names reads/, source);
   }
-  const key = 'form.error.type';
+  // A real key, for its words, built so this file does not write it whole (round 1 L1: a reason naming this file would prove it).
+  const key = ['form', 'error', 'type'].join('.');
   for (const words of [(en as Record<string, string>)[key], (hi as Record<string, string>)[key]]) {
     assert.match(readBy(`assert.match(page, /${words}/); assert.ok(page.includes(${JSON.stringify(words)}));`, key), /no test it names reads/, words);
   }
 });
 
 test('p6-f02-01 m5 AC1: the reviewer\'s probe: form.back said to be read by test/billing.test.ts, which only holds "Back" inside retryBackoff, fails', () => {
-  const cs = [{ file: 'src/modules/orders/order-form.tsx', condition: 'quoteError', line: 1, owns: ['form.back'] }];
-  const entry = { file: 'order-form.tsx', condition: 'quoteError', reaches: ['form.back'], unreached: 'only a quote the server refuses gets this; test/billing.test.ts reads its words' };
+  const back = ['form', 'back'].join('.'); // built, not written whole (round 1 L1)
+  const cs = [{ file: 'src/modules/orders/order-form.tsx', condition: 'quoteError', line: 1, owns: [back] }];
+  const entry = { file: 'order-form.tsx', condition: 'quoteError', reaches: [back], unreached: 'only a quote the server refuses gets this; test/billing.test.ts reads its words' };
   assert.match(listProblems(cs, lists([entry], 'src/modules/orders/conditionals.known.ts')).join('\n'), /"form\.back": no test it names reads/);
 });
 
