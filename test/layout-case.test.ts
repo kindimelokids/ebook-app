@@ -9,7 +9,7 @@ import { compose, imagePlaces, type Colour, type Part, type RenderInput, type Ru
 import { validate, type BookContent } from '../src/modules/book-model/index.ts';
 import { t, type Key } from '../src/modules/languages/index.ts';
 import { course } from '../src/modules/layout/themes/course.ts';
-import { asGeneral, caseSample, CASE_CREATED_AT, withExtras, withShortTables } from './helpers/case-book.ts';
+import { asGeneral, caseSample, CASE_CREATED_AT, withChapterTitle, withExtras, withTreatment } from './helpers/case-book.ts';
 
 type Json = Record<string, any>;
 
@@ -17,6 +17,7 @@ const make = (content: Json, pictures?: ReadonlyMap<string, Uint8Array>): Render
 const partsOf = (input: RenderInput, kind: string) => input.parts.filter((p) => p.kind === kind) as Json[];
 const pxAt300 = (mm: number) => Math.round((mm * 300) / 25.4);
 const inch = (n: number) => n * 25.4;
+const PT = 72 / 25.4;
 
 /** Every object in `node` holding `key`, depth first. */
 function every(node: unknown, key: string, found: Json[] = []): Json[] {
@@ -37,7 +38,7 @@ const GENERAL_KEYS = ['situation', 'whatItIs', 'howToCheck', 'whatToDo', 'advice
 const BOOKS = () => [caseSample('en'), caseSample('hi'), asGeneral(caseSample('en')), asGeneral(caseSample('hi'))];
 
 test('the fixtures are valid case content under schema 1.1', () => {
-  for (const content of [...BOOKS(), withShortTables(caseSample('en')), withExtras(caseSample('en'), ['tips', 'checklist']), withExtras(caseSample('hi'), [])]) {
+  for (const content of [...BOOKS(), withTreatment(caseSample('en'), 6), withChapterTitle(caseSample('en'), 'x'.repeat(200)), withExtras(caseSample('en'), ['tips', 'checklist']), withExtras(caseSample('hi'), [])]) {
     assert.deepEqual(validate(content, CASE_CREATED_AT), { valid: true });
   }
 });
@@ -81,7 +82,7 @@ test('AC1: each chapter is one part, its title for the bar on its first case pag
   }
 });
 
-test('AC1: a case is its title, one photo and the seven parts in order, each with its blocks as the content holds them', () => {
+test('AC1: a case is its title, one photo and the seven parts in order, each with its blocks as the content holds them, a table as numbered lines', () => {
   const content = caseSample('en');
   const chapters = partsOf(make(content), 'case-chapter');
   chapters.forEach((chapter, i) =>
@@ -94,11 +95,57 @@ test('AC1: a case is its title, one photo and the seven parts in order, each wit
         const shown = part.blocks.map((b: Json) =>
           b.kind === 'paragraph' ? { kind: 'paragraph', text: b.text.text }
           : b.kind === 'list' ? { kind: 'list', items: b.items.map((r: Run) => r.text) }
-          : { kind: 'table', columns: b.columns.map((r: Run) => r.text), rows: b.rows.map((row: Run[]) => row.map((r) => r.text)) });
-        assert.deepEqual(shown, source.parts[k], `chapter ${i + 1}, case ${j + 1}, part ${k + 1}`);
+          : { kind: 'numbered', lines: b.lines.map((l: Json) => [l.number.text, ...l.cells.map((r: Run) => r.text)]) });
+        // A table is set as the style-spec's Treatment row sets it: one numbered line a row, its cells in order (round 1, High 1).
+        const expected = source.parts[k].map((b: Json) => (b.kind === 'table' ? { kind: 'numbered', lines: b.rows.map((row: string[], n: number) => [`${n + 1}.`, ...row]) } : b));
+        assert.deepEqual(shown, expected, `chapter ${i + 1}, case ${j + 1}, part ${k + 1}`);
       });
     }),
   );
+});
+
+test('AC1, round 1 High 1: a case table is the Treatment row\'s numbered lines (style-spec §Case page, row 4): no header line, the dose bold, each row a body line', () => {
+  const input = make(withTreatment(caseSample('en'), 4));
+  const [chapter] = partsOf(input, 'case-chapter');
+  const [table] = chapter.cases[0].parts[3].blocks;
+  assert.equal(table.kind, 'numbered');
+  assert.ok(!('columns' in table), 'the column names are not drawn: the approved Treatment row has none');
+  assert.deepEqual(table.lines.map((l: Json) => [l.number.style, ...l.cells.map((r: Run) => r.style)]), Array(4).fill(['body', 'body', 'caseDose', 'body']));
+  // A line of the dose costs what a line of the body costs, so a row takes one of the row's five lines (page-fit README §AC3).
+  const { body, caseDose } = input.styles as Record<string, Json>;
+  assert.deepEqual([caseDose.sizePt, caseDose.lineHeight, caseDose.family, caseDose.weight], [body.sizePt, body.lineHeight, body.family, 700]);
+});
+
+test('M4: the last part, and only it, is on the alert ground: Complications, or What can go wrong (style-spec §Case page, row 7)', () => {
+  for (const content of BOOKS()) {
+    const keys = content.profile.caseHeadingSet === 'medical' ? MEDICAL_KEYS : GENERAL_KEYS;
+    for (const chapter of partsOf(make(content), 'case-chapter')) {
+      for (const c of chapter.cases) {
+        assert.deepEqual(c.parts.map((p: Json) => p.alert), [false, false, false, false, false, false, true]);
+        assert.equal(c.parts.find((p: Json) => p.alert).heading.text, t(keys[6], content.profile.language.code));
+      }
+    }
+  }
+});
+
+test('round 1 High 2: the chapter bar and band carry the title in a second style that holds two lines in the band with the kicker', () => {
+  for (const content of BOOKS()) {
+    const input = make(content);
+    const line = (style: string) => {
+      const s = (input.styles as Record<string, Json>)[style];
+      return (s.sizePt * s.lineHeight) / PT;
+    };
+    for (const chapter of partsOf(input, 'case-chapter')) {
+      const band = chapter.frame.bandMm;
+      for (const [words, kicker, title, long] of [[chapter, 'chapterKicker', 'chapterTitle', 'chapterTitleLong'], [chapter.band, 'bandKicker', 'bandTitle', 'bandTitleLong']] as const) {
+        assert.deepEqual([words.kicker.style, words.title.style, words.titleLong.style], [kicker, title, long]);
+        assert.equal(words.titleLong.text, words.title.text);
+        assert.ok(line(kicker) + line(title) <= band, `${title}: one line with the kicker fits the band`);
+        assert.ok(line(kicker) + 2 * line(long) <= band, `${long}: two lines with the kicker fit the band`);
+        assert.ok(line(long) < line(title));
+      }
+    }
+  }
 });
 
 test('AC1: the contents list every chapter and every case under it, then the answer key, each pointing at a part that is there', () => {

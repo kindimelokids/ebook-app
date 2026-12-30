@@ -16,7 +16,7 @@ import { compose } from '../src/modules/layout/index.ts';
 import { validate, type BookContent } from '../src/modules/book-model/index.ts';
 import { t, type Key, type Lang } from '../src/modules/languages/index.ts';
 import type { CostRef } from '../src/modules/metering/index.ts';
-import { asGeneral, caseSample, CASE_CREATED_AT, withShortTables } from './helpers/case-book.ts';
+import { asGeneral, caseSample, CASE_CREATED_AT, withChapterTitle, withTreatment } from './helpers/case-book.ts';
 
 type Json = Record<string, any>;
 
@@ -260,8 +260,8 @@ const pictures = async (content: Json) => {
   return new Map(assets.map((a: string) => [a, jpeg]));
 };
 
-/** The schema's English sample with its dose tables' rows one line each, so that it fits every box (`withShortTables`). */
-const english = () => withShortTables(caseSample('en'));
+/** The schema's English sample, the approved design's text, as written. */
+const english = () => caseSample('en');
 
 test('real engine, AC1, AC2: the English case book: front pages, a chapter bar on each first case page, one page a case, extras after the last case, the key, A4, no blank page', onEnglish, async () => {
   const content = english();
@@ -271,7 +271,7 @@ test('real engine, AC1, AC2: the English case book: front pages, a chapter bar o
   const { runs } = textRuns(result.bytes);
   const pdf = latin1(result.bytes);
   assert.equal(result.pages, pageCount(result.bytes));
-  assert.deepEqual(result.overflows, [], 'the sample fits every box');
+  assert.deepEqual(result.overflows, [], 'the schema\'s own sample, its dose tables as written, fits every box (round 1, High 1)');
   assert.equal(result.pages, 24, 'the approved sample\'s 24 pages (style-spec §The sample at a glance)');
   // A4 on every page (feature-05 AC24): 210 x 297 mm.
   for (const kid of pageObjects(pdf)) {
@@ -364,6 +364,58 @@ test('real engine, AC3: a part taller than its box is reported and clipped to it
   // The other cases are where they were.
   const before = textRuns(fits.bytes).runs;
   for (const c of content.body.chapters.flatMap((ch: Json) => ch.cases).filter((c: Json) => c !== content.body.chapters[0].cases[1])) assert.equal(find(runs, c.title).page, find(before, c.title).page, c.title);
+});
+
+test('real engine, round 1 High 1: a Treatment table of a header and 4 one-line rows fits its row, as 5 do; 6 rows overflow it: a row costs a line', onEnglish, async () => {
+  const render = await realRender();
+  for (const rows of [4, 5]) {
+    const result = await render(book(withTreatment(caseSample('en'), rows)), 'screen', { costRef });
+    assert.deepEqual(result.overflows, [], `${rows} rows fit the five lines of the Treatment row`);
+    const { runs } = textRuns(result.bytes);
+    // Each row is one numbered line: the number, the medicine and its dose on one baseline.
+    for (let n = 1; n <= rows; n++) {
+      const dose = runs.find((r) => r.text === `${n * 100} mg a day`)!;
+      assert.ok(dose, `row ${n}'s dose is drawn`);
+      assert.equal(dose.face, 'AvenirNext-Bold', 'the dose in bold');
+      assert.ok(runs.some((r) => r.page === dose.page && r.text === `${n}.` && Math.abs(r.y - dose.y) < 0.2), `row ${n} is numbered on its line`);
+    }
+    assert.ok(!runs.some((r) => r.text === 'MEDICINE' || r.text === 'Medicine'), 'no header line');
+  }
+  const six = await render(book(withTreatment(caseSample('en'), 6)), 'screen', { costRef });
+  assert.equal(six.overflows.length, 1, JSON.stringify(six.overflows));
+  assert.deepEqual(six.overflows[0].partRef, { kind: 'case', chapter: 0, case: 0 });
+});
+
+test('real engine, round 1 High 2: a 60-character chapter title takes two lines in the bar and bands, uncut; one too long for two is reported and clipped', onEnglish, async () => {
+  const render = await realRender();
+  const title = 'Respiratory infections and chronic lung conditions in adults';
+  assert.equal(title.length, 60);
+  const content = withChapterTitle(caseSample('en'), title);
+  const fits = await render(book(content), 'screen', { costRef });
+  assert.deepEqual(fits.overflows, [], 'two lines of the title hold it');
+  const { runs } = textRuns(fits.bytes);
+  const firstCase = content.body.chapters[0].cases;
+  for (const c of firstCase) {
+    const page = find(runs, c.title).page;
+    // The kicker and both lines of the title are drawn inside the band's clip, not cut at its top or foot.
+    // (The running head names the chapter too, at 8 pt: only the band's large type is read as the title.)
+    const words = runs.filter((r) => r.page === page && r.size > 12 && r.text !== '' && title.includes(r.text));
+    assert.equal(new Set(words.map((r) => r.y.toFixed(1))).size, 2, `the title in two lines on page ${page}`);
+    assert.equal(words.map((r) => r.text).join(' '), title);
+    const kicker = runs.filter((r) => r.page === page && r.text === 'CHAPTER 1');
+    assert.equal(kicker.length, 1);
+    for (const r of [...kicker, ...words]) {
+      const mm = r.size / PT;
+      assert.ok(r.clip && r.y - 0.25 * mm >= r.clip.bottom && r.y + 0.75 * mm <= r.clip.top, `"${r.text}" is inside the band on page ${page}`);
+    }
+  }
+  const longer = withChapterTitle(caseSample('en'), `${title}, ${title.toLowerCase()}, ${title.toLowerCase()}`);
+  const over = await render(book(longer), 'screen', { costRef });
+  assert.equal(over.pages, fits.pages, 'the page count is unchanged');
+  const bandPt = (compose(book(longer), 'screen').parts.find((p) => p.kind === 'case-chapter') as Json).frame.bandMm * PT;
+  assert.equal(over.overflows.length, 1, JSON.stringify(over.overflows));
+  assert.deepEqual(over.overflows[0].partRef, { kind: 'case', chapter: 0, case: 0 }, 'the page the bar is on');
+  assert.ok(Math.abs(over.overflows[0].boxPt - bandPt) < 0.01 && over.overflows[0].neededPt > bandPt, JSON.stringify(over.overflows[0]));
 });
 
 test('real engine, AC3: a photo not made yet is an empty frame of its size; with every photo given the book has the same pages', onEnglish, async () => {

@@ -92,15 +92,22 @@ function hindiSample(): Json {
 export const caseSample = (lang: 'en' | 'hi'): Json => (lang === 'en' ? englishSample() : hindiSample());
 
 /**
- * The book with every table of its cases cut to three words a cell, so each row takes one line: the schema's sample sets its
- * dose tables in rows two lines high, which overflow the Treatment row (five lines: page-fit README §AC3) on most of its cases.
+ * The book with the Treatment (or What to do) part of one case replaced by a table: a header and `rows` rows. The writer is told a
+ * table of doses fits that row; each row here is short enough to take one line.
  */
-export function withShortTables(content: Json): Json {
+export function withTreatment(content: Json, rows: number, at: { chapter: number; case: number } = { chapter: 0, case: 0 }): Json {
   const book = structuredClone(content);
-  for (const chapter of book.body.chapters)
-    for (const c of chapter.cases)
-      for (const part of c.parts)
-        for (const block of part) if (block.kind === 'table') block.rows = block.rows.map((row: string[]) => row.map((cell) => cell.split(' ').slice(0, 3).join(' ')));
+  const doses = ['Paracetamol', 'Amoxicillin', 'Cetirizine', 'Metformin', 'Salbutamol', 'Zinc', 'Iron', 'Fluids'];
+  book.body.chapters[at.chapter].cases[at.case].parts[3] = [
+    { kind: 'table', columns: ['Medicine', 'Dose', 'Note'], rows: Array.from({ length: rows }, (_, i) => [doses[i % doses.length], `${(i + 1) * 100} mg a day`, 'with food']) },
+  ];
+  return book;
+}
+
+/** The book with its first chapter titled `title`. */
+export function withChapterTitle(content: Json, title: string): Json {
+  const book = structuredClone(content);
+  book.body.chapters[0].title = title;
   return book;
 }
 
