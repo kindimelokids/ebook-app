@@ -1156,3 +1156,105 @@ test('real engine, AC1 (p6-f03-05b): a block is at least as tall as its side col
   assert.ok(boxes.length >= 2, `the two sections' callouts are drawn on page ${page}: ${JSON.stringify(boxes)}`);
   for (let i = 1; i < boxes.length; i++) assert.ok(boxes[i].top <= boxes[i - 1].bottom, `a callout (top ${boxes[i].top.toFixed(1)} mm) is drawn over the one above it (bottom ${boxes[i - 1].bottom.toFixed(1)} mm)`);
 });
+
+// ---- p6-f04-02: the disclaimer page, its own page after the copyright page (feature-05 AC8; feature-04 AC26) ----
+
+type Kind = 'medical' | 'legal' | 'financial';
+const KINDS: readonly Kind[] = ['medical', 'legal', 'financial'];
+/** A wording as the content holds it (book-schema `DisclaimerPage`), `paragraphs` long ones when `long`, short ones otherwise. */
+function disclaimerWording(lang: 'en' | 'hi', kind: Kind, long = false) {
+  const heading = lang === 'en' ? `${kind[0].toUpperCase()}${kind.slice(1)} disclaimer` : { medical: 'चिकित्सा अस्वीकरण', legal: 'कानूनी अस्वीकरण', financial: 'वित्तीय अस्वीकरण' }[kind];
+  const sentence =
+    lang === 'en'
+      ? `This book is general information about ${kind} matters and is not ${kind} advice; check what you read with a qualified person who knows your own case before you act on it.`
+      : 'यह पुस्तक सामान्य जानकारी है और सलाह नहीं है; कुछ भी करने से पहले किसी योग्य व्यक्ति से पूछें जो आपकी स्थिति जानता हो।';
+  const paragraphs = long ? [1, 2, 3, 4].map((n) => `${n}. ${Array(4).fill(sentence).join(' ')}`) : [sentence];
+  return { kind, wordingRef: `wording-${kind}-${lang}-1`, heading, paragraphs };
+}
+function withDisclaimer(lang: 'en' | 'hi', kinds: readonly Kind[], long = false): BookContent {
+  const content = sampleContent(lang);
+  content.disclaimerPage = { addedBecause: 'tick', wordings: kinds.map((kind) => disclaimerWording(lang, kind, long)) };
+  return content as unknown as BookContent;
+}
+const drawnWith = async (content: BookContent) => {
+  const made = await (await realRender())(content, 'screen', { costRef });
+  return { input: compose(content, 'screen'), ...pageMarks(made.bytes), pages: made.pages, overflows: made.overflows };
+};
+
+test('real engine, p6-f04-02 AC1, AC5: one wording is one page after the copyright page; the book is one page longer and nothing else moves out of order', onRealEngine, async () => {
+  const without = await drawnEnglish();
+  const content = withDisclaimer('en', ['medical']);
+  const drawn = await drawnWith(content);
+  const [wording] = (content.disclaimerPage as { wordings: ReturnType<typeof disclaimerWording>[] }).wordings;
+  const { styles } = drawn.input;
+  const copyright = drawn.input.parts.find((p) => p.kind === 'copyright')!;
+  const contents = drawn.input.parts.find((p) => p.kind === 'contents')!;
+  assert.equal(runOf(drawn.runs, copyright.line.text, styles.copyright.sizePt).page, 3, 'the copyright page is the third');
+  const heading = runOf(drawn.runs, wording.heading, styles.sectionHeading.sizePt);
+  assert.equal(heading.page, 4, 'the disclaimer page is the one after it');
+  assert.equal(drawn.runs[firstLine(drawn.runs, wording.paragraphs[0], drawn.runs.indexOf(heading))].page, 4, 'its paragraph is on it');
+  const [first, ...rest] = drawn.runs.filter((r) => r.page === 4);
+  assert.equal(first.face, 'AvenirNext-Heavy', 'its heading in the heading face');
+  for (const run of rest) assert.equal(run.face, 'Charter-Roman', `its text in the body face: ${run.text}`);
+  assert.equal(runOf(drawn.runs, contents.title.text, styles.contentsTitle.sizePt).page, 5, 'the contents come after it');
+  assert.equal(drawn.pages, without.pages + 1);
+  assert.deepEqual(drawn.overflows, []);
+  // Every page from the contents on shows what it showed without the disclaimer page, one page later: the same lines, faces and
+  // sizes in the same order, only a page number (a folio, a contents entry's page) one more.
+  const after = (runs: TextRun[], from: number, shift: number) =>
+    runs.filter((r) => r.page >= from).map((r) => ({ page: r.page + shift, face: r.face, size: r.size, text: r.text }));
+  const later = after(without.runs, 4, 1);
+  const now = after(drawn.runs, 5, 0);
+  assert.equal(now.length, later.length);
+  for (const [i, run] of now.entries()) {
+    const was = later[i];
+    const pageNumber = /^\d+$/.test(run.text) && Number(run.text) === Number(was.text) + 1;
+    assert.deepEqual({ ...run, text: pageNumber ? was.text : run.text }, was, `line ${i} of the pages after the copyright page`);
+  }
+});
+
+test('real engine, p6-f04-02 AC2, AC5: three long wordings run medical, legal, financial onto a second page at their own size, inside the text area', onRealEngine, async () => {
+  const without = await drawnEnglish();
+  const content = withDisclaimer('en', ['financial', 'legal', 'medical'], true);
+  const drawn = await drawnWith(content);
+  const { styles, page } = drawn.input;
+  const wordings = (content.disclaimerPage as { wordings: ReturnType<typeof disclaimerWording>[] }).wordings;
+  const byKind = (kind: Kind) => wordings.find((w) => w.kind === kind)!;
+  const headings = KINDS.map((kind) => drawn.runs.indexOf(runOf(drawn.runs, byKind(kind).heading, styles.sectionHeading.sizePt)));
+  assert.deepEqual([...headings].sort((a, b) => a - b), headings, 'the headings come medical, legal, financial');
+  // Each wording's paragraphs follow its heading, in order, before the next heading.
+  for (const [k, kind] of KINDS.entries()) {
+    let at = headings[k];
+    for (const paragraph of byKind(kind).paragraphs) {
+      at = firstLine(drawn.runs, paragraph, at + 1);
+      assert.ok(k === KINDS.length - 1 || at < headings[k + 1], `${kind}: "${paragraph.slice(0, 20)}" is under its own heading`);
+    }
+  }
+  const contents = drawn.input.parts.find((p) => p.kind === 'contents')!;
+  const contentsPage = runOf(drawn.runs, contents.title.text, styles.contentsTitle.sizePt).page;
+  const disclaimerPages = contentsPage - 4;
+  assert.equal(drawn.runs[headings[0]].page, 4, 'the page starts right after the copyright page');
+  assert.ok(disclaimerPages >= 2, `three long wordings run onto a second page: ${disclaimerPages}`);
+  const onIt = drawn.runs.filter((r) => r.page >= 4 && r.page < contentsPage);
+  for (const run of onIt) {
+    assert.ok([styles.sectionHeading.sizePt, styles.body.sizePt].includes(run.size), `"${run.text.slice(0, 20)}" is set at ${run.size} pt, its style's size`);
+    assert.ok(run.y >= page.margins.bottomMm - 0.5 && run.y <= page.heightMm - page.margins.topMm, `"${run.text.slice(0, 20)}" on page ${run.page} is inside the text area: ${run.y.toFixed(1)} mm`);
+    assert.equal(run.clip, null, 'no disclaimer text is clipped to a box');
+  }
+  assert.equal(drawn.pages, without.pages + disclaimerPages, 'the book is longer by the disclaimer pages and nothing else');
+  assert.deepEqual(drawn.overflows, []);
+});
+
+test('real engine, p6-f04-02 AC3: a Hindi page is set in the faces the Indian-language tokens name, heading and body', onRealEngine, async (t) => {
+  const fonts = compose(sampleContent('hi') as unknown as BookContent, 'screen').fonts;
+  const lacking = fonts.filter((f) => !existsSync(join(realSettings.fontDir!, f.path.split('/').at(-1)!)));
+  if (lacking.length > 0) return t.skip(`needs the Hindi theme fonts in RENDER_FONT_DIR, as p6-f03-05a: ${lacking.map((f) => f.family).join(', ')}`);
+  const plain = sampleContent('hi') as unknown as BookContent;
+  const without = (await (await realRender())(plain, 'screen', { costRef })).pages;
+  const drawn = await drawnWith(withDisclaimer('hi', KINDS));
+  const onPage = drawn.runs.filter((r) => r.page === 4);
+  assert.ok(onPage.length >= 6, `the disclaimer page holds three headings and their text: ${onPage.length} lines`);
+  const faces = new Set(onPage.map((r) => r.face.split('-')[0]));
+  assert.deepEqual([...faces].sort(), ['DevanagariSangamMN', 'KohinoorDevanagari'], 'body face and heading face of the Hindi tokens');
+  assert.equal(drawn.pages, without + 1);
+});
