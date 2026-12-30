@@ -16,29 +16,35 @@ after(() => shutdown([world.peek()]));
 
 const closeKeys = (w: World, id: string) => enqueuedKeys(w, 'close').filter((k) => k.startsWith(`rf-${id}-`));
 
+/**
+ * How long the entry's call is held open for the close's answer. A close that answers at once does so inside the call:
+ * the race this file is about. A close may also wait for the entry instead (a lock the entry holds around its provider
+ * call, then the row's new state): holding the call until that close answers would deadlock the test, not 05, so the
+ * call is let go after this long and the close's answer is awaited after it (m1-gathered round 1 Low 3).
+ */
+const HOLD_MS = 5_000;
+/** How long the close has to answer once the entry's call was let go and the entry has drained. */
+const ANSWER_MS = 15_000;
+
 /** An owner-fix row whose fault has just cleared, the owner's close run inside the sweep entry's next `op` call. */
 async function raceAt(w: World, op: string) {
   const p = await refunding(w, [err(TEXT.refundsOffUpi)]);
   await rowBecomes(w, p.paymentId, 'owner-fix');
   script(w, 'refund', p.paymentId, [{ status: 'pending' }]); // the fault clears seconds before the owner's close
-  const r = { p, answer: 'not run' as any, threw: null as string | null, callsAtClose: -1 };
+  const r = { p, answer: 'not run' as any, threw: null as string | null, callsAtClose: -1, reached: false };
+  let closed: Promise<void> | undefined;
   w.atNextCall(new RegExp(`^${op}$`), async () => {
+    r.reached = true;
+    closed = Promise.resolve()
+      .then(() => api(w.billing, 'resolveRefund')(p.paymentId, { closedOutside: 'Paid by bank transfer' }, 'owner-1'))
+      .then((a) => { r.answer = a; }, (e: any) => { r.threw = e?.message ?? String(e); })
+      .then(() => { r.callsAtClose = refundCalls(w, p.paymentId).length; }); // at the answer: no refund may follow a committed close
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      // Bounded: a close that waits on a lock the entry holds across its provider call would wait for ever (invariant 1).
-      const call = api(w.billing, 'resolveRefund')(p.paymentId, { closedOutside: 'Paid by bank transfer' }, 'owner-1');
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const late = new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`no answer in 15 s while the entry's ${op} call was open: a lock held across a provider call (invariant 1)`)), 15_000);
-      });
-      try {
-        r.answer = await Promise.race([call, late]);
-      } finally {
-        clearTimeout(timer);
-      }
-    } catch (e: any) {
-      r.threw = e.message;
+      await Promise.race([closed, new Promise<void>((done) => { timer = setTimeout(done, HOLD_MS); })]);
+    } finally {
+      clearTimeout(timer);
     }
-    r.callsAtClose = refundCalls(w, p.paymentId).length;
   });
   try {
     w.clock.advance(10 * MIN);
@@ -48,7 +54,13 @@ async function raceAt(w: World, op: string) {
   } finally {
     w.disarmAll();
   }
-  assert.notEqual(r.callsAtClose, -1, `the sweep entry made no call that reported onCall('${op}'): the race was not reached (p6-f09-04's sweep; the fake's onCall names are p6-f09-03's, VERIFY.md §Settled interfaces)`);
+  assert.ok(r.reached, `the sweep entry made no call that reported onCall('${op}'): the race was not reached (p6-f09-04's sweep; the fake's onCall names are p6-f09-03's, VERIFY.md §Settled interfaces)`);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const hung = await Promise.race([
+    closed!.then(() => false),
+    new Promise<boolean>((done) => { timer = setTimeout(() => done(true), ANSWER_MS); }),
+  ]).finally(() => clearTimeout(timer));
+  assert.ok(!hung, `resolveRefund gave no answer: the entry's ${op} call was held ${HOLD_MS / 1000} s for it, then let go, and the entry drained; ${ANSWER_MS / 1000} s later the close still hangs (a close may wait for an entry in flight, but must answer once it ends)`);
   assert.equal(r.threw, null, `resolveRefund threw (${r.threw}); a refusal resolves to {refused: <reason>} and never throws`);
   assert.ok(r.answer && typeof r.answer === 'object', `resolveRefund answered ${JSON.stringify(r.answer)}`);
   return r;

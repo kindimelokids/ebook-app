@@ -47,7 +47,13 @@ async function assertOwnerCall(w: World, id: string, call: 'reissue' | 'close', 
 
 test('p6-f09-05 AC2: {reissue} on a stopped or owner-fix row moves it to owed with the next attempt, and it is sent under that attempt\'s key', async () => {
   const w = await world.get();
-  for (const p of [await stoppedRow(w), await ownerFixRow(w)]) {
+  // Each row is made in its own iteration, after the one before has drained (m1-gathered round 1 Low 4): a row made up
+  // front would be taken by the earlier iteration's sweep, its fault still in force, and its entry could still be past
+  // its read when this iteration reads `before` and reissues it.
+  const made: string[] = [];
+  for (const make of [stoppedRow, ownerFixRow]) {
+    const p = await make(w);
+    made.push(p.paymentId);
     const before = await seen(w, p.paymentId);
     script(w, 'refund', p.paymentId, [{ status: 'pending' }]);
     const at = iso(w.clock.now());
@@ -59,6 +65,7 @@ test('p6-f09-05 AC2: {reissue} on a stopped or owner-fix row moves it to owed wi
     assert.equal(s.attempt, (before.attempt as number) + 1, `${before.rowState}: the reissued attempt is ${s.attempt}, not the next one after ${before.attempt}`);
     const last = refundCalls(w, p.paymentId).at(-1);
     assert.equal(last.receipt, keyOf(p.paymentId, s.attempt as number));
+    await drainFor(w, made); // the sweep took every row made so far: none of its entries runs on into what follows
   }
 });
 
