@@ -8,7 +8,7 @@ import { dir, OFFERED, t, type Key } from '../src/modules/languages/index.ts';
 import { startApp, type Server } from './helpers/server.ts';
 import { launchChrome, type Browser, type Page } from './helpers/chrome.ts';
 import { explore } from './helpers/explore.ts';
-import { KNOWN, READS_AS_ALWAYS_DRAWN, SHOWN_AS } from './helpers/conditionals.ts';
+import { KNOWN, READS_AS_ALWAYS_DRAWN, SHOWN_AS, type Say } from './helpers/conditionals.ts';
 import {
   COLLECT_SEEN,
   LATIN_ALLOWED,
@@ -217,19 +217,23 @@ test('AC15: a key listed as reading like an always-drawn key does read like it, 
 });
 
 test('AC15: a key whose only fixed part is a short common word is reached only as the page draws it, not by the word in another sentence', () => {
-  const say = (key: Key, params: Record<string, string | number> = {}) => t(key, 'hi', params);
+  const say: Say = (key, params = {}) => t(key, 'hi', params);
   const drawn: Partial<Record<Key, string[]>> = {
     'order.part.chapter': ['यह इस चरण पर रुकी: जाँच। जो जाँच पास नहीं हुई: एआई जज। कहाँ: अध्याय 3। हम इसे ठीक करेंगे।'],
+    'order.stage.contents': ['विषय-सूची हो गया'],
+    'order.stage.chapters': ['लिखे गए अध्याय चल रहा है 8 में से 3'],
+    'order.stage.images': ['बनी तस्वीरें आगे 5 में से 0'],
     'order.stage.checking': ['जाँच आगे'],
+    'order.stage.files': ['फ़ाइल बनना आगे'],
     'order.stage.ready': ['तैयार आगे'],
     'order.mark.next': ['जाँच आगे'],
     'order.mark.done': ['विषय-सूची हो गया'],
     'order.mark.now': ['लिखे गए अध्याय चल रहा है 8 में से 3'],
-    'order.count': ['लिखे गए अध्याय चल रहा है 8 में से 3'],
+    'order.count': ['लिखे गए अध्याय चल रहा है 8 में से 3', 'बनी तस्वीरें आगे 5 में से 0'],
   };
-  const elsewhere = ['हर अध्याय में एक सवाल है।', 'अध्याय 3 में', 'कहाँ: हर अध्याय में', 'आपकी किताब तैयार है', 'जो जाँच पास नहीं हुई', 'आगे बढ़ें', 'काम हो गया', 'अभी चल रहा है', '10 में से 4 लोग'];
+  const elsewhere = ['हर अध्याय में एक सवाल है।', 'अध्याय 3 में', 'कहाँ: हर अध्याय में', 'आपकी किताब तैयार है', 'जो जाँच पास नहीं हुई', 'आगे बढ़ें', 'काम हो गया', 'अभी चल रहा है', '10 में से 4 लोग', 'हर पन्ने पर तस्वीरें', 'फ़ाइल बनना शुरू'];
   assert.deepEqual(Object.keys(SHOWN_AS).sort(), Object.keys(drawn).sort(), 'a key of SHOWN_AS has no example of how it is drawn here');
-  for (const [key, make] of Object.entries(SHOWN_AS) as [Key, (say: typeof say) => RegExp][]) {
+  for (const [key, make] of Object.entries(SHOWN_AS) as [Key, (say: Say) => RegExp][]) {
     const pattern = make(say);
     for (const text of drawn[key] ?? []) assert.match(text, pattern, `${key}: the page draws it like "${text}"`);
     for (const text of elsewhere) assert.doesNotMatch(text, pattern, `${key}: "${text}" is another sentence and must not reach it`);
