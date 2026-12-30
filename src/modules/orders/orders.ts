@@ -79,7 +79,7 @@ type Kept = { state: string; form: unknown; topic_check: TopicCheck | null; chec
  * check the first one started instead of paying for another. A model call stays outside any `db.tx` (module map rule 9), so no row lock
  * can hold the second back; the one place that sees both requests is this process, which is all milestone A has (one web process).
  */
-const rechecking = new Map<string, Promise<TopicCheck>>();
+const rechecking = new Map<string, Promise<TopicCheck | null>>();
 
 /** Creates this module's table. Start-up calls it once, after `db.connect`. */
 export const setup = (): Promise<void> => migrate('orders', migrations);
@@ -225,15 +225,17 @@ export function createOrders({ now, catalog, contentPolicy, library, generation,
 
   /**
    * The live check of the topic as `decide` found it needing one, made once at a time for the order: a request that finds one under way
-   * waits for it and takes its outcome. A new one first reads the row again, as the request before may have kept its outcome meanwhile.
+   * waits for it and takes its outcome. A new one first reads the row again, as the request before may have kept its outcome meanwhile,
+   * or accepted the order: an order no longer open, or gone, needs no check, so it answers null and the caller's transaction answers it.
    */
-  function recheckOnce(policy: NonNullable<OrdersDeps['contentPolicy']>, orderId: string, userId: string, form: FormState): Promise<TopicCheck> {
+  function recheckOnce(policy: NonNullable<OrdersDeps['contentPolicy']>, orderId: string, userId: string, form: FormState): Promise<TopicCheck | null> {
     const key = JSON.stringify([textAi, orderId, form.topic, form.language]);
     const under = rechecking.get(key);
     if (under) return under;
-    const run = (async (): Promise<TopicCheck> => {
+    const run = (async (): Promise<TopicCheck | null> => {
       const row = await keptRow(orderId, userId, false);
-      if (row && row.state === 'open' && row.checked_by === 'live' && row.checked_topic === form.topic && row.checked_language === form.language && row.topic_check && !('unavailable' in row.topic_check)) {
+      if (!row || row.state !== 'open') return null;
+      if (row.checked_by === 'live' && row.checked_topic === form.topic && row.checked_language === form.language && row.topic_check && !('unavailable' in row.topic_check)) {
         return row.topic_check;
       }
       return checkAndKeep(policy, orderId, form);
@@ -270,7 +272,7 @@ export function createOrders({ now, catalog, contentPolicy, library, generation,
     if ('answer' in first) return first.answer;
     if ('recheck' in first) {
       const outcome = await recheckOnce(contentPolicy, orderId, userId, first.recheck);
-      if ('unavailable' in outcome || outcome.refused) return answerFor(orderId, first.recheck, outcome);
+      if (outcome !== null && ('unavailable' in outcome || outcome.refused)) return answerFor(orderId, first.recheck, outcome);
     }
 
     return tx(async (): Promise<MakeAnswer> => {
