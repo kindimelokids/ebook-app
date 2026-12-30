@@ -254,7 +254,8 @@ test('the check collects every way text reaches a visitor, and finds each', { ti
     <input aria-labelledby="e2"><span id="e2" hidden>Lb</span>
     <details><summary>देवनागरी</summary>Dx</details><noscript>Ns</noscript>
     <p><code translate="no">AI_LIVE=on</code> <code translate="no">.env.local</code> <span translate="no">Two words</span></p>
-    <p><code translate="no">Plain</code> <code translate="no">Inside <b>Bold</b></code> <code>Un_marked</code></p></body></html>`;
+    <p><code translate="no">Plain</code> <code translate="no">Inside <b>Bold</b></code> <code>Un_marked</code></p>
+    <p><code translate="no">e-book</code> <code translate="no">cover-page</code> <code translate="no">e.book</code> <code translate="no">book.</code> <code translate="no">/sign-in</code></p></body></html>`;
   await page.open(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
   const words = latinWords(await seen(page)).map((w) => w.split(': ')[1]);
   for (const w of ['Tt', 'Dd', 'Aa', 'Bb', 'Ll', 'Ti', 'Al', 'Ph', 'Vv', 'Oo', 'Xx', 'Ss', 'Body', 'Hh', 'Rf', 'Lb', 'Dx', 'Ns']) {
@@ -264,6 +265,10 @@ test('the check collects every way text reaches a visitor, and finds each', { ti
   // more than its text, and a name not so marked are still read.
   for (const w of ['AI', 'LIVE', 'on', 'env', 'local']) assert.ok(!words.includes(w), `${w} of a name marked translate="no" was read as a word`);
   for (const w of ['Two', 'words', 'Plain', 'Inside', 'Bold', 'Un', 'marked']) assert.ok(words.includes(w), `${w} not found; found ${words}`);
+  // p6-f02-17 m1 AC3: a word with a hyphen or a dot in it is still a word, though marked translate="no"; only a setting (`=`, `_`), a path
+  // (`/`) or a dotfile (`.env`) passes.
+  for (const w of ['e', 'book', 'cover', 'page']) assert.ok(words.includes(w), `${w} of a marked word was skipped; found ${words}`);
+  assert.ok(!words.includes('sign') && !words.includes('in'), 'a path marked translate="no" was read as words');
   assert.equal(await page.eval<string>(`document.querySelector('code').textContent`), 'AI_LIVE=on', 'the name was not put back');
   for (const w of ['rr', 'cc', 'oo']) assert.ok(!words.includes(w), `${w} is not shown but was found`);
   assert.deepEqual(latinWords([{ where: 'text', text: 'हिन्दी ₹ 24 pages English QnA' }]), ['text: pages']);
