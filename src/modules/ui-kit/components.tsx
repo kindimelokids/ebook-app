@@ -86,11 +86,19 @@ export function AppShell(props: {
   );
 }
 
-export function Notice(props: { tone?: 'info' | 'warn'; title: string; children?: ReactNode; marker?: string }) {
+const NOTICE_LOOK = {
+  info: { className: 'notice', icon: 'info' },
+  warn: { className: 'notice warn', icon: 'alert' },
+  err: { className: 'notice err', icon: 'alert' },
+} as const;
+
+/** `err` is a final outcome (nothing to retry); `warn` is a message to act on or try again. */
+export function Notice(props: { tone?: 'info' | 'warn' | 'err'; title: string; children?: ReactNode; marker?: string }) {
   const { tone, title, children, marker } = props;
+  const look = NOTICE_LOOK[tone ?? 'info'];
   return (
-    <div className={tone === 'warn' ? 'notice warn' : 'notice'} role="status" data-notice={marker}>
-      <Icon name={tone === 'warn' ? 'alert' : 'info'} />
+    <div className={look.className} role="status" data-notice={marker}>
+      <Icon name={look.icon} />
       <div>
         <b>{title}</b>
         <span>{children}</span>

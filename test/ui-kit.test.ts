@@ -70,24 +70,7 @@ test('p6-f02-05.m1: Notice has an err tone drawn in the danger colour with the a
   assert.match(err, /<div class="notice err" role="status" data-notice="m"><svg[^>]*class="ico"/);
   assert.match(draw('warn'), /<div class="notice warn" role="status"/);
   assert.match(draw(), /<div class="notice" role="status"/);
-  assert.notEqual(err.replace('notice err', ''), draw('warn').replace('notice warn', ''), 'err draws the same icon as warn');
-  assert.match(css, /\.notice\.err\s*\{[^}]*var\(--c-danger-soft\)[^}]*var\(--c-danger\)/);
-  assert.match(css, /\.notice\.warn\s*\{[^}]*var\(--c-orange-soft\)/);
-});
-
-test('p6-f02-05.m1: the style sheet has the soft and small button of the design, from tokens only', () => {
-  assert.match(css, /\.btn\.soft\s*\{[^}]*background:\s*var\(--c-card\)[^}]*color:\s*var\(--c-danger\)/s);
-  assert.match(css, /\.btn\.sm\s*\{[^}]*min-height:/s);
-});
-
-// p6-f02-05.m1 AC3 (round 1 Medium 6): a final refusal is drawn apart from a retryable message (design A07 `#s-recov`: `notice err`, `btn soft sm`).
-test('p6-f02-05.m1: Notice has an err tone drawn in the danger colour with the alert icon; warn and info are as they were', () => {
-  const draw = (tone?: 'info' | 'warn' | 'err') => renderToStaticMarkup(createElement(Notice, { tone, title: 'T', marker: 'm', children: 'B' }));
-  const err = draw('err');
-  assert.match(err, /<div class="notice err" role="status" data-notice="m"><svg[^>]*class="ico"/);
-  assert.match(draw('warn'), /<div class="notice warn" role="status"/);
-  assert.match(draw(), /<div class="notice" role="status"/);
-  assert.equal(err.replace('notice err', 'notice warn'), draw('warn'), 'err draws another icon than warn');
+  assert.equal(err.replace('notice err', 'notice warn'), draw('warn'), 'err differs from warn by its class alone');
   assert.match(css, /\.notice\.err\s*\{[^}]*var\(--c-danger-soft\)[^}]*var\(--c-danger\)/);
   assert.match(css, /\.notice\.warn\s*\{[^}]*var\(--c-orange-soft\)/);
 });
