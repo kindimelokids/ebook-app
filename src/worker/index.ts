@@ -8,6 +8,7 @@ import * as blobs from '../modules/blob-store/index.ts';
 import * as db from '../modules/db/index.ts';
 import * as images from '../modules/images/index.ts';
 import { createJobs, type Jobs } from '../modules/jobs/index.ts';
+import * as render from '../modules/render/index.ts';
 
 type Env = Record<string, string | undefined>;
 
@@ -24,21 +25,33 @@ export function loadEnvFiles(dir: string): void {
   nextEnv.loadEnvConfig(dir, true, { info: () => {}, error: console.error });
 }
 
-export type Worker = { ai: AiText; jobs: Jobs; stop: () => Promise<void> };
+/** The renderer port as the worker holds it: `render(content, format, request)`, made by `render.createRender`. */
+export type Render = ReturnType<typeof render.createRender>;
+
+export type Worker = { ai: AiText; jobs: Jobs; render: Render; stop: () => Promise<void> };
+
+/**
+ * What a test gives `startWorker`: the text AI's `fetch` and `record`, and `engineSha256`, the sha256 `render`'s start-up check
+ * expects instead of the one pinned for this platform, which only the test's stub entry fills (`test/helpers/worker-stub-entry.ts`).
+ * The real entry fills none of them, and no setting, settings file or argument reaches them.
+ */
+export type StartOptions = Pick<AiTextOptions, 'fetch' | 'record'> & { engineSha256?: string };
 
 /**
  * Starts the worker's half of the app (ADR 0002 Decision 1(b)): reads every setting first, so a missing one stops it before anything is
- * opened; gets the database as the web process does, waiting for the web's local Postgres when started before it; runs the same
- * `setup()` list as the web; starts `jobs` in the worker role; and connects `images` by its setting and `blob-store` on `LOCAL_BLOB_DIR`.
- * The text AI is the web's own rule, `makeAi`. `stop()` lets go of all of it, `jobs` before the database.
- *
- * The `render` slot: its Typst adapter is not wired here, as the `render` module does not exist yet (`p6-f03-05`).
- * `p6-f03-17c-render-in-worker` connects it beside `images` and `blob-store` below, with its start-up check (coordinator decision 2026-12-30).
+ * opened; runs `render`'s start-up check, so a missing or wrong Typst or a missing course-theme font stops it, named, before the database
+ * is opened or a job taken (ADR 0003 Decisions 1, 3, 8); gets the database as the web process does, waiting for the web's local Postgres
+ * when started before it; runs the same `setup()` list as the web; starts `jobs` in the worker role; and connects `images` by its setting
+ * and `blob-store` on `LOCAL_BLOB_DIR`. The text AI is the web's own rule, `makeAi`; `render` is the Typst adapter at the engine its
+ * settings name, run outside any `db.tx`. `stop()` lets go of all of it, `jobs` before the database.
  */
-export async function startWorker(env: Env, options: Pick<AiTextOptions, 'fetch' | 'record'> = {}): Promise<Worker> {
+export async function startWorker(env: Env, options: StartOptions = {}): Promise<Worker> {
   const imageSettings = images.settingsFromEnv(env);
-  const ai = makeAi(env, options);
+  const renderSettings = render.settingsFromEnv(env);
+  const ai = makeAi(env, { fetch: options.fetch, record: options.record });
   const blobDir = resolve(env.LOCAL_BLOB_DIR || DEFAULT_BLOB_DIR);
+  const engine = await render.checkEngine(renderSettings, options.engineSha256);
+  const renderBook = render.createRender({ engine, inTx: db.inTx });
   const url = await databaseUrl(env, { waitMs: DATABASE_WAIT_MS });
 
   db.connect(url);
@@ -64,15 +77,18 @@ export async function startWorker(env: Env, options: Pick<AiTextOptions, 'fetch'
     await stop().catch(() => {});
     throw e;
   }
-  return { ai, jobs, stop };
+  return { ai, jobs, render: renderBook, stop };
 }
 
-/** `node src/worker/index.ts`: the worker process `npm run dev` starts. Its error is one line on stderr and exit code 1; SIGTERM or SIGINT stop it. */
-async function main(): Promise<void> {
+/**
+ * `node src/worker/index.ts`: the worker process `npm run dev` starts. Its error is a line on stderr and exit code 1; SIGTERM or SIGINT
+ * stop it. The real entry passes no `options`; the test's stub entry runs this same `main` with the stub Typst's sha256.
+ */
+export async function main(options: StartOptions = {}): Promise<void> {
   loadEnvFiles(process.cwd());
   let worker: Worker;
   try {
-    worker = await startWorker(process.env);
+    worker = await startWorker(process.env, options);
   } catch (e) {
     console.error(`The worker did not start: ${e instanceof Error ? e.message : String(e)}`);
     process.exitCode = 1;
