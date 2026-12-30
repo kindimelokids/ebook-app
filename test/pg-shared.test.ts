@@ -250,6 +250,8 @@ const runDir = testPgRunDir();
 const say = (o) => console.log(JSON.stringify({ runDir, ...o }));
 const owners = new Set();
 let watcher;
+let staleWatcher;
+let staleGoneMs;
 if (runner) {
   watcher = setInterval(() => {
     try {
@@ -266,19 +268,25 @@ if (process.env.CHILD_MODE === 'fail') {
 if (process.env.CHILD_MODE === 'stale') {
   mkdirSync(join(runDir, 'lock'), { recursive: true });
   writeFileSync(join(runDir, 'lock', 'error'), 'stale: left by a run of long ago');
+  // When the stale file is gone, measured from here: the helper's first decision, which does not wait for a cluster to start.
+  const staleSince = Date.now();
+  staleWatcher = setInterval(() => {
+    if (staleGoneMs === undefined && !existsSync(join(runDir, 'lock', 'error'))) staleGoneMs = Date.now() - staleSince;
+  }, 5);
 }
 try {
   const one = await startTestPg();
-  say({ url: one.url, owner: JSON.parse(readFileSync(join(runDir, 'cluster.json'), 'utf8')).owner, ms: Date.now() - began });
+  say({ url: one.url, owner: JSON.parse(readFileSync(join(runDir, 'cluster.json'), 'utf8')).owner, ms: Date.now() - began, staleGoneMs });
 } catch (e) {
   say({ error: String(e.message), left: existsSync(runDir), owners: owners.size, ms: Date.now() - began });
 }
 clearInterval(watcher);
+clearInterval(staleWatcher);
 runner?.kill('SIGTERM');
 if (process.env.CHILD_MODE === 'serve') setInterval(() => {}, 1000);
 `;
 
-type Said = { runDir: string; url?: string; owner?: number; error?: string; left?: boolean; owners?: number; ms?: number };
+type Said = { runDir: string; url?: string; owner?: number; error?: string; left?: boolean; owners?: number; ms?: number; staleGoneMs?: number };
 
 /** A bare `node` process (its own run, keyed by its own pid) that does what `mode` says and prints one line. */
 async function child(mode: 'fail' | 'stale' | 'serve' | 'dying') {
@@ -356,8 +364,9 @@ test('Medium 2: an error file left by an earlier run does not fail a new one', {
   await exited;
   assert.equal(said.error, undefined);
   assert.match(said.url ?? '', /^postgres:/);
-  // A plain-text error is cleared at once as unreadable; only the 30 s rule for an old lock would clear it later.
-  assert.ok((said.ms ?? Infinity) < 28_000, `the stale error held the start for ${said.ms} ms`);
+  // A plain-text error is cleared at the helper's first round, as unreadable; only the 30 s rule for an old lock would clear
+  // it later. What is timed is that one decision, never a cluster start, so the limit does not depend on the machine's load.
+  assert.ok(said.staleGoneMs !== undefined && said.staleGoneMs < 20_000, `the stale error was still there after ${said.staleGoneMs} ms`);
   await gone(said.runDir);
 });
 
