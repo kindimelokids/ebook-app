@@ -810,37 +810,49 @@ test('m1 AC4: a check that refuses the topic is shared by two asks at once, and 
   await nothingMade(orderId, live.starts);
 });
 
-test('m1 AC5: composition.ts loaded again (a dev hot reload) stops the jobs instance of the one before it; connections do not pile up', { timeout: 120_000 }, async () => {
+test('m1 AC5: composition.ts loaded again (a dev hot reload) stops the composition of the copy before it, and only that one', { timeout: 120_000 }, async () => {
   await close();
   const saved = { url: process.env.DATABASE_URL, mode: process.env.APP_MODE, live: process.env.AI_LIVE };
   process.env.DATABASE_URL = testPg.url;
   process.env.APP_MODE = 'local';
   delete process.env.AI_LIVE;
-  const probe = new pg.Client({ connectionString: testPg.url });
-  await probe.connect();
-  const sessions = async () => Number((await probe.query('select count(*)::int as n from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()')).rows[0].n);
-  type Loaded = { composition: () => Promise<{ stop: () => Promise<void> }> };
-  let last: Loaded | null = null;
+  type Composed = { stop: () => Promise<void> };
+  type Loaded = { composition: () => Promise<Composed> };
+  /** Each copy's composition, its real `stop` (it stops that copy's web `jobs`), and how often anything called its `stop`. */
+  const copies: { real: () => Promise<void>; stops: number }[] = [];
+  // A query on the address makes a further copy of the file, as a dev reload does; a variable keeps `tsc` from resolving it as a path.
+  const load = (n: number) => import(`../src/app/composition.ts?reload=${n}` as string) as Promise<Loaded>;
+  /** Loads copy `n` and composes it. It must compose: a copy that fails to (say, its `connect` throws) fails here, not by its sessions. */
+  const loadAndCompose = async (n: number) => {
+    const loaded = await load(n);
+    const c = await loaded.composition();
+    assert.equal(typeof c.stop, 'function', `copy ${n} composed nothing`);
+    const copy = { real: c.stop, stops: 0 };
+    // A spy on the kept composition's `stop`: this object is the one a later copy finds and stops.
+    c.stop = () => {
+      copy.stops++;
+      return copy.real();
+    };
+    copies.push(copy);
+  };
+  const stopsSoon = async (i: number) => {
+    const until = Date.now() + 10_000;
+    while (copies[i].stops === 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 25));
+  };
   try {
-    // A query on the address makes a second copy of the file, as a dev reload does; a variable keeps `tsc` from resolving it as a path.
-    const load = (n: number) => import(`../src/app/composition.ts?reload=${n}` as string) as Promise<Loaded>;
-    const first = await load(1);
-    await first.composition();
-    const withOne = await sessions();
-    for (const n of [2, 3]) {
-      last = await load(n);
-      await last.composition();
-    }
-    const until = Date.now() + 30_000;
-    let withThree = await sessions();
-    while (withThree > withOne && Date.now() < until) {
-      await new Promise((r) => setTimeout(r, 250));
-      withThree = await sessions();
-    }
-    assert.ok(withThree <= withOne, `${withThree} connections after two reloads, ${withOne} after the first load: the old jobs instances were never stopped`);
+    await loadAndCompose(1);
+    await loadAndCompose(2);
+    await stopsSoon(0);
+    assert.equal(copies[0].stops, 1, 'loading copy 2 did not stop copy 1\'s composition (its web jobs instance)');
+    assert.equal(copies[1].stops, 0, 'loading copy 2 stopped its own composition');
+    await loadAndCompose(3);
+    await stopsSoon(1);
+    assert.equal(copies[1].stops, 1, 'loading copy 3 did not stop copy 2\'s composition (its web jobs instance)');
+    assert.equal(copies[0].stops, 1, 'copy 1 was stopped again');
+    assert.equal(copies[2].stops, 0, 'loading copy 3 stopped its own composition');
   } finally {
-    await (await last?.composition())?.stop().catch(() => {});
-    await probe.end();
+    // Every copy's jobs, stopped by its real `stop` (a second stop does nothing), so a copy left running cannot hold the runner open.
+    for (const copy of copies) await copy.real().catch(() => {});
     for (const [k, v] of [['DATABASE_URL', saved.url], ['APP_MODE', saved.mode], ['AI_LIVE', saved.live]] as const) {
       if (v === undefined) delete process.env[k];
       else process.env[k] = v;
