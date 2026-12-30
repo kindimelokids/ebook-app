@@ -87,7 +87,7 @@ Taken from `module-map.md` as it stands (`p6-f02-map-sync`, 2026-12-29): `create
 retryDelaySecondsForTests?})` with `defineQueue(name, owner, handler, {retryLimit, retryDelaySeconds, concurrency,
 giveUp})` (refused without `retryLimit`), `start`, `stop`, `sweepLost`, `enqueue(name, payload, {runAt?, key?})`;
 `createBilling({now, jobs, catalog, provider, messaging, config: {OWNER_ALERT_EMAIL}})` and `createFakeProvider({now, onCall?})` from `billing/index.ts`, with
-`pay` → `{paymentId}` or `{refused: 'quote' | 'amount'}`, `payment(id)`, `handleProviderEvent(request) → Response` (never throws outside a caller's `db.tx`: an event it cannot enqueue is answered, not raised, and the answer is not 2xx),
+`pay` → `{paymentId}` or `{refused: 'quote' | 'amount'}`, `payment(id)`, `handleProviderEvent(request) → Response` (outside a caller's `db.tx` it answers 500 and does not throw while `db` is connected; it throws only when `db` is not connected; an event it cannot enqueue is answered, not raised, and the answer is not 2xx),
 `claim`, `unclaimed(userId)`, `on(eventName, handler)` for `PaymentConfirmed {paymentId, ref}` and `PaymentFailed {paymentId, ref}`; the owner alert is `messaging.send(OWNER_ALERT_EMAIL, 'en', 'owner-alert', {reason, paymentId, providerPaymentId, rowState}, {key: 'alert:<provider key>:<reason>'})`; `createCatalog({now})`, `seedLocal()`, `quote`,
 `quoteById`, `setTier` (every `catalog` call awaited); `createOrders({now, catalog, accounts, billing?, contentPolicy})` (the last is the one assumption, see §Settled interfaces) with
 `onPaymentConfirmed`, `onPaymentFailed` (which `app` registers with `billing.on`, A19), `draft(form, {userId})`, `summary(orderId) → {form, quote}`, `accept(orderId, 'money') → {paymentId, quote} | {reshow}`,

@@ -79,10 +79,10 @@ test('ADR 0002 Decision 3: an enqueue that fails when no caller holds a transact
   try {
     // no db.tx of ours: billing opens and commits its own. If the record committed and the enqueue came after, the
     // enqueue's failure would leave a recorded capture with no event, and the provider's retry would find the id spent.
-    // map `billing`: handleProviderEvent "never throws" (no db.tx of ours is open here): a failed enqueue is answered, not raised, and the answer is not 2xx.
+    // map `billing`: outside a caller's db.tx, handleProviderEvent answers 500 and does not throw while `db` is connected (it throws only when `db` is not connected). No db.tx of ours is open here and `db` is connected, so a failed enqueue is answered, not raised, and the answer is not 2xx.
     let threw: unknown;
     const answer = await w.billing.handleProviderEvent(w.fake.webhook(p.providerOrderId, 'completed', { eventId: id })).catch((e: unknown) => { threw = e; });
-    assert.equal(threw, undefined, `handleProviderEvent threw on an enqueue failure (the map says it never throws): ${String(threw)}`);
+    assert.equal(threw, undefined, `handleProviderEvent threw on an enqueue failure (the map: with `db` connected and no caller db.tx, it answers 500 and does not throw): ${String(threw)}`);
     assert.ok(answer instanceof Response, 'handleProviderEvent must resolve with a Response');
     assert.ok(!answer.ok, 'the event was acknowledged although its confirmation could not be enqueued: the provider will not send it again');
     assert.equal(await paymentState(w, p.paymentId), 'created', 'the capture was recorded without its event: the record and the enqueue are not one transaction');
