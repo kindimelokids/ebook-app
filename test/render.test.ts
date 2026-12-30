@@ -98,6 +98,14 @@ setInterval(() => {
   removeMade(); // process.exit skips `after`, so a killed run removes its folders here
   process.exit(1);
 }, 200).unref();
+/** A run stopped with SIGTERM or SIGINT (the runner passes them on) cleans up the same way. */
+for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+  process.once(signal, () => {
+    killStandIns(standIns);
+    removeMade();
+    process.exit(1);
+  });
+}
 
 /**
  * A stand-in for the engine: a script that copies the folder it runs in for the test to read, then for `compile` writes the PDF
