@@ -305,6 +305,13 @@ test('AC1: a case profile without its heading set, and a case book asked for a C
 
 /** Page-fit's case book (README §AC1, §AC3): a case 1 page; extras after the last case start a new page; key and contents per chapter. */
 const EXTRA_PAGES: Json = { tips: 0.17, worksheet: 0.46, mcqs: 0.47, qna: 0.25, checklist: 0.14 };
+/**
+ * The answer key a chapter, by the extras it answers: page-fit's `ac1_key_by_kind.csv` (6 chapters of 4 cases, 2026-12-31), MCQs only
+ * 0.431 pages, QnA only 0.698, both 0.86 (`ac1_extras.csv`), each ÷ 6 to the hundredth.
+ */
+const KEY_PAGES = { mcqsOnly: 0.07, qnaOnly: 0.12, both: 0.14 };
+const MCQS_ONLY = { ...NO_EXTRAS, mcqs: true };
+const QNA_ONLY = { ...NO_EXTRAS, qna: true };
 
 /** The pages a planned case book takes, counted here on its own from page-fit's measures, not from the writer's code. */
 const pagesOf = (profile: Profile, outline: Outline): number => {
@@ -312,15 +319,16 @@ const pagesOf = (profile: Profile, outline: Outline): number => {
   const chapters = outline.chapters.length;
   const cases = outline.chapters.reduce((n, c) => n + c.cases!.length, 0);
   const extrasPerChapter = ordered.length === 0 ? 0 : Math.ceil(ordered.reduce((s, e) => s + EXTRA_PAGES[e], 0) - 1e-9);
-  const hasKey = profile.extrasOrdered.mcqs || profile.extrasOrdered.qna;
-  const key = hasKey ? Math.ceil(0.14 * chapters - 1e-9) : 0;
+  const { mcqs, qna } = profile.extrasOrdered;
+  const hasKey = mcqs || qna;
+  const key = hasKey ? Math.ceil((mcqs && qna ? KEY_PAGES.both : mcqs ? KEY_PAGES.mcqsOnly : KEY_PAGES.qnaOnly) * chapters - 1e-9) : 0;
   const contents = Math.max(1, Math.ceil(0.03 * (chapters + cases + (hasKey ? 1 : 0)) - 1e-9));
   const disclaimer = profile.sensitiveTick ? 1 : 0;
   return 3 + disclaimer + contents + cases + chapters * extrasPerChapter + key + 1; // cover, title, copyright; ...; back cover
 };
 
 for (const n of [24, 50, 300]) {
-  for (const [name, extras] of [['no extras', NO_EXTRAS], ['every extra', ALL_EXTRAS]] as const) {
+  for (const [name, extras] of [['no extras', NO_EXTRAS], ['every extra', ALL_EXTRAS], ['MCQs only', MCQS_ONLY], ['QnA only', QNA_ONLY]] as const) {
     test(`AC2: ${n} pages with ${name}: one case a page left after the front matter, the extras and the key, aiming at N+1`, async () => {
       const cap = n === 300 ? 45 : 7;
       for (const set of ['medical', 'general'] as const) {
@@ -340,6 +348,15 @@ for (const n of [24, 50, 300]) {
     });
   }
 }
+
+test('m1 AC2: the answer key is planned by the extras it answers: 300 pages in 38 chapters keep 3 key pages for MCQs only, 5 for QnA only', async () => {
+  const cases = async (extras: Json) => {
+    const o = await setup(obedient('en')).writer.outline(specOf(caseProfile('en', 'general', { pagesOrdered: 300, extrasOrdered: extras }), 45));
+    assert.equal(o.chapters.length, 38);
+    return o.chapters.reduce((s, c) => s + c.cases!.length, 0);
+  };
+  assert.equal((await cases(MCQS_ONLY)) - (await cases(QNA_ONLY)), 2, 'both take 1 extras page a chapter; their keys, ceil(0.07 × 38) and ceil(0.12 × 38), differ by 2');
+});
 
 test('AC2: all five extras take 2 pages a chapter, one extra 1 page, none 0 pages: the case count moves by the chapters\' extras', async () => {
   const count = async (extras: Json) => {
