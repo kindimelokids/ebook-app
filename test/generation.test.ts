@@ -347,15 +347,33 @@ test('AC2: a change moves as few chapters as can take the pages missing, by whol
 });
 
 test('AC2: 2 pages missing move one chapter; the next change takes the chapters with the most regenerations left, the shortest first', async () => {
-  // N = 40 in 4 chapters, first written with 1000, 2000, 3000 and 1000 words; each render 2 pages short until the third
-  const first = [1000, 2000, 3000, 1000];
+  // N = 40 in 4 chapters, first written with 2400, 2500, 3000 and 1000 words; each render 2 pages short until the third
+  const first = [2400, 2500, 3000, 1000];
   const w = world({ chapters: 4, pages: 40, words: (c, f, n) => (n === 1 ? first[c] : f!.targetWords), pagesOf: (_content, n) => (n < 3 ? 39 : 41) });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true);
   const changes = regenerationsOf(w).map((r) => [r.ref.chapter, r.feedback.targetWords]);
-  assert.deepEqual(changes[0], [3, 1000 + 2 * 580], 'the shortest, of the last first: chapter 4');
+  assert.deepEqual(changes[0], [3, 1000 + 2 * 580], 'the shortest: chapter 4');
   assert.equal(changes.length, 2);
-  assert.equal(changes[1][0], 0, 'then chapter 1: chapter 4 has one regeneration left, the others two, and chapter 1 is the shortest');
+  assert.equal(changes[1][0], 0, 'chapter 4, still the shortest, has one regeneration left and the others two: of them chapter 1 is the shortest');
+});
+
+test('AC2: a change never asks a chapter for less than half its words, so pages to lose from short chapters take more of them', async () => {
+  // N = 24 in 3 chapters of 1,100 words, 2 pages over: each can lose 1 page at 580 words a page, down to 550 words
+  const w = world({ chapters: 3, pages: 24, words: firstThen(1100), pagesOf: (_content, n) => (n === 1 ? 27 : 25) });
+  const made = await w.gen.attempt(w.job());
+  assert.equal(made.ok, true);
+  assert.deepEqual(regenerationsOf(w).map((r) => [r.ref.chapter, r.feedback.targetWords]), [[2, 550], [1, 550]]);
+});
+
+test('AC2: still too long once a fit change asked every chapter for the least words, the attempt fails: the book cannot be shorter', async () => {
+  // N = 24 in 2 chapters of 980 words; the book has 30 pages whatever its words. The first change asks both for 490
+  const w = world({ chapters: 2, pages: 24, words: firstThen(980), pagesOf: () => 30 });
+  const made = await w.gen.attempt(w.job());
+  assert.equal(made.ok, false);
+  if (made.ok) return;
+  assert.match(made.failure.reason, /30 pages after 2 renders.*its 2 chapters are as short as they can be/);
+  assert.deepEqual(regenerationsOf(w).map((r) => [r.ref.chapter, r.feedback.targetWords]), [[1, 490], [0, 490]]);
 });
 
 test('AC2: a fit change that leaves the page count unchanged makes words a page larger, at most threefold, never smaller', async () => {
