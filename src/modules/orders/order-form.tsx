@@ -310,9 +310,9 @@ export function OrderForm({ lang, tiers = {}, initial, goOn = unreachable, makeB
           </Notice>
         )}
         {told?.kind === 'topic' && (
-          <Notice tone="warn" marker="topic-refused" title={t('form.refused.title', lang)}>
+          <Notice tone="err" marker="topic-refused" title={t('form.refused.title', lang)}>
             {told.reason} {t('form.refused.note', lang)}
-            <a className="btn ghost" href="/refused-topics">
+            <a className="btn soft sm" href="/refused-topics">
               {t('form.refused.list', lang)}
             </a>
           </Notice>
