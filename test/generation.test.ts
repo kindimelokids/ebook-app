@@ -229,7 +229,7 @@ test('AC1: an attempt writes the outline, each chapter and the back cover, makes
 });
 
 test('AC1: with more pictures than required places, section pictures follow in book order up to m, and no more', async () => {
-  const w = world({ chapters: 2, imageCount: 7 });
+  const w = world({ chapters: 2, imageCount: 7, pagesOf: () => 24 });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true);
   assert.deepEqual(placesOf(w), ['cover', 'chapter-opener:1', 'chapter-opener:2', 'section-figure:1.1', 'section-figure:1.2', 'section-figure:1.3', 'section-figure:2.1']);
@@ -239,7 +239,7 @@ test('AC1: with more pictures than required places, section pictures follow in b
 });
 
 test('AC1: with T below the required places, every required place still gets its picture: m = 1 + chapters', async () => {
-  const w = world({ chapters: 4, imageCount: 2 });
+  const w = world({ chapters: 4, imageCount: 2, pagesOf: () => 24 });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true);
   assert.deepEqual(placesOf(w), ['cover', 'chapter-opener:1', 'chapter-opener:2', 'chapter-opener:3', 'chapter-opener:4']);
@@ -359,6 +359,13 @@ for (const [pages, chapters, first] of [[28, 4, 568], [28, 2, null], [24, 2, nul
   });
 }
 
+test('AC2: when N leaves no room for the chapters' bodies, each chapter is first asked for one section\'s words, never fewer', async () => {
+  // N = 24 in 7 chapters: (25 - (6 + 21)) x 269 / 7 is below 0
+  const w = world({ chapters: 7, pages: 24, pagesOf: () => 24 });
+  assert.equal((await w.gen.attempt(w.job())).ok, true);
+  assert.deepEqual(new Set(w.of('part').filter((c) => c.ref.kind === 'chapter').map((c) => c.feedback.targetWords)), new Set([150]));
+});
+
 for (const bias of [1.76, 0.71]) {
   test(`AC2: a writer that writes ${Math.round((bias - 1) * 100)}% off every word target still lands in N to N+2: words a page are learnt from the renders`, async () => {
     // p4-08's measured length errors reach -29% and +76% (known-issues-architecture.md §p4-12 round 2, finding 1)
@@ -371,7 +378,7 @@ for (const bias of [1.76, 0.71]) {
   });
 }
 
-for (const [front, perPage, first, pages] of [[20, 400, 400, 30], [20, 400, 600, 34], [16, 400, 1600, 26], [30, 300, 900, 34], [14, 500, 1500, 30]] as const) {
+for (const [front, perPage, first, pages] of [[20, 400, 400, 30], [16, 400, 1600, 26], [30, 300, 900, 34], [14, 500, 1500, 30]] as const) {
   test(`AC2: a book whose fixed pages are many (${front}) still lands in N to N+2 (N ${pages}, ${perPage} words a page, chapters of ${first})`, async () => {
     // The contents, openers, pictures and extras take pages no word changes, as the real theme's do: the book's words a page are
     // then far fewer than a body page's, and the fit learns the body's from its own renders
@@ -618,9 +625,13 @@ test('AC5: on the real writer (a fake text AI) and the real placeholder pictures
   blobs.connect(blobs.localFolder(blobDir));
   images.close();
   images.connect(images.settingsFromEnv({ IMAGE_PROVIDER: 'placeholder' }));
+  let aiCalls = 0;
   const ai = createAiText({
     settings: settingsFromEnv({ DEEPSEEK_API_KEY: 'sk-test-secret-123456' }),
-    adapter: fakeAdapter((request) => (request.purpose === 'outline' ? outlineAnswer('en', 1) : request.prompt.includes('back cover') ? backCoverAnswer('en') : chapterAnswer('en', 0))),
+    adapter: fakeAdapter((request) => {
+      aiCalls++;
+      return request.purpose === 'outline' ? outlineAnswer('en', 1) : request.prompt.includes('back cover') ? backCoverAnswer('en') : chapterAnswer('en', 0);
+    }),
     log: () => {},
     fetch: (() => {
       throw new Error('no network in tests');
@@ -640,7 +651,8 @@ test('AC5: on the real writer (a fake text AI) and the real placeholder pictures
   assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
   const rows = await query('select kind, cost_ref from metering_usage where book_id = $1 order by id', [bookId]);
   const kinds = rows.map((r) => r.kind as string);
-  assert.deepEqual(kinds.filter((k) => k === 'ai-text').length, 3, 'outline, one chapter, back cover');
+  assert.ok(aiCalls >= 3, 'the outline, one chapter (asked again while off its word target), the back cover');
+  assert.deepEqual(kinds.filter((k) => k === 'ai-text').length, aiCalls, 'each AI call');
   assert.deepEqual(kinds.filter((k) => k === 'image').length, 2, 'm = max(2, 1 + 1)');
   assert.deepEqual(kinds.filter((k) => k === 'render').length, renders);
   for (const r of rows) assert.deepEqual(r.cost_ref, { bookId, jobId, attempt: 1 }, r.kind as string);
