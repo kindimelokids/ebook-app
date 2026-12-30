@@ -511,6 +511,37 @@ function streamOf(bytes: Uint8Array, n: string): Buffer {
  * or an image, and its box in mm. Enough of PDF 1.7 §8.4-8.5, §8.9, §9.4 and §9.10 for the engine's output: literal strings of
  * 2-byte glyph ids, colours as three components, transforms by `cm`.
  */
+/** The tokens of a content stream (PDF 1.7 §7.2, §7.3): a literal string may hold balanced parentheses unescaped. */
+function* tokens(content: string): Generator<string> {
+  const simple = /\s+|%[^\n]*|\[|\]|<[0-9A-Fa-f\s]*>|\/[^\s/[\]()<>{}%]+|[+-]?(?:\d+\.?\d*|\.\d+)|[A-Za-z'"*]+[01]?/y;
+  for (let i = 0; i < content.length; ) {
+    if (content[i] === '(') {
+      let depth = 0, j = i;
+      for (; j < content.length; j++) {
+        if (content[j] === '\\') j++;
+        else if (content[j] === '(') depth++;
+        else if (content[j] === ')' && --depth === 0) break;
+      }
+      yield content.slice(i, j + 1);
+      i = j + 1;
+    } else if (content.startsWith('<<', i)) {
+      let depth = 0, j = i;
+      for (; j < content.length; j++) {
+        if (content.startsWith('<<', j)) { depth++; j++; }
+        else if (content.startsWith('>>', j) && --depth === 0) { j++; break; }
+        else if (content.startsWith('>>', j)) j++;
+      }
+      yield content.slice(i, j + 1);
+      i = j + 1;
+    } else {
+      simple.lastIndex = i;
+      const m = simple.exec(content);
+      assert.ok(m, `an unreadable content stream at ${i}: ${JSON.stringify(content.slice(i, i + 20))}`);
+      if (!/^\s|^%/.test(m[0])) yield m[0];
+      i = simple.lastIndex;
+    }
+  }
+}
 type TextRun = { page: number; face: string; size: number; text: string; x: number; y: number };
 type Shape = { page: number; kind: 'fill' | 'stroke' | 'image'; colour: string | null; dashed: boolean; left: number; right: number; bottom: number; top: number };
 const PT = 72 / 25.4;
@@ -567,8 +598,7 @@ function pageMarks(bytes: Uint8Array): { runs: TextRun[]; shapes: Shape[] } {
       const xs = pts.map((p) => p[0] / PT), ys = pts.map((p) => p[1] / PT);
       shapes.push({ page: k + 1, kind, colour, dashed: state.dashed, left: Math.min(...xs), right: Math.max(...xs), bottom: Math.min(...ys), top: Math.max(...ys) });
     };
-    const token = /\((?:\\[\s\S]|[^\\)])*\)|<<[\s\S]*?>>|<[0-9A-Fa-f\s]*>|\[|\]|\/[^\s/[\]()<>{}]+|[+-]?(?:\d+\.?\d*|\.\d+)|[A-Za-z'"*]+[01]?/g;
-    for (const [t] of content.matchAll(token)) {
+    for (const t of tokens(content)) {
       if (!/^[A-Za-z'"*]/.test(t)) { args.push(t); continue; }
       if (t === 'q') saved.push({ ...state });
       else if (t === 'Q') state = saved.pop()!;
@@ -602,6 +632,12 @@ function pageMarks(bytes: Uint8Array): { runs: TextRun[]; shapes: Shape[] } {
   return { runs, shapes };
 }
 const textRuns = (bytes: Uint8Array): TextRun[] => pageMarks(bytes).runs;
+/** The first run at or after index `from` that shows `text`, or its first line when it wraps. */
+function firstLine(runs: TextRun[], text: string, from = 0): number {
+  const at = runs.findIndex((r, i) => i >= from && r.text !== '' && (r.text === text || text.startsWith(r.text + ' ')));
+  assert.ok(at >= 0, `"${text}" is shown after run ${from}`);
+  return at;
+}
 
 test('real engine, AC1-AC3: an English Course book renders; its pages are the PDF\'s, twice the same; /Lang and direction from the book', { skip: absent }, async () => {
   const make = await realRender();
@@ -649,14 +685,19 @@ test('real engine, AC4: every chapter title and section heading is set in Avenir
   const content = sampleContent('en');
   const styles = compose(content as unknown as BookContent, 'screen').styles;
   const runs = textRuns((await make(content as unknown as BookContent, 'screen', { costRef })).bytes);
-  const headings: [string, number][] = content.body.chapters.flatMap((chapter: Json, i: number) => [
-    [chapter.title, styles.chapterTitle.sizePt] as [string, number],
-    ...chapter.sections.map((section: Json, j: number) => [`${i + 1}.${j + 1} ${section.heading}`, styles.sectionHeading.sizePt] as [string, number]),
+  const headings: [string, number, string | null][] = content.body.chapters.flatMap((chapter: Json, i: number) => [
+    [chapter.title, styles.chapterTitle.sizePt, null] as [string, number, null],
+    ...chapter.sections.map((section: Json, j: number) => [section.heading, styles.sectionHeading.sizePt, `${i + 1}.${j + 1}`] as [string, number, string]),
   ]);
-  for (const [text, size] of headings) {
+  for (const [text, size, number] of headings) {
     const set = runs.filter((r) => r.text === text && r.size === size);
     assert.equal(set.length, 1, `"${text}" is shown once at ${size} pt; found ${JSON.stringify(runs.filter((r) => r.text.includes(text)))}`);
     assert.equal(set[0].face, 'AvenirNext-Heavy', `"${text}" at ${size} pt`);
+    if (number === null) continue;
+    // The section's number is set in its chip, on the heading's line, before it, in the same face and size.
+    const chip = runs.filter((r) => r.text === number && r.size === size && r.page === set[0].page && Math.abs(r.y - set[0].y) < 0.5 && r.x < set[0].x);
+    assert.equal(chip.length, 1, `"${number}" is shown before "${text}"`);
+    assert.equal(chip[0].face, 'AvenirNext-Heavy', `"${number}" at ${size} pt`);
   }
 });
 
@@ -688,7 +729,7 @@ test('real engine: a quiz question is on the page of its options, and a table ro
     for (const [n, mcq] of (chapter.extras.mcqs ?? []).entries()) {
       at = next(`${n + 1}. ${mcq.question}`, at);
       const question = runs[at];
-      for (const option of mcq.options) assert.equal(runs[next(option, at)].page, question.page, `"${mcq.question}" and its option "${option}"`);
+      for (const option of mcq.options) assert.equal(runs[firstLine(runs, option, at)].page, question.page, `"${mcq.question}" and its option "${option}"`);
     }
   }
   at = 0;
@@ -743,7 +784,8 @@ test('real engine: a table that fits on a page is never split, and an extras hea
   const body = runs.filter((r) => r.size !== small);
   let seen = 0;
   body.forEach((run, i) => {
-    if (!headings.has(run.text) || run.size !== input.styles.extrasHeading.sizePt) return;
+    // A worksheet's heading carries its title after it.
+    if (![...headings].some((h) => run.text.startsWith(h)) || run.size !== input.styles.extrasHeading.sizePt) return;
     seen++;
     assert.equal(body[i + 1]?.page, run.page, `the heading "${run.text}" on page ${run.page} is followed on its page`);
   });
@@ -898,7 +940,7 @@ test('real engine, AC1 (p6-f03-05b): quiz options are in two columns, and so is 
     let at = 0;
     for (const q of quiz.questions) {
       at = indexOf(runs, `${q.number}. ${q.question.text}`, at);
-      const [a, b, cc] = q.options.map((o) => runs[indexOf(runs, o.text.text, at)]);
+      const [a, b, cc] = q.options.map((o) => runs[firstLine(runs, o.text.text, at)]);
       assert.ok(Math.abs(a.y - b.y) < 0.5 && b.x - a.x >= 30, `options A and B of "${q.question.text}" side by side: ${JSON.stringify([a, b])}`);
       assert.ok(Math.abs(cc.x - a.x) < 0.5 && cc.y < a.y - 2, `option C of "${q.question.text}" under A: ${JSON.stringify([a, cc])}`);
     }
@@ -949,10 +991,11 @@ function tableSweep(cases: { rows: number; blankRows?: number; tips: number; tit
 }
 
 test('real engine, AC3 (p6-f03-05b): a worksheet table that fits on a page but not below its heading moves with the heading, or breaks with its header', { skip: absent }, async () => {
-  // Tables from 20 to 33 rows, each after 1 to 3 tips, then the review's case: 1 row and 14 to 17 blank rows, with and without a title.
+  // Tables of 33 to 38 rows, a little less than a page, after 1 to 3 tips, with and without a title and instructions; then the
+  // review's case: 1 row and 16 or 17 blank rows.
   const cases = [
-    ...Array.from({ length: 14 }, (_, i) => ({ rows: 20 + i, tips: 1 + (i % 3), titled: i % 2 === 0 })),
-    ...[14, 15, 16, 17].flatMap((blankRows) => [true, false].map((titled) => ({ rows: 1, blankRows, tips: 3, titled }))),
+    ...[33, 34, 35, 36, 37, 38].flatMap((rows) => [true, false].map((titled) => ({ rows, tips: 1 + (rows % 3), titled }))),
+    ...[16, 17].flatMap((blankRows) => [true, false].map((titled) => ({ rows: 1, blankRows, tips: 3, titled }))),
   ];
   const content = tableSweep(cases);
   const input = compose(content as unknown as BookContent, 'screen');
@@ -969,21 +1012,30 @@ test('real engine, AC3 (p6-f03-05b): a worksheet table that fits on a page but n
       assert.ok(header.some((h) => h.page === shown.page), `chapter ${i + 1}: the row "${row[0]}" on page ${shown.page} has its header there`);
     }
   });
+  // The sweep reaches the case: some table, whole on one page, starts that page with its heading.
+  const moved = headings.filter((h, i) => {
+    const rows = new Set(content.body.chapters[i].extras.worksheet.items[0].rows.map((row: string[]) => runs.find((r) => r.text === row[0])!.page));
+    const first = runs.find((r) => r.page === h.page && r.size !== input.styles.runningHead.sizePt && r.size !== input.styles.calloutLabel.sizePt && r.size !== input.styles.calloutText.sizePt);
+    return rows.size === 1 && rows.has(h.page) && first === h;
+  });
+  assert.ok(moved.length >= 1, 'a table that fits on a page but not below its heading where it falls is moved with its heading');
 });
 
-test('real engine, AC4 (p6-f03-05b): a tip or a question taller than a page breaks across pages, and none of its text runs off the page', { skip: absent }, async () => {
+test('real engine, AC4 (p6-f03-05b): a tip, a question or a callout taller than a page breaks across pages, and none of its text runs off the page', { skip: absent }, async () => {
   const content = sampleContent('en');
   const words = (prefix: string) => Array.from({ length: 1600 }, (_, i) => `${prefix}${i + 1}`);
   content.body.chapters[0].extras.tips[0].text = words('t').join(' ');
   content.body.chapters[1].extras.qna[0].question = words('q').join(' ');
+  // A side column taller than a page cannot stay beside its section: it is set in the main column, where it can break.
+  content.body.chapters[2].sections[0].callouts[0].text = words('k').join(' ');
   const input = compose(content as unknown as BookContent, 'screen');
   const made = await (await realRender())(content as unknown as BookContent, 'screen', { costRef });
   const runs = textRuns(made.bytes);
   const { heightMm, margins } = input.page;
-  for (const prefix of ['t', 'q']) {
+  for (const prefix of ['t', 'q', 'k']) {
     const holding = runs.filter((r) => new RegExp(`\\b${prefix}\\d+\\b`).test(r.text));
     const shown = holding.flatMap((r) => r.text.match(new RegExp(`\\b${prefix}\\d+\\b`, 'g')) ?? []);
-    assert.deepEqual(shown, words(prefix), `every word of the long ${prefix === 't' ? 'tip' : 'question'} is shown, in order`);
+    assert.deepEqual(shown, words(prefix), `every word of the long ${{ t: 'tip', q: 'question', k: 'callout' }[prefix]} is shown, in order`);
     assert.ok(new Set(holding.map((r) => r.page)).size >= 2, 'it breaks across pages');
     for (const r of holding) assert.ok(r.y >= margins.bottomMm - 0.5 && r.y <= heightMm - margins.topMm, `"${r.text.slice(0, 30)}…" on page ${r.page} is set at ${r.y.toFixed(1)} mm, outside the text area`);
   }
