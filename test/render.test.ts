@@ -3,7 +3,7 @@
 // Most tests run a stand-in engine, passed to the start-up check through its expected-sha256 argument (AC5). The tests at the
 // end need the real engine and the theme's fonts, the owner's one-time step (milestones §A): they run only when
 // RENDER_TYPST_PATH and RENDER_FONT_DIR name them, and are skipped otherwise, saying why.
-import { after, afterEach, test as nodeTest, type TestContext, type TestOptions } from 'node:test';
+import { after, afterEach, test, type TestOptions } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -37,9 +37,10 @@ const tempDir = (prefix: string) => {
   made.push(dir);
   return dir;
 };
-after(() => {
+const removeMade = () => {
   for (const dir of made) rmSync(dir, { recursive: true, force: true });
-});
+};
+after(removeMade);
 
 /**
  * Each test has a time bound, so a regression that leaves a render waiting fails here, naming its test, instead of holding
@@ -51,13 +52,8 @@ after(() => {
 const BOUND_MS = 60_000;
 /** The slowest real-engine test takes about 17 s, and 20 s with three copies running; this bound is below the render's 300 s. */
 const REAL_BOUND_MS = 180_000;
-type Body = (t: TestContext) => void | Promise<void>;
-function test(name: string, body: Body): void;
-function test(name: string, options: TestOptions, body: Body): void;
-function test(name: string, ...rest: [Body] | [TestOptions, Body]): void {
-  const [options, body] = rest.length === 1 ? [{}, rest[0]] : rest;
-  void nodeTest(name, { timeout: BOUND_MS, ...options }, body);
-}
+/** Given to each stand-in test, so it has a bound; `test` is node's own, so a failing test's location is its own line. */
+const bounded: TestOptions = { timeout: BOUND_MS };
 
 /** A PDF of `pages` empty pages, as plain as a PDF gets. */
 function plainPdf(pages: number): string {
@@ -92,13 +88,14 @@ function killStandIns(list: { dir: string; path: string }[]) {
 /** The stand-ins a test left running are killed when it ends, passed, failed or out of time. */
 afterEach(() => killStandIns(standIns.splice(0)));
 /**
- * A run killed from outside ends this file's process too: if the test runner that started it is gone, it kills its stand-ins and
- * exits, rather than wait for a test's bound. A stand-in whose own parent is gone ends itself (`makeStandIn`).
+ * A run killed from outside ends this file's process too: if the test runner that started it is gone, it kills its stand-ins, removes its
+ * temporary folders and exits, rather than wait for a test's bound. A stand-in whose own parent is gone ends itself (`makeStandIn`).
  */
 const runner = process.ppid;
 setInterval(() => {
   if (process.ppid === runner) return;
   killStandIns(standIns);
+  removeMade(); // process.exit skips `after`, so a killed run removes its folders here
   process.exit(1);
 }, 200).unref();
 
@@ -210,7 +207,7 @@ const compiles = (standIn: StandIn) => standIn.calls().filter((c) => c.args[0] =
 const picture = (rgb: { r: number; g: number; b: number }) =>
   sharp({ create: { width: 30, height: 20, channels: 3, background: rgb } }).jpeg().toBuffer().then((b) => new Uint8Array(b));
 
-test('AC1: render returns the PDF the engine made, its page count read from that PDF, and its overflows', async () => {
+test('AC1: render returns the PDF the engine made, its page count read from that PDF, and its overflows', bounded, async () => {
   const overflows = [{ partRef: { kind: 'back-cover' }, neededPt: 512.5, boxPt: 480 }];
   const { standIn, make } = await setUp({ pages: 7, overflows });
   const result = await make(english(), 'screen', { costRef });
@@ -221,12 +218,12 @@ test('AC1: render returns the PDF the engine made, its page count read from that
   assert.equal(compiles(standIn).length, 1);
 });
 
-test('AC1: no overflow mark gives an empty list', async () => {
+test('AC1: no overflow mark gives an empty list', bounded, async () => {
   const { make } = await setUp({ pages: 2 });
   assert.deepEqual((await make(english(), 'screen', { costRef })).overflows, []);
 });
 
-test('AC1: a file with no readable page count, an engine failure or a malformed overflow mark fails the render, saying which', async () => {
+test('AC1: a file with no readable page count, an engine failure or a malformed overflow mark fails the render, saying which', bounded, async () => {
   const cases: [Json, RegExp][] = [
     [{ pdf: 'not a pdf' }, /page count/],
     [{ pages: 0 }, /page count/],
@@ -242,13 +239,13 @@ test('AC1: a file with no readable page count, an engine failure or a malformed 
   }
 });
 
-test('AC1: no engine string crosses render/index.ts, and it exports only the port and its start-up check', () => {
+test('AC1: no engine string crosses render/index.ts, and it exports only the port and its start-up check', bounded, () => {
   const index = readFileSync(join(renderDir, 'index.ts'), 'utf8');
   assert.doesNotMatch(index, /typst|\.typ\b/i);
   assert.deepEqual(Object.keys(render).sort(), ['checkEngine', 'createRender', 'settingsFromEnv']);
 });
 
-test('AC2: the engine runs as a child process, with only the theme font folder for fonts', async () => {
+test('AC2: the engine runs as a child process, with only the theme font folder for fonts', bounded, async () => {
   const { standIn, fontDir, make } = await setUp();
   await make(english(), 'screen', { costRef });
   const calls = standIn.calls();
@@ -260,14 +257,14 @@ test('AC2: the engine runs as a child process, with only the theme font folder f
   }
 });
 
-test('AC2: render refuses to run inside a db.tx, before it starts the engine', async () => {
+test('AC2: render refuses to run inside a db.tx, before it starts the engine', bounded, async () => {
   const { standIn, make, recorded } = await setUp({ pages: 2 }, { inTx: () => true });
   await assert.rejects(make(english(), 'screen', { costRef }), /db\.tx/);
   assert.equal(standIn.calls().length, 0);
   assert.equal(recorded.length, 0);
 });
 
-test('AC2: the same content rendered twice gives the engine the same source and the same page count', async () => {
+test('AC2: the same content rendered twice gives the engine the same source and the same page count', bounded, async () => {
   const { standIn, make } = await setUp({ pages: 5 });
   const first = await make(english(), 'screen', { costRef });
   const second = await make(english(), 'screen', { costRef });
@@ -278,7 +275,7 @@ test('AC2: the same content rendered twice gives the engine the same source and 
   for (const f of files(a)) assert.ok(readFileSync(join(a.files, f)).equals(readFileSync(join(b.files, f))), `${f} differs between two renders of the same content`);
 });
 
-test('AC3: the first rule of the document sets the book language before any content, read from the book', async () => {
+test('AC3: the first rule of the document sets the book language before any content, read from the book', bounded, async () => {
   // A Hindi book is p6-f03-05a's (D); here it only shows the language is the book's, so its font files are empty stand-ins too.
   const fonts = ['Charter.ttc', 'Avenir Next.ttc', 'Devanagari Sangam MN.ttc', 'Kohinoor.ttc'];
   for (const lang of ['en', 'hi'] as const) {
@@ -289,7 +286,7 @@ test('AC3: the first rule of the document sets the book language before any cont
   }
 });
 
-test('AC3: the binding side follows the book direction, never auto', async () => {
+test('AC3: the binding side follows the book direction, never auto', bounded, async () => {
   for (const [direction, side] of [['ltr', 'left'], ['rtl', 'right']] as const) {
     const content = sampleContent('en');
     content.profile.language.direction = direction;
@@ -301,7 +298,7 @@ test('AC3: the binding side follows the book direction, never auto', async () =>
   }
 });
 
-test('AC3: no module file writes the language as English', () => {
+test('AC3: no module file writes the language as English', bounded, () => {
   for (const entry of readdirSync(renderDir, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
     const text = readFileSync(join(entry.parentPath, entry.name), 'utf8');
@@ -309,7 +306,7 @@ test('AC3: no module file writes the language as English', () => {
   }
 });
 
-test('the pictures given reach the engine byte for byte', async () => {
+test('the pictures given reach the engine byte for byte', bounded, async () => {
   const content = sampleContent('en');
   const cover = await picture({ r: 200, g: 40, b: 40 });
   const { standIn, make } = await setUp();
@@ -336,7 +333,7 @@ test('the pictures given reach the engine byte for byte', async () => {
   }
 });
 
-test('a picture that is not an image file fails the render, naming its asset', async () => {
+test('a picture that is not an image file fails the render, naming its asset', bounded, async () => {
   const content = sampleContent('en');
   const { standIn, make } = await setUp();
   const pictures = new Map([[content.cover.image.asset, new TextEncoder().encode('not a picture')]]);
@@ -344,12 +341,12 @@ test('a picture that is not an image file fails the render, naming its asset', a
   assert.equal(standIn.calls().length, 0);
 });
 
-test('AC5: a platform with no pinned sha256 is refused, saying so', async () => {
+test('AC5: a platform with no pinned sha256 is refused, saying so', bounded, async () => {
   const standIn = makeStandIn();
   await assert.rejects(checkEngine({ binaryPath: standIn.path, fontDir: fontFolder() }, null), (e: Error) => /No sha256 is pinned/.test(e.message) && e.message.includes(standIn.path));
 });
 
-test('AC5: settings name the engine binary and the font folder, and nothing else', () => {
+test('AC5: settings name the engine binary and the font folder, and nothing else', bounded, () => {
   assert.deepEqual(settingsFromEnv({ RENDER_TYPST_PATH: '/opt/typst/typst', RENDER_FONT_DIR: '/opt/fonts', RENDER_TYPST_SHA256: 'f'.repeat(64) }), {
     binaryPath: '/opt/typst/typst',
     fontDir: '/opt/fonts',
@@ -357,7 +354,7 @@ test('AC5: settings name the engine binary and the font folder, and nothing else
   assert.deepEqual(settingsFromEnv({}), { binaryPath: undefined, fontDir: undefined });
 });
 
-test('AC5: the default expected sha256 is the one pinned for this platform, and no setting changes it', async () => {
+test('AC5: the default expected sha256 is the one pinned for this platform, and no setting changes it', bounded, async () => {
   const standIn = makeStandIn();
   const fontDir = fontFolder();
   const env = { RENDER_TYPST_PATH: standIn.path, RENDER_FONT_DIR: fontDir, RENDER_TYPST_SHA256: standIn.sha256, TYPST_SHA256: standIn.sha256 };
@@ -378,19 +375,19 @@ test('AC5: the default expected sha256 is the one pinned for this platform, and 
   });
 });
 
-test('AC5: a binary that is not the pinned one is refused, naming the hash expected', async () => {
+test('AC5: a binary that is not the pinned one is refused, naming the hash expected', bounded, async () => {
   const standIn = makeStandIn();
   const expected = 'b'.repeat(64);
   await assert.rejects(checkEngine({ binaryPath: standIn.path, fontDir: fontFolder() }, expected), (e: Error) => e.message.includes(expected) && e.message.includes(standIn.path));
 });
 
-test('AC5: a missing binary, or none named, stops start-up naming the path looked at and the version wanted', async () => {
+test('AC5: a missing binary, or none named, stops start-up naming the path looked at and the version wanted', bounded, async () => {
   const missing = join(tempDir('render-none-'), 'typst');
   await assert.rejects(checkEngine({ binaryPath: missing, fontDir: fontFolder() }, 'a'.repeat(64)), (e: Error) => e.message.includes(missing) && e.message.includes('0.15.1'));
   await assert.rejects(checkEngine({ binaryPath: undefined, fontDir: fontFolder() }, 'a'.repeat(64)), (e: Error) => e.message.includes('RENDER_TYPST_PATH') && e.message.includes('0.15.1'));
 });
 
-test('AC5: a missing font file of the course theme stops start-up, naming each file and where it was looked for', async () => {
+test('AC5: a missing font file of the course theme stops start-up, naming each file and where it was looked for', bounded, async () => {
   const standIn = makeStandIn();
   const empty = fontFolder([]);
   await assert.rejects(checkEngine({ binaryPath: standIn.path, fontDir: empty }, standIn.sha256), (e: Error) => {
@@ -402,24 +399,24 @@ test('AC5: a missing font file of the course theme stops start-up, naming each f
   await assert.rejects(checkEngine({ binaryPath: standIn.path, fontDir: undefined }, standIn.sha256), /RENDER_FONT_DIR/);
 });
 
-test('AC5: a missing binary and missing fonts are named together, so one start-up shows all of it', async () => {
+test('AC5: a missing binary and missing fonts are named together, so one start-up shows all of it', bounded, async () => {
   const missing = join(tempDir('render-none-'), 'typst');
   const empty = fontFolder([]);
   await assert.rejects(checkEngine({ binaryPath: missing, fontDir: empty }, 'a'.repeat(64)), (e: Error) => e.message.includes(missing) && e.message.includes(join(empty, 'Charter.ttc')));
 });
 
-test('AC5: a book whose fonts are not in the folder is refused before the engine runs, naming each file', async () => {
+test('AC5: a book whose fonts are not in the folder is refused before the engine runs, naming each file', bounded, async () => {
   const { standIn, fontDir, make } = await setUp();
   await assert.rejects(make(sampleContent('hi') as unknown as BookContent, 'screen', { costRef }), (e: Error) => e.message.includes(fontDir) && /Kohinoor\.ttc/.test(e.message));
   assert.equal(standIn.calls().length, 0);
 });
 
-test('AC5: only an engine the start-up check passed can render', () => {
+test('AC5: only an engine the start-up check passed can render', bounded, () => {
   const forged = { binaryPath: '/bin/sh', fontDir: '/tmp' } as unknown as Engine;
   assert.throws(() => createRender({ engine: forged, inTx: () => false }), /check/);
 });
 
-test('AC5: each render is recorded by metering against its costRef, at the injected time; a failed render records nothing', async () => {
+test('AC5: each render is recorded by metering against its costRef, at the injected time; a failed render records nothing', bounded, async () => {
   const { make, recorded, at } = await setUp({ pages: 4 });
   await make(english(), 'screen', { costRef });
   assert.deepEqual(recorded, [{ ref: costRef, kind: 'render', units: { format: 'screen', pages: 4 }, costMinor: 0, at }]);
@@ -454,14 +451,14 @@ const alive = (pid: number) => {
   }
 };
 
-test('an engine that runs past the time limit is stopped and the render fails, recording nothing', async () => {
+test('an engine that runs past the time limit is stopped and the render fails, recording nothing', bounded, async () => {
   // The default limit, AbortSignal.timeout: the engine hangs, so the limit passes whenever the stand-in has got to.
   const { outcome, recorded } = await limited({ pages: 1, hang: ['compile'] }, { timeoutMs: 300 });
   assert.match(String((await outcome)?.message), /time limit of 300 ms/);
   assert.equal(recorded.length, 0);
 });
 
-test('the time limit is for the whole render, not for each engine run (ADR 0002: no step over 300 s)', async () => {
+test('the time limit is for the whole render, not for each engine run (ADR 0002: no step over 300 s)', bounded, async () => {
   // One limit is asked for per render, with the render's timeoutMs, and it still holds once compile is done: passed while eval
   // runs, it stops eval. The timeoutMs is far longer than the test's bound, so only the render's own limit can stop eval in
   // time: an eval run given a new limit of its own instead (mutant a5) is still running when the bound ends the test.
@@ -476,14 +473,14 @@ test('the time limit is for the whole render, not for each engine run (ADR 0002:
   assert.equal(recorded.length, 0);
 });
 
-test('the default time limit is 300 s, asked for once per render', async () => {
+test('the default time limit is 300 s, asked for once per render', bounded, async () => {
   const limit = handLimit();
   const { outcome } = await limited({ pages: 1 }, { timeLimit: limit.timeLimit });
   assert.equal(await outcome, null);
   assert.deepEqual(limit.asked, [300_000]);
 });
 
-test('an engine that ignores SIGTERM is killed after a short grace', async () => {
+test('an engine that ignores SIGTERM is killed after a short grace', bounded, async () => {
   const limit = handLimit();
   const { standIn, outcome } = await limited({ pages: 1, hang: ['compile'], onTerm: 'ignore' }, { timeLimit: limit.timeLimit });
   const pid = await standIn.ready('compile');
@@ -492,7 +489,7 @@ test('an engine that ignores SIGTERM is killed after a short grace', async () =>
   assert.equal(alive(pid), false, 'the engine was killed');
 });
 
-test('a stopped engine that exits 0 after SIGTERM is no success: the render fails on the time limit and records nothing', async () => {
+test('a stopped engine that exits 0 after SIGTERM is no success: the render fails on the time limit and records nothing', bounded, async () => {
   // On SIGTERM the stand-in prints its overflow marks and exits 0, as a finished eval would.
   const limit = handLimit();
   const { standIn, outcome, recorded } = await limited({ pages: 1, hang: ['eval'], onTerm: 'exit0' }, { timeLimit: limit.timeLimit });
@@ -502,7 +499,7 @@ test('a stopped engine that exits 0 after SIGTERM is no success: the render fail
   assert.equal(recorded.length, 0);
 });
 
-test('a limit already passed starts no engine', async () => {
+test('a limit already passed starts no engine', bounded, async () => {
   const limit = handLimit();
   limit.pass();
   const { standIn, outcome } = await limited({ pages: 1 }, { timeLimit: limit.timeLimit });
@@ -510,7 +507,7 @@ test('a limit already passed starts no engine', async () => {
   assert.equal(standIn.calls().length, 0);
 });
 
-test('the work folder is removed after every render: made, failed or stopped', async () => {
+test('the work folder is removed after every render: made, failed or stopped', bounded, async () => {
   const cases: Json[] = [{ pages: 2 }, { exitCode: 1 }, { pages: 2, evalOutput: 'not json' }];
   for (const config of cases) {
     const { standIn, make } = await setUp(config);
@@ -528,7 +525,7 @@ test('the work folder is removed after every render: made, failed or stopped', a
   assert.equal(existsSync(call.cwd), false, `stopped: ${call.cwd} is left behind`);
 });
 
-test('relative settings are made absolute once, so the engine is run and given its fonts by the paths the check looked at', async () => {
+test('relative settings are made absolute once, so the engine is run and given its fonts by the paths the check looked at', bounded, async () => {
   const standIn = makeStandIn();
   const fontDir = fontFolder();
   const settings = settingsFromEnv({ RENDER_TYPST_PATH: relative(process.cwd(), standIn.path), RENDER_FONT_DIR: relative(process.cwd(), fontDir) });
@@ -1438,7 +1435,7 @@ function libraryDefinitions(): { name: string; source: string }[] {
     .map((s) => ({ name: /^#let ([\w-]+)/.exec(s)![1], source: s }));
 }
 
-test('p4-render-speed-theme-dict AC3: no element function of book.typ is given the whole input; only `book` and `title-of` read it, field by field', () => {
+test('p4-render-speed-theme-dict AC3: no element function of book.typ is given the whole input; only `book` and `title-of` read it, field by field', bounded, () => {
   const definitions = libraryDefinitions();
   assert.ok(definitions.some((d) => d.name === 'book') && definitions.some((d) => d.name === 'contents'), 'book.typ is read as definitions');
   // Typst memoizes each call of a function on its arguments: the whole input given at every call made a 302-page render take
