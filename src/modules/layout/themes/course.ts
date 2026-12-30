@@ -40,6 +40,7 @@ type CourseStyle =
   | 'caption' | 'calloutLabel' | 'calloutText' | 'summaryLabel'
   | 'extrasHeading' | 'question' | 'option' | 'optionLetter' | 'tableText' | 'tableHeader' | 'fieldLabel' | 'checkStatement'
   | 'answerKeyTitle' | 'answerKeyHeading' | 'answerKey'
+  | 'openerNumber' | 'tipNumber' | 'quizNumber' | 'answerKeyNumber'
   | 'folio';
 
 export const spacingMm = { steps: [1.5, 3, 4.5, 6, 9, 12, 18], radius: 2, ruleHair: 0.25, rule: 0.5, ruleBar: 1.5, writeLine: 8 } as const;
@@ -103,6 +104,12 @@ const specs: Record<FrontStyle | CourseStyle, Spec> = {
   answerKeyTitle: { role: 'head', sizePt: 17, lineHeight: LH_TIGHT, weight: HEAVY },
   answerKeyHeading: { role: 'head', sizePt: 11, lineHeight: LH_TIGHT, weight: HEAVY },
   answerKey: { role: 'head', sizePt: 10, lineHeight: LH_BODY },
+  // `.inthis b`, `.mcq .q span.n` and `.key2 p b`: bold in the face and size of the line they start. `.tips li::before`: Heavy at
+  // the body size; the CSS centres it in its disc with a line height of s5, which `render` does by aligning it in the disc.
+  openerNumber: { role: 'head', sizePt: 11, lineHeight: LH_BODY, weight: BOLD },
+  tipNumber: { role: 'head', sizePt: 11, lineHeight: LH_BODY, weight: HEAVY },
+  quizNumber: { role: 'head', sizePt: 11, lineHeight: LH_BODY, weight: BOLD },
+  answerKeyNumber: { role: 'head', sizePt: 10, lineHeight: LH_BODY, weight: BOLD },
   runningHead: { role: 'head', sizePt: 9, lineHeight: LH_SOLID },
   folio: { role: 'head', sizePt: 9, lineHeight: LH_SOLID, weight: BOLD },
   backCoverTitle: { role: 'head', sizePt: 30, lineHeight: LH_TIGHT, weight: HEAVY, colour: 'paper', reversedOn: 'accent' },
