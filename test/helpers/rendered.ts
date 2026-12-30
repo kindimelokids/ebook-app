@@ -149,7 +149,17 @@ export function routes(): string[] {
 }
 
 /** The orders `seedOrders` made: the ids of the signed-in local user's orders in each state, and another user's. */
-export type SeededOrders = { running: string; ready: string; readyVersion: string; failed: string; open: string; openTopic: string; others: string; othersTopic: string };
+export type SeededOrders = {
+  running: string;
+  ready: string;
+  readyVersion: string;
+  failed: string;
+  failedCover: string;
+  open: string;
+  openTopic: string;
+  others: string;
+  othersTopic: string;
+};
 
 /** The stand-in sign-in's one user (`accounts`' local stand-in): every page a test opens signed in is this user's. */
 const LOCAL_USER = 'local-test-user';
@@ -157,8 +167,8 @@ const LOCAL_USER = 'local-test-user';
 /**
  * Orders an app's database holds in each state its order page shows, written as `orders` and `generation` keep them, so a test can open
  * `/orders/<id>` (a route with a dynamic segment has no address of its own): the local user's order being made (chapters 3 of 8, pictures
- * 0 of 5), one made (its version `readyVersion`), one whose attempt failed a check of the AI judge on chapter 3, one still open (its form
- * as entered), and another user's. Topics are Hindi, as a Hindi page shows them. `pgPort` is the app's `LOCAL_PG_PORT`.
+ * 0 of 5), one made (its version `readyVersion`), one whose attempt failed a check of the AI judge on chapter 3, one that failed the
+ * page-count check on the back cover (p6-f02-01 m2: the failure's other part), one still open (its form as entered), and another user's. Topics are Hindi, as a Hindi page shows them. `pgPort` is the app's `LOCAL_PG_PORT`.
  */
 export async function seedOrders(pgPort: number): Promise<SeededOrders> {
   const c = new pg.Client({ connectionString: `postgres://postgres:postgres@localhost:${pgPort}/ebook` });
@@ -197,6 +207,13 @@ export async function seedOrders(pgPort: number): Promise<SeededOrders> {
         chapters: [8, 8],
         images: [5, 5],
         failure: { stage: 'checking', kind: 'check', check: 'judge', partRef: { kind: 'chapter', chapter: 2 }, reason: 'the AI judge failed chapter 3: too hard' },
+      }),
+      failedCover: await accepted(LOCAL_USER, 'घर की सफ़ाई', {
+        state: 'ended',
+        stage: 'checking',
+        chapters: [8, 8],
+        images: [5, 5],
+        failure: { stage: 'checking', kind: 'check', check: 'page-count', partRef: { kind: 'back-cover' }, reason: 'the back cover is too long' },
       }),
       open: randomUUID(),
       openTopic: 'बागवानी की शुरुआत',
