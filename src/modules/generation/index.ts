@@ -61,5 +61,5 @@ export async function createGeneration(deps: GenerationDeps): Promise<Generation
     return jobId;
   }
 
-  return { start, attempt, status: statusOf };
+  return { start, attempt: (job) => attempt(job), status: statusOf };
 }
