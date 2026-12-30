@@ -505,11 +505,47 @@ function streamOf(bytes: Uint8Array, n: string): Buffer {
 }
 
 /**
- * Each line of text the PDF shows, in page and stream order: its page (1-based), the face it is set in, its size and its text,
- * read through each font's ToUnicode map. Enough of PDF 1.7 §9.4 and §9.10 for the engine's output: literal strings of 2-byte glyph ids.
+ * What each page of the PDF draws, in page and stream order. A run is a line of text: its page (1-based), the face it is set in,
+ * its size, its text read through the font's ToUnicode map, and where its baseline starts, in mm from the page's left and bottom
+ * edges. A shape is a painted path or an image: its colour (#rrggbb; images have none), whether it is filled, stroked with a dash,
+ * or an image, and its box in mm. Enough of PDF 1.7 §8.4-8.5, §8.9, §9.4 and §9.10 for the engine's output: literal strings of
+ * 2-byte glyph ids, colours as three components, transforms by `cm`.
  */
-type TextRun = { page: number; face: string; size: number; text: string };
-function textRuns(bytes: Uint8Array): TextRun[] {
+/** The tokens of a content stream (PDF 1.7 §7.2, §7.3): a literal string may hold balanced parentheses unescaped. */
+function* tokens(content: string): Generator<string> {
+  const simple = /\s+|%[^\n]*|\[|\]|<[0-9A-Fa-f\s]*>|\/[^\s/[\]()<>{}%]+|[+-]?(?:\d+\.?\d*|\.\d+)|[A-Za-z'"*]+[01]?/y;
+  for (let i = 0; i < content.length; ) {
+    if (content[i] === '(') {
+      let depth = 0, j = i;
+      for (; j < content.length; j++) {
+        if (content[j] === '\\') j++;
+        else if (content[j] === '(') depth++;
+        else if (content[j] === ')' && --depth === 0) break;
+      }
+      yield content.slice(i, j + 1);
+      i = j + 1;
+    } else if (content.startsWith('<<', i)) {
+      let depth = 0, j = i;
+      for (; j < content.length; j++) {
+        if (content.startsWith('<<', j)) { depth++; j++; }
+        else if (content.startsWith('>>', j) && --depth === 0) { j++; break; }
+        else if (content.startsWith('>>', j)) j++;
+      }
+      yield content.slice(i, j + 1);
+      i = j + 1;
+    } else {
+      simple.lastIndex = i;
+      const m = simple.exec(content);
+      assert.ok(m, `an unreadable content stream at ${i}: ${JSON.stringify(content.slice(i, i + 20))}`);
+      if (!/^\s|^%/.test(m[0])) yield m[0];
+      i = simple.lastIndex;
+    }
+  }
+}
+type TextRun = { page: number; face: string; size: number; text: string; x: number; y: number };
+type Shape = { page: number; kind: 'fill' | 'stroke' | 'image'; colour: string | null; dashed: boolean; left: number; right: number; bottom: number; top: number };
+const PT = 72 / 25.4;
+function pageMarks(bytes: Uint8Array): { runs: TextRun[]; shapes: Shape[] } {
   const pdf = latin1(bytes);
   const ref = (text: string, key: string) => new RegExp(`/${key}\\s+(\\d+)\\s+0\\s+R`).exec(text)?.[1];
   const catalog = objectText(pdf, [...pdf.slice(0, pdf.search(/\/Type\s*\/Catalog/)).matchAll(/(\d+) 0 obj/g)].at(-1)![1]);
@@ -540,23 +576,67 @@ function textRuns(bytes: Uint8Array): TextRun[] {
     }
     return out;
   };
+  type M = number[];
+  const times = (m: M, n: M): M => [m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3], m[2] * n[0] + m[3] * n[2], m[2] * n[1] + m[3] * n[3], m[4] * n[0] + m[5] * n[2] + n[4], m[4] * n[1] + m[5] * n[3] + n[5]];
+  const apply = (m: M, x: number, y: number) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+  const hex = (c: number[]) => (c.length === 3 ? '#' + c.map((v) => Math.round(v * 255).toString(16).padStart(2, '0').toUpperCase()).join('') : null);
   const runs: TextRun[] = [];
+  const shapes: Shape[] = [];
   kids.forEach((kid, k) => {
     const page = objectText(pdf, kid);
     const fonts = Object.fromEntries([...objectText(pdf, ref(page, 'Resources')!).match(/\/Font\s*<<([^>]*)>>/)?.[1].matchAll(/\/(\w+)\s+(\d+)\s+0\s+R/g) ?? []].map((m) => [m[1], m[2]]));
     const content = streamOf(bytes, ref(page, 'Contents')!).toString('latin1');
-    for (const bt of content.matchAll(/\bBT\b([\s\S]*?)\bET\b/g)) {
-      const tf = /\/(\w+)\s+([\d.]+)\s+Tf/.exec(bt[1]);
-      if (!tf) continue;
-      const map = mapOf(fonts[tf[1]]);
-      const ids = [...bt[1].matchAll(/\(((?:\\[\s\S]|[^\\)])*)\)/g)].flatMap((m) => unescape(m[1]));
-      let text = '';
-      for (let i = 0; i + 1 < ids.length; i += 2) text += map.get(ids[i] * 256 + ids[i + 1]) ?? '\uFFFD';
-      const face = /\/BaseFont\s*\/(?:[A-Z]{6}\+)?([\w-]+)/.exec(objectText(pdf, fonts[tf[1]]))![1];
-      runs.push({ page: k + 1, face, size: Number(tf[2]), text: text.replace(/\s+/g, ' ').trim() });
+    type State = { ctm: M; fill: number[]; stroke: number[]; dashed: boolean };
+    let state: State = { ctm: [1, 0, 0, 1, 0, 0], fill: [0, 0, 0], stroke: [0, 0, 0], dashed: false };
+    const saved: State[] = [];
+    let points: number[][] = [];
+    let font = { ref: '', size: 0 };
+    let tm: M = [1, 0, 0, 1, 0, 0];
+    let args: string[] = [];
+    const num = (i: number) => Number(args[args.length - i]);
+    const box = (pts: number[][], kind: Shape['kind'], colour: string | null) => {
+      const xs = pts.map((p) => p[0] / PT), ys = pts.map((p) => p[1] / PT);
+      shapes.push({ page: k + 1, kind, colour, dashed: state.dashed, left: Math.min(...xs), right: Math.max(...xs), bottom: Math.min(...ys), top: Math.max(...ys) });
+    };
+    for (const t of tokens(content)) {
+      if (!/^[A-Za-z'"*]/.test(t)) { args.push(t); continue; }
+      if (t === 'q') saved.push({ ...state });
+      else if (t === 'Q') state = saved.pop()!;
+      else if (t === 'cm') state.ctm = times(args.slice(-6).map(Number), state.ctm);
+      else if (t === 'scn' || t === 'sc' || t === 'rg') state.fill = args.filter((a) => /^[+-.\d]/.test(a)).map(Number);
+      else if (t === 'SCN' || t === 'SC' || t === 'RG') state.stroke = args.filter((a) => /^[+-.\d]/.test(a)).map(Number);
+      else if (t === 'd') state.dashed = args.indexOf(']') - args.indexOf('[') > 1;
+      else if (t === 'm' || t === 'l') points.push(apply(state.ctm, num(2), num(1)));
+      else if (t === 'c') for (const i of [6, 4, 2]) points.push(apply(state.ctm, num(i), num(i - 1)));
+      else if (t === 'v' || t === 'y') for (const i of [4, 2]) points.push(apply(state.ctm, num(i), num(i - 1)));
+      else if (t === 're') { const [x, y, w, h] = [num(4), num(3), num(2), num(1)]; points.push(apply(state.ctm, x, y), apply(state.ctm, x + w, y + h)); }
+      else if (/^(f\*?|F|b\*?|B\*?)$/.test(t)) { if (points.length) box(points, 'fill', hex(state.fill)); points = []; }
+      else if (t === 'S' || t === 's') { if (points.length) box(points, 'stroke', hex(state.stroke)); points = []; }
+      else if (t === 'n') points = [];
+      else if (t === 'Do') box([apply(state.ctm, 0, 0), apply(state.ctm, 1, 1)], 'image', null);
+      else if (t === 'BT') tm = [1, 0, 0, 1, 0, 0];
+      else if (t === 'Tf') font = { ref: fonts[args[args.length - 2].slice(1)], size: num(1) };
+      else if (t === 'Tm') tm = args.slice(-6).map(Number);
+      else if (t === 'TJ' || t === 'Tj') {
+        const map = mapOf(font.ref);
+        const ids = args.filter((a) => a.startsWith('(')).flatMap((a) => unescape(a.slice(1, -1)));
+        let text = '';
+        for (let i = 0; i + 1 < ids.length; i += 2) text += map.get(ids[i] * 256 + ids[i + 1]) ?? '\uFFFD';
+        const face = /\/BaseFont\s*\/(?:[A-Z]{6}\+)?([\w-]+)/.exec(objectText(pdf, font.ref))![1];
+        const [x, y] = apply(times(tm, state.ctm), 0, 0);
+        runs.push({ page: k + 1, face, size: font.size, text: text.replace(/\s+/g, ' ').trim(), x: x / PT, y: y / PT });
+      }
+      args = [];
     }
   });
-  return runs;
+  return { runs, shapes };
+}
+const textRuns = (bytes: Uint8Array): TextRun[] => pageMarks(bytes).runs;
+/** The first run at or after index `from` that shows `text`, or its first line when it wraps. */
+function firstLine(runs: TextRun[], text: string, from = 0): number {
+  const at = runs.findIndex((r, i) => i >= from && r.text !== '' && (r.text === text || text.startsWith(r.text + ' ')));
+  assert.ok(at >= 0, `"${text}" is shown after run ${from}`);
+  return at;
 }
 
 test('real engine, AC1-AC3: an English Course book renders; its pages are the PDF\'s, twice the same; /Lang and direction from the book', { skip: absent }, async () => {
@@ -605,14 +685,19 @@ test('real engine, AC4: every chapter title and section heading is set in Avenir
   const content = sampleContent('en');
   const styles = compose(content as unknown as BookContent, 'screen').styles;
   const runs = textRuns((await make(content as unknown as BookContent, 'screen', { costRef })).bytes);
-  const headings: [string, number][] = content.body.chapters.flatMap((chapter: Json, i: number) => [
-    [chapter.title, styles.chapterTitle.sizePt] as [string, number],
-    ...chapter.sections.map((section: Json, j: number) => [`${i + 1}.${j + 1} ${section.heading}`, styles.sectionHeading.sizePt] as [string, number]),
+  const headings: [string, number, string | null][] = content.body.chapters.flatMap((chapter: Json, i: number) => [
+    [chapter.title, styles.chapterTitle.sizePt, null] as [string, number, null],
+    ...chapter.sections.map((section: Json, j: number) => [section.heading, styles.sectionHeading.sizePt, `${i + 1}.${j + 1}`] as [string, number, string]),
   ]);
-  for (const [text, size] of headings) {
+  for (const [text, size, number] of headings) {
     const set = runs.filter((r) => r.text === text && r.size === size);
     assert.equal(set.length, 1, `"${text}" is shown once at ${size} pt; found ${JSON.stringify(runs.filter((r) => r.text.includes(text)))}`);
     assert.equal(set[0].face, 'AvenirNext-Heavy', `"${text}" at ${size} pt`);
+    if (number === null) continue;
+    // The section's number is set in its chip, on the heading's line, before it, in the same face and size.
+    const chip = runs.filter((r) => r.text === number && r.size === size && r.page === set[0].page && Math.abs(r.y - set[0].y) < 0.5 && r.x < set[0].x);
+    assert.equal(chip.length, 1, `"${number}" is shown before "${text}"`);
+    assert.equal(chip[0].face, 'AvenirNext-Heavy', `"${number}" at ${size} pt`);
   }
 });
 
@@ -644,7 +729,7 @@ test('real engine: a quiz question is on the page of its options, and a table ro
     for (const [n, mcq] of (chapter.extras.mcqs ?? []).entries()) {
       at = next(`${n + 1}. ${mcq.question}`, at);
       const question = runs[at];
-      for (const option of mcq.options) assert.equal(runs[next(option, at)].page, question.page, `"${mcq.question}" and its option "${option}"`);
+      for (const option of mcq.options) assert.equal(runs[firstLine(runs, option, at)].page, question.page, `"${mcq.question}" and its option "${option}"`);
     }
   }
   at = 0;
@@ -699,7 +784,8 @@ test('real engine: a table that fits on a page is never split, and an extras hea
   const body = runs.filter((r) => r.size !== small);
   let seen = 0;
   body.forEach((run, i) => {
-    if (!headings.has(run.text) || run.size !== input.styles.extrasHeading.sizePt) return;
+    // A worksheet's heading carries its title after it.
+    if (![...headings].some((h) => run.text.startsWith(h)) || run.size !== input.styles.extrasHeading.sizePt) return;
     seen++;
     assert.equal(body[i + 1]?.page, run.page, `the heading "${run.text}" on page ${run.page} is followed on its page`);
   });
@@ -725,4 +811,257 @@ test('real engine, AC1: a back cover text taller than its fixed box is reported 
   assert.equal(overflows.length, 1, JSON.stringify(overflows));
   assert.deepEqual(overflows[0].partRef, { kind: 'back-cover' });
   assert.ok(overflows[0].neededPt > overflows[0].boxPt, JSON.stringify(overflows[0]));
+});
+
+// ---- p6-f03-05b: the arrangement of the approved sample, design/book-themes/course-workbook/sample-screen.pdf ----
+
+/** The English sample as the real engine draws it, with its composed input: made once, read by each test below. */
+let englishDrawn: Promise<{ input: ReturnType<typeof compose>; runs: TextRun[]; shapes: Shape[]; pages: number }> | null = null;
+const drawnEnglish = () =>
+  (englishDrawn ??= (async () => {
+    const content = english();
+    const made = await (await realRender())(content, 'screen', { costRef });
+    return { input: compose(content, 'screen'), ...pageMarks(made.bytes), pages: made.pages };
+  })());
+
+type ChapterPart = Extract<ReturnType<typeof compose>['parts'][number], { kind: 'chapter' }>;
+const chapterParts = (input: ReturnType<typeof compose>) => input.parts.filter((p): p is ChapterPart => p.kind === 'chapter');
+/** The one run that shows `text` at `size`; a section heading's number may be a run of its own before it. */
+const runOf = (runs: TextRun[], text: string, size: number) => {
+  const found = runs.filter((r) => r.size === size && (r.text === text || r.text.endsWith(` ${text}`) && /^[\d.]+ /.test(r.text)));
+  assert.equal(found.length, 1, `"${text}" is shown once at ${size} pt; found ${JSON.stringify(runs.filter((r) => r.text.includes(text)))}`);
+  return found[0];
+};
+/** The first run at or after index `from` whose text is `text`. */
+const indexOf = (runs: TextRun[], text: string, from = 0) => {
+  const at = runs.findIndex((r, i) => i >= from && r.text === text);
+  assert.ok(at >= 0, `"${text}" is shown after run ${from}`);
+  return at;
+};
+/** A shape on `page` of `colour` whose top is at most `depth` mm below the baseline of `run`, and not above it. */
+const under = (shapes: Shape[], run: TextRun, colour: string, depth: number) =>
+  shapes.filter((s) => s.page === run.page && s.colour === colour && s.kind !== 'image' && s.top <= run.y + 0.01 && s.top >= run.y - depth);
+
+test('real engine, AC2 (p6-f03-05b): the English sample makes the approved 26 pages, on the sample\'s page map', { skip: absent }, async () => {
+  const { input, runs, pages } = await drawnEnglish();
+  assert.equal(pages, 26);
+  const chapters = chapterParts(input);
+  assert.deepEqual(chapters.map((c) => runOf(runs, c.title.text, input.styles.chapterTitle.sizePt).page), [5, 10, 15, 20], 'the chapter openers');
+  for (const [i, c] of chapters.entries()) {
+    assert.equal(runOf(runs, c.sections[0].heading.text, input.styles.sectionHeading.sizePt).page, 6 + 5 * i, `${c.sections[0].number} starts the page after its opener`);
+  }
+  const key = input.parts.find((p) => p.kind === 'answer-key')!;
+  assert.equal(runOf(runs, key.title.text, input.styles.answerKeyTitle.sizePt).page, 25, 'the answer key is one page');
+});
+
+test('real engine, AC1 (p6-f03-05b): the cover sets its title first, then its subtitle and picture, and the author at the foot', { skip: absent }, async () => {
+  const content = sampleContent('en');
+  const input = compose(content as unknown as BookContent, 'screen');
+  const pictures = new Map([[content.cover.image.asset, await picture({ r: 30, g: 120, b: 200 })]]);
+  const { runs, shapes } = pageMarks((await (await realRender())(content as unknown as BookContent, 'screen', { costRef, pictures })).bytes);
+  const image = shapes.find((s) => s.page === 1 && s.kind === 'image')!;
+  assert.ok(image, 'the cover draws its picture');
+  const cover = runs.filter((r) => r.page === 1);
+  const title = cover.filter((r) => r.size === input.styles.coverTitle.sizePt);
+  const subtitle = cover.filter((r) => r.size === input.styles.coverSubtitle.sizePt && r.face === runs.find((x) => x.text === content.cover.subtitle)?.face);
+  const author = cover.find((r) => r.text === content.cover.author)!;
+  assert.ok(title.length >= 1 && title.every((r) => r.y > image.top), `the title (${title.map((r) => r.y)}) is above the picture (top ${image.top})`);
+  assert.ok(subtitle.every((r) => r.y > image.top), 'the subtitle is above the picture');
+  assert.ok(author.y < image.bottom, `the author (${author.y}) is below the picture (bottom ${image.bottom})`);
+});
+
+test('real engine, AC1 (p6-f03-05b): callouts are in the side column on the outer side of their page, the text beside them', { skip: absent }, async () => {
+  const { input, runs } = await drawnEnglish();
+  const { page } = input;
+  const m = page.margins, cols = page.columns;
+  const labels = new Set(chapterParts(input).flatMap((c) => c.sections.flatMap((s) => s.callouts.map((k) => k.label.text))));
+  const shown = runs.filter((r) => labels.has(r.text) && r.size === input.styles.calloutLabel.sizePt);
+  assert.ok(shown.some((r) => r.page % 2 === 0) && shown.some((r) => r.page % 2 === 1), 'callouts on both sides of the spread');
+  for (const r of shown) {
+    const [left, right] = r.page % 2 === 1 ? [m.innerMm + cols.mainMm + cols.gapMm, page.widthMm - m.outerMm] : [m.outerMm, m.outerMm + cols.sideMm];
+    assert.ok(r.x >= left - 0.01 && r.x <= right, `the callout "${r.text}" on page ${r.page} is at ${r.x.toFixed(1)} mm, not in its side column ${left}-${right}`);
+  }
+  for (const c of chapterParts(input))
+    for (const s of c.sections) {
+      const h = runOf(runs, s.heading.text, input.styles.sectionHeading.sizePt);
+      const mainLeft = h.page % 2 === 1 ? m.innerMm : m.outerMm + cols.sideMm + cols.gapMm;
+      assert.ok(h.x >= mainLeft - 0.01, `${s.number} on page ${h.page} is in the main column (${h.x.toFixed(1)} mm, from ${mainLeft})`);
+    }
+});
+
+test('real engine, AC1 (p6-f03-05b): the contents title, each section heading and each extras heading has an accent rule under it', { skip: absent }, async () => {
+  const { input, runs, shapes } = await drawnEnglish();
+  const accent = input.colours.accent.rgb.toUpperCase();
+  const contents = input.parts.find((p) => p.kind === 'contents')!;
+  const ruled: [TextRun, number][] = [[runOf(runs, contents.title.text, input.styles.contentsTitle.sizePt), input.page.columns.mainMm]];
+  for (const c of chapterParts(input)) {
+    for (const s of c.sections) ruled.push([runOf(runs, s.heading.text, input.styles.sectionHeading.sizePt), input.spacingMm.steps[3]]);
+    for (const e of c.extras) {
+      const heading = runs.find((r) => r.size === input.styles.extrasHeading.sizePt && r.text.startsWith(e.heading.text) && !ruled.some(([x]) => x === r));
+      assert.ok(heading, `the extras heading "${e.heading.text}" of "${c.title.text}" is shown`);
+      ruled.push([heading, input.page.columns.mainMm]);
+    }
+  }
+  for (const [run, width] of ruled) {
+    const rules = under(shapes, run, accent, 6).filter((s) => s.right - s.left >= width * 0.9);
+    assert.ok(rules.length >= 1, `"${run.text}" on page ${run.page} has an accent rule at least ${width * 0.9} mm long under it`);
+  }
+});
+
+test('real engine, AC1 (p6-f03-05b): writing areas are grey fields, one write line high in a worksheet and three under a question', { skip: absent }, async () => {
+  const { input, runs, shapes } = await drawnEnglish();
+  const grey = input.colours.write.rgb.toUpperCase();
+  const line = input.spacingMm.writeLine;
+  let fields = 0;
+  for (const c of chapterParts(input))
+    for (const e of c.extras) {
+      const areas: [string, number, number][] =
+        e.kind === 'worksheet'
+          ? e.items.flatMap((item) => (item.kind === 'write' ? [[item.label.text, input.styles.fieldLabel.sizePt, 1] as [string, number, number]] : []))
+          : e.kind === 'qna'
+            ? e.questions.map((q) => [`${q.number}. ${q.question.text}`, input.styles.question.sizePt, 3] as [string, number, number])
+            : [];
+      for (const [text, size, lines] of areas) {
+        const label = runs.find((r) => r.text === text && r.size === size && r.page >= 5)!;
+        assert.ok(label, `"${text}" is shown`);
+        const field = under(shapes, label, grey, 6).filter((s) => s.kind === 'fill' && s.top - s.bottom >= lines * line - 0.1);
+        assert.ok(field.length >= 1, `"${text}" on page ${label.page} has a grey field ${lines * line} mm high under it`);
+        fields++;
+      }
+    }
+  assert.equal(fields, 4 * (3 + 3));
+});
+
+test('real engine, AC1 (p6-f03-05b): quiz options are in two columns, and so is the answer key', { skip: absent }, async () => {
+  const { input, runs } = await drawnEnglish();
+  for (const c of chapterParts(input)) {
+    const quiz = c.extras.find((e) => e.kind === 'mcqs');
+    if (quiz?.kind !== 'mcqs') continue;
+    let at = 0;
+    for (const q of quiz.questions) {
+      at = indexOf(runs, `${q.number}. ${q.question.text}`, at);
+      const [a, b, cc] = q.options.map((o) => runs[firstLine(runs, o.text.text, at)]);
+      assert.ok(Math.abs(a.y - b.y) < 0.5 && b.x - a.x >= 30, `options A and B of "${q.question.text}" side by side: ${JSON.stringify([a, b])}`);
+      assert.ok(Math.abs(cc.x - a.x) < 0.5 && cc.y < a.y - 2, `option C of "${q.question.text}" under A: ${JSON.stringify([a, cc])}`);
+    }
+  }
+  const key = input.parts.find((p) => p.kind === 'answer-key');
+  assert.ok(key?.kind === 'answer-key');
+  const heads = key.chapters.map((c) => runOf(runs, c.title.text, input.styles.answerKeyHeading.sizePt));
+  assert.ok(new Set(heads.map((h) => h.page)).size === 1, `the answer key's chapters are on one page: ${heads.map((h) => h.page)}`);
+  const xs = heads.map((h) => h.x);
+  assert.ok(Math.max(...xs) - Math.min(...xs) >= input.page.columns.mainMm / 2, `two columns: the chapter headings start at ${xs.map((x) => x.toFixed(1))} mm`);
+});
+
+test('real engine, AC1 (p6-f03-05b): the contents have dotted leaders and, after each chapter\'s sections, an extras line with its page', { skip: absent }, async () => {
+  const { input, runs, shapes } = await drawnEnglish();
+  const contents = input.parts.find((p) => p.kind === 'contents');
+  assert.ok(contents?.kind === 'contents');
+  const page = runOf(runs, contents.title.text, input.styles.contentsTitle.sizePt).page;
+  const chapters = chapterParts(input);
+  const pageOf = (text: string, size: number) => runOf(runs, text, size).page;
+  const extrasPage = (c: ChapterPart) => runs.find((r) => r.size === input.styles.extrasHeading.sizePt && r.text.startsWith(c.extras[0].heading.text) && r.page > pageOf(c.title.text, input.styles.chapterTitle.sizePt))!.page;
+  const key = input.parts.find((p) => p.kind === 'answer-key')!;
+  const expected = [
+    ...chapters.flatMap((c) => [pageOf(c.title.text, input.styles.chapterTitle.sizePt), ...c.sections.map((s) => pageOf(s.heading.text, input.styles.sectionHeading.sizePt)), ...(c.extras.length ? [extrasPage(c)] : [])]),
+    pageOf(key.title.text, input.styles.answerKeyTitle.sizePt),
+  ];
+  const numbers = runs.filter((r) => r.page === page && /^\d+$/.test(r.text) && r.x > input.page.widthMm / 2).sort((p, q) => q.y - p.y);
+  assert.deepEqual(numbers.map((r) => Number(r.text)), expected, 'the page numbers down the contents: each chapter, its sections and its extras line, then the answer key');
+  const extrasLines = runs.filter((r) => r.page === page && r.size === input.styles.contentsSection.sizePt && r.text.startsWith(chapters[0].extras[0].heading.text));
+  assert.equal(extrasLines.length, chapters.length, 'one extras line a chapter');
+  const leaders = shapes.filter((s) => s.page === page && s.kind === 'stroke' && s.dashed);
+  assert.ok(leaders.length >= expected.length, `a dotted leader to each of the ${expected.length} page numbers: ${leaders.length}`);
+});
+
+/** A book whose chapters are the sample's first, each with a worksheet of one table of `rows` rows after `tips` tips. */
+function tableSweep(cases: { rows: number; blankRows?: number; tips: number; titled: boolean }[]): Json {
+  const content = sampleContent('en');
+  const first = content.body.chapters[0];
+  const columns = first.extras.worksheet.items.find((item: Json) => item.kind === 'table').columns;
+  content.body.chapters = cases.map((c, i) => {
+    const chapter = structuredClone(first);
+    chapter.title = `${first.title} ${i + 1}`;
+    chapter.extras.tips = Array.from({ length: c.tips }, (_, k) => first.extras.tips[k % first.extras.tips.length]);
+    if (!c.titled) { delete chapter.extras.worksheet.title; delete chapter.extras.worksheet.instructions; }
+    chapter.extras.worksheet.items = [{ kind: 'table', columns: [`${columns[0]} ${i + 1}`, ...columns.slice(1)], rows: Array.from({ length: c.rows }, (_, r) => [`${i + 1}-${r + 1}`, '']), blankRows: c.blankRows ?? 0 }];
+    return chapter;
+  });
+  return content;
+}
+
+test('real engine, AC3 (p6-f03-05b): a worksheet table that fits on a page but not below its heading moves with the heading, or breaks with its header', { skip: absent }, async () => {
+  // Tables of 33 to 38 rows, a little less than a page, after 1 to 3 tips, with and without a title and instructions; then the
+  // review's case: 1 row and 16 or 17 blank rows.
+  const cases = [
+    ...[33, 34, 35, 36, 37, 38].flatMap((rows) => [true, false].map((titled) => ({ rows, tips: 1 + (rows % 3), titled }))),
+    ...[16, 17].flatMap((blankRows) => [true, false].map((titled) => ({ rows: 1, blankRows, tips: 3, titled }))),
+  ];
+  const content = tableSweep(cases);
+  const input = compose(content as unknown as BookContent, 'screen');
+  const runs = textRuns((await (await realRender())(content as unknown as BookContent, 'screen', { costRef })).bytes);
+  const heading = chapterParts(input)[0].extras.find((e) => e.kind === 'worksheet')!.heading.text;
+  const headings = runs.filter((r) => r.size === input.styles.extrasHeading.sizePt && r.text.startsWith(heading));
+  assert.equal(headings.length, cases.length);
+  content.body.chapters.forEach((chapter: Json, i: number) => {
+    const table = chapter.extras.worksheet.items[0];
+    const header = runs.filter((r) => r.text === table.columns[0]);
+    assert.equal(header[0]?.page, headings[i].page, `chapter ${i + 1} (${JSON.stringify(cases[i])}): the table's header is on the page of its heading, ${headings[i].page}`);
+    for (const row of table.rows) {
+      const shown = runs.find((r) => r.text === row[0])!;
+      assert.ok(header.some((h) => h.page === shown.page), `chapter ${i + 1}: the row "${row[0]}" on page ${shown.page} has its header there`);
+    }
+  });
+  // The sweep reaches the case: some table, whole on one page, starts that page with its heading.
+  const moved = headings.filter((h, i) => {
+    const rows = new Set(content.body.chapters[i].extras.worksheet.items[0].rows.map((row: string[]) => runs.find((r) => r.text === row[0])!.page));
+    const first = runs.find((r) => r.page === h.page && r.size !== input.styles.runningHead.sizePt && r.size !== input.styles.calloutLabel.sizePt && r.size !== input.styles.calloutText.sizePt);
+    return rows.size === 1 && rows.has(h.page) && first === h;
+  });
+  assert.ok(moved.length >= 1, 'a table that fits on a page but not below its heading where it falls is moved with its heading');
+});
+
+test('real engine, AC4 (p6-f03-05b): a tip, a question or a callout taller than a page breaks across pages, and none of its text runs off the page', { skip: absent }, async () => {
+  const content = sampleContent('en');
+  // About 2.9 pages (t, q, k), and between one and two pages (u, r): a group just over a page tall may not be kept whole either.
+  const counts: Record<string, number> = { t: 1600, q: 1600, k: 1600, u: 700, r: 700 };
+  const words = (prefix: string) => Array.from({ length: counts[prefix] }, (_, i) => `${prefix}${i + 1}`);
+  content.body.chapters[0].extras.tips[0].text = words('t').join(' ');
+  content.body.chapters[1].extras.qna[0].question = words('q').join(' ');
+  // A side column taller than a page cannot stay beside its section: it is set in the main column, where it can break.
+  content.body.chapters[2].sections[0].callouts[0].text = words('k').join(' ');
+  content.body.chapters[3].extras.tips[0].text = words('u').join(' ');
+  content.body.chapters[3].extras.qna[0].question = words('r').join(' ');
+  const input = compose(content as unknown as BookContent, 'screen');
+  const made = await (await realRender())(content as unknown as BookContent, 'screen', { costRef });
+  const runs = textRuns(made.bytes);
+  const { heightMm, margins } = input.page;
+  for (const prefix of Object.keys(counts)) {
+    const holding = runs.filter((r) => new RegExp(`\\b${prefix}\\d+\\b`).test(r.text));
+    const shown = holding.flatMap((r) => r.text.match(new RegExp(`\\b${prefix}\\d+\\b`, 'g')) ?? []);
+    assert.deepEqual(shown, words(prefix), `every word of the long ${{ t: 'tip', q: 'question', k: 'callout', u: 'tip', r: 'question' }[prefix]} (${prefix}) is shown, in order`);
+    assert.ok(new Set(holding.map((r) => r.page)).size >= 2, 'it breaks across pages');
+    for (const r of holding) assert.ok(r.y >= margins.bottomMm - 0.5 && r.y <= heightMm - margins.topMm, `"${r.text.slice(0, 30)}…" on page ${r.page} is set at ${r.y.toFixed(1)} mm, outside the text area`);
+  }
+});
+
+test('real engine, AC1 (p6-f03-05b): a block is at least as tall as its side column, so the next callout starts below it', { skip: absent }, async () => {
+  const content = sampleContent('en');
+  const [first, second] = content.body.chapters[0].sections;
+  first.paragraphs = ['Start small.'];
+  first.figure = null;
+  first.callouts = [{ kind: 'key-point', text: 'Finish a small area completely before you start another. A finished shelf shows you what a finished room will look like.' }];
+  assert.ok(second.callouts.length >= 1);
+  const input = compose(content as unknown as BookContent, 'screen');
+  const { runs, shapes } = pageMarks((await (await realRender())(content as unknown as BookContent, 'screen', { costRef })).bytes);
+  const tints = new Set([input.colours.accentTint.rgb, input.colours.keyTint.rgb].map((c) => c.toUpperCase()));
+  const page = runOf(runs, second.heading, input.styles.sectionHeading.sizePt).page;
+  assert.equal(runOf(runs, first.heading, input.styles.sectionHeading.sizePt).page, page, 'both sections start on one page');
+  const { margins, columns } = input.page;
+  const sideLeft = page % 2 === 1 ? margins.innerMm + columns.mainMm + columns.gapMm : margins.outerMm;
+  const boxes = shapes
+    .filter((s) => s.page === page && s.kind === 'fill' && tints.has(s.colour!) && Math.abs(s.left - sideLeft) < 1)
+    .sort((a, b) => b.top - a.top);
+  assert.ok(boxes.length >= 2, `the two sections' callouts are drawn on page ${page}: ${JSON.stringify(boxes)}`);
+  for (let i = 1; i < boxes.length; i++) assert.ok(boxes[i].top <= boxes[i - 1].bottom, `a callout (top ${boxes[i].top.toFixed(1)} mm) is drawn over the one above it (bottom ${boxes[i - 1].bottom.toFixed(1)} mm)`);
 });
