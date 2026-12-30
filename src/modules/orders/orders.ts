@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { migrate, query, tx } from '../db/index.ts';
 import type { TopicCheck } from '../content-policy/index.ts';
 import type { Lang } from '../languages/index.ts';
-import { TIERS, checkForm, levelFor, withPagesIn09, type FormState, type Level, type Limits, type Problem } from './form-model.ts';
+import { TIERS, asKept, checkForm, fromStored, levelFor, type FormState, type Level, type Limits, type Problem } from './form-model.ts';
 
 // Not `new URL('./migrations', import.meta.url)`: the bundler reads that as an asset to resolve, and a folder is none.
 const migrations = join(dirname(fileURLToPath(import.meta.url)), 'migrations');
@@ -75,14 +75,20 @@ export function createOrders({ now, catalog, contentPolicy }: OrdersDeps) {
     return limits;
   }
 
-  /** The user's open order `orderId` as entered, with the reader level it carries; null for another user's, an unknown or a closed one. */
+  /**
+   * The user's open order `orderId` as kept, with the reader level it carries (a draft stored with no author name has an empty one); null
+   * for another user's, an unknown or a closed one.
+   */
   async function draftOf(orderId: string, { userId }: { userId: string }): Promise<{ orderId: string; form: FormState; level: Level | null } | null> {
     const [row] = await query("select form from orders_orders where order_id = $1 and user_id = $2 and state = 'open'", [orderId, userId]);
-    return row ? { orderId, form: row.form as FormState, level: levelFor(row.form as FormState) } : null;
+    if (!row) return null;
+    const form = fromStored(row.form as Parameters<typeof fromStored>[0]);
+    return { orderId, form, level: levelFor(form) };
   }
 
   /**
-   * Keeps the form as entered as the user's open order, a new one or `orderId`'s (a page count in a script's own digits kept in 0-9; the
+   * Keeps the form as entered as the user's open order, a new one or `orderId`'s (the author name trimmed at both ends, a page count in a
+   * script's own digits kept in 0-9; the
    * reader level the order carries is the one chosen, else the type's default, read with `draftOf`), refuses a form that is incomplete or whose page count is out of range with each problem
    * named, and only then runs the topic check, outside any transaction: a refusal decided without a model call spends none. A refused or
    * uncheckable topic is answered before what milestone A does not offer yet, which is decided after the check, as its topic part needs the
@@ -94,7 +100,7 @@ export function createOrders({ now, catalog, contentPolicy }: OrdersDeps) {
    * topic and language it was computed for, else it is dropped (the next `draft` of an open order checks again).
    */
   async function draft(entered: FormState, { userId, orderId }: { userId: string; orderId?: string }): Promise<DraftAnswer> {
-    const form = withPagesIn09(entered);
+    const form = asKept(entered);
     let id: string;
     let kept: TopicCheck | null = null;
     if (orderId === undefined) {

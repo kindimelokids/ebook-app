@@ -15,6 +15,8 @@ export type Step = (typeof STEPS)[number];
 
 export type FormState = {
   topic: string;
+  /** The name on the book (feature-02 D4): required, kept trimmed at both ends; it starts empty in milestone A. */
+  author: string;
   sensitive: boolean;
   type: BookType | null;
   /** A book language `languages` offers, or what a crafted request sent in its place: `checkForm` refuses the latter by name. */
@@ -26,7 +28,7 @@ export type FormState = {
 };
 
 export function emptyForm(): FormState {
-  return { topic: '', sensitive: false, type: null, language: null, tier: null, pages: '', level: null, extras: [] };
+  return { topic: '', author: '', sensitive: false, type: null, language: null, tier: null, pages: '', level: null, extras: [] };
 }
 
 /** The languages a book may be written in: those `languages` offers in the core. */
@@ -74,19 +76,20 @@ export type Limits = Partial<Record<Tier, number>>;
  * book language but English.
  */
 export type Problem =
-  | { field: 'topic' | 'type' | 'language' | 'tier' | 'pages'; reason: 'missing' }
+  | { field: 'topic' | 'author' | 'type' | 'language' | 'tier' | 'pages'; reason: 'missing' }
   | { field: 'language'; reason: 'not-offered' }
   | { field: 'tier'; reason: 'not-for-sale' }
   | { field: 'pages'; reason: 'not-whole' | 'too-few' | 'too-many'; tier: Tier | null; range: [number, number] | null }
   | { field: 'topic' | 'sensitive' | 'type' | 'language'; reason: 'not-offered-yet' };
 
 /**
- * Every problem of the form, in the order of its fields: a field not filled in, a book language the core does not offer, a tier not for
+ * Every problem of the form, in the order of its fields: a field not filled in (a topic or an author name of only spaces is none), a book language the core does not offer, a tier not for
  * sale, and a page count that is not a whole number or is outside 24 to the tier's maximum (the range comes with it when the tier gives one).
  */
 export function checkForm(form: FormState, limits: Limits): Problem[] {
   const out: Problem[] = [];
   if (form.topic.trim() === '') out.push({ field: 'topic', reason: 'missing' });
+  if (form.author.trim() === '') out.push({ field: 'author', reason: 'missing' });
   if (form.type === null) out.push({ field: 'type', reason: 'missing' });
   if (form.language === null) out.push({ field: 'language', reason: 'missing' });
   else if (!member(OFFERED, form.language)) out.push({ field: 'language', reason: 'not-offered' });
@@ -106,11 +109,17 @@ export function checkForm(form: FormState, limits: Limits): Problem[] {
   return out;
 }
 
-/** The form with a page count typed in a script's own digits kept in 0-9; any other text is left as entered. */
-export const withPagesIn09 = (form: FormState): FormState => {
+/** The form as a draft keeps it: the author name trimmed at both ends, a page count typed in a script's own digits in 0-9; the rest as entered. */
+export const asKept = (form: FormState): FormState => {
   const pages = readPages(form.pages);
-  return pages === null ? form : { ...form, pages: String(pages) };
+  return { ...form, author: form.author.trim(), pages: pages === null ? form.pages : String(pages) };
 };
+
+/** A form as a draft stored it: one stored before the author name was asked (`p6-f02-18`) has an empty one. */
+export const fromStored = (stored: Omit<FormState, 'author'> & { author?: unknown }): FormState => ({
+  ...stored,
+  author: typeof stored.author === 'string' ? stored.author : '',
+});
 
 const member = <T extends string>(list: readonly T[], value: unknown): value is T => list.some((x) => x === value);
 
@@ -122,12 +131,12 @@ const member = <T extends string>(list: readonly T[], value: unknown): value is 
 export function parseForm(input: unknown): FormState | null {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) return null;
   const f = input as Record<string, unknown>;
-  const { topic, sensitive, type, language, tier, pages, level, extras } = f;
-  if (typeof topic !== 'string' || typeof sensitive !== 'boolean' || typeof pages !== 'string') return null;
+  const { topic, author, sensitive, type, language, tier, pages, level, extras } = f;
+  if (typeof topic !== 'string' || typeof author !== 'string' || typeof sensitive !== 'boolean' || typeof pages !== 'string') return null;
   if (type !== null && !member(BOOK_TYPES, type)) return null;
   if (language !== null && typeof language !== 'string') return null;
   if (tier !== null && !member(TIERS, tier)) return null;
   if (level !== null && !member(LEVELS, level)) return null;
   if (!Array.isArray(extras) || !extras.every((e) => member(EXTRAS, e))) return null;
-  return { topic, sensitive, type, language, tier, pages, level, extras };
+  return { topic, author, sensitive, type, language, tier, pages, level, extras };
 }

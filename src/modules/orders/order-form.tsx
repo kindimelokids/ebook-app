@@ -52,7 +52,7 @@ function toldOf(answer: DraftAnswer): Told {
 const unreachable: GoOn = () => Promise.reject(new Error('this form has no way to the server'));
 
 /**
- * The order form: topic, shape and extras in three steps; the last asks to go on to the price, and an incomplete form, a page count out of
+ * The order form: topic and author name, shape and extras in three steps; the last asks to go on to the price, and an incomplete form, a page count out of
  * the tier's range, a topic that is refused or not checkable, or an order not offered yet stops there. `tiers` are those on sale with their maximum pages (none until given: nothing is offered that cannot be sold); `initial`
  * is a kept order opened again.
  */
@@ -126,6 +126,16 @@ export function OrderForm({ lang, tiers = {}, initial, goOn = unreachable }: { l
             value={form.topic}
             placeholder={t('form.topic.placeholder', lang)}
             onChange={(e) => update({ topic: e.target.value })}
+          />
+        </Field>
+        <Field label={t('form.author.label', lang)} hint={t('form.author.hint', lang)} error={errorAt('author')} errorFor="author">
+          <input
+            className="in"
+            type="text"
+            name="author"
+            autoComplete="name"
+            value={form.author}
+            onChange={(e) => update({ author: e.target.value })}
           />
         </Field>
         <Check
