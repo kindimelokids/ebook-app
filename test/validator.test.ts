@@ -303,8 +303,11 @@ type Recorded = { ref: unknown; kind: string; units: Usage; cost: number | null 
 const chapter = (i: number) => ({ kind: 'chapter', chapter: i }) as const;
 const good = { simplicity: 4, accuracy: 5, repetition: 4, topicFit: 5, kinds: [], reason: 'fine' };
 
-/** A validator whose `ai-text` answers through `adapter`, every call kept in `calls` and every metering row in `records`. Nothing leaves the process. */
-const judgeSetup = (adapter: Adapter, env: Record<string, string> = {}, timeoutMs?: number) => {
+/**
+ * A validator whose `ai-text` answers through `adapter`, every call kept in `calls` and every metering row in `records`. Nothing leaves the process.
+ * `concurrency` is `createValidator`'s (its default when not given).
+ */
+const judgeSetup = (adapter: Adapter, env: Record<string, string> = {}, timeoutMs?: number, concurrency?: number) => {
   const calls: AdapterRequest[] = [];
   const records: Recorded[] = [];
   const ai = createAiText({
@@ -316,7 +319,7 @@ const judgeSetup = (adapter: Adapter, env: Record<string, string> = {}, timeoutM
     },
     record: async (ref, kind, units, cost) => void records.push({ ref, kind, units: units as Usage, cost }),
   });
-  return { validator: createValidator({ ai }), calls, records };
+  return { validator: createValidator({ ai, concurrency }), calls, records };
 };
 /** The chapter a judge request is about, read from the line the prompt carries. */
 const chapterOf = (request: AdapterRequest): number => Number(/^Chapter to judge: (\d+)$/m.exec(request.prompt)?.[1]);
@@ -451,7 +454,7 @@ test('a request carries the book\'s tier, not a fixed one', async () => {
 });
 
 test('two invalid answers in a row make the report unavailable, which never passes, and no third call is made', async () => {
-  const { validator, calls } = judgeSetup(fakeAdapter(() => ({ simplicity: 5 })));
+  const { validator, calls } = judgeSetup(fakeAdapter(() => ({ simplicity: 5 })), {}, undefined, 1);
   const report = await validator.judge(sampleContent('en') as never, undefined, ref);
   assert.equal(report.passed, false);
   assert.equal(report.unavailable, true);
@@ -467,9 +470,14 @@ test('answers that are not JSON are invalid answers too', async () => {
 });
 
 test('a provider that fails makes the report unavailable at once, asked once, with no key in the reason', async () => {
-  const { validator, calls } = judgeSetup(() => {
-    throw new Error(`503 for key ${KEY}`);
-  });
+  const { validator, calls } = judgeSetup(
+    () => {
+      throw new Error(`503 for key ${KEY}`);
+    },
+    {},
+    undefined,
+    1,
+  );
   const report = await validator.judge(sampleContent('en') as never, undefined, ref);
   assert.equal(report.passed, false);
   assert.equal(report.unavailable, true);
@@ -482,6 +490,7 @@ test('a provider that times out makes the report unavailable at once: no second 
     (request) => new Promise((_, reject) => request.signal.addEventListener('abort', () => reject(new Error('aborted')))),
     {},
     20,
+    1,
   );
   const report = await validator.judge(sampleContent('en') as never, undefined, ref);
   assert.equal(report.passed, false);
@@ -669,4 +678,157 @@ test('judging chosen parts judges only those chapters', async () => {
   const report = await validator.judge(sampleContent('en') as never, [chapter(3), chapter(1)], ref);
   assert.deepEqual(report.chapters.map((c) => c.partRef), [chapter(3), chapter(1)]);
   assert.deepEqual(calls.map(chapterOf), [3, 1]);
+});
+
+// ---- the judge, several chapters at a time (p6-f03-10-attempt-makes-book.m5-parallel-judge) ----
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** A whole sample book of `n` chapters: the sample's first chapter, copied. */
+const bookOf = (n: number) => {
+  const content = sampleContent('en');
+  content.body.chapters = Array.from({ length: n }, () => structuredClone(content.body.chapters[0]));
+  return content;
+};
+
+/**
+ * `fakeJudge` behind a wait of `delay(chapter, call)` ms (or a throw, when `fail` says so for that chapter and call), counting the calls under
+ * way: `peak` is the most at once, `started` and `finished` the chapters in the order their calls began and ended.
+ */
+const timedJudge = (delay: (chapter: number, call: number) => number, fail: (chapter: number, call: number) => boolean = () => false) => {
+  const judgeAnswer = fakeJudge();
+  const seen = new Map<number, number>();
+  const watch = { now: 0, peak: 0, started: [] as number[], finished: [] as number[] };
+  const adapter: Adapter = async (request) => {
+    const c = chapterOf(request);
+    const call = (seen.get(c) ?? 0) + 1;
+    seen.set(c, call);
+    watch.started.push(c);
+    watch.peak = Math.max(watch.peak, ++watch.now);
+    try {
+      await sleep(delay(c, call));
+      if (fail(c, call)) throw new Error(`503 for chapter ${c}`);
+      return await judgeAnswer(request);
+    } finally {
+      watch.now--;
+      watch.finished.push(c);
+    }
+  };
+  return { adapter, watch };
+};
+
+// AC1
+test('n chapters judged k at a time take about ceil(n/k) call times, never more than k calls under way', async () => {
+  const CALL_MS = 100;
+  const n = 12;
+  const k = 4;
+  // Margin: four call times on top of ceil(n/k) = 3, for timers and a loaded machine; one after another would take n = 12.
+  const MARGIN_MS = 4 * CALL_MS;
+  const { adapter, watch } = timedJudge(() => CALL_MS);
+  const { validator, calls } = judgeSetup(adapter, {}, undefined, k);
+  const started = performance.now();
+  const report = await validator.judge(bookOf(n) as never, undefined, ref);
+  const took = performance.now() - started;
+  assert.equal(report.passed, true);
+  assert.equal(calls.length, n);
+  assert.equal(watch.peak, k, 'k calls at once, and never more');
+  assert.ok(took >= Math.ceil(n / k) * CALL_MS - 5, `took ${took} ms: no fewer than ceil(n/k) rounds`);
+  assert.ok(took <= Math.ceil(n / k) * CALL_MS + MARGIN_MS, `took ${took} ms, more than ceil(n/k) x ${CALL_MS} ms + ${MARGIN_MS} ms`);
+});
+
+// AC2
+test('the report keeps the order asked, whatever order the calls finish in: book order, or the parts\' own order', async () => {
+  const n = 6;
+  const late = (c: number) => (n - c) * 15;
+  const whole = timedJudge(late);
+  const book = await judgeSetup(whole.adapter, {}, undefined, n).validator.judge(bookOf(n) as never, undefined, ref);
+  assert.notDeepEqual(whole.watch.finished, [0, 1, 2, 3, 4, 5], 'the calls finished out of order');
+  assert.deepEqual(book.chapters.map((c) => c.partRef), [0, 1, 2, 3, 4, 5].map(chapter));
+
+  const parts = [chapter(2), chapter(5), chapter(0), chapter(4)];
+  const some = timedJudge(late);
+  const chosen = await judgeSetup(some.adapter, {}, undefined, 3).validator.judge(bookOf(n) as never, parts, ref);
+  assert.deepEqual(chosen.chapters.map((c) => c.partRef), parts);
+  assert.deepEqual(some.watch.started, [2, 5, 0, 4], 'begun in the order asked');
+});
+
+test('each chapter\'s retry is its own, at most two calls a chapter; each call is metered once; one report row a judge call', async () => {
+  const content = bookOf(5);
+  // Chapter 1 is refused on its first call and chapter 3 on both, while the others answer at once.
+  const { validator, calls, records } = judgeSetup(
+    answering((c, call) => (c === 1 && call === 1 ? { ...good, simplicity: 6 } : c === 3 ? 'not json at all' : good)),
+    {},
+    undefined,
+    5,
+  );
+  const report = await validator.judge(content as never, undefined, ref);
+  const callsOf = (c: number) => calls.filter((r) => chapterOf(r) === c);
+  assert.deepEqual([0, 1, 2, 3, 4].map((c) => callsOf(c).length), [1, 2, 1, 2, 1]);
+  const [first, second] = callsOf(1).map((r) => r.prompt);
+  assert.ok(second.startsWith(first) && /refused/.test(second.slice(first.length)), 'chapter 1\'s retry is its own prompt plus its own refusal');
+  for (const c of [0, 2, 4]) assert.doesNotMatch(callsOf(c)[0].prompt, /refused/, `chapter ${c} carries no other chapter's refusal`);
+  assert.equal(records.length, calls.length, 'each call to ai-text is metered once');
+  assert.equal(report.unavailable, true);
+  assert.match(report.reason as string, /chapter 4 was invalid twice/);
+  const rows = await query('select kind from validator_reports where book_id = $1', ['bj']);
+  assert.deepEqual(rows.map((r) => r.kind), ['judge'], 'one row for the one judge call');
+});
+
+// AC3
+test('a chapter the judge cannot answer starts no new chapter, lets the calls under way finish, and names the first in the order asked', async () => {
+  const n = 8;
+  // Of the three begun, chapter 2 fails first (5 ms), chapter 1 next (30 ms); chapter 0 answers last (60 ms).
+  const { adapter, watch } = timedJudge(
+    (c) => [60, 30, 5][c] ?? 1,
+    (c) => c === 1 || c === 2,
+  );
+  const { validator, calls } = judgeSetup(adapter, {}, undefined, 3);
+  const report = await validator.judge(bookOf(n) as never, undefined, ref);
+  assert.deepEqual(calls.map(chapterOf), [0, 1, 2], 'no chapter is begun after a failure');
+  assert.deepEqual([...watch.finished].sort(), [0, 1, 2], 'the calls under way finished before the report');
+  assert.equal(watch.now, 0);
+  assert.equal(report.passed, false);
+  assert.equal(report.unavailable, true);
+  assert.deepEqual(report.chapters, []);
+  assert.match(report.reason as string, /^the judge could not answer for chapter 2:/, 'the first failing chapter in the order asked, not the first to fail');
+  assert.doesNotMatch(JSON.stringify(report), /sk-test/);
+});
+
+test('with several at a time, a missing chapter or a part that is no chapter is still refused before any call', async () => {
+  const { validator, calls } = judgeSetup(fakeJudge(), {}, undefined, 4);
+  for (const parts of [[chapter(0), chapter(1), chapter(9)], [chapter(0), { kind: 'back-cover' } as const]]) {
+    const report = await validator.judge(bookOf(4) as never, parts, ref);
+    assert.equal(report.unavailable, true);
+    assert.equal(report.passed, false);
+  }
+  assert.equal(calls.length, 0);
+});
+
+// AC4
+test('createValidator judges 6 chapters at a time by default', async () => {
+  const { adapter, watch } = timedJudge(() => 20);
+  const { validator, calls } = judgeSetup(adapter);
+  const report = await validator.judge(bookOf(10) as never, undefined, ref);
+  assert.equal(report.passed, true);
+  assert.equal(calls.length, 10);
+  assert.equal(watch.peak, 6);
+});
+
+test('concurrency 1 asks the chapters one after another, in the order asked, each call ended before the next begins', async () => {
+  const { adapter, watch } = timedJudge((c) => (5 - c) * 5);
+  const { validator } = judgeSetup(adapter, {}, undefined, 1);
+  const parts = [chapter(3), chapter(0), chapter(4), chapter(1)];
+  const report = await validator.judge(bookOf(5) as never, parts, ref);
+  assert.deepEqual(report.chapters.map((c) => c.partRef), parts);
+  assert.equal(watch.peak, 1);
+  assert.deepEqual(watch.started, [3, 0, 4, 1]);
+  assert.deepEqual(watch.finished, [3, 0, 4, 1]);
+});
+
+test('a concurrency that is not a whole number, 1 or more, throws when the validator is made', () => {
+  const ai = createAiText({ settings: settingsFromEnv({ DEEPSEEK_API_KEY: KEY }), adapter: fakeJudge(), record: async () => {} });
+  for (const concurrency of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53, '2' as never]) {
+    assert.throws(() => createValidator({ ai, concurrency }), RangeError, String(concurrency));
+  }
+  for (const concurrency of [1, 6, 50, undefined]) assert.doesNotThrow(() => createValidator({ ai, concurrency }));
 });
