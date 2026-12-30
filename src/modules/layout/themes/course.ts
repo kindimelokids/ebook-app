@@ -1,3 +1,4 @@
+import type { Frame, Theme } from '../front-matter.ts';
 import type { Colour, ColourName, FontFile, Page, PlaceRef, StyleName, TextStyle } from '../types.ts';
 
 /**
@@ -127,12 +128,12 @@ export function fontsFor(script: string): FontFile[] {
   return names.map((family) => ({ family, path: fontFiles[family] }));
 }
 
-/** A length in millimetres as pixels at 300 ppi, rounded: the size a picture is made at (tokens.md §Image frames). */
-export const px = (mm: number): number => Math.round((mm * 300) / 25.4);
-
 /** Each image place's frame (tokens.md §Image frames). */
-export const frames: Record<PlaceRef, { widthMm: number; heightMm: number }> = {
+export const frames: Record<PlaceRef, Frame> = {
   'cover': { widthMm: 160, heightMm: 120 },
   'chapter-opener': { widthMm: 175, heightMm: 105 },
   'section-figure': { widthMm: 118, heightMm: 56 },
 };
+
+/** The Course / workbook theme as the front matter and the Course template take it. */
+export const course: Theme = { page, colours, spacingMm, frames, stylesFor, fontsFor };
