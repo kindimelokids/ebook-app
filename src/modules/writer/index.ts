@@ -1,8 +1,8 @@
 import { AiTextError, type AiText } from '../ai-text/index.ts';
 import type { CostRef } from '../metering/index.ts';
-import { casePartsOf, type CaseHeadingSet, type Part, type PartRef, type Profile } from '../book-model/index.ts';
+import { casePartsOf, type CaseHeadingSet, type Part, type PartRef, type Profile, type StoryRef } from '../book-model/index.ts';
 import { casePlan } from './case-plan.ts';
-import { caseGroups, caseOutlineGroups, chapterGroups, countWords, extrasGroups, howToGroups, languageProblem, LENGTH_TOLERANCE, numberedStep, outlineGroups, titleKey } from './checks.ts';
+import { caseGroups, caseOutlineGroups, chapterGroups, countWords, extrasGroups, howToGroups, languageProblem, LENGTH_TOLERANCE, numberedStep, outlineGroups, pictureOutlineGroups, sentencesIn, storyGroups, titleKey } from './checks.ts';
 import { howToPlan } from './howto-plan.ts';
 import { marksCode, unmarked } from './marked-code.ts';
 import { backCoverPrompt } from './prompts/back-cover.ts';
@@ -10,24 +10,35 @@ import { caseOutlinePrompt, casePrompt, extrasPrompt } from './prompts/case.ts';
 import { chapterPrompt } from './prompts/chapter.ts';
 import { howToOutlinePrompt, howToPrompt } from './prompts/how-to.ts';
 import { outlinePrompt } from './prompts/outline.ts';
-import { backCoverSchema, caseOutlineSchema, caseSchema, chapterSchema, extrasOrdered, extrasSchema, howToSchema, outlineSchema } from './schemas.ts';
+import { letsTalkAndPlayPrompt, pictureOutlinePrompt, storyPartPrompt } from './prompts/picture.ts';
+import { picturePlan } from './picture-plan.ts';
+import { backCoverSchema, caseOutlineSchema, caseSchema, chapterSchema, extrasOrdered, extrasSchema, howToSchema, letsTalkAndPlaySchema, outlineSchema, pictureOutlineSchema, storyPartSchema } from './schemas.ts';
 
 /**
  * A book's outline: its title and its chapters' titles. A case book's chapters are categories, each with its cases' titles in `cases`;
- * a how-to's chapters each carry the words planned for them in `targetWords` (`howToPlan`); a Course book's chapters have neither.
+ * a how-to's chapters each carry the words planned for them in `targetWords` (`howToPlan`); a Course book's chapters have neither. A
+ * picture book has no chapters (`chapters` is empty): its story's `parts`, each with its title and its planned pages (`picturePlan`), and
+ * `letsTalkAndPlay`, whether it has the section, that is whether any extra was ordered.
  */
-export type Outline = { title: string; chapters: { title: string; cases?: { title: string }[]; targetWords?: number }[] };
+export type Outline = {
+  title: string;
+  chapters: { title: string; cases?: { title: string }[]; targetWords?: number }[];
+  parts?: { title: string; pages: number }[];
+  letsTalkAndPlay?: boolean;
+};
+type PictureOutline = { title: string; parts: { title: string; pages: number }[]; letsTalkAndPlay: boolean };
 type CaseOutline = { title: string; chapters: { title: string; cases: { title: string }[] }[] };
 
 /** What the writer needs of an order: `generation`'s job spec, its `costRef`, and once written, the outline (`writePart` reads it). */
 export type WriterSpec = { profile: Profile; chapterCap: number; costRef: CostRef; outline?: Outline };
 export type Feedback = { targetWords?: number };
 /**
- * A part as the schema holds it, and its words counted in code. A chapter has no pictures, a case no photo and a how-to step no figure
- * (its place is `null`): `images` makes them, a case's from its `photoDescription` and a how-to chapter's steps' from its
- * `figureDescriptions`, one a step in the steps' order (each one sentence in English, not printed and not counted).
+ * A part as the schema holds it, and its words counted in code. A chapter has no pictures, a case no photo, a how-to step no figure
+ * (its place is `null`) and a story page no picture: `images` makes them, a case's from its `photoDescription`, a how-to chapter's steps'
+ * from its `figureDescriptions`, one a step in the steps' order, and a story part's pages' from its `pictureDescriptions`, one a page in
+ * the pages' order (each one sentence in English, not printed and not counted).
  */
-export type Written = { part: Part; words: number; photoDescription?: string; figureDescriptions?: string[] };
+export type Written = { part: Part; words: number; photoDescription?: string; figureDescriptions?: string[]; pictureDescriptions?: string[] };
 
 export type WriterFailure = 'failed' | 'timeout' | 'invalid-answer' | 'too-many-chapters' | 'unsupported';
 
@@ -48,12 +59,12 @@ type Verdict = { problem: string; kind?: WriterFailure } | { miss: string; dista
 
 export type Writer = {
   outline: (spec: WriterSpec) => Promise<Outline>;
-  writePart: (spec: WriterSpec, ref: PartRef, feedback?: Feedback) => Promise<Written>;
+  writePart: (spec: WriterSpec, ref: PartRef | StoryRef, feedback?: Feedback) => Promise<Written>;
 };
 
 /**
- * Writes a Course book's, a reference / case book's or a how-to's outline and parts through the text-AI port. Each answer is checked
- * against the book schema's own rules.
+ * Writes a Course book's, a reference / case book's, a how-to's or a children's picture book's outline and parts through the text-AI
+ * port. Each answer is checked against the book schema's own rules.
  */
 export function createWriter({ ai }: { ai: AiText }): Writer {
   /**
@@ -98,15 +109,22 @@ export function createWriter({ ai }: { ai: AiText }): Writer {
     throw new WriterError(refused?.kind ?? 'invalid-answer', refused?.message ?? 'no valid answer');
   };
 
-  /** The book's type, once its spec is one the writer builds: a Course book, a how-to, or a case book with its heading set. */
-  const typeOf = (spec: WriterSpec): 'course' | 'case' | 'how-to' => {
+  /**
+   * The book's type, once its spec is one the writer builds: a Course book, a how-to, a picture book ordered without the checklist (the
+   * schema's `Profile` refuses one with it, feature-05 AC16), or a case book with its heading set.
+   */
+  const typeOf = (spec: WriterSpec): 'course' | 'case' | 'how-to' | 'picture' => {
     const { type, caseHeadingSet } = spec.profile;
-    if (type !== 'course-workbook' && type !== 'reference-case-book' && type !== 'how-to-guide') {
-      throw new WriterError('unsupported', `the writer builds only a Course book, a case book or a how-to here, not ${type}`);
+    if (type !== 'course-workbook' && type !== 'reference-case-book' && type !== 'how-to-guide' && type !== 'picture-book') {
+      throw new WriterError('unsupported', `the writer builds only a Course book, a case book, a how-to or a picture book here, not ${type}`);
     }
     if (!Number.isInteger(spec.chapterCap) || spec.chapterCap < 1) throw new WriterError('unsupported', `the chapter cap must be 1 or more, not ${spec.chapterCap}`);
     if (type === 'course-workbook') return 'course';
     if (type === 'how-to-guide') return 'how-to';
+    if (type === 'picture-book') {
+      if (spec.profile.extrasOrdered.checklist) throw new WriterError('unsupported', 'a picture book has no checklist: it cannot be ordered with one (feature-05 AC16)');
+      return 'picture';
+    }
     if (caseHeadingSet !== 'medical' && caseHeadingSet !== 'general') throw new WriterError('unsupported', 'a case book needs its heading set, medical or general');
     return 'case';
   };
@@ -115,6 +133,7 @@ export function createWriter({ ai }: { ai: AiText }): Writer {
     const type = typeOf(spec);
     if (type === 'case') return caseOutline(spec);
     if (type === 'how-to') return howToOutline(spec);
+    if (type === 'picture') return pictureOutline(spec);
     return ask<Outline>(spec, 'outline', outlinePrompt(spec.profile, spec.chapterCap), outlineSchema(), (json) => {
       if (json.chapters.length > spec.chapterCap) {
         return { problem: `the outline had ${json.chapters.length} chapters but at most ${spec.chapterCap} are allowed`, kind: 'too-many-chapters' };
@@ -157,6 +176,71 @@ export function createWriter({ ai }: { ai: AiText }): Writer {
       return problem ? { problem } : null;
     });
     return { title: json.title, chapters: json.chapters.map((c, i) => ({ title: c.title, targetWords: targets[i] })) };
+  };
+
+  /**
+   * The picture book's plan from its pages (`picturePlan`), then its outline to that plan: exactly the parts planned, each with its pages,
+   * never capped by K (f05 plan Risk 5), and Let's talk and play exactly when an extra was ordered.
+   */
+  const pictureOutline = async (spec: WriterSpec): Promise<Outline> => {
+    const pages = picturePlan(spec.profile);
+    if (!pages) throw new WriterError('unsupported', `${spec.profile.pagesOrdered} pages cannot hold a picture book`);
+    const json = await ask<{ title: string; parts: { title: string }[] }>(spec, 'outline', pictureOutlinePrompt(spec.profile, pages), pictureOutlineSchema(), (answer) => {
+      const n = answer.parts.length;
+      if (n !== pages.length) return { problem: `the outline had ${n} parts but exactly ${pages.length} are planned` };
+      const problem = languageProblem(spec.profile, pictureOutlineGroups(answer));
+      return problem ? { problem } : null;
+    });
+    return {
+      title: json.title,
+      chapters: [],
+      parts: json.parts.map((p, i) => ({ title: p.title, pages: pages[i] })),
+      letsTalkAndPlay: extrasOrdered(spec.profile).length > 0,
+    };
+  };
+
+  /** A picture book's outline, with its parts: the outline a picture book's parts are written from. */
+  const pictureBook = (book: Outline): PictureOutline => {
+    if (!Array.isArray(book.parts) || typeof book.letsTalkAndPlay !== 'boolean') {
+      throw new WriterError('unsupported', 'a picture book is written from a picture-book outline, with its parts');
+    }
+    return book as PictureOutline;
+  };
+
+  /**
+   * Story part `part` of a picture book, exactly `pages` pages: its outline title, then its pages, each its text of 1 to 3 sentences,
+   * counted in code (feature-05 AC15), with no picture yet. A page outside 1 to 3 sentences, a page not in the book's language and an empty
+   * picture description are refused and asked again. A story page is a fixed box: its words move no page, so no word target is asked.
+   */
+  const writeStoryPart = async (spec: WriterSpec, book: PictureOutline, part: number, pages: number): Promise<Written> => {
+    if (!Number.isInteger(part) || part < 0 || part >= book.parts.length) throw new WriterError('unsupported', `the outline has no part ${part}`);
+    if (!Number.isInteger(pages) || pages < 1) throw new WriterError('unsupported', `a story part has 1 page or more, not ${pages}`);
+    const { profile } = spec;
+    type Page = { text: string; pictureDescription: string };
+    const json = await ask<{ pages: Page[] }>(spec, 'write', storyPartPrompt(profile, book, part, pages), storyPartSchema(pages), (answer) => {
+      for (const [i, page] of answer.pages.entries()) {
+        const n = sentencesIn(page.text, profile.language.script);
+        if (n < 1 || n > 3) return { problem: `page ${i + 1} has ${n} sentences: a page holds 1 to 3 short sentences` };
+        if (!page.pictureDescription.trim()) return { problem: `page ${i + 1}'s picture description is empty: write one sentence that says what its picture shows` };
+      }
+      const problem = languageProblem(profile, storyGroups(answer.pages));
+      return problem ? { problem } : null;
+    });
+    const written: Part = { title: book.parts[part].title, pages: json.pages.map((p) => ({ text: p.text })) };
+    return { part: written, words: countWords(written), pictureDescriptions: json.pages.map((p) => p.pictureDescription) };
+  };
+
+  /** Let's talk and play: the extras ordered, once for the book, in feature-05 AC18's order. A book with none ordered has no section. */
+  const writeLetsTalkAndPlay = async (spec: WriterSpec, book: PictureOutline): Promise<Written> => {
+    const { profile } = spec;
+    const ordered = extrasOrdered(profile);
+    if (!book.letsTalkAndPlay || ordered.length === 0) throw new WriterError('unsupported', 'the book has no extras ordered, so no Let\'s talk and play: it is null');
+    const json = await ask<Part>(spec, 'write', letsTalkAndPlayPrompt(profile, book), letsTalkAndPlaySchema(profile), (answer) => {
+      const problem = languageProblem(profile, extrasGroups(answer));
+      return problem ? { problem } : null;
+    });
+    const part = Object.fromEntries(ordered.map((name) => [name, json[name]]));
+    return { part, words: countWords(part) };
   };
 
   /** A case book's outline, with each chapter's cases: the outline a case book's parts are written from. */
@@ -245,11 +329,16 @@ export function createWriter({ ai }: { ai: AiText }): Writer {
     return { part, words: countWords(part), figureDescriptions: json.steps.map((s: Record<string, string>) => s.figureDescription) };
   };
 
-  const writePart = async (spec: WriterSpec, ref: PartRef, feedback: Feedback = {}): Promise<Written> => {
+  const writePart = async (spec: WriterSpec, ref: PartRef | StoryRef, feedback: Feedback = {}): Promise<Written> => {
     const type = typeOf(spec);
     const book = spec.outline;
     if (!book) throw new WriterError('unsupported', 'write the outline first: a part is written from it');
     const { profile } = spec;
+    if (type === 'picture' && ref.kind !== 'back-cover') {
+      if (ref.kind !== 'story-part' && ref.kind !== 'lets-talk-and-play') throw new WriterError('unsupported', `a picture book has no part ${JSON.stringify(ref)}`);
+      const picture = pictureBook(book);
+      return ref.kind === 'story-part' ? writeStoryPart(spec, picture, ref.part, ref.pages) : writeLetsTalkAndPlay(spec, picture);
+    }
     if (type === 'case' && ref.kind !== 'back-cover') {
       if (ref.kind !== 'case' && ref.kind !== 'extras') throw new WriterError('unsupported', `a case book has no part ${JSON.stringify(ref)}`);
       const cases = caseBook(book);
