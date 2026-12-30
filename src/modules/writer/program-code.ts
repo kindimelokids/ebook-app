@@ -59,9 +59,11 @@ const CLASS_NAME = /<class '[\w.]+'>/gu;
 
 /**
  * Python's head of a block, at the start of a line: a keyword, its body, and its colon (`else:`, `while True:`, `for item in items:`,
- * `if x > 5:`). What follows the colon on the same line is judged on its own. Whether the head is code is `isCodeHeader`'s to say.
+ * `if x > 5:`); a colon inside brackets or quotes is not its colon (`for s in students[:3]:`). What follows the colon on the same
+ * line is judged on its own. Whether the head is code is `isCodeHeader`'s to say.
  */
-const HEADER = /^\s*(if|elif|else|for|while|try|except|finally|with|def|class)\b([^:\n]*):(?=\s|$)/u;
+const HEADER =
+  /^\s*(if|elif|else|for|while|try|except|finally|with|def|class)\b((?:\[[^\]\n]*\]|\((?:[^()\n]|\([^()\n]*\))*\)|"[^"\n]*"|'[^'\n]*'|[^:\n[\]()"'])*):(?=\s|$)/u;
 
 /** English words that a Python name in a head never is: `for each number in the list` is English, not a loop. */
 const FUNCTION_WORDS: ReadonlySet<string> = new Set(
@@ -81,13 +83,40 @@ const holdsFunctionWord = (body: string): boolean => {
   );
 };
 
+/** Python's keywords: never the name of an operand or of a loop variable (`for students in class` is English). */
+const KEYWORDS = 'and as class def del elif else except for from if import in is not or pass return try while with';
+const NOT_KEYWORD = `(?!(?:${KEYWORDS.split(' ').join('|')})\\b)`;
+
+const CALL_BRACKETS = '\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\)';
+const INDEX_BRACKETS = '\\[(?:[^\\[\\]]|\\[[^\\[\\]]*\\])*\\]';
+
 /**
- * An expression in a head's body: operands (names, numbers, `True`/`False`/`None`) joined by comparison, logical or arithmetic
- * operators (`marks >= 33`, `i % 2 == 0`, `total - spent`). `-` and `/` join only with spaces, so `well-known`, `and/or` and
- * `class-10` are words.
+ * An operand: a literal (`"the"`, `75`), or a name, dotted or not, with any calls and indexes after it (`len(nums)`, `arr[mid]`,
+ * `data.items()`, `students[:3]`), `None`, `True` and `False` included; `not` may stand before it.
  */
-const EXPRESSION =
-  /[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*(?:(?:\s*(?:===|!==|==|!=|<=|>=|<|>|&&|\|\||\?\?|\*\*|\/\/|[+*%])\s*|\s+[-/]\s+)[\w$.]+)+|\d[\w.]*(?:(?:\s*(?:===|!==|==|!=|<=|>=|<|>|&&|\|\||\?\?|\*\*|\/\/|[+*%])\s*|\s+[-/]\s+)[\w$.]+)+/gu;
+const HEAD_OPERAND = `(?:not\\s+)?(?:"[^"\\n]*"|'[^'\\n]*'|\\d+(?:\\.\\d+)?|${NOT_KEYWORD}[A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*|${CALL_BRACKETS}|${INDEX_BRACKETS})*)`;
+
+const SYMBOL_OPERATOR = '===|!==|==|!=|<=|>=|<|>|&&|\\|\\||\\?\\?|\\*\\*|\\/\\/|[+*%]';
+
+/**
+ * An expression: operands joined by operators, `-` and `/` only between spaces (`well-known`, `and/or` are words), and the word
+ * operators `is`, `is not`, `in`, `not in`, `and`, `or`: `count < len(nums)`, `arr[mid] == target`, `head is not None`.
+ */
+const OPERAND_EXPRESSION = new RegExp(
+  `(?<![\\w$.])${HEAD_OPERAND}(?:\\s*(?:${SYMBOL_OPERATOR})\\s*${HEAD_OPERAND}|\\s+[-/]\\s+${HEAD_OPERAND}|\\s+(?:is\\s+not|not\\s+in|is|in|and|or)\\s+${HEAD_OPERAND})*`,
+  'gu',
+);
+
+/**
+ * Whether an expression is code: it has a symbol operator, a call or an index, a string literal, `None`, `True` or `False`, or a
+ * dotted name that is not sentences joined by a full stop. Bare words joined by word operators are not: `PowerPoint is open`,
+ * `rain or snow` stay English, and so does a number joined only by word operators (`age is 18 or more`); `ch in "अआइ"` is code.
+ */
+const isCodeExpression = (expression: string): boolean => {
+  const bare = expression.replace(/"[^"\n]*"|'[^'\n]*'/gu, '""');
+  if (new RegExp(`[()[\\]]|${SYMBOL_OPERATOR}|\\s[-/]\\s|""|\\b(?:None|True|False)\\b`, 'u').test(bare)) return true;
+  return (bare.match(DOTTED_NAME) ?? []).some((dotted) => !isJoinedSentences(dotted));
+};
 
 /** A name that is code by its shape: with `_` or a digit in it (`is_ready`, `x1`), or a value (`True`, `False`, `None`). */
 const CODE_NAME = /\b(?:[A-Za-z]\w*[_\d]\w*|_\w*|True|False|None)\b/gu;
@@ -96,34 +125,27 @@ const CODE_NAME = /\b(?:[A-Za-z]\w*[_\d]\w*|_\w*|True|False|None)\b/gu;
 const isCodeWord = (word: string): boolean => word.length === 1 || ['is', 'not', 'in', 'and', 'or'].includes(word);
 
 /**
- * What is left of a head's body once its code tokens are gone: string literals, calls and indexes, expressions, dotted names and
- * names that are code by their shape. `marks >= 33, print pass` leaves `, print pass`; `x > 5` leaves nothing.
+ * What is left of a head's body once its code is gone: each expression that is code, whole (`count < len(nums)`,
+ * `arr[mid] == target`, `head is not None`), and names that are code by their shape. `marks >= 33, print pass` leaves
+ * `, print pass`: `print pass` is two bare words, not an expression.
  */
-const residueOf = (body: string): string => {
-  let rest = body.replace(LITERAL, ' 0 '); // a literal is an operand: `word == "the"`
-  for (let before = ''; before !== rest; ) {
-    before = rest;
-    rest = rest.replace(CALL, ' ').replace(new RegExp(`(?<![\\w$.])${DOTTED}\\[[^\\[\\]]*\\]`, 'gu'), ' ');
-  }
-  return rest
-    .replace(EXPRESSION, ' ')
-    .replace(DOTTED_NAME, (dotted) => (isJoinedSentences(dotted) ? dotted : ' '))
-    .replace(CODE_NAME, ' ');
-};
+const residueOf = (body: string): string =>
+  body.replace(OPERAND_EXPRESSION, (expression) => (isCodeExpression(expression) ? ' ' : expression)).replace(CODE_NAME, ' ');
 
 /** A Python name in a shape: one token, and not a keyword (`for students in class` is English: `class` cannot be a name). */
-const IDENT = '(?!(?:and|as|class|def|del|elif|else|except|for|from|if|import|in|is|not|or|pass|return|try|while|with)\\b)[A-Za-z_]\\w*';
+const IDENT = `${NOT_KEYWORD}[A-Za-z_]\\w*`;
 
 /** Python's exception names, and a CamelCase class name after `except`: `except ValueError`, `except Exception`, `except ParseFailure`. */
 const EXCEPTION = '(?:[A-Z]\\w*(?:Error|Exception|Warning)|Exception|KeyboardInterrupt|StopIteration|SystemExit|GeneratorExit|[A-Z][a-z0-9]*[A-Z]\\w*)';
 
 /**
- * The Python shapes of a head whose body is words, by its keyword: `for x in xs`, `for k, v in pairs`, `if x in xs`,
+ * The Python shapes of a head whose body is words, by its keyword: `for x in <operand>`, `for k, v in <operand>` (`for i, ch in
+ * enumerate(word)`, `for item in cart.items`), `if x in xs`,
  * `except Exception`, `except KeyError as error`, `class Student`. A `with` head is code only when what stands before its `as` is
  * all code tokens (`with open("f") as f`, `with self.lock as held`): `with friends as partners` is English.
  */
 const HEADER_SHAPES: Record<string, RegExp> = {
-  for: new RegExp(`^${IDENT}(?:\\s*,\\s*${IDENT})?\\s+in\\s+${IDENT}$`, 'u'),
+  for: new RegExp(`^${IDENT}(?:\\s*,\\s*${IDENT})*\\s+in\\s+${HEAD_OPERAND}$`, 'u'),
   if: new RegExp(`^${IDENT}\\s+(?:not\\s+)?in\\s+${IDENT}$`, 'u'),
   elif: new RegExp(`^${IDENT}\\s+(?:not\\s+)?in\\s+${IDENT}$`, 'u'),
   while: new RegExp(`^${IDENT}\\s+(?:not\\s+)?in\\s+${IDENT}$`, 'u'),
