@@ -429,16 +429,73 @@ test('Low 2: SIGTERM to the owner while it starts does not fail the caller', { t
   let text = '';
   proc.stdout!.on('data', (d) => (text += d));
   const runDir = join(tmpdir(), `ebook-pg-run-p${proc.pid}`);
-  await waitFor('the owner to be started', () => existsSync(join(runDir, 'lock', 'pid')), 60000);
-  const first = Number(readFileSync(join(runDir, 'lock', 'pid'), 'utf8'));
-  await waitFor('initdb to begin', () => existsSync(join(runDir, 'data')), 60000);
-  process.kill(first, 'SIGTERM');
-  await waitFor('the caller to answer', () => text.includes('\n'), 90000);
-  const said = JSON.parse(text.trim()) as Said;
-  assert.equal(said.error, undefined);
-  assert.match(said.url ?? '', /^postgres:/);
+  const clusterOwner = (): number | null => {
+    try {
+      return (JSON.parse(readFileSync(join(runDir, 'cluster.json'), 'utf8')) as { owner: number }).owner;
+    } catch {
+      return null;
+    }
+  };
+  // Every owner that ever served this run, noted every 2 ms: a serving owner stays in cluster.json at least until its
+  // cluster is stopped, which takes far longer than that.
+  const served = new Set<number>();
+  const sampler = setInterval(() => {
+    const owner = clusterOwner();
+    if (owner) served.add(owner);
+  }, 2);
+  try {
+    await waitFor('the owner to be started', () => existsSync(join(runDir, 'lock', 'pid')), 60000);
+    const first = Number(readFileSync(join(runDir, 'lock', 'pid'), 'utf8'));
+    // A fine step: initdb takes seconds, and the signal must reach the owner inside that time.
+    const deadline = Date.now() + 60000;
+    while (!existsSync(join(runDir, 'data'))) {
+      if (Date.now() > deadline) assert.fail('timed out waiting for initdb to begin');
+      await new Promise((r) => setTimeout(r, 2));
+    }
+    assert.equal(clusterOwner(), null, 'the first owner was already serving when initdb was seen: the signal cannot reach a starting owner');
+    process.kill(first, 'SIGTERM');
+    await waitFor('the caller to answer', () => text.includes('\n'), 90000);
+    const said = JSON.parse(text.trim()) as Said;
+    assert.equal(said.error, undefined);
+    assert.match(said.url ?? '', /^postgres:/);
+    assert.ok(!served.has(first), `owner ${first} was already serving before the signal reached it: the test did not test a starting owner`);
+    const second = clusterOwner();
+    assert.ok(second && second !== first, 'a second owner did not serve the caller');
+    assert.equal(said.owner, second, 'the caller was not served by the second owner');
+  } finally {
+    clearInterval(sampler);
+  }
   proc.kill('SIGTERM');
   await gone(runDir);
+});
+
+test('Low 2: while an owner deletes its run folder, the lock stays until nothing else is left in it', { timeout: 120000 }, async () => {
+  const runDir = freshRunDir();
+  const { proc, exited } = ownerOf(runDir, process.pid);
+  await waitFor('the owner to serve', () => existsSync(join(runDir, 'cluster.json')), 60000);
+  // Roughly 6000 files more to delete, so that the deletion is slow enough to be sampled many times.
+  const pad = join(runDir, 'data', 'pad');
+  mkdirSync(pad);
+  for (let i = 0; i < 6000; i++) writeFileSync(join(pad, `f${i}`), 'x');
+  let done = false;
+  void exited.then(() => (done = true));
+  proc.kill('SIGTERM');
+  // What a waiter sees: no `lock` while anything else is in the folder means that it may start another owner.
+  let samples = 0;
+  const unlocked: string[][] = [];
+  while (!done || existsSync(runDir)) {
+    try {
+      const names = readdirSync(runDir);
+      samples++;
+      if (names.length > 0 && !names.includes('lock')) unlocked.push(names);
+    } catch {
+      /* the folder is gone */
+    }
+    await new Promise((r) => setImmediate(r));
+  }
+  assert.ok(samples > 0, 'the folder was never seen');
+  assert.deepEqual(unlocked[0], undefined, `the folder was seen without its lock, with ${unlocked.length} sample(s) still holding ${unlocked[0]}`);
+  assert.equal(await exited, 0);
 });
 
 test('Low 3 (the owner\'s runner check): an owner whose runner is gone starts no cluster and removes its folder', { timeout: 120000 }, async () => {
