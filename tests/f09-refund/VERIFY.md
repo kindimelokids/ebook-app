@@ -9,7 +9,7 @@ interfaces, and lives in `support.ts`. The fake provider only: no key, no networ
 1. [Fixtures](#fixtures)
 2. [Invariants](#invariants)
 3. [Output contract](#output-contract)
-4. [Settled interfaces](#settled-interfaces) — the fake's refund surface and call names, the schedule slot, `resolveRefund`'s answer and refusal order, the alert reasons, the reissue's trigger, the nudge, the owner's id
+4. [Settled interfaces](#settled-interfaces) — the fake's refund surface and call names, the schedule slot, `resolveRefund`'s answer and refusal order, the alert reasons, a close that waits, the reissue's trigger, the nudge, the owner's id
 5. [Which test is whose](#which-test-is-whose)
 6. [Run](#run)
 
@@ -36,10 +36,13 @@ interfaces, and lives in `support.ts`. The fake provider only: no key, no networ
   trigger armed inside the entry's **refund** call, so a write between its read and that call, such as a claim or a
   raised attempt, still lands); a lost `refund.processed`; the same refund event under one id three times and under a
   new id; two entries for one row running at once; the owner's close landing inside an entry's read, and inside its
-  refund call (after any re-check: the POST in flight); revoked keys on the close's first read, on the note write and
+  refund call (after any re-check: the POST in flight), that call held open up to 5 s for the close's answer and then
+  let go (§Settled interfaces, a close that waits); revoked keys on the close's first read, on the note write and
   on the read-back; four timeouts on one key, then refusals, against the failure bound.
 - **Isolation**: a test whose expectation depends on which rows exist runs in a file of its own (one database per
   file): the close race, and both capture-nudge tests (`capture-nudge*.test.ts`), whose refused rows are the oldest.
+  A test that walks several rows through a sweep makes each row only once the one before has drained, so no sweep
+  takes a row of a later step (`owner.test.ts`, the reissue test; m1-gathered round 1 Low 4).
 - **Random**: seeds 1, 7, 42 (commit or rollback mixes) and 1, 7, 42, 2026 (answer sequences, sweeps, daily runs,
   captures and refund events); a failure prints its seed.
 
@@ -111,6 +114,7 @@ helper in `support.ts` that holds it and says so on its card.
 | The seven alert reason ids (so 03 can add the words for all seven, and its own test can check them) | `refund-failed` (first failure), `refund-refused` (first refusal), `owner-fix`, `stopped`, `owed-24h`, `closing-24h`, `close-note-found` | `support.ts` `REASONS` |
 | `resolveRefund`'s answer (round 1 High 1; coordinator decision, owner-delegated 2026-12-30, recommended option) | Success: `{state, ...}`, `state` the row's new state, no `refused` key. Refusal: `{refused: <reason>}`, never a throw for a business refusal, nothing changed. The reasons, the whole list: `not-found` (no such payment, or it has no refund row), `state` (the row is not `stopped` or `owner-fix`: `owed`, `refused`, `pending`, `processed`, `closing`, `closed-by-owner`), `in-flight` (a refund entry of this row is past its read and its answer not yet recorded, so a close now could be followed by a refund). A screen treats only a success-shaped answer as done | `support.ts` `REFUSALS`, `expectRefused`, `expectResolved` |
 | The order of the refusal reasons (round 2 Low 3; owner-delegated 2026-12-30, recommended option) | `not-found`, then `state`, then `in-flight`. A row that is not `stopped` or `owner-fix` answers `state` even while an entry or a close step of it is in flight; `in-flight` is only ever the answer on a `stopped` or `owner-fix` row | `owner.test.ts`, `close-race.test.ts` |
+| A close that waits for an entry in flight (m1-gathered round 1 Low 3) | 05 may refuse at once (`in-flight`) or wait for the entry (a lock it holds around its provider call, never a `db.tx`: invariant 1) and then answer by the row's new state. The close-race hook holds the entry's call open up to 5 s for the close's answer, then lets it go; once the entry has drained, the close has 15 s more to answer. A close that never answers fails as a hang, not as a broken invariant 1 | `close-race.test.ts` `HOLD_MS`, `ANSWER_MS` |
 | What follows a reissue (round 1 Medium 5; owner-delegated 2026-12-30, recommended option) | The reissued row is `owed`; the next 10-minute sweep sends it, under `<provider key>:sweep:<slot>`, as provider-calls §Keys lists. No new trigger key and no provider call in the owner's request: the suite runs the sweep after every reissue. A build that also sends it at once passes; it would first need its key listed in provider-calls §Keys | `owner.test.ts` `nextSweep` |
 | How many refused rows a capture nudges, and which is oldest (round 1 Medium 4; m1-gathered round 1 Medium 2; owner-delegated 2026-12-30, recommended option) | p6-f09-04's choice, at least one: the oldest `refused` row is always among them. **Oldest** is the earliest `created_at` of the refund row (its decision), never when it was last tried or refused: a capture nudges every refused row it takes, so those tie. The capture tests run in files whose only refused rows are their own, created an hour apart | `capture-nudge*.test.ts` |
 | The owner's id (05 AC2/AC3 "with the owner's id"; round 1 Low 12; owner-delegated 2026-12-30, recommended option) | `billing.payment(id).refund.ownerCall` = `{ownerId, call: 'reissue' \| 'close', at}`, the row's last owner call, kept for the row's life; absent until the owner calls | `support.ts` `ownerCallOf`; `owner.test.ts` `assertOwnerCall` |
