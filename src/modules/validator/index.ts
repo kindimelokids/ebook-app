@@ -10,7 +10,7 @@ import { pageRange, schemaProblem, validate, type BookContent, type PartRef } fr
 export type FailurePart = PartRef | string;
 
 /** One part that fails one free check, and what the check found there. */
-export type Failure = { partRef: FailurePart; check: 'schema' | 'page-count' | 'overflow' | 'image-missing'; detail: Record<string, unknown> };
+export type Failure = { partRef: FailurePart; check: 'schema' | 'counts' | 'page-count' | 'overflow' | 'image-missing'; detail: Record<string, unknown> };
 
 /** The answer: `passed` exactly when no check found a failure. */
 export type FreeChecksReport = { passed: boolean; failures: Failure[] };
@@ -61,6 +61,36 @@ function schemaFailures(content: unknown, createdAt: unknown): Failure[] {
   return failures;
 }
 
+/** How many MCQs and QnA an ordered extra holds, until the practice validator card sets the counts per book (feature-05-practice AC32 to AC34). */
+const WANTED = { mcqs: 5, qna: 3 } as const;
+
+/**
+ * Each ordered MCQ or QnA list that does not hold its number, in every chapter's extras or a picture book's Let's talk and play (feature-04 AC8):
+ * schema 2.0 leaves the count to the validator. An extra not ordered, missing or not a list is the `schema` check's, not counted here. A book
+ * with a curriculum is not counted: its MCQs (assertion-reason items among them) and exam-format items are counted per book by the practice
+ * validator card (known-issues-f05 §7 bullet 1).
+ */
+function countsFailures(content: unknown): Failure[] {
+  if (!isObject(content) || !isObject(content.profile) || !isObject(content.body) || content.profile.curriculum !== undefined) return [];
+  const ordered = isObject(content.profile.extrasOrdered) ? content.profile.extrasOrdered : {};
+  const body = content.body;
+  const failures: Failure[] = [];
+  const count = (extras: unknown, partRef: FailurePart, path: string): void => {
+    if (!isObject(extras)) return;
+    for (const extra of ['mcqs', 'qna'] as const) {
+      const items = extras[extra];
+      if (ordered[extra] !== true || !Array.isArray(items) || items.length === WANTED[extra]) continue;
+      failures.push({ partRef, check: 'counts', detail: { part: `${path}.${extra}`, extra, found: items.length, wanted: WANTED[extra] } });
+    }
+  };
+  const chapters = Array.isArray(body.chapters) ? body.chapters : [];
+  chapters.forEach((chapter: unknown, i: number) => {
+    if (isObject(chapter)) count(chapter.extras, { kind: 'chapter', chapter: i }, `body.chapters[${i}].extras`);
+  });
+  count(body.letsTalkAndPlay, 'letsTalkAndPlay', 'body.letsTalkAndPlay');
+  return failures;
+}
+
 /** The screen PDF has N to N+2 pages, N the pages ordered: a count of the whole book (N3). */
 function pageCountFailures(content: unknown, pageCounts: unknown): Failure[] {
   const ordered = isObject(content) && isObject(content.profile) ? content.profile.pagesOrdered : undefined;
@@ -104,14 +134,15 @@ function imageFailures(content: unknown): Failure[] {
 }
 
 /**
- * The free checks that decide whether a book can be delivered: the content against `book-model` (`schema`), the screen PDF's page count
- * within N to N+2 (`page-count`), every overflowing fixed box (`overflow`) and every picture place left empty (`image-missing`).
+ * The free checks that decide whether a book can be delivered: the content against `book-model` (`schema`), each ordered MCQ and QnA
+ * list's number (`counts`), the screen PDF's page count within N to N+2 (`page-count`), every overflowing fixed box (`overflow`) and every picture place left empty (`image-missing`).
  * Every failing part is named, so the caller can regenerate it. When `ctx.costRef` names a book, the report is kept in `validator_reports`
  * with that book, job and attempt.
  */
 export async function freeChecks(content: BookContent, pageCounts: PageCounts, overflows: readonly Overflow[], ctx: FreeChecksContext): Promise<FreeChecksReport> {
   const failures = [
     ...schemaFailures(content, ctx?.createdAt),
+    ...countsFailures(content),
     ...pageCountFailures(content, pageCounts),
     ...overflowFailures(overflows),
     ...imageFailures(content),
