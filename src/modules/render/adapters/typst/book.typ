@@ -697,8 +697,8 @@
 
 // ---- A how-to / guide (the how-to theme's style-spec.md and sample-screen.pdf) ----
 
-// One of the how-to's own lengths, as layout gives them in `howTo`.
-#let ht(theme, name) = mm(theme.howTo.at(name))
+// One of the how-to's own lengths, as layout gives them on its page.
+#let ht(theme, name) = mm(theme.page.howTo.at(name))
 
 // Items one under the next, `gap` apart and `last` above what follows them, each kept on one page when it fits on one (a step, a
 // tip, a question, a group of answers).
@@ -1028,27 +1028,22 @@
   })
 })
 
+// A part every type has, drawn in the how-to sample's arrangement on a how-to's page (it carries the how-to's lengths), else as
+// the other types draw it.
+#let by-type(shared, how-to) = (theme, part) => if "howTo" in theme.page { how-to(theme, part) } else { shared(theme, part) }
+
+// Each part kind's drawing. A how-to's copyright and disclaimer pages are every type's.
 #let draw = (
-  "cover": cover,
-  "title-page": title-page,
+  "cover": by-type(cover, howto-cover),
+  "title-page": by-type(title-page, howto-title-page),
   "copyright": copyright,
   "disclaimer": disclaimer,
-  "contents": contents,
+  "contents": by-type(contents, howto-contents),
   "chapter": chapter,
   "case-chapter": case-chapter,
-  "answer-key": answer-key,
-  "back-cover": back-cover,
-)
-
-// A how-to's pages: the front pages, chapters, answer key and back cover in the how-to sample's arrangement; the copyright and
-// disclaimer pages as every type's.
-#let draw-how-to = draw + (
-  "cover": howto-cover,
-  "title-page": howto-title-page,
-  "contents": howto-contents,
   "howto-chapter": howto-chapter,
-  "answer-key": howto-answer-key,
-  "back-cover": howto-back-cover,
+  "answer-key": by-type(answer-key, howto-answer-key),
+  "back-cover": by-type(back-cover, howto-back-cover),
 )
 
 // The document's title, for its metadata: the title on the cover.
@@ -1058,12 +1053,10 @@
 // Each part is drawn with the theme alone, never with the whole input: Typst memoizes every call of a function on its
 // arguments, so a whole input given to each call made the render grow with the square of the pages (p4-render-speed-theme-dict).
 #let book(input) = {
-  let theme = (page: input.page, styles: input.styles, colours: input.colours, spacingMm: input.spacingMm, language: input.language, howTo: input.at("howTo", default: none))
-  // A how-to carries its own lengths, and is drawn in its own arrangement.
-  let drawn = if theme.howTo == none { draw } else { draw-how-to }
+  let theme = (page: input.page, styles: input.styles, colours: input.colours, spacingMm: input.spacingMm, language: input.language)
   set text(font: theme.styles.body.family, size: theme.styles.body.sizePt * 1pt, fill: colour(theme.colours.ink))
   show heading: it => it.body
   for part in input.parts {
-    (drawn.at(part.kind))(theme, part)
+    (draw.at(part.kind))(theme, part)
   }
 }

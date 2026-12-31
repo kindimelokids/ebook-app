@@ -244,6 +244,8 @@ export type Page = {
   folioFromEdgeMm?: number;
   /** Where the folio stands: centred under the text, or by default on the outer side. */
   folioAt?: 'centre';
+  /** Set on a how-to's page only: its own lengths, and the sign that its pages are drawn in the how-to sample's arrangement. */
+  howTo?: HowToFrame;
   columns: { mainMm: number; sideMm: number; gapMm: number };
 };
 
@@ -256,8 +258,6 @@ export type RenderInput = {
   styles: Record<StyleName, TextStyle>;
   fonts: FontFile[];
   spacingMm: { steps: readonly number[]; radius: number; ruleHair: number; rule: number; ruleBar: number; writeLine: number };
-  /** Set on a how-to only: its own lengths, and the sign that its pages are drawn in the how-to sample's arrangement. */
-  howTo?: HowToFrame;
   parts: Part[];
 };
 

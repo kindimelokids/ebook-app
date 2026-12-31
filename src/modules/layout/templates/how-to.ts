@@ -1,7 +1,7 @@
 import type { Key } from '../../languages/index.ts';
 import type { BookContent } from '../../book-model/index.ts';
 import { composeBook, type Body, type KitOf } from '../front-matter.ts';
-import { howToFrame, howToTheme } from '../themes/how-to.ts';
+import { howToTheme } from '../themes/how-to.ts';
 import type { ContentsEntry, HowToExtra, HowToStep, Part, RenderInput, Run, StyleName } from '../types.ts';
 import { answerKeyOf, extrasOf } from './extras.ts';
 
@@ -18,11 +18,11 @@ const PART_KEYS = {
 
 /**
  * Lays a how-to / guide out by its template (feature-05 §A, §D, §F, §G; the how-to theme's `style-spec.md`): the front pages every
- * type shares, in the how-to theme, with the how-to body, and the how-to's own lengths, which also tell `render` to draw its pages in
- * the how-to sample's arrangement. The content is taken as valid: `book-model.validate` is what checks it.
+ * type shares, in the how-to theme, with the how-to body. The theme's page carries the how-to's own lengths, which also tell `render`
+ * to draw its pages in the how-to sample's arrangement. The content is taken as valid: `book-model.validate` is what checks it.
  */
 export function composeHowTo(content: BookContent, format: 'screen', pictures: ReadonlyMap<string, Uint8Array>): RenderInput {
-  return { ...composeBook(content, format, howToTheme, pictures, (kit) => howToBody(content, kit)), howTo: structuredClone(howToFrame) };
+  return composeBook(content, format, howToTheme, pictures, (kit) => howToBody(content, kit));
 }
 
 /** The same run in another style of the theme. */

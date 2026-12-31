@@ -10,26 +10,43 @@ import type { Colour, ColourName, FontFile, HowToFrame, Page, TextStyle, TypeCol
 const inch = (n: number): number => n * 25.4;
 const pt = (n: number): number => (n * 25.4) / 72;
 
+/** The how-to's own lengths (tokens §Image frames and boxes, §Spacing, §Cover). */
+export const howToFrame: HowToFrame = {
+  badgeMm: inch(0.34),
+  tickBoxMm: inch(0.16),
+  sketchMm: inch(2.4),
+  columnGapMm: inch(0.2),
+  numeralMm: inch(0.7),
+  contentsNumberMm: inch(0.4),
+  coverBandMm: pt(9),
+  coverSafeMm: inch(0.5),
+  calloutBarMm: pt(4),
+  radiusSmallMm: pt(3),
+};
+
 /** `--head-h`, `--foot-h`, `--band-gap`: the running head's and the folio's bands sit inside the margins, the text below a gap. */
 const HEAD = inch(0.3);
 const BAND_GAP = inch(0.12);
-const FOLIO_LINE = pt(8.5 * 1.4);
+/** The running head's and the folio's line: 8.5 pt at 1.4. */
+const SMALL_LINE = pt(8.5 * 1.4);
 
 /**
  * 6 x 9 in (feature-05 AC24, D5). `--m-top` and `--m-bottom` are 0.5 in, and the running head and folio bands sit inside them
  * (`--head-h`, `--foot-h`), the text a `--band-gap` under the head: so the text area starts 0.92 in from the top and ends 0.8 in
  * from the foot, on pages with no head too (style-spec §Page frame). The head's hairline is at the band's foot, 0.8 in down: the
  * head's line, `--sp-1` and the hairline above it (`render`'s head box). The folio is centred in its band. `--m-inner` 0.8 in on the
- * gutter side, `--m-outer` 0.6 in. No side column: the text is 4.6 in wide.
+ * gutter side, `--m-outer` 0.6 in. No side column: the text is 4.6 in wide. The page carries the how-to's own lengths, by which
+ * `render` draws its pages in the how-to sample's arrangement.
  */
 export const page: Page = {
   widthMm: inch(6),
   heightMm: inch(9),
   bleedMm: 0,
   margins: { topMm: inch(0.5) + HEAD + BAND_GAP, bottomMm: inch(0.5) + HEAD, innerMm: inch(0.8), outerMm: inch(0.6) },
-  headFromEdgeMm: inch(0.5) + HEAD - (FOLIO_LINE + pt(2) + pt(0.5)),
-  folioFromEdgeMm: inch(0.5) + HEAD / 2 - FOLIO_LINE / 2,
+  headFromEdgeMm: inch(0.5) + HEAD - (SMALL_LINE + pt(2) + pt(0.5)),
+  folioFromEdgeMm: inch(0.5) + HEAD / 2 - SMALL_LINE / 2,
   columns: { mainMm: inch(4.6), sideMm: 0, gapMm: 0 },
+  howTo: howToFrame,
 };
 
 /**
@@ -58,20 +75,6 @@ export const colours: Record<ColourName | Extract<TypeColourName, 'coverSub'>, C
  * line, and a worksheet table's row, `--line-h`.
  */
 export const spacingMm = { steps: [2, 4, 6, 9, 12, 18, 24, 36].map(pt), radius: pt(6), ruleHair: pt(0.5), rule: pt(1), ruleBar: pt(2), writeLine: inch(0.3) };
-
-/** The how-to's own lengths (tokens §Image frames and boxes, §Spacing, §Cover). */
-export const howToFrame: HowToFrame = {
-  badgeMm: inch(0.34),
-  tickBoxMm: inch(0.16),
-  sketchMm: inch(2.4),
-  columnGapMm: inch(0.2),
-  numeralMm: inch(0.7),
-  contentsNumberMm: inch(0.4),
-  coverBandMm: pt(9),
-  coverSafeMm: inch(0.5),
-  calloutBarMm: pt(4),
-  radiusSmallMm: pt(3),
-};
 
 /** The how-to body's own places, besides the front matter's cover: no other type's theme carries them. */
 type HowToPlace = 'step-figure';

@@ -255,7 +255,7 @@ test('AC4: the how-to theme\'s values are its tokens\': teal, orange, Avenir Nex
 test('AC4: two how-to books in the same language compose with identical style values: the theme\'s tokens', () => {
   for (const [a, b] of [[howToSample('en'), withDisclaimer(withExtras(withoutFigures(howToSample('en')), ['tips']))], [howToSample('hi'), withDisclaimer(withoutFigures(howToSample('hi')))]]) {
     const [x, y] = [make(a), make(b)];
-    for (const key of ['page', 'colours', 'styles', 'fonts', 'spacingMm', 'howTo'] as const) assert.deepEqual(x[key], y[key], key);
+    for (const key of ['page', 'colours', 'styles', 'fonts', 'spacingMm'] as const) assert.deepEqual(x[key], y[key], key);
   }
 });
 
@@ -298,14 +298,14 @@ test('every run names a style the how-to RenderInput carries, and it carries eve
     for (const run of runsOf(input.parts)) assert.ok(input.styles[run.style], `${run.style} ("${run.text.slice(0, 20)}")`);
     // Read by render without a run naming them: the page number, the contents' number and page, the tips' and quiz's badges.
     for (const name of ['folio', 'contentsNumber', 'contentsPage', 'tipNumber', 'quizNumber', 'answerKeyNumber'] as const) assert.ok(input.styles[name], name);
-    assert.ok(input.howTo, 'the how-to\'s own lengths');
+    assert.ok(input.page.howTo, 'the how-to\'s own lengths, on its page');
   }
 });
 
 test('the how-to\'s own lengths are its tokens\', in millimetres', () => {
-  const { howTo, spacingMm, page } = make(howToSample('en'));
+  const { spacingMm, page } = make(howToSample('en'));
   const pt = (n: number) => (n * 25.4) / 72;
-  assert.deepEqual(howTo, {
+  assert.deepEqual(page.howTo, {
     badgeMm: inch(0.34), tickBoxMm: inch(0.16), sketchMm: inch(2.4), columnGapMm: inch(0.2), numeralMm: inch(0.7), contentsNumberMm: inch(0.4),
     coverBandMm: pt(9), coverSafeMm: inch(0.5), calloutBarMm: pt(4), radiusSmallMm: pt(3),
   });

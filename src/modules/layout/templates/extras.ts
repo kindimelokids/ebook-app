@@ -5,8 +5,9 @@ import type { Callout, Extra, Part, Run, RunningHead, WorksheetItem } from '../t
 type Json = Record<string, any>;
 
 /**
- * A chapter's extras and the book's answer key, as every type with chapters composes them (feature-05 §F): the Course book's and
- * the case book's are the same parts, each in its own theme's styles of these names.
+ * A chapter's extras and the book's answer key, as every type with chapters composes them (feature-05 §F): the Course book's, the
+ * case book's and the how-to's are the same parts, each in its own theme's styles of these names (the how-to restyles a few runs to
+ * the sample's, `templates/how-to.ts`).
  */
 export type ExtrasStyle =
   | 'calloutLabel' | 'calloutText' | 'body'
