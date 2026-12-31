@@ -427,6 +427,69 @@ test('High 1 (flake): a file whose runner is dead but not yet reaped answers "ru
   }
 });
 
+/**
+ * A test file's child, as the next test stages it: started by the "file" with the file's environment, the run's key and
+ * `NODE_TEST_CONTEXT` included, it loads the helper while the file is its parent, then waits until the file has exited
+ * and only then calls startTestPg. The file exits once the child has loaded the helper (`loaded`, which notes the child's
+ * parent at that moment).
+ */
+const GRANDCHILD = `
+import { renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+const dir = process.env.FIXTURE_DIR;
+const { startTestPg } = await import(process.env.FIXTURE_HELPER);
+const file = process.ppid;
+writeFileSync(join(dir, 'loaded.tmp'), JSON.stringify({ parent: file }));
+renameSync(join(dir, 'loaded.tmp'), join(dir, 'loaded'));
+while (process.ppid === file) await new Promise((r) => setTimeout(r, 20));
+let answer;
+try {
+  answer = { url: (await startTestPg()).url };
+} catch (e) {
+  answer = { error: String(e.message) };
+}
+writeFileSync(join(dir, 'result.tmp'), JSON.stringify(answer));
+renameSync(join(dir, 'result.tmp'), join(dir, 'result'));
+`;
+const FILE_OF_GRANDCHILD = `
+const { spawn } = require('node:child_process');
+const { existsSync, writeFileSync } = require('node:fs');
+const { join } = require('node:path');
+const dir = process.env.FIXTURE_DIR;
+const child = spawn(process.execPath, ['--input-type=module', '-e', process.env.GRANDCHILD], { stdio: 'ignore' });
+writeFileSync(join(dir, 'file'), String(process.pid));
+const deadline = Date.now() + 60000;
+while (!existsSync(join(dir, 'loaded')) && Date.now() < deadline) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+process.exit(0);
+`;
+
+test('Low 1 (round 1 of the orphan flake): a test file\'s child that outlives the file still takes its live runner for alive', { timeout: 120000 }, async () => {
+  // Review round 1, Low 1: the runner check by parent pid is for the test file itself. A child of the file inherits
+  // NODE_TEST_CONTEXT and the run's key; once the file has exited its parent changes, but its runner is still running.
+  const runner = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  started.push(runner);
+  const dir = mkdtempSync(join(tmpdir(), 'pg-shared-grandchild-'));
+  made.push(dir);
+  const runDir = join(tmpdir(), `ebook-pg-run-p${runner.pid}`);
+  const file = spawn(process.execPath, ['-e', FILE_OF_GRANDCHILD], {
+    stdio: 'ignore',
+    env: {
+      ...cleanEnv({ FIXTURE_HELPER: pathToFileURL(PG_HELPER).href, FIXTURE_DIR: dir, GRANDCHILD }),
+      NODE_TEST_CONTEXT: 'child-v8',
+      EBOOK_TEST_PG_RUN: `p${runner.pid}`,
+    },
+  });
+  started.push(file);
+  await new Promise((resolve) => file.on('exit', resolve));
+  await waitFor('the child to answer', () => whole(join(dir, 'result')) !== undefined, 90000);
+  const result = whole(join(dir, 'result'));
+  assert.equal(whole(join(dir, 'loaded')).parent, whole(join(dir, 'file')), 'the child loaded the helper after the file had exited: the staging did not stage a file\'s child');
+  runner.kill('SIGTERM');
+  assert.equal(result.error, undefined, `the child took its live runner for gone: ${result.error}`);
+  assert.match(result.url ?? '', /^postgres:/);
+  await gone(runDir);
+});
+
 test('Medium 2: a start that fails removes the run folder and its data, and says why', { timeout: 120000 }, async () => {
   const { exited, said } = await child('fail');
   await exited;
