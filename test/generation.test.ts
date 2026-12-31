@@ -1482,20 +1482,22 @@ test('real engine, m2 AC1: a cut of a chapter over 800 words loses the pages the
 
 // The reviewer's sweep of p6-f03-10-attempt-makes-book.m1-gathered, round 1, finding 1: three books it found worse at d307b81 than
 // at base 20cd46d and three it found better. The course theme has changed since (p6-f03-05b.m1, f7a11bf: a chapter of 773 words is
-// now 5 pages, not 4), so each bound is base 20cd46d's cut count (`Math.ceil((words - Math.max(490, words / 2)) / perPage)`) run at
-// master 0ec8de6 on today's theme: 69, 64, 60 pages and 8 rewrites; 50, 46, 44 and 6; 56, 54 and 2; 37, 35 and 2; 53, 47 and 6; 58
-for (const [pages, chapters, writer, renders, rewrites] of [
-  [58, 10, 'writes 30% over', 3, 8],
-  [42, 7, 'writes 30% over', 3, 6],
-  [52, 8, 'writes what it is asked', 2, 2],
-  [34, 6, 'writes what it is asked', 2, 2],
-  [46, 9, 'writes 30% over', 2, 6],
-  [58, 10, 'writes 30% short', 1, 0],
+// now 5 pages, not 4), so the renders are bound by base 20cd46d's cut count (`Math.ceil((words - Math.max(490, words / 2)) / perPage)`)
+// run at master 0ec8de6 on today's theme: 69, 64, 60 pages and 8 rewrites; 50, 46, 44 and 6; 56, 54 and 2; 37, 35 and 2; 53, 47 and
+// 6; 58. Each chapter of the first three, of 1,350 words or so and 6 pages, loses one page cut to half its words, so the rewrites are
+// bound by the pages the first render is over N+1: no chapter is written again for a page it does not lose
+for (const [pages, chapters, writer, renders] of [
+  [58, 10, 'writes 30% over', 3],
+  [42, 7, 'writes 30% over', 3],
+  [52, 8, 'writes what it is asked', 2],
+  [34, 6, 'writes what it is asked', 2],
+  [46, 9, 'writes 30% over', 2],
+  [58, 10, 'writes 30% short', 1],
 ] as const) {
-  test(`real engine, m2 AC1: N = ${pages} in ${chapters} chapters, a writer that ${writer}, fits in ${renders} renders at most and ${rewrites} rewrites`, { skip: absent }, async () => {
-    const { made, renders: got, rewrites: wrote } = await realAttempt(pages, chapters, WRITERS[writer]);
+  test(`real engine, m2 AC1: N = ${pages} in ${chapters} chapters, a writer that ${writer}, fits in ${renders} renders at most, a rewrite a page over N+1 at most`, { skip: absent }, async () => {
+    const { made, renders: got, rewrites } = await realAttempt(pages, chapters, WRITERS[writer]);
     assert.equal(made.ok, true, made.ok ? '' : `${made.failure.reason} (renders ${got.join(', ')})`);
     assert.ok(got.length <= renders, `renders ${got.join(', ')}`);
-    assert.ok(wrote <= rewrites, `${wrote} rewrites (renders ${got.join(', ')})`);
+    assert.ok(rewrites <= Math.max(0, got[0] - (pages + 1)), `${rewrites} rewrites (renders ${got.join(', ')})`);
   });
 }

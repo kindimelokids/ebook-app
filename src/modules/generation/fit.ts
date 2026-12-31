@@ -58,23 +58,25 @@ export function wordsPerPage(renders: readonly Measure[]): number {
 }
 
 /**
- * A chapter's pages as a cut sees them on the approved course theme: 4 up to `freeWords` words, then a page more for every `wordsPerPage`.
- * Measured on 2026-12-31 (m2) on the theme's renders since p6-f03-05b.m1: a chapter is 4 pages up to 640 words, 5 from 650 to 1,150, 6
- * to 1,550, and then a page more for every 400 to 500 words. These two figures are the ones that count best the pages a cut to half the
- * words loses, for chapters over 800 words (within a page each, as many in all). A chapter of 650 to 720 words is counted as losing none.
- * The book's words a page, from its renders, count instead when they are fewer: the start's 580 and a render that moved few pages
- * counted a long chapter's cut short (m1 round 1, finding 1), and a book that shows fewer words a page loses more pages a cut.
+ * A chapter's pages as a cut sees them on the approved course theme: 4 up to `fourPages` words, 5 up to `fivePages`, then a page more for
+ * every `wordsPerPage`. The theme's renders since p6-f03-05b.m1, measured on 2026-12-31 (m2): a chapter is 4 pages up to 640 words, 5
+ * from 650 to 1,150, 6 to 1,550, 7 at 1,600, 8 from 1,700 to 2,100, 9 to 2,600 and 10 to 3,100. Of 24 chapters of 900 to 3,200 words,
+ * each cut to half its words, these figures count the pages 21 lose and one fewer for 3 (m2 AC1). The book's words a page, from its
+ * renders, count instead when they are fewer: the start's 580 counted a long chapter's cut short (m1 round 1, finding 1), and a book
+ * that shows fewer words a page loses more pages a cut.
  */
-const CHAPTER = { freeWords: 720, wordsPerPage: 390 };
+const CHAPTER = { fourPages: 640, fivePages: 1150, wordsPerPage: 370 };
 /** A chapter of this many words or fewer is cut for pages only when the longer chapters cannot lose them (m1 AC6, m2 AC1). */
 const SHORT_CHAPTER_WORDS = 800;
 
-/** The pages a chapter of `words` takes beyond its first four, at `perPage` words a page. */
-const pagesOver = (words: number, perPage: number): number => Math.max(0, Math.ceil((words - CHAPTER.freeWords) / perPage));
+/** The pages a chapter of `words` takes beyond its first four, at `perPage` words a page past its fifth. */
+const pagesOver = (words: number, perPage: number): number =>
+  words <= CHAPTER.fourPages ? 0 : 1 + Math.max(0, Math.ceil((words - CHAPTER.fivePages) / perPage));
 
 /**
- * The pages a chapter of `words` can lose in one change: down to the least words, and never below half of it, and only the pages that
- * cut moves. A chapter of `CHAPTER.freeWords` words or fewer is 4 pages whatever its words, so its cut loses none.
+ * The pages a chapter of `words` can lose in one change, at the fewer of `bookPerPage` and the theme's words a page: down to the least
+ * words, and never below half of it, and only the pages that cut moves. A chapter of `CHAPTER.fourPages` words or fewer is 4 pages
+ * whatever its words, so its cut loses none.
  */
 export function canLose(words: number, bookPerPage: number = CHAPTER.wordsPerPage): number {
   const perPage = Math.min(bookPerPage, CHAPTER.wordsPerPage);
