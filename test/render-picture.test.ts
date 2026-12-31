@@ -11,6 +11,7 @@ import { basename, join } from 'node:path';
 import sharp from 'sharp';
 import { checkEngine, createRender, settingsFromEnv, type Engine } from '../src/modules/render/index.ts';
 import { compose } from '../src/modules/layout/index.ts';
+import { makePdf } from '../src/modules/render/adapters/typst/index.ts';
 import { validate, type BookContent } from '../src/modules/book-model/index.ts';
 import { t } from '../src/modules/languages/index.ts';
 import type { CostRef } from '../src/modules/metering/index.ts';
@@ -73,6 +74,12 @@ function bookmarked(bytes: Uint8Array, title: string): boolean {
   return new RegExp(`/Title\\s*<FEFF${hex}>`, 'i').test(pdf);
 }
 
+/**
+ * The story face: Chalkboard SE. Typst 0.15.1 reads its Light and Regular faces both as weight 400 and takes Light, the collection's
+ * first; the sample's Chrome took Regular (a deviation recorded on the card).
+ */
+const CHALKBOARD = /^ChalkboardSE-(Regular|Light)$/;
+
 /** The story's text runs: 24 pt, the story size. */
 const storyRuns = (runs: TextRun[]) => runs.filter((r) => r.size === 24 && r.text !== '');
 
@@ -87,8 +94,8 @@ test('real engine, AC1, AC2: the English picture book is the approved sample\'s 
   square(result.bytes, runs);
 
   // The front pages: cover 1 (title 54 pt), title page 2 (42 pt), copyright 3, contents 4.
-  assert.equal(find(runs, content.cover.title).page, 1);
-  assert.equal(runs.find((r) => r.text === content.cover.title)!.size, 54);
+  const coverTitle = find(runs, content.cover.title);
+  assert.deepEqual([coverTitle.page, coverTitle.size], [1, 54]);
   assert.ok(runs.some((r) => r.page === 2 && r.size === 42 && content.cover.title.startsWith(r.text)), 'the title page');
   assert.equal(find(runs, t('book.copyright', 'en', { year: 2026, author: content.cover.author })).page, 3);
   assert.equal(find(runs, t('book.contents', 'en')).page, 4);
@@ -106,7 +113,7 @@ test('real engine, AC1, AC2: the English picture book is the approved sample\'s 
     part.pages.forEach((page: Json, q: number) => {
       const n = starts[p] + q;
       const first = find(runs, page.text);
-      assert.deepEqual([first.page, first.size, first.face], [n, 24, 'ChalkboardSE-Regular'], `page ${n}'s sentences`);
+      assert.deepEqual([first.page, first.size, CHALKBOARD.test(first.face)], [n, 24, true], `page ${n}'s sentences, in ${first.face}`);
       // Under the picture: the frame, 0.96 in to 5.56 in from the top, then `--sp-3`; the text's first line starts 5.8 in down.
       assert.ok(fromTop(first) > inch(5.8) && fromTop(first) < inch(5.8) + pt(24 * 1.42), `page ${n}: the text under the picture, ${(fromTop(first) / 25.4).toFixed(2)} in down`);
       // The text starts at the page's inner margin: 0.8 in on a right-hand (odd) page, 0.6 in on a left-hand one.
@@ -144,18 +151,19 @@ test('real engine, AC1, AC2: the English picture book is the approved sample\'s 
   assert.deepEqual(sequence.map((r) => r.page), [21, 21, 21, 21, 21, 22, 22, 23, 23]);
   assert.deepEqual([head(21).text, head(22).text, head(23).text], [ltp, content.cover.title, ltp]);
   // No answer with its question: the right letters and model answers only on the key's page.
-  for (const q of content.body.letsTalkAndPlay.qna) assert.ok(runs.filter((r) => r.text !== '' && q.modelAnswer.startsWith(r.text)).every((r) => r.page === 24), q.question);
+  for (const q of content.body.letsTalkAndPlay.qna) assert.deepEqual(runs.filter((r) => r.text.length > 20 && q.modelAnswer.startsWith(r.text)).map((r) => r.page), [24], q.question);
+  for (const m of content.body.letsTalkAndPlay.mcqs) assert.ok(!runs.some((r) => r.page < 24 && r.text.startsWith(`${m.answer + 1}. `)), 'no answer letter before the key');
 
   // The answer key on 24: its heading, then "Let's talk and play" over the quiz letters and each question with its model answer.
   const key = runs.find((r) => r.size === 30 && r.text === t('book.answerKey', 'en'))!;
   assert.equal(key.page, 24);
   assert.equal(contentsPage(runs, 4, t('book.answerKey', 'en')), 24);
   const keyRuns = [key, runs.find((r) => r.page === 24 && r.size === 20 && r.text === ltp)!, find(runs, t('picture.extras.mcqs', 'en'), runs.indexOf(key)), find(runs, '1. A', runs.indexOf(key)),
-    find(runs, `1. ${content.body.letsTalkAndPlay.qna[0].question}`), find(runs, content.body.letsTalkAndPlay.qna[0].modelAnswer)];
+    find(runs, `1. ${content.body.letsTalkAndPlay.qna[0].question}`, runs.indexOf(key)), find(runs, content.body.letsTalkAndPlay.qna[0].modelAnswer, runs.indexOf(key))];
   keyRuns.forEach((r, k) => k > 0 && assert.ok(r && r.page === 24 && order(r) > order(keyRuns[k - 1]), `"${r?.text}" after "${keyRuns[k - 1].text}" on the key's page`));
   // The back cover last, its paragraphs in the story face, the author at its foot.
-  assert.equal(find(runs, content.backCover.description[0]).page, 25);
-  assert.equal(find(runs, content.backCover.description[0]).face, 'ChalkboardSE-Regular');
+  const description = find(runs, content.backCover.description[0], runs.indexOf(key));
+  assert.deepEqual([description.page, CHALKBOARD.test(description.face)], [25, true], `the back cover's words, in ${description.face}`);
   const author = runs.filter((r) => r.page === 25 && r.text === content.cover.author)[0];
   assert.ok(author && fromTop(author) > PAGE - inch(1.2), 'the author at the back cover\'s foot');
   // No checklist anywhere.
@@ -180,7 +188,7 @@ test('real engine, AC2: a page whose text is taller than its box is listed in ov
   const content = pictureSample('en');
   const fits = await render(book(content), 'screen', { costRef });
   // Four lines of 24 pt fit the box (STYLE.md §Story page: a fourth line still lies inside the text block); this page needs more.
-  const long = withPageText(content, 1, 2, 'At the pond, Turtle looked up at the sky. "Not here, Pip. Try the old oak by the hill, where the tall grass grows and the wind is always kind." Pip ran on and on and on.');
+  const long = withPageText(content, 1, 2, 'At the pond, Turtle looked up at the sky. "Not here, Pip. Try the old oak by the hill, where the tall grass grows and the wind is always kind." Pip ran on and on and on, past the flowers, past the stones, past the sleepy frogs in the reeds.');
   assert.deepEqual(validate(long, PICTURE_CREATED_AT), { valid: true });
   const over = await render(book(long), 'screen', { costRef });
   assert.equal(over.pages, fits.pages, 'the page count is unchanged');
@@ -223,6 +231,29 @@ test('real engine, AC2: a part title too long for two lines of its tab is clippe
   assert.ok(Math.abs(over.overflows[0].boxPt - 2 * style.sizePt * style.lineHeight) < 0.01, JSON.stringify(over.overflows[0]));
 });
 
+test('real engine, AC2: a part title that fits its tab but not its running head\'s one line is reported once, against the part\'s title, and its head is clipped to the band', onEnglish, async () => {
+  const render = await realRender();
+  const content = pictureSample('en');
+  const long = structuredClone(content);
+  long.body.parts[0].title = 'A windy morning when Pip the little fox woke up early and ran out into the sunshine';
+  const over = await render(book(long), 'screen', { costRef });
+  assert.equal(over.pages, 25);
+  assert.equal(over.overflows.length, 1, JSON.stringify(over.overflows));
+  const head = compose(book(long), 'screen').styles.runningHead;
+  assert.equal(over.overflows[0].partRef, 'body.parts[0].title');
+  assert.ok(Math.abs(over.overflows[0].boxPt - head.sizePt * head.lineHeight) < 0.01, JSON.stringify(over.overflows[0]));
+  // The tab holds the whole title in two lines; the head is clipped to the top band, which shows its first line and no other.
+  const { runs } = textRuns(over.bytes);
+  const tab = runs.filter((r) => r.page === 5 && r.size === 18);
+  assert.equal(tab.length, 2, tab.map((r) => r.text).join(' | '));
+  const heads = runs.filter((r) => r.page === 7 && r.size === 12 && fromTop(r) < inch(1));
+  assert.equal(heads.length, 2, heads.map((r) => r.text).join(' | '));
+  const band = (r: TextRun) => r.clip !== null && PAGE - r.clip.top >= inch(0.5) - 0.1 && PAGE - r.clip.bottom <= inch(0.7) + 0.1;
+  assert.ok(heads.every(band), 'each line of the head is drawn inside a clip no larger than the band');
+  const [first, second] = heads;
+  assert.ok(first.y > first.clip!.bottom && second.y < second.clip!.bottom, `the first line in the band, the second below it: ${fromTop(first) / 25.4}, ${fromTop(second) / 25.4}`);
+});
+
 test('real engine, AC1: with the disclaimer page it is its own page after the copyright page, in the theme\'s styles; the rest moves a page on', onEnglish, async () => {
   const content = withDisclaimer(pictureSample('en'));
   const result = await (await realRender())(book(content), 'screen', { costRef });
@@ -241,7 +272,7 @@ test('real engine, AC1: with the disclaimer page it is its own page after the co
 test('real engine, AC1, AC5: the Hindi picture book: Hindi faces, /Lang hi, each part from a new page, no overflow; English embeds its three faces; twice, the same pages', onHindi, async () => {
   const render = await realRender();
   const en = await render(book(pictureSample('en')), 'screen', { costRef });
-  for (const face of ['ArialRoundedMTBold', 'ChalkboardSE-Regular', 'AvenirNext-Regular']) assert.match(latin1(en.bytes), new RegExp(`/BaseFont\\s*/[A-Z]{6}\\+${face}`), face);
+  for (const face of ['ArialRoundedMTBold', 'ChalkboardSE-(Regular|Light)', 'AvenirNext-Regular']) assert.match(latin1(en.bytes), new RegExp(`/BaseFont\\s*/[A-Z]{6}\\+${face}`), face);
   assert.match(latin1(en.bytes), /\/Lang\s*\(en\)/);
   assert.equal((await render(book(pictureSample('en')), 'screen', { costRef })).pages, en.pages, 'the same content twice, the same page count');
 
@@ -258,29 +289,39 @@ test('real engine, AC1, AC5: the Hindi picture book: Hindi faces, /Lang hi, each
   assert.deepEqual(tabPages, [5, 8, 11], 'each part starts on a new page');
   for (const r of tabs) assert.match(r.face, /^KohinoorDevanagari-Bold/, `the tab "${r.text}" in the Hindi display face, bold`);
   // Each content page: its sentences in the story's Hindi face, on its own page.
+  // A Devanagari cluster is its own run, so a page's sentences are its 24 pt runs joined, spaces aside.
+  const bare = (text: string) => text.replace(/\s+/g, '');
   content.body.parts.flatMap((p: Json) => p.pages).forEach((page: Json, k: number) => {
-    const first = runs.find((r) => r.size === 24 && r.text !== '' && page.text.startsWith(r.text.slice(0, 6)))!;
-    assert.ok(first, `page ${k + 5}'s sentences`);
-    assert.equal(first.page, 5 + k);
-    assert.match(first.face, /^DevanagariSangamMN/, `the story in the Hindi reading face: ${first.face}`);
+    const story = runs.filter((r) => r.page === 5 + k && r.size === 24);
+    // The PDF reader may give part of a cluster twice (its marked text and its glyphs), so the page is checked by its letters: each of
+    // the page's letters is drawn on it in the story size, and nothing else is.
+    const letters = (text: string) => new Set([...bare(text)].filter((c) => !/[।!?“”",.]/.test(c)));
+    assert.deepEqual([...letters(story.map((r) => r.text).join(''))].sort(), [...letters(page.text)].sort(), `page ${k + 5}: its sentences, alone`);
+    for (const r of story.filter((r) => r.text !== '')) assert.match(r.face, /^DevanagariSangamMN/, `the story in the Hindi reading face: ${r.face}`);
   });
   const devanagari = runs.filter((r) => /\p{Script=Devanagari}/u.test(r.text));
   assert.ok(devanagari.length > 60);
   for (const run of devanagari) assert.match(run.face, /^(KohinoorDevanagari|DevanagariSangamMN)/, `"${run.text.slice(0, 20)}" is in a Hindi face: ${run.face}`);
   // Let's talk and play after the last part, the key after it, the back cover last.
-  const ltp = runs.find((r) => r.size === 30 && r.text === t('picture.letsTalkAndPlay', 'hi'))!;
-  const key = runs.find((r) => r.size === 30 && r.text === t('book.answerKey', 'hi'))!;
-  assert.ok(ltp.page > 13 && key.page > ltp.page && key.page < hi.pages, `${ltp.page}, ${key.page}, ${hi.pages}`);
+  // A Devanagari heading comes as a run a cluster: the page whose 30 pt runs, joined, are its words.
+  const headingPage = (words: string) => [...new Set(runs.map((r) => r.page))].filter((n) => bare(runs.filter((r) => r.page === n && r.size === 30).map((r) => r.text).join('')) === bare(words));
+  const [ltp] = headingPage(t('picture.letsTalkAndPlay', 'hi'));
+  const [key] = headingPage(t('book.answerKey', 'hi'));
+  assert.ok(ltp > 13 && key > ltp && key < hi.pages, `${ltp}, ${key}, ${hi.pages}`);
 });
 
-test('real engine, AC5: no page carries Devanagari letter-spaced: the Hindi running head is set as the words are', onHindi, async () => {
+test('real engine, AC5: no Devanagari is letter-spaced: the Hindi running head is narrower than the same head spaced as English\'s is', onHindi, async () => {
   const content = pictureSample('hi');
-  const hi = await (await realRender())(book(content), 'screen', { costRef });
-  const runs = textRuns(hi.bytes).runs;
-  const head = runs.find((r) => r.page === 6 && r.size === 12 && fromTop(r) < inch(0.75))!;
-  assert.equal(head.text, content.cover.title, 'a left-hand page\'s head names the book');
-  // Letter-spacing writes each cluster as its own positioned run: an unspaced head is one run.
-  assert.equal(runs.filter((r) => r.page === 6 && r.size === 12 && fromTop(r) < inch(0.75)).length, 1);
+  const engineReady = await (engine ??= checkEngine(settings));
+  const input = compose(book(content), 'screen');
+  const spaced = structuredClone(input);
+  spaced.styles.runningHead.trackingEm = 0.04;
+  const limit = { signal: AbortSignal.timeout(BOUND), ms: BOUND };
+  const head = async (i: typeof input) => textRuns((await makePdf(engineReady, i, limit)).bytes).runs.filter((r) => r.page === 6 && r.size === 12 && fromTop(r) < inch(0.75));
+  const [plain, wide] = [await head(input), await head(spaced)];
+  assert.equal(plain.map((r) => r.text).join('').replace(/\s+/g, ''), content.cover.title.replace(/\s+/g, ''), 'a left-hand page\'s head names the book');
+  const extent = (runs: TextRun[]) => Math.max(...runs.map((r) => r.x)) - Math.min(...runs.map((r) => r.x));
+  assert.ok(extent(plain) < extent(wide) - 0.5, `unspaced ${extent(plain).toFixed(2)} mm, spaced ${extent(wide).toFixed(2)} mm`);
 });
 
 test('real engine, AC2: a back cover description too long for its card is clipped and reported against the back cover', onEnglish, async () => {

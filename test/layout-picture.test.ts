@@ -217,7 +217,7 @@ test('AC2: each story page\'s text is in the theme\'s fixed box, named for an ov
   const bytes = new Uint8Array([1, 2, 3]);
   const input = make(content, new Map([[assets[2], bytes]]));
   // The text box: the text block (0.8 in to 7.7 in) less the frame's `--sp-2` above it, the frame and the text's `--sp-3`.
-  assert.equal(input.page.picture!.storyBoxMm, inch(6.9 - 0.16 - 4.6 - 0.24));
+  assert.ok(Math.abs(input.page.picture!.storyBoxMm - inch(6.9 - 0.16 - 4.6 - 0.24)) < 1e-9, `${input.page.picture!.storyBoxMm} mm`);
   partsOf(input, 'story-part').forEach((part, p) => {
     assert.equal(part.tabRef, `body.parts[${p}].title`);
     part.pages.forEach((page: Json, q: number) => {
@@ -290,7 +290,7 @@ test('AC4: the picture theme\'s values are its tokens\': its colours, its three 
   assert.deepEqual(of('backCoverText'), [['Chalkboard SE'], 15, 1.38, 400]);
   assert.deepEqual(of('copyright'), [['Avenir Next'], 12, 1.38, 400]);
   // The running head and the page number fill their 0.2 in bands: 12 pt and 14 pt, each a line of 14.4 pt.
-  assert.deepEqual([styles.runningHead.sizePt, styles.runningHead.sizePt * styles.runningHead.lineHeight, styles.runningHead.trackingEm], [12, 14.4, 0.04]);
+  assert.deepEqual([styles.runningHead.sizePt, +(styles.runningHead.sizePt * styles.runningHead.lineHeight).toFixed(6), styles.runningHead.trackingEm], [12, 14.4, 0.04]);
   assert.deepEqual([styles.folio.family, styles.folio.sizePt, +(styles.folio.sizePt * styles.folio.lineHeight).toFixed(6)], [['Arial Rounded MT'], 14, 14.4]);
   assert.equal(Math.min(...Object.values(styles).map((s) => s.sizePt)), 12, 'the smallest text is 12 pt');
   assert.ok(Object.values(styles).every((s) => !s.italic && !s.upper), 'nothing in italic or capitals');
