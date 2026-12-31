@@ -194,10 +194,11 @@ export const howToGroups = (chapter: Json): Record<string, Group> => ({
 /**
  * A step title that numbers itself ("1. ...", "2) ...", "3: ...", "4 - ...", "4- ...", "Step 5 ...", "चरण 6 ..."): the book numbers its steps,
  * so it would show twice. A title that starts with a quantity or a range is not numbered ("10-minute soak", "1.5 litres of water",
- * "3-way valve: open it", "5 - 10 minute rest", "1 – 2 minutes rest").
+ * "3-way valve: open it", "5 - 10 minute rest", "1 – 2 minutes rest"), nor is a suspended hyphen ("2- to 3-hour cure", "1- or 2-coat
+ * finish", "2- and 4-stroke engines"): a dash, a space, then "to", "or" or "and" and a number is a quantity; "1- To the left, turn the knob" is numbered.
  */
 export const numberedStep = (title: string): boolean =>
-  /^\s*(?:(?:step|चरण)\s*\p{Nd}+|\p{Nd}+\s*[.):](?!\p{Nd})|\p{Nd}+\s*[-–]\s+(?![\s\p{Nd}]))/iu.test(title);
+  /^\s*(?:(?:step|चरण)\s*\p{Nd}+|\p{Nd}+\s*[.):](?!\p{Nd})|\p{Nd}+\s*[-–]\s+(?![\s\p{Nd}]|(?:to|or|and)\s+\p{Nd}))/iu.test(title);
 
 /**
  * A case's texts: its title, and each of its seven parts on its own as `<slot> part` (a table's cells and a list's lines included), so
