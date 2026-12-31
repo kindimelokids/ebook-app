@@ -6,8 +6,15 @@ import type { CostRef } from '../metering/index.ts';
 import { DEFAULT_JUDGE_CONCURRENCY, judge, type Marks, type JudgeReport } from './judge.ts';
 import { pageRange, schemaProblem, validate, type BookContent, type PartRef } from '../book-model/index.ts';
 
-/** A part a failure names: a chapter or the back cover as `book-model` names them, else a top-level part (`cover`, `copyrightPage`, `createdAt`) or `book`, the whole book. */
+/**
+ * A part a failure names: a chapter or the back cover as `book-model` names them, else a top-level part (`cover`, `copyrightPage`, `createdAt`),
+ * `book`, the whole book, or `lets-talk-and-play`, a picture book's extras (`StoryRef`'s kind, as a string: an object would be read as a `PartRef`
+ * that `generation` sends to the writer).
+ */
 export type FailurePart = PartRef | string;
+
+/** The one name a `counts` and a `schema` failure in a picture book's Let's talk and play share. */
+const LETS_TALK_AND_PLAY = 'lets-talk-and-play';
 
 /** One part that fails one free check, and what the check found there. */
 export type Failure = { partRef: FailurePart; check: 'schema' | 'counts' | 'page-count' | 'overflow' | 'image-missing'; detail: Record<string, unknown> };
@@ -39,6 +46,7 @@ function partOf(path: string): FailurePart {
   const chapter = /^body\.chapters\[(\d+)\]/.exec(path);
   if (chapter) return { kind: 'chapter', chapter: Number(chapter[1]) };
   if (path === 'backCover' || path.startsWith('backCover.') || path.startsWith('backCover[')) return { kind: 'back-cover' };
+  if (path === 'body.letsTalkAndPlay' || /^body\.letsTalkAndPlay[.[]/.test(path)) return LETS_TALK_AND_PLAY;
   return /^[^.[]+/.exec(path)?.[0] ?? 'content';
 }
 
@@ -87,7 +95,7 @@ function countsFailures(content: unknown): Failure[] {
   chapters.forEach((chapter: unknown, i: number) => {
     if (isObject(chapter)) count(chapter.extras, { kind: 'chapter', chapter: i }, `body.chapters[${i}].extras`);
   });
-  count(body.letsTalkAndPlay, 'letsTalkAndPlay', 'body.letsTalkAndPlay');
+  count(body.letsTalkAndPlay, LETS_TALK_AND_PLAY, 'body.letsTalkAndPlay');
   return failures;
 }
 
