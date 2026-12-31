@@ -195,8 +195,6 @@ const placesOf = (w: Awaited<ReturnType<typeof world>>) => w.of('image').map((c)
 const regenerationsOf = (w: Awaited<ReturnType<typeof world>>) => w.of('part').filter((c) => c.ref.kind === 'chapter' && c.n > 1);
 /** A writer that writes `first` words at a chapter's first write, whatever it is asked, and then the words asked for. */
 const firstThen = (first: number) => (_chapter: number, feedback: Json | undefined, n: number) => (n === 1 ? first : feedback!.targetWords);
-/** The first plan's words a chapter, in the writer's count of a whole chapter: ((N+1) - (6 + 3.5n)) x 580 / n, at least 490. */
-const plan = (pages: number, chapters: number) => Math.max(490, Math.round(((pages + 1 - (6 + 3.5 * chapters)) * 580) / chapters));
 /**
  * A page model with the approved course theme's figures, as its renders gave them on 2026-12-30 (review round 2, finding 1): 6 pages of
  * front and back matter, and each chapter 4 pages up to about 800 words, then a page more for every 580. Chapters of equal words round
@@ -221,8 +219,8 @@ test('AC1: an attempt writes the outline, each chapter and the back cover, makes
   for (const c of w.of('part')) assert.deepEqual(c.outline, outlineAnswer('en', 3), 'each part is written from the outline');
   assert.deepEqual(
     w.of('part').map((c) => c.feedback),
-    [{ targetWords: 1643 }, { targetWords: 1643 }, { targetWords: 1643 }, undefined],
-    "each chapter's first write asks for the first plan's words, ((24+1) - (6 + 3.5 x 3)) x 580 / 3; the back cover for none",
+    [{ targetWords: 1335 }, { targetWords: 1335 }, { targetWords: 1335 }, undefined],
+    "each chapter's first write asks for the first plan's words: 25 pages less 7 of front and back matter, 6 a chapter, 1,335 words on the course theme (m8); the back cover for none",
   );
 
   // m = max(T, 1 + chapters) = max(5, 4) = 5: the cover, the three openers, then section 1.1
@@ -371,8 +369,8 @@ test('AC2: a change moves as few chapters as can take the pages missing, by whol
   const w = await world({ chapters: 3, pages: 24, words: (_c, f) => f!.targetWords, pagesOf: (_content, n) => (n === 1 ? 18 : 25), concurrency: 1 });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true);
-  assert.equal(plan(24, 3), 1643);
-  assert.deepEqual(regenerationsOf(w).map((r) => [r.ref.chapter, r.feedback.targetWords]), [[2, 1643 + 3 * 580], [1, 1643 + 2 * 580], [0, 1643 + 2 * 580]]);
+  assert.deepEqual(fit.firstPlan(24, 3), [1335, 1335, 1335]);
+  assert.deepEqual(regenerationsOf(w).map((r) => [r.ref.chapter, r.feedback.targetWords]), [[2, 1335 + 3 * 580], [1, 1335 + 2 * 580], [0, 1335 + 2 * 580]]);
 });
 
 test('AC2: 2 pages missing move one chapter; the next change takes the chapters with the most regenerations left, the shortest first', async () => {
@@ -411,8 +409,9 @@ test('AC2: a fit change that leaves the page count unchanged makes words a page 
   const w = await world({ chapters: 4, pages: 28, words: (_c, f) => f!.targetWords, pagesOf: (_content, n) => (n <= 2 ? 27 : 29), concurrency: 1 });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true);
-  assert.equal(plan(28, 4), 1305);
-  assert.deepEqual(regenerationsOf(w).map((r) => [r.ref.chapter, r.feedback.targetWords]), [[3, 1305 + 2 * 580], [2, 1305 + 2 * 1740]]);
+  // m8: the first plan sets chapters 1 and 2 on 5 pages and 3 and 4 on 6, so the changes take the shorter chapters, 2 then 1
+  assert.deepEqual(fit.firstPlan(28, 4), [895, 895, 1335, 1335]);
+  assert.deepEqual(regenerationsOf(w).map((r) => [r.ref.chapter, r.feedback.targetWords]), [[1, 895 + 2 * 580], [0, 895 + 2 * 1740]]);
 });
 
 // A page model like the course theme's: front matter, then each chapter's opener and extras pages, and its body at 300 words a page
@@ -425,7 +424,7 @@ for (const [pages, chapters, first] of [[28, 4, 568], [28, 2, null], [24, 2, nul
     assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
     if (!made.ok) return;
     assert.ok(made.rendered.pages >= pages && made.rendered.pages <= pages + 2);
-    for (const c of w.of('part').filter((p) => p.ref.kind === 'chapter' && p.n === 1)) assert.deepEqual(c.feedback, { targetWords: plan(pages, chapters) });
+    for (const c of w.of('part').filter((p) => p.ref.kind === 'chapter' && p.n === 1)) assert.deepEqual(c.feedback, { targetWords: fit.firstPlan(pages, chapters)[c.ref.chapter] });
   });
 }
 
@@ -1009,14 +1008,15 @@ test('AC6: a change that loses pages never rewrites a chapter of 800 words or fe
     chapters: 6,
     pages: 34,
     pagesOf: theme450,
-    words: (chapter, f) => {
-      const asked = f!.targetWords;
-      if (last[chapter] !== undefined && asked < last[chapter]) cuts.push({ chapter, from: last[chapter], to: asked });
-      last[chapter] = asked;
-      return asked;
+    // m8: the first plan no longer asks 773 words a chapter (it asks 490 and 895, which land on this theme), so the writer writes the
+    // finding's 773 at each chapter's first write, and then what it is asked
+    words: (chapter, f, n) => {
+      const got = n === 1 ? 773 : f!.targetWords;
+      if (last[chapter] !== undefined && got < last[chapter]) cuts.push({ chapter, from: last[chapter], to: got });
+      last[chapter] = got;
+      return got;
     },
   });
-  assert.equal(plan(34, 6), 773);
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
   if (!made.ok) return;
@@ -1045,12 +1045,14 @@ test('AC7: a one-chapter book of N = 50 with a writer 30% over runs out of chang
   // and the book has 2 regenerations; the fit is for the outlines the writer is asked for (N = 40 in 1 chapter fits, below).
   const model = (content: Json) => 6 + content.body.chapters.reduce((n: number, c: Json) => n + 4 + Math.max(0, Math.ceil((wordsOf(c) - 800) / 550)), 0);
   const asks: number[] = [];
-  const w = await world({ chapters: 1, pages: 50, words: (_c, f) => (asks.push(f!.targetWords), Math.round(f!.targetWords * 1.3)), pagesOf: model });
+  // m8: the first plan now asks 19,900 words (50 + 1 - 7 pages: 2,900 for 10 and 500 a page past them), so the first write is the
+  // finding's: 30% over the 24,070 words the first plan asked before
+  const w = await world({ chapters: 1, pages: 50, words: (_c, f, n) => (asks.push(f!.targetWords), Math.round((n === 1 ? 24070 : f!.targetWords) * 1.3)), pagesOf: model });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, false);
   if (made.ok) return;
   assert.deepEqual(w.of('render').map((c) => model(c.content)), [66, 62, 53]);
-  assert.deepEqual(asks, [24070, 22591, 18464]);
+  assert.deepEqual(asks, [19900, 22591, 18464]);
   assert.match(made.failure.reason, /53 pages after 3 renders.*no chapter has a regeneration left/);
   for (const bias of [1.3, 1, 0.7]) {
     const again = await world({ chapters: 1, pages: 40, words: (_c, f) => Math.round(f!.targetWords * bias), pagesOf: model });
@@ -1540,19 +1542,125 @@ test('real engine, m2 AC1: a cut of a chapter over 800 words loses the pages the
 // now 5 pages, not 4), so the renders are bound by base 20cd46d's cut count (`Math.ceil((words - Math.max(490, words / 2)) / perPage)`)
 // run at master 0ec8de6 on today's theme: 69, 64, 60 pages and 8 rewrites; 50, 46, 44 and 6; 56, 54 and 2; 37, 35 and 2; 53, 47 and
 // 6; 58. m2 round 1, Low 2: each bound is head's own count, one render fewer than base's on the two books of a writer 30% over. Each chapter of the first three, of 1,350 words or so and 6 pages, loses one page cut to half its words, so the rewrites are
-// bound by the pages the first render is over N+1: no chapter is written again for a page it does not lose
+// bound by the pages the first render is over N+1: no chapter is written again for a page it does not lose.
+// m8: the first plan aims at N+1 on today's theme, so N = 58 in 10 with a writer 30% short first renders 48 pages, not 58: the old
+// plan's overshoot had met the writer's 30% by chance. It fits in 3 renders (base 20cd46d: 4 on the old theme) and 5 rewrites, bound
+// as the others by the pages the first render is off N+1 (11 under it)
 for (const [pages, chapters, writer, renders] of [
   [58, 10, 'writes 30% over', 2],
   [42, 7, 'writes 30% over', 2],
   [52, 8, 'writes what it is asked', 2],
   [34, 6, 'writes what it is asked', 2],
   [46, 9, 'writes 30% over', 2],
-  [58, 10, 'writes 30% short', 1],
+  [58, 10, 'writes 30% short', 3],
 ] as const) {
-  test(`real engine, m2 AC1: N = ${pages} in ${chapters} chapters, a writer that ${writer}, fits in ${renders} renders at most, a rewrite a page over N+1 at most`, { skip: absent }, async () => {
+  test(`real engine, m2 AC1: N = ${pages} in ${chapters} chapters, a writer that ${writer}, fits in ${renders} renders at most, a rewrite a page off N+1 at most`, { skip: absent }, async () => {
     const { made, renders: got, rewrites } = await realAttempt(pages, chapters, WRITERS[writer]);
     assert.equal(made.ok, true, made.ok ? '' : `${made.failure.reason} (renders ${got.join(', ')})`);
     assert.ok(got.length <= renders, `renders ${got.join(', ')}`);
-    assert.ok(rewrites <= Math.max(0, got[0] - (pages + 1)), `${rewrites} rewrites (renders ${got.join(', ')})`);
+    assert.ok(rewrites <= Math.abs(got[0] - (pages + 1)), `${rewrites} rewrites (renders ${got.join(', ')})`);
   });
 }
+
+// ---- p6-f03-10-attempt-makes-book.m8-first-plan-pages ---------------------------------------------------------------------------
+// m2's 48-book grid on the real render: N = 26 to 58, the outline's suggested chapter count (round(N/7)) +1 and +2, three writers
+const GRID_WRITERS = { exact: WRITERS['writes what it is asked'], '+30%': WRITERS['writes 30% over'], '-30%': WRITERS['writes 30% short'] } as const;
+const GRID = [26, 30, 34, 38, 42, 46, 52, 58].flatMap((pages) =>
+  [1, 2].flatMap((more) => Object.keys(GRID_WRITERS).map((writer) => ({ pages, chapters: Math.round(pages / 7) + more, writer: writer as keyof typeof GRID_WRITERS }))),
+);
+
+// The course theme's pages for a chapter of `words`, as m2 measured them above (4 up to 640 words, 5 from 650 to 1,150, ...), and its
+// front and back matter, measured on 2026-12-31 (m8, the same render) in books of n chapters of 880 words: 7 pages for 4 to 6
+// chapters, 8 for 7 to 9 and 9 for 10 to 12
+const THEME_CHAPTER: readonly (readonly [number, number])[] = [[640, 4], [1150, 5], [1550, 6], [1650, 7], [2100, 8], [2600, 9], [3100, 10]];
+const themeChapterPages = (words: number) => THEME_CHAPTER.find(([most]) => words <= most)![1];
+const THEME_FIXED: Readonly<Record<number, number>> = { 4: 7, 5: 7, 6: 7, 7: 8, 8: 8, 9: 8, 10: 9, 11: 9, 12: 9 };
+
+test('m8 AC1: the first plan sets the chapters on whole pages of the course theme, so each book of the grid that n chapters can hold is planned at N+1', () => {
+  for (const { pages, chapters } of GRID.filter((b) => b.writer === 'exact')) {
+    const planned = fit.firstPlan(pages, chapters);
+    assert.equal(planned.length, chapters);
+    if (THEME_FIXED[chapters] + 4 * chapters > pages + 1) {
+      assert.deepEqual(new Set(planned), new Set([490]), `N = ${pages} in ${chapters}: every chapter asked for the least words`);
+      continue;
+    }
+    const at = THEME_FIXED[chapters] + planned.reduce((n, words) => n + themeChapterPages(words), 0);
+    assert.equal(at, pages + 1, `N = ${pages} in ${chapters}: ${planned.join(', ')} words, ${at} pages`);
+  }
+});
+
+test('m8 AC1: N = 34 in 6 chapters is planned as 2 chapters of 4 pages and 4 of 5, each in the middle of the words the theme sets on them', () => {
+  // 35 pages less 7 of front and back matter: 28 = 6 x 4 + 4. A chapter of 4 pages is asked for the least words (490, so a writer
+  // 30% over, 637, stays on 4 pages); one of 5 for the middle of 640 and 1,150 words; the pages over go to the last chapters
+  assert.deepEqual(fit.firstPlan(34, 6), [490, 490, 895, 895, 895, 895]);
+  assert.deepEqual(fit.firstPlan(52, 8), [895, 895, 895, 1335, 1335, 1335, 1335, 1335], '53 - 8 = 45 = 8 x 5 + 5');
+});
+
+test('m8 AC1: the real fit matrix\'s books of 4 chapters or more, at fewer chapters than the grid\'s, are planned at N+1 too: 7 and 8 pages a chapter', () => {
+  // the m1 matrix above: N = 24 to 60, the suggested chapter count and one fewer. A chapter of 7 pages is asked for 1,625 words (m2
+  // measured 7 pages at 1,600 and 8 at 1,700; a probe of 2026-12-31 gave 7 at 1,625 and 8 at 1,705)
+  for (const pages of [24, 28, 33, 34, 36, 40, 44, 48, 50, 60]) {
+    for (const chapters of [Math.round(pages / 7), Math.round(pages / 7) - 1].filter((n) => n >= 4 && THEME_FIXED[n] + 4 * n <= pages + 1)) {
+      const planned = fit.firstPlan(pages, chapters);
+      const at = THEME_FIXED[chapters] + planned.reduce((n, words) => n + themeChapterPages(words), 0);
+      assert.equal(at, pages + 1, `N = ${pages} in ${chapters}: ${planned.join(', ')} words, ${at} pages`);
+    }
+  }
+  assert.deepEqual(fit.firstPlan(36, 4), [1625, 1625, 1900, 1900], '37 - 7 = 30 = 4 x 7 + 2');
+});
+
+test('m8 round 1, Medium 2: a check\'s rewrite asks each chapter for its own first plan: N = 52 in 8, chapter 8 for 1,335 and chapter 1 for 895', async () => {
+  // the first plan is [895 x 3, 1335 x 5]; the book lands at its first render, so no fit change moves an aim before the check
+  const w = await world({ chapters: 8, pages: 52, chapterCap: 8, words: (_c, f) => f!.targetWords, pagesOf: () => 53, concurrency: 1 });
+  const failure = { stage: 'checking' as const, kind: 'check' as const, reason: 'test: the judge failed it' };
+  const made = await w.checked(w.job(), async (_made, round) =>
+    round > 0
+      ? ({ checkRecord: { round } } as any)
+      : { failure, rewrite: [7, 0].map((chapter) => ({ partRef: { kind: 'chapter' as const, chapter }, failure })) },
+  );
+  assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
+  assert.deepEqual(fit.firstPlan(52, 8), [895, 895, 895, 1335, 1335, 1335, 1335, 1335]);
+  assert.deepEqual(regenerationsOf(w).map((r) => [r.ref.chapter, r.feedback.targetWords]), [[7, 1335], [0, 895]]);
+});
+
+// The grid at m2's head (2984c20, START's ((N+1) - (6 + 3.5n)) x 580 / n words a chapter), measured on 2026-12-31 on the real
+// render: [N, chapters, writer, first render's pages, fits, renders, rewrites]. 18 first renders land in N to N+2; 45 books fit (not
+// N = 26 in 6, which 6 chapters of 4 pages and 6 fixed pages cannot hold), in 77 renders and 106 rewrites
+const GRID_AT_M2: readonly (readonly [number, number, string, number, boolean, number, number])[] = [
+  [26, 5, 'exact', 26, true, 1, 0], [26, 5, '+30%', 27, true, 1, 0], [26, 5, '-30%', 26, true, 1, 0],
+  [26, 6, 'exact', 30, false, 1, 0], [26, 6, '+30%', 31, false, 2, 6], [26, 6, '-30%', 30, false, 1, 0],
+  [30, 5, 'exact', 31, true, 1, 0], [30, 5, '+30%', 33, true, 2, 2], [30, 5, '-30%', 27, true, 3, 3],
+  [30, 6, 'exact', 30, true, 1, 0], [30, 6, '+30%', 31, true, 1, 0], [30, 6, '-30%', 30, true, 1, 0],
+  [34, 6, 'exact', 37, true, 2, 2], [34, 6, '+30%', 37, true, 2, 2], [34, 6, '-30%', 31, true, 2, 2],
+  [34, 7, 'exact', 36, true, 1, 0], [34, 7, '+30%', 36, true, 1, 0], [34, 7, '-30%', 36, true, 1, 0],
+  [38, 6, 'exact', 37, true, 2, 1], [38, 6, '+30%', 43, true, 2, 4], [38, 6, '-30%', 37, true, 2, 1],
+  [38, 7, 'exact', 43, true, 2, 4], [38, 7, '+30%', 43, true, 2, 4], [38, 7, '-30%', 36, true, 2, 1],
+  [42, 7, 'exact', 43, true, 1, 0], [42, 7, '+30%', 50, true, 2, 7], [42, 7, '-30%', 43, true, 1, 0],
+  [42, 8, 'exact', 48, true, 2, 5], [42, 8, '+30%', 48, true, 2, 5], [42, 8, '-30%', 40, true, 2, 1],
+  [46, 8, 'exact', 48, true, 1, 0], [46, 8, '+30%', 56, true, 2, 5], [46, 8, '-30%', 48, true, 1, 0],
+  [46, 9, 'exact', 44, true, 2, 1], [46, 9, '+30%', 53, true, 2, 6], [46, 9, '-30%', 44, true, 2, 1],
+  [52, 8, 'exact', 56, true, 2, 3], [52, 8, '+30%', 65, true, 2, 6], [52, 8, '-30%', 48, true, 2, 2],
+  [52, 9, 'exact', 53, true, 1, 0], [52, 9, '+30%', 63, true, 2, 9], [52, 9, '-30%', 53, true, 1, 0],
+  [58, 9, 'exact', 63, true, 2, 4], [58, 9, '+30%', 72, true, 2, 7], [58, 9, '-30%', 53, true, 2, 2],
+  [58, 10, 'exact', 59, true, 1, 0], [58, 10, '+30%', 69, true, 2, 10], [58, 10, '-30%', 58, true, 1, 0]
+];
+
+test('real engine, m8 AC1: on the 48-book grid, more first renders land in N to N+2 than at m2\'s head, no book that fit there fails, no more renders or rewrites in all', { skip: absent }, async (t) => {
+  const landed = (first: number, pages: number) => first >= pages && first <= pages + 2;
+  const sum = (rows: readonly (readonly [number, number, string, number, boolean, number, number])[], k: 5 | 6) => rows.reduce((n, r) => n + r[k], 0);
+  const now: (readonly [number, number, string, number, boolean, number, number])[] = [];
+  for (const { pages, chapters, writer } of GRID) {
+    const { made, renders, rewrites } = await realAttempt(pages, chapters, GRID_WRITERS[writer]);
+    now.push([pages, chapters, writer, renders[0], made.ok, renders.length, rewrites]);
+    t.diagnostic(JSON.stringify(now.at(-1)));
+  }
+  const before = GRID_AT_M2.filter(([pages, , , first]) => landed(first, pages)).length;
+  const after = now.filter(([pages, , , first]) => landed(first, pages)).length;
+  t.diagnostic(`landed ${before} -> ${after}; fit ${GRID_AT_M2.filter((r) => r[4]).length} -> ${now.filter((r) => r[4]).length}; renders ${sum(GRID_AT_M2, 5)} -> ${sum(now, 5)}; rewrites ${sum(GRID_AT_M2, 6)} -> ${sum(now, 6)}`);
+  assert.ok(after > before, `${after} first renders land in N to N+2, ${before} at m2's head`);
+  for (const [i, [pages, chapters, writer, , fits]] of GRID_AT_M2.entries()) {
+    if (fits) assert.equal(now[i][4], true, `N = ${pages} in ${chapters}, a writer ${writer}: it fit at m2's head`);
+  }
+  assert.ok(sum(now, 5) <= sum(GRID_AT_M2, 5), `${sum(now, 5)} renders, ${sum(GRID_AT_M2, 5)} at m2's head`);
+  assert.ok(sum(now, 6) <= sum(GRID_AT_M2, 6), `${sum(now, 6)} rewrites, ${sum(GRID_AT_M2, 6)} at m2's head`);
+});
