@@ -409,3 +409,11 @@ test('f1 round 1 Low 4: a general book\'s What to do is the writer\'s list of st
     }
   }
 });
+
+test('f1.f1 AC4 (Low 3): a name ending in a full stop or the visarga is read without it, as one ending in a colon: a usual name prints bare, another gets one colon', () => {
+  const lines = (columns: string[], row: string[]) => treatmentLines(withTreatmentTable(caseSample('en'), table(columns, row)))[0];
+  assert.deepEqual(lines(['Medicine', 'Dose.', 'Child.'], ['Paracetamol', '500 mg', '120 mg']), ['1.', null, 'Paracetamol', null, '500 mg', 'Child:', '120 mg']);
+  assert.deepEqual(lines(['दवा', 'खुराकः', 'टिप्पणीः'], ['पैरासिटामोल', '500 एमजी', 'खाने के बाद']), ['1.', null, 'पैरासिटामोल', null, '500 एमजी', null, 'खाने के बाद']);
+  assert.deepEqual(lines(['दवा', 'बड़ों के लिएः', 'बच्चों के लिए :'], ['पैरासिटामोल', '500 एमजी', '120 एमजी']), ['1.', null, 'पैरासिटामोल', 'बड़ों के लिए:', '500 एमजी', 'बच्चों के लिए:', '120 एमजी']);
+  assert.deepEqual(lines(['Medicine', 'Adult dose.:', 'Note'], ['Paracetamol', '500 mg', 'with food']), ['1.', null, 'Paracetamol', 'Adult dose:', '500 mg', null, 'with food'], 'a mixed run of marks goes whole');
+});

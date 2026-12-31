@@ -511,3 +511,43 @@ test('real engine, f1 H1: a usual drug / dose / note table draws no label: the s
   assert.ok(numbers.length >= 3);
   for (const number of numbers) assert.ok(!runs.some((r) => r.page === page && r.size === 8.5 && Math.abs(r.y - number.y) < 0.2), `no label on the line of ${number.text}`);
 });
+
+// ---- p6-f05-04-lay-out-case-book.f1-case-table-shape.f1-label-order-on-page: the page, read in order, sets each label immediately
+// before its own column's cell. The tests above find a label somewhere on its row; this one fixes its place and its cell.
+
+test('real engine, f1.f1 AC1: read in order, each row of the reviewer\'s three tables is number and drug, then each label immediately followed by its own column\'s cell', onHindi, async () => {
+  const render = await realRender();
+  for (const { lang, table, labels } of TWO_DOSE_TABLES) {
+    const content = withTreatmentTable(caseSample(lang), table);
+    const { runs } = textRuns((await render(book(content), 'screen', { costRef })).bytes);
+    const page = runs.find((r) => r.text === '1.' && r.size === 10.5 && r.clip !== null)!.page;
+    const numbers = [1, 2, 3].map((n) => runs.find((r) => r.page === page && r.text === `${n}.` && r.size === 10.5)!);
+    const inBox = runs.filter((r) => r.page === page && JSON.stringify(r.clip) === JSON.stringify(numbers[0].clip) && r.text.trim() !== '');
+    const baselines = [...new Set(inBox.map((r) => r.y.toFixed(1)))].map(Number).sort((a, b) => b - a);
+    const lineOf = (r: TextRun) => baselines.findIndex((y) => Math.abs(r.y - y) < 0.1);
+    // A run is a label (8.5 pt), the dose (the bold body face) or other body text; a row is its runs line by line, left to right,
+    // with neighbouring runs of one kind joined and white space dropped, as a reader meets them.
+    const kind = (r: TextRun) => (r.size === 8.5 ? 'label' : /Bold/.test(r.face) ? 'dose' : 'text');
+    const squeeze = (text: string) => text.replace(/\s/g, '');
+    table.rows.forEach((row: string[], n: number) => {
+      const lines = baselines.filter((y) => y <= numbers[n].y + 0.05 && (n === 2 || y > numbers[n + 1].y + 0.05));
+      const ordered = inBox
+        .filter((r) => lines.some((y) => Math.abs(r.y - y) < 0.1))
+        .sort((a, b) => lineOf(a) - lineOf(b) || a.x - b.x);
+      const read: [string, string][] = [];
+      for (const r of ordered) {
+        const last = read.at(-1);
+        if (last && last[0] === kind(r)) last[1] += squeeze(r.text);
+        else read.push([kind(r), squeeze(r.text)]);
+      }
+      const expected: [string, string][] = [
+        ['text', squeeze(`${n + 1}.${row[0]}`)],
+        ['label', squeeze(labels[0].toLocaleUpperCase(lang))],
+        ['dose', squeeze(row[1])],
+        ['label', squeeze(labels[1].toLocaleUpperCase(lang))],
+        ['text', squeeze(row[2])],
+      ];
+      assert.deepEqual(read, expected, `${lang} ${labels.join(' ')}, row ${n + 1}: each label is followed at once by its own column's cell`);
+    });
+  }
+});
