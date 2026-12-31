@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { readdirSync, statSync } from 'node:fs';
+import { mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
@@ -234,14 +234,16 @@ export async function seedOrders(pgPort: number): Promise<SeededOrders> {
 }
 
 /** The books `seedLibrary` made, by the order each was made for: being made (`running`, `failed`, `failedCover`), made (`ready`), another user's. */
-export type SeededLibrary = { running: string; ready: string; failed: string; failedCover: string; others: string };
+export type SeededLibrary = { running: string; ready: string; failed: string; failedCover: string; others: string; readyPdf: string };
 
 /**
  * The library's book of each accepted order `seedOrders` made, written as `library` keeps them, so My Library (`/library`) lists them
  * (p6-f03-15): the book of the order made holds one version, `readyVersion`, titled with its topic; every other book has none and is
  * being made (a failed order's book too, until C's `p6-f02-15` drops it). Kept apart from `seedOrders`, whose tests count no book.
+ * With `blobDir`, the app's `LOCAL_BLOB_DIR`, the made version's screen PDF (`readyPdf`) is kept there too, as `library` keeps it, so its
+ * local download answers the file.
  */
-export async function seedLibrary(pgPort: number, orders: SeededOrders): Promise<SeededLibrary> {
+export async function seedLibrary(pgPort: number, orders: SeededOrders, blobDir?: string): Promise<SeededLibrary> {
   const c = new pg.Client({ connectionString: `postgres://postgres:postgres@localhost:${pgPort}/ebook` });
   await c.connect();
   try {
@@ -256,12 +258,20 @@ export async function seedLibrary(pgPort: number, orders: SeededOrders): Promise
       `insert into library_versions (version_id, book_id, number, content, check_record, origin, made_from, created_at) values ($1, $2, 1, $3::jsonb, '{"passed": true}'::jsonb, 'order', null, $4)`,
       [orders.readyVersion, ready.bookId, JSON.stringify({ profile: ready.profile, cover: { title: ready.topic } }), '2026-12-23T10:00:00+05:30'],
     );
+    const readyPdf = `%PDF-1.4 seeded ${orders.readyVersion}`;
+    if (blobDir !== undefined) {
+      const key = `${ready.bookId}/${randomUUID()}.pdf`;
+      mkdirSync(join(blobDir, 'library', ready.bookId), { recursive: true });
+      writeFileSync(join(blobDir, 'library', ...key.split('/')), readyPdf);
+      await c.query(`insert into library_files (file_id, version_id, format, blob_key) values ($1, $2, 'screen', $3)`, [randomUUID(), orders.readyVersion, key]);
+    }
     return {
       running: (await bookOf(orders.running)).bookId,
       ready: ready.bookId,
       failed: (await bookOf(orders.failed)).bookId,
       failedCover: (await bookOf(orders.failedCover)).bookId,
       others: (await bookOf(orders.others)).bookId,
+      readyPdf,
     };
   } finally {
     await c.end();

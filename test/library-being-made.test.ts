@@ -2,18 +2,18 @@
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createElement } from 'react';
+import { createElement, use } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { connect, close, query, tx } from '../src/modules/db/index.ts';
+import { connect, close, migrate, query, tx } from '../src/modules/db/index.ts';
 import * as blobs from '../src/modules/blob-store/index.ts';
 import * as library from '../src/modules/library/index.ts';
 import * as generationModule from '../src/modules/generation/index.ts';
 import { createOrders, setup as setupOrders } from '../src/modules/orders/index.ts';
 import { t, type Lang } from '../src/modules/languages/index.ts';
-import { LibraryLoading, LibraryShelf } from '../src/app/library/library-screen.tsx';
+import { LibraryLoading, LibraryPageView, LibraryShelf } from '../src/app/library/library-screen.tsx';
 import { shelfOf, type ShelfEntry } from '../src/app/library/shelf.ts';
 import { startTestPg, type TestPg } from './helpers/pg.ts';
 import { startApp, type Server } from './helpers/server.ts';
@@ -109,6 +109,29 @@ test('AC1: library.list keeps newest first however the ids sort: the order books
   assert.deepEqual((await library.list(USER)).map((b) => b.title), ['Five', 'Four', 'Three', 'Two', 'One']);
 });
 
+test('AC1 (round 1): books kept before made_order existed are numbered in the order they were kept, and a book made after them is listed first', async () => {
+  await query('drop schema public cascade');
+  await query('create schema public');
+  const before = mkdtempSync(join(tmpdir(), 'ebook-library-001-003-'));
+  try {
+    const migrations = join(import.meta.dirname, '../src/modules/library/migrations');
+    for (const file of ['001-library.sql', '002-stray-files.sql', '003-stray-files-user.sql']) copyFileSync(join(migrations, file), join(before, file));
+    await migrate('library', before);
+  } finally {
+    rmSync(before, { recursive: true, force: true });
+  }
+  for (const [bookId, topic] of [['c-old', 'Old one'], ['a-old', 'Old two'], ['b-old', 'Old three']]) {
+    await query('insert into library_books (book_id, user_id, profile) values ($1, $2, $3::jsonb)', [bookId, USER, JSON.stringify({ topic })]);
+  }
+  await library.setup();
+  assert.deepEqual(
+    (await query('select book_id, made_order::int as n from library_books order by made_order')).map((r) => [r.book_id, r.n]),
+    [['c-old', 1], ['a-old', 2], ['b-old', 3]],
+  );
+  await newBook(USER, 'New one');
+  assert.deepEqual((await library.list(USER)).map((b) => b.title), ['New one', 'Old three', 'Old two', 'Old one']);
+});
+
 // ---- orders.listFor: the user's accepted orders, each with its book --------------------------------------------------------------
 
 const status = (o: Json): generationModule.JobStatus =>
@@ -150,11 +173,20 @@ test('AC1: orders.listFor answers the user\'s accepted orders, newest first, eac
     [third.jobId]: status({ state: 'succeeded', stage: 'ready', versionId: 'v-1' }),
   });
 
-  assert.deepEqual(await orders.listFor(USER), [
-    { orderId: third.orderId, bookId: third.bookId, topic: 'Herbs', state: 'delivered', acceptedAt: NOW },
-    { orderId: second.orderId, bookId: second.bookId, topic: 'Sourdough', state: 'accepted', acceptedAt: NOW - 1000 },
-    { orderId: first.orderId, bookId: first.bookId, topic: 'Chess', state: 'failed', acceptedAt: NOW - 2000 },
-  ]);
+  // The map's row-6 shape (f08 plan §Library interface row 6): `endedAt` is null until the order ends. Only the running order's is fixed
+  // here; an ended order's end time is `p6-f08-05`'s to fill (nothing records one yet), so it is held to the field's type alone.
+  const listed = await orders.listFor(USER);
+  for (const o of listed) assert.deepEqual(Object.keys(o).sort(), ['acceptedAt', 'bookId', 'endedAt', 'orderId', 'state', 'topic']);
+  for (const o of listed) assert.ok(o.endedAt === null || typeof o.endedAt === 'number', `endedAt is ${o.endedAt}`);
+  assert.deepEqual(
+    listed.map(({ endedAt, ...o }) => o),
+    [
+      { orderId: third.orderId, bookId: third.bookId, topic: 'Herbs', state: 'delivered', acceptedAt: NOW },
+      { orderId: second.orderId, bookId: second.bookId, topic: 'Sourdough', state: 'accepted', acceptedAt: NOW - 1000 },
+      { orderId: first.orderId, bookId: first.bookId, topic: 'Chess', state: 'failed', acceptedAt: NOW - 2000 },
+    ],
+  );
+  assert.equal(listed[1].endedAt, null, 'a running order has not ended');
   assert.deepEqual(await orders.listFor('nobody'), []);
 });
 
@@ -167,8 +199,8 @@ test('AC1: the shelf lists every book in library.list\'s order: one being made w
       { bookId: 'b-making', title: 'Weekend sourdough', made: false, versions: [] },
     ],
     [
-      { orderId: 'o-making', bookId: 'b-making', topic: 'Weekend sourdough', state: 'accepted', acceptedAt: NOW },
-      { orderId: 'o-made', bookId: 'b-made', topic: 'Growing herbs', state: 'delivered', acceptedAt: NOW - 1 },
+      { orderId: 'o-making', bookId: 'b-making', topic: 'Weekend sourdough', state: 'accepted', acceptedAt: NOW, endedAt: null },
+      { orderId: 'o-made', bookId: 'b-made', topic: 'Growing herbs', state: 'delivered', acceptedAt: NOW - 1, endedAt: null },
     ],
     { 'o-making': 'images' },
   );
@@ -207,6 +239,7 @@ for (const lang of ['en', 'hi'] as const) {
     assert.ok(textOf(second).includes('टमाटर उगाना'), second);
     assert.ok(textOf(second).includes(t('library.ready.line', lang)), second);
     assert.ok(textOf(second).includes(t('library.ready.cover', lang)), second);
+    // The local download route (milestone A); `p6-f08-04`'s 15-minute link replaces it, and that card (or `p6-f08-06`) updates this.
     assert.match(second, /href="\/library\/versions\/v-ready\/screen\.pdf"/);
     assert.ok(textOf(second).includes(t('order.ready.download', lang)));
     assert.doesNotMatch(second, /\/orders\//, 'a made book links to its order rather than its file');
@@ -237,6 +270,17 @@ for (const lang of ['en', 'hi'] as const) {
   });
 }
 
+test('AC5 (round 1): the page draws the loading cards while the shelf is still read, inside its frame', () => {
+  const never = new Promise<never>(() => {});
+  function Waiting(): never {
+    return use(never);
+  }
+  const html = renderToStaticMarkup(createElement(LibraryPageView, { lang: 'en', shelf: createElement(Waiting) }));
+  assert.equal(html.match(/class="skel tall"/g)?.length, 3, html);
+  assert.match(html, /aria-current="page"[^>]*>[\s\S]*?My Library/);
+  assert.doesNotMatch(html, /data-book=/);
+});
+
 test('AC1: the bar of a book being made fills with the stage it is at; a book with no link draws no link', () => {
   const at = (stage: Extract<ShelfEntry, { made: false }>['stage']) => /--p:\s*(\d+)/.exec(shelf([{ ...making, stage }]))?.[1];
   assert.equal(at(null), '0');
@@ -254,11 +298,14 @@ let app: Server | null = null;
 let chrome: Browser | null = null;
 let seeded: SeededOrders;
 let books: SeededLibrary;
+/** The app's `LOCAL_BLOB_DIR`, where `seedLibrary` keeps the made book's file. */
+let appBlobs: string | null = null;
 async function theApp(): Promise<{ app: Server; chrome: Browser }> {
   if (!app) {
-    app = await startApp();
+    appBlobs = mkdtempSync(join(tmpdir(), 'ebook-library-app-blobs-'));
+    app = await startApp({ APP_MODE: 'local', LOCAL_BLOB_DIR: appBlobs });
     seeded = await seedOrders(app.pgPort);
-    books = await seedLibrary(app.pgPort, seeded);
+    books = await seedLibrary(app.pgPort, seeded, appBlobs);
   }
   chrome ??= await launchChrome();
   return { app, chrome };
@@ -266,6 +313,7 @@ async function theApp(): Promise<{ app: Server; chrome: Browser }> {
 after(async () => {
   await chrome?.close();
   await app?.stop();
+  if (appBlobs) rmSync(appBlobs, { recursive: true, force: true });
 });
 
 async function open(path: string, o: { acceptLanguage?: string; width?: number; visitor?: boolean } = {}): Promise<Page> {
@@ -291,7 +339,18 @@ test('AC1: signed in, My Library shows the book being made with a link to its or
   assert.equal(await linkOf(page, books.running), `/orders/${seeded.running}`);
   const readyText = await entryText(page, books.ready);
   assert.ok(readyText.includes('टमाटर उगाना') && readyText.includes(t('library.ready.line', 'en')), readyText);
-  assert.equal(await linkOf(page, books.ready), `/library/versions/${seeded.readyVersion}/screen.pdf`);
+  // The local download route (milestone A), opened here: `p6-f08-04`'s 15-minute link replaces it, and that card (or `p6-f08-06`) updates this.
+  const download = (await linkOf(page, books.ready)) as string;
+  assert.equal(download, `/library/versions/${seeded.readyVersion}/screen.pdf`);
+  const { app } = await theApp();
+  const file = await fetch(`${app.url}${download}`, { headers: { cookie: 'local_visitor=0' } });
+  assert.equal(file.status, 200);
+  assert.equal(file.headers.get('content-type'), 'application/pdf');
+  assert.equal(new TextDecoder().decode(await file.arrayBuffer()), books.readyPdf);
+  // The bar of each book being made is at its order's stage: the running order writes chapters (1 of 5 stages done), the failed one checks.
+  const barOf = (bookId: string) => page.eval<string>(`document.querySelector('[data-book="${bookId}"] .bar i').style.getPropertyValue('--p')`);
+  assert.equal(await barOf(books.running), '20');
+  assert.equal(await barOf(books.failed), '60');
   assert.equal(await page.eval<boolean>(`document.body.innerText.includes(${JSON.stringify(seeded.othersTopic)})`), false, 'another user\'s book is listed');
   assert.equal(await page.eval<string>(`document.querySelector('nav [aria-current=page]')?.getAttribute('href') ?? ''`), '/library');
 });
@@ -300,7 +359,7 @@ test('AC2: signed out and in again, My Library still lists the running order as 
   const { app } = await theApp();
   const out = await fetch(`${app.url}/library`, { headers: { cookie: 'local_visitor=1' }, redirect: 'manual' });
   assert.ok([302, 303, 307, 308].includes(out.status), `a visitor got ${out.status}`);
-  assert.match(out.headers.get('location') ?? '', /\/sign-in\?next=%2Flibrary$/);
+  assert.match(out.headers.get('location') ?? '', /\/sign-in\?returnTo=%2Flibrary$/);
   assert.doesNotMatch(await out.text(), /मधुमक्खी पालन/, 'the signed-out page shows the book');
 
   const page = await open('/library');
