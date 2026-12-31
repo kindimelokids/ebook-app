@@ -17,7 +17,7 @@ export function stageRows(progress: Pick<JobStatus, 'stage' | 'chapters' | 'imag
   });
 }
 
-const CHECKS = ['judge', 'sensitive', 'schema', 'page-count', 'overflow', 'image-missing', 'free-checks'] as const;
+const CHECKS = ['judge', 'sensitive', 'schema', 'counts', 'page-count', 'overflow', 'image-missing', 'free-checks'] as const;
 
 /** The part of the book a failure names, in words; none for the whole book or a part it does not name. */
 function partWords(partRef: AttemptFailure['partRef'], lang: Lang): string | null {

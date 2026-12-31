@@ -120,6 +120,7 @@ const hi: Record<keyof typeof en, string> = {
   'order.check.judge': 'एआई द्वारा पाठ की समीक्षा',
   'order.check.sensitive': 'चिकित्सा, कानून या पैसे के विषयों पर किताबें अभी नहीं बनतीं',
   'order.check.schema': 'किताब की बनावट',
+  'order.check.counts': 'प्रश्नोत्तरी या प्रश्न-उत्तर के प्रश्नों की गिनती',
   'order.check.page-count': 'पन्नों की गिनती',
   'order.check.overflow': 'ऐसा पाठ जो अपने खाने में नहीं समाया',
   'order.check.image-missing': 'एक छूटी हुई तस्वीर',
