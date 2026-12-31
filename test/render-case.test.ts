@@ -16,7 +16,7 @@ import { compose } from '../src/modules/layout/index.ts';
 import { validate, type BookContent } from '../src/modules/book-model/index.ts';
 import { t, type Key, type Lang } from '../src/modules/languages/index.ts';
 import type { CostRef } from '../src/modules/metering/index.ts';
-import { asGeneral, caseSample, CASE_CREATED_AT, withChapterTitle, withTreatment } from './helpers/case-book.ts';
+import { asGeneral, caseSample, CASE_CREATED_AT, TWO_DOSE_TABLES, withChapterTitle, withTreatment, withTreatmentTable } from './helpers/case-book.ts';
 
 type Json = Record<string, any>;
 
@@ -457,4 +457,43 @@ test('real engine, AC5: English embeds the heading face at the theme\'s weight; 
   const devanagari = hiRuns.filter((r) => /\p{Script=Devanagari}/u.test(r.text));
   assert.ok(devanagari.length > 50);
   for (const run of devanagari) assert.match(run.face, /^(KohinoorDevanagari|DevanagariSangamMN)/, `"${run.text.slice(0, 20)}" is in a Hindi face: ${run.face}`);
+});
+
+// ---- p6-f05-04-lay-out-case-book.f1-case-table-shape, round 1 High 1: a Treatment cell whose column is not the dose or the note by a
+// usual name is drawn with its column's name before it, and the line still costs one line of the row.
+
+test('real engine, f1 H1: the reviewer\'s three two-dose tables draw each dose\'s column name before it, every row on one line, in English and Hindi, with no overflow', onHindi, async () => {
+  const render = await realRender();
+  for (const { lang, table, labels } of TWO_DOSE_TABLES) {
+    const content = withTreatmentTable(caseSample(lang), table);
+    const result = await render(book(content), 'screen', { costRef });
+    assert.deepEqual(result.overflows, [], `${labels.join(' ')}: the three labelled rows fit the Treatment row's five lines`);
+    const { runs } = textRuns(result.bytes);
+    const page = find(runs, content.body.chapters[0].cases[0].title).page;
+    const onPage = runs.filter((r) => r.page === page);
+    // The rows' numbers, one a line: each next one is a body line lower, so no labelled row wrapped to a second line.
+    const numbers = [1, 2, 3].map((n) => onPage.find((r) => r.text === `${n}.` && r.size === 10.5));
+    assert.ok(numbers.every(Boolean), `${labels.join(' ')}: the three rows are numbered`);
+    const { body } = compose(book(content), 'screen').styles as Record<string, Json>;
+    for (const k of [1, 2]) assert.ok(Math.abs(numbers[k - 1]!.y - numbers[k]!.y - (body.sizePt * body.lineHeight) / PT) < 0.1, `${labels.join(' ')}: row ${k} is one line (y in mm: ${numbers.map((r) => r!.y.toFixed(2)).join(", ")})`);
+    // The labels: 8.5 pt, on their row's baseline. A Devanagari line is drawn in several runs, so a row's 8.5 pt text is read whole.
+    for (const [n, number] of numbers.entries()) {
+      const small = onPage.filter((r) => r.size === 8.5 && Math.abs(r.y - number!.y) < 0.2).map((r) => r.text).join('').replace(/\s/g, '');
+      for (const label of labels) assert.ok(small.includes(label.toLocaleUpperCase(lang).replace(/\s/g, '')), `row ${n + 1}: "${label}" drawn on its line, in: ${small}`);
+    }
+    if (lang === 'en') {
+      const dose = onPage.find((r) => r.text === table.rows[0][1])!;
+      assert.ok(dose && dose.face === 'AvenirNext-Bold' && Math.abs(dose.y - numbers[0]!.y) < 0.2, 'the dose is bold, on its row\'s line');
+    }
+  }
+});
+
+test('real engine, f1 H1: a usual drug / dose / note table draws no label: the sample\'s Treatment lines carry no 8.5 pt text', onEnglish, async () => {
+  const render = await realRender();
+  const content = caseSample('en');
+  const { runs } = textRuns((await render(book(content), 'screen', { costRef })).bytes);
+  const page = find(runs, content.body.chapters[0].cases[0].title).page;
+  const numbers = runs.filter((r) => r.page === page && /^[1-9]\.$/.test(r.text) && r.size === 10.5);
+  assert.ok(numbers.length >= 3);
+  for (const number of numbers) assert.ok(!runs.some((r) => r.page === page && r.size === 8.5 && Math.abs(r.y - number.y) < 0.2), `no label on the line of ${number.text}`);
 });

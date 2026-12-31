@@ -9,7 +9,7 @@ import { compose, imagePlaces, type Colour, type Part, type RenderInput, type Ru
 import { validate, type BookContent } from '../src/modules/book-model/index.ts';
 import { t, type Key } from '../src/modules/languages/index.ts';
 import { course } from '../src/modules/layout/themes/course.ts';
-import { asGeneral, caseSample, CASE_CREATED_AT, withChapterTitle, withExtras, withTreatment } from './helpers/case-book.ts';
+import { asGeneral, caseSample, CASE_CREATED_AT, TWO_DOSE_TABLES, withChapterTitle, withExtras, withTreatment, withTreatmentTable } from './helpers/case-book.ts';
 
 type Json = Record<string, any>;
 
@@ -343,5 +343,69 @@ test('the case template is the shared front matter with the case body: a case-ch
     }
     const kinds = new Set(input.parts.map((p: Part) => p.kind));
     assert.ok(!kinds.has('chapter'), 'no Course chapter in a case book');
+  }
+});
+
+// ---- p6-f05-04-lay-out-case-book.f1-case-table-shape, round 1 High 1 (owner-delegated 2026-12-31: recommended option): a Treatment
+// line keeps the approved form, drug, the dose bold, a note, with no header; a cell whose column is not the dose or the note by one of
+// their usual names is printed with its column's name before it, so two doses are never told apart by a name the page does not show.
+
+/** The Treatment row's numbered lines of the first case, each as [number, label or null, cell, label or null, cell, ...]. */
+const treatmentLines = (content: Json): (string | null)[][] => {
+  const [chapter] = partsOf(make(content), 'case-chapter');
+  const numbered = (chapter.cases[0].parts[3].blocks as Json[]).filter((b) => b.kind === 'numbered');
+  return numbered.flatMap((b) => b.lines.map((l: Json) => [l.number.text, ...l.cells.flatMap((c: Run, k: number) => [l.labels?.[k]?.text ?? null, c.text])]));
+};
+const table = (columns: string[], ...rows: string[][]) => ({ kind: 'table', columns, rows });
+
+test('f1 H1: each of the reviewer\'s three two-dose tables prints its second and third column\'s names before their cells, in the book\'s language', () => {
+  for (const { lang, table: t, labels } of TWO_DOSE_TABLES) {
+    const content = withTreatmentTable(caseSample(lang), t);
+    assert.deepEqual(validate(content as BookContent, CASE_CREATED_AT), { valid: true });
+    assert.deepEqual(treatmentLines(content), t.rows.map((row: string[], n: number) => [`${n + 1}.`, null, row[0], labels[0], row[1], labels[1], row[2]]), labels.join(' '));
+    const [chapter] = partsOf(make(content), 'case-chapter');
+    const [line] = chapter.cases[0].parts[3].blocks[0].lines;
+    assert.deepEqual(line.cells.map((c: Run) => c.style), ['body', 'caseDose', 'body'], 'the dose is still the bold cell');
+    assert.deepEqual(line.labels.map((r: Run | null) => r?.style ?? null), [null, 'casePartHeading', 'casePartHeading'], 'a label is small, as a part heading');
+    assert.deepEqual(line.labels.filter(Boolean).map((r: Run) => [r.lang, r.dir]), [[lang, 'ltr'], [lang, 'ltr']]);
+  }
+});
+
+test('f1 H1: a drug / dose / note table under the usual names prints no label, in English and in Hindi, so the approved line is unchanged', () => {
+  for (const lang of ['en', 'hi'] as const) {
+    const [chapter] = partsOf(make(caseSample(lang)), 'case-chapter');
+    const lines = chapter.cases.flatMap((c: Json) => c.parts[3].blocks.filter((b: Json) => b.kind === 'numbered').flatMap((b: Json) => b.lines));
+    assert.ok(lines.length >= 2, `${lang}: the sample's Treatment tables`);
+    for (const line of lines) assert.ok(!('labels' in line), `${lang}: ${JSON.stringify(line.cells.map((c: Run) => c.text))}`);
+  }
+  const usual = [
+    ['Medicine or measure', 'Dose', 'Note'], ['Drug', 'dosage', 'notes'], ['Medicine', ' DOSE ', 'Note'],
+    ['दवा', 'खुराक', 'टिप्पणी'], ['दवा', 'ख़ुराक', 'नोट'], ['दवा', '\u0959\u0941\u0930\u093E\u0915', 'टिप्पणी'], ['दवा', 'मात्रा', 'टिप्पणी'], ['दवा', 'डोज़', 'नोट'], ['दवा', 'डोज', 'नोट'],
+  ];
+  for (const columns of usual) {
+    const lines = treatmentLines(withTreatmentTable(caseSample('en'), table(columns, ['Zinc', '20 mg a day', 'for 10 days'])));
+    assert.deepEqual(lines, [['1.', null, 'Zinc', null, '20 mg a day', null, 'for 10 days']], columns.join(' / '));
+  }
+});
+
+test('f1 H1: a usual name only counts in its own place: a note name over the dose, a dose name over the note, and a fourth column are labelled', () => {
+  const lines = (columns: string[], row: string[]) => treatmentLines(withTreatmentTable(caseSample('en'), table(columns, row)))[0];
+  assert.deepEqual(lines(['Medicine', 'Note', 'Dose'], ['Zinc', 'with food', '20 mg']), ['1.', null, 'Zinc', 'Note:', 'with food', 'Dose:', '20 mg']);
+  assert.deepEqual(lines(['Medicine', 'Dose', 'Dose'], ['Paracetamol', '500 mg', '120 mg']), ['1.', null, 'Paracetamol', null, '500 mg', 'Dose:', '120 mg']);
+  assert.deepEqual(lines(['Medicine', 'Adult dose', 'Note'], ['Paracetamol', '500 mg', 'with food']), ['1.', null, 'Paracetamol', 'Adult dose:', '500 mg', null, 'with food']);
+  assert.deepEqual(lines(['Medicine', 'Dose', 'Note', 'Child dose'], ['Paracetamol', '500 mg', 'with food', '120 mg']), ['1.', null, 'Paracetamol', null, '500 mg', null, 'with food', 'Child dose:', '120 mg']);
+  assert.deepEqual(lines(['Medicine', 'Dose:', 'Child:'], ['Paracetamol', '500 mg', '120 mg']), ['1.', null, 'Paracetamol', null, '500 mg', 'Child:', '120 mg'], 'a name ending in a colon is read without it and shown with one');
+  assert.deepEqual(lines(['Medicine', '', ' '], ['Paracetamol', '500 mg', 'with food']), ['1.', null, 'Paracetamol', null, '500 mg', null, 'with food'], 'an empty name has nothing to show');
+});
+
+test('f1 round 1 Low 4: a general book\'s What to do is the writer\'s list of steps, drawn as bullets: no general part holds a table or a numbered line', () => {
+  for (const lang of ['en', 'hi'] as const) {
+    const content = asGeneral(caseSample(lang));
+    const cases = (content.body.chapters as Json[]).flatMap((c) => c.cases);
+    assert.ok(cases.some((c: Json) => c.parts[3].some((b: Json) => b.kind === 'list')), `${lang}: What to do holds a list`);
+    assert.ok(cases.every((c: Json) => c.parts.every((p: Json[]) => p.every((b) => b.kind !== 'table'))), `${lang}: no table`);
+    for (const chapter of partsOf(make(content), 'case-chapter')) {
+      for (const c of chapter.cases) for (const part of c.parts) assert.ok(part.blocks.every((b: Json) => b.kind !== 'numbered'), `${lang}: ${part.heading.text}`);
+    }
   }
 });

@@ -875,6 +875,9 @@ test('AC5: the key is in no prompt, log line or error, and the topic reaches the
 
 // ---- p6-f05-04-lay-out-case-book.f1-case-table-shape: a case table prints as numbered lines with no header (style-spec §Case page,
 // row 4), so the writer writes one only in the Treatment part, as drug / dose / short note, and a check refuses any other shape.
+// Round 1 (owner-delegated 2026-12-31: recommended option): two doses are kept apart by layout, which prints a column's name before
+// its cells unless it is the dose or the note by a usual name; the check keeps only the structural rules, a table only in Treatment
+// and exactly three columns, and no longer reads the cells.
 
 /** One case written from `answers` in turn (the last one again after that); its calls and the part kept. */
 const writeOneCase = async (profile: Profile, lang: Lang, answers: ((request: AdapterRequest) => Json)[]) => {
@@ -887,7 +890,7 @@ const withPart = (lang: Lang, slot: string, blocks: Json[]) => (request: Adapter
 
 /** The round-2 reproduction: a Treatment table whose child dose is told from the adult dose only by its column's name. */
 const ADULT_AND_CHILD: Json = { kind: 'table', columns: ['Medicine', 'Adult dose', 'Child dose'], rows: [['Paracetamol', '500 mg every 6 hours', '120 mg every 6 hours']] };
-/** The same two doses under column names that do not say "dose": the note column holds a second dose. */
+/** The same two doses under column names that do not say "dose". */
 const PREDNISOLONE: Json = { kind: 'table', columns: ['Medicine', 'Adults', 'Children'], rows: [['Prednisolone', '40 mg once a day, 5 days', '1 mg/kg once a day, 3 days']] };
 const FOUR_COLUMNS: Json = { kind: 'table', columns: ['Medicine', 'Dose', 'How long', 'Note'], rows: [['Amoxicillin', '500 mg three times a day', '5 days', 'first choice']] };
 const DRUG_DOSE_NOTE: Json = {
@@ -900,17 +903,18 @@ const DRUG_DOSE_NOTE: Json = {
   ],
 };
 const BEFORE_AFTER: Json = { kind: 'table', columns: ['Before', 'After'], rows: [['Fuse blown', 'New 13 A fuse fitted']] };
+const INTRO: Json = { kind: 'paragraph', text: 'Treatment: rest, fluids and the medicines below.' };
 
-test('f1 AC1: the medical case prompt asks for a Treatment table of exactly drug or measure, dose, short note, says no column name is printed, and offers no 4-column table', async () => {
+test('f1 AC1: the medical case prompt asks for a Treatment table of exactly drug or measure, dose, short note, under the names Dose and Note, and offers no 4-column table', async () => {
   const { calls } = await writeOneCase(caseProfile('en', 'medical'), 'en', [(request) => caseAnswer('en', request)]);
   const prompt = calls[0].prompt;
   assert.doesNotMatch(prompt, /at most 4 columns/);
   assert.doesNotMatch(prompt, /a table of doses fits here|a table fits here/);
-  assert.match(prompt, /Only the Treatment part may hold a "table"/);
-  assert.match(prompt, /exactly three columns, in this order: the drug or measure, its dose, a short note/);
-  assert.match(prompt, /One row is one medicine or measure, with one dose/);
-  assert.match(prompt, /The column names are not printed/);
-  assert.match(prompt, /every cell must make sense without its column's name/);
+  assert.match(prompt, /Only the Treatment part may hold a "table", and then exactly three columns, in this order: the drug or measure, its dose, a short note\./);
+  assert.match(prompt, /One row is one medicine or measure, with one dose\./);
+  assert.match(prompt, /Name the second column "Dose" and the third "Note", in the book's language\./);
+  assert.match(prompt, /Those two names are not printed: each row prints as one numbered line, the dose in bold, so a dose or a note must make sense without its column's name\./);
+  assert.match(prompt, /A column under any other name has its name printed before each of its cells\./);
   assert.match(prompt, /No two columns may hold doses \(no "adult dose" and "child dose" columns, no "before" and "after" columns\)/);
   const parts = prompt.split('\n').filter((line) => line.startsWith('- '));
   assert.equal(parts.length, 7);
@@ -927,33 +931,30 @@ test('f1 AC3: the general case prompt offers no table in any part, and asks for 
   }
 });
 
-test('f1 AC2: the reproduction\'s Treatment table (adult and child dose columns) is refused naming the case and the part, and asked again', async () => {
-  const t = await writeOneCase(caseProfile('en', 'medical'), 'en', [withPart('en', 'treatment', [ADULT_AND_CHILD]), withPart('en', 'treatment', [DRUG_DOSE_NOTE])]);
-  assert.equal(t.calls.length, 2);
-  assert.match(t.calls[1].prompt, /the treatment part of the case "Case 1\.1" has a table with doses in two columns/);
-  assert.match(t.calls[1].prompt, /give each dose a row of its own/);
-  assert.deepEqual(t.part.parts[MEDICAL.indexOf('treatment')], [DRUG_DOSE_NOTE]);
-});
-
-test('f1 AC2: a second dose under column names that do not say "dose" (Prednisolone, adults / children) is refused and asked again', async () => {
-  const t = await writeOneCase(caseProfile('en', 'medical'), 'en', [withPart('en', 'treatment', [PREDNISOLONE]), withPart('en', 'treatment', [DRUG_DOSE_NOTE])]);
-  assert.equal(t.calls.length, 2);
-  assert.match(t.calls[1].prompt, /the treatment part of the case "Case 1\.1" has a table with doses in two columns/);
-});
-
-test('f1 AC2: a 4-column Treatment table is refused naming the case, the part and its column count, and asked again', async () => {
+test('f1 AC2: a 4-column Treatment table is refused naming the case, the part and its column count, and asked again; so is a 2-column one', async () => {
   const t = await writeOneCase(caseProfile('en', 'medical'), 'en', [withPart('en', 'treatment', [FOUR_COLUMNS]), withPart('en', 'treatment', [DRUG_DOSE_NOTE])]);
   assert.equal(t.calls.length, 2);
   assert.match(t.calls[1].prompt, /the treatment part of the case "Case 1\.1" has a table of 4 columns: a table here has exactly three columns, in this order: the drug or measure, its dose, a short note/);
+  assert.deepEqual(t.part.parts[MEDICAL.indexOf('treatment')], [DRUG_DOSE_NOTE]);
   const two = await writeOneCase(caseProfile('en', 'medical'), 'en', [withPart('en', 'treatment', [{ kind: 'table', columns: ['Medicine', 'Dose'], rows: [['Zinc', '20 mg a day']] }]), withPart('en', 'treatment', [DRUG_DOSE_NOTE])]);
   assert.equal(two.calls.length, 2);
   assert.match(two.calls[1].prompt, /has a table of 2 columns/);
 });
 
+test('f1 AC2, round 1 High 2: a table after other blocks is checked too: a 4-column one second in Treatment, and one second in Complaints, are refused', async () => {
+  const late = await writeOneCase(caseProfile('en', 'medical'), 'en', [withPart('en', 'treatment', [INTRO, DRUG_DOSE_NOTE, FOUR_COLUMNS]), withPart('en', 'treatment', [INTRO, DRUG_DOSE_NOTE])]);
+  assert.equal(late.calls.length, 2);
+  assert.match(late.calls[1].prompt, /the treatment part of the case "Case 1\.1" has a table of 4 columns/);
+  assert.deepEqual(late.part.parts[MEDICAL.indexOf('treatment')], [INTRO, DRUG_DOSE_NOTE]);
+  const elsewhere = await writeOneCase(caseProfile('en', 'medical'), 'en', [withPart('en', 'complaints', [INTRO, DRUG_DOSE_NOTE]), (request) => caseAnswer('en', request)]);
+  assert.equal(elsewhere.calls.length, 2);
+  assert.match(elsewhere.calls[1].prompt, /the complaints part of the case "Case 1\.1" has a table: /);
+});
+
 test('f1 AC2: a drug / dose / note table passes in one call, in English and in Hindi, and so does every Treatment table of the schema\'s sample', async () => {
-  const en = await writeOneCase(caseProfile('en', 'medical'), 'en', [withPart('en', 'treatment', [DRUG_DOSE_NOTE])]);
+  const en = await writeOneCase(caseProfile('en', 'medical'), 'en', [withPart('en', 'treatment', [INTRO, DRUG_DOSE_NOTE])]);
   assert.equal(en.calls.length, 1);
-  assert.deepEqual(en.part.parts[MEDICAL.indexOf('treatment')], [DRUG_DOSE_NOTE]);
+  assert.deepEqual(en.part.parts[MEDICAL.indexOf('treatment')], [INTRO, DRUG_DOSE_NOTE]);
   const hi = await writeOneCase(caseProfile('hi', 'medical'), 'hi', [withPart('hi', 'treatment', HINDI_DOSES)]);
   assert.equal(hi.calls.length, 1);
   const sampleTables = (caseSample().body.chapters as Json[]).flatMap((c) => c.cases.flatMap((x: Json) => x.parts[MEDICAL.indexOf('treatment')].filter((b: Json) => b.kind === 'table')));
@@ -961,6 +962,29 @@ test('f1 AC2: a drug / dose / note table passes in one call, in English and in H
   for (const table of sampleTables) {
     const t = await writeOneCase(caseProfile('en', 'medical'), 'en', [withPart('en', 'treatment', [table])]);
     assert.equal(t.calls.length, 1, JSON.stringify(table));
+  }
+});
+
+test('f1 round 1 Medium 3: a note that starts with an amount, a daily maximum or a volume, is a note: accepted in one call', async () => {
+  const maxima: Json = {
+    kind: 'table',
+    columns: ['Medicine or measure', 'Dose', 'Note'],
+    rows: [
+      ['Ibuprofen', '200 mg every 8 hours', '1200 mg max per day'],
+      ['Paracetamol', '500 mg every 6 hours', '4 g max per day'],
+      ['ORS', '1 sachet in 1 litre of water', '200 ml after each loose stool'],
+    ],
+  };
+  const t = await writeOneCase(caseProfile('en', 'medical'), 'en', [withPart('en', 'treatment', [maxima])]);
+  assert.equal(t.calls.length, 1);
+  assert.deepEqual(t.part.parts[MEDICAL.indexOf('treatment')], [maxima]);
+});
+
+test('f1 AC2, round 1 ruling: a three-column table whose doses are told apart by column names (the reproduction, Prednisolone) is the right shape: kept in one call, for layout to label', async () => {
+  for (const table of [ADULT_AND_CHILD, PREDNISOLONE]) {
+    const t = await writeOneCase(caseProfile('en', 'medical'), 'en', [withPart('en', 'treatment', [table])]);
+    assert.equal(t.calls.length, 1, table.columns.join(' / '));
+    assert.deepEqual(t.part.parts[MEDICAL.indexOf('treatment')], [table]);
   }
 });
 
@@ -983,23 +1007,25 @@ test('f1 AC3: the general set\'s What to do as a Before / After table is refused
   assert.deepEqual(t.part.parts[GENERAL.indexOf('whatToDo')], [{ kind: 'list', items: ['Switch off at the mains', 'Fit a new 13 A fuse'] }]);
 });
 
-test('f1 AC2: a case whose Treatment table is never drug / dose / note is not kept: the writer gives up after its tries', async () => {
-  const t = setup((request) => withPart('en', 'treatment', [ADULT_AND_CHILD])(request));
+test('f1 AC2: a case whose Treatment table is never three columns is not kept: the writer gives up after its tries', async () => {
+  const t = setup((request) => withPart('en', 'treatment', [FOUR_COLUMNS])(request));
   await assert.rejects(t.writer.writePart(specOf(caseProfile('en', 'medical'), 7, outlineAnswerFor('en', [1]) as Outline), { kind: 'case', chapter: 0, case: 0 }), (e: WriterError) => e instanceof WriterError && e.kind === 'invalid-answer');
   assert.equal(t.calls.length, 3);
 });
 
-test('f1 AC4: the reproduction never reaches layout; the drug / dose / note table asked for again lays out as numbered lines, the dose bold, no header', async () => {
-  const t = await writeOneCase(caseProfile('en', 'medical'), 'en', [withPart('en', 'treatment', [ADULT_AND_CHILD]), withPart('en', 'treatment', [DRUG_DOSE_NOTE])]);
+/** The first case's Treatment lines as layout sets them: [number, label or null, cell, ...]. */
+const laidOutTreatment = (part: Json): (string | null)[][] => {
   const content = caseSample();
-  const kept = content.body.chapters[0].cases[0];
-  content.body.chapters[0].cases[0] = { ...kept, ...t.part };
+  content.body.chapters[0].cases[0] = { ...content.body.chapters[0].cases[0], ...part };
   assert.deepEqual(validate(content, CREATED_AT), { valid: true });
   const cases = compose(content as BookContent, 'screen').parts.filter((p) => p.kind === 'case-chapter').flatMap((p) => (p as Json).cases as Json[]);
   const numbered = (cases[0].parts[MEDICAL.indexOf('treatment')].blocks as Json[]).filter((b) => b.kind === 'numbered');
-  assert.equal(numbered.length, 1);
-  assert.deepEqual(numbered[0].lines.map((l: Json) => [l.number.text, ...l.cells.map((r: Json) => r.text)]), DRUG_DOSE_NOTE.rows.map((row: string[], n: number) => [`${n + 1}.`, ...row]));
-  assert.deepEqual(numbered[0].lines.map((l: Json) => l.cells.map((r: Json) => r.style)), Array(3).fill(['body', 'caseDose', 'body']));
-  const texts = textsOf(cases[0]).join('\n');
-  for (const name of ['Adult dose', 'Child dose', '120 mg every 6 hours', 'Medicine or measure']) assert.ok(!texts.includes(name), `${name} is not on the page`);
+  return numbered.flatMap((b) => b.lines.map((l: Json) => [l.number.text, ...l.cells.flatMap((c: Json, k: number) => [l.labels?.[k]?.text ?? null, c.text])]));
+};
+
+test('f1 AC4: the reproduction reaches layout with its dose columns named on the line; a drug / dose / note table lays out as the parent drew it, no label', async () => {
+  const repro = await writeOneCase(caseProfile('en', 'medical'), 'en', [withPart('en', 'treatment', [ADULT_AND_CHILD])]);
+  assert.deepEqual(laidOutTreatment(repro.part), [['1.', null, 'Paracetamol', 'Adult dose:', '500 mg every 6 hours', 'Child dose:', '120 mg every 6 hours']]);
+  const usual = await writeOneCase(caseProfile('en', 'medical'), 'en', [withPart('en', 'treatment', [DRUG_DOSE_NOTE])]);
+  assert.deepEqual(laidOutTreatment(usual.part), DRUG_DOSE_NOTE.rows.map((row: string[], n: number) => [`${n + 1}.`, null, row[0], null, row[1], null, row[2]]));
 });

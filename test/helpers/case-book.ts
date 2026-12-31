@@ -104,6 +104,38 @@ export function withTreatment(content: Json, rows: number, at: { chapter: number
   return book;
 }
 
+/**
+ * The book with the Treatment part of one case replaced by `table` alone (p6-f05-04-lay-out-case-book.f1-case-table-shape): the
+ * reviewer's tables below, or a canonical drug / dose / note one.
+ */
+export function withTreatmentTable(content: Json, table: Json, at: { chapter: number; case: number } = { chapter: 0, case: 0 }): Json {
+  const book = structuredClone(content);
+  book.body.chapters[at.chapter].cases[at.case].parts[3] = [structuredClone(table)];
+  return book;
+}
+
+/**
+ * Round 1 of f1, High 1: three Treatment tables whose second dose is told apart only by its column's name, three rows each (the
+ * sample's Treatment holds three). Each must print its column names as labels, or the reader cannot tell the adult's dose from the child's.
+ */
+export const TWO_DOSE_TABLES: { lang: 'en' | 'hi'; table: Json; labels: string[] }[] = [
+  {
+    lang: 'en',
+    table: table(['Medicine', 'Adult', 'Child'], ['Paracetamol', '1 tablet every 6 hours', 'half a tablet every 6 hours'], ['Ibuprofen', '1 tablet every 8 hours', 'syrup 5 ml every 8 hours'], ['ORS', '1 sachet after each stool', 'half a sachet after each stool']),
+    labels: ['Adult:', 'Child:'],
+  },
+  {
+    lang: 'hi',
+    table: table(['दवा', 'बड़ों के लिए', 'बच्चों के लिए'], ['पैरासिटामोल', '500 एमजी हर 6 घंटे', '120 एमजी हर 6 घंटे'], ['आइबुप्रोफ़ेन', '400 एमजी हर 8 घंटे', '100 एमजी हर 8 घंटे'], ['ओआरएस', 'हर दस्त के बाद एक पैकेट', 'हर दस्त के बाद आधा पैकेट']),
+    labels: ['बड़ों के लिए:', 'बच्चों के लिए:'],
+  },
+  {
+    lang: 'hi',
+    table: table(['दवा', 'बड़ों की डोज़', 'बच्चों की डोज़'], ['पैरासिटामोल', 'एक गोली हर 6 घंटे', 'आधी गोली हर 6 घंटे'], ['आइबुप्रोफ़ेन', 'एक गोली हर 8 घंटे', 'एक चम्मच सिरप हर 8 घंटे'], ['ओआरएस', 'हर दस्त के बाद एक पैकेट', 'हर दस्त के बाद आधा पैकेट']),
+    labels: ['बड़ों की डोज़:', 'बच्चों की डोज़:'],
+  },
+];
+
 /** The book with its first chapter titled `title`. */
 export function withChapterTitle(content: Json, title: string): Json {
   const book = structuredClone(content);
@@ -119,6 +151,11 @@ export function asGeneral(content: Json): Json {
   const general = structuredClone(content);
   Object.assign(general.profile, { caseHeadingSet: 'general', topicCheckKinds: [], sensitiveTick: false, confirmedNotSensitive: false });
   general.disclaimerPage = null;
+  // What to do is a list of steps, as the writer asks for it: a general book has no table (p6-f05-04-lay-out-case-book.f1-case-table-shape
+  // AC3), so the sample's Treatment tables become lists, a row an item.
+  for (const chapter of general.body.chapters) {
+    for (const c of chapter.cases) c.parts[3] = c.parts[3].map((b: Json) => (b.kind === 'table' ? list(...b.rows.map((row: string[]) => row.filter(Boolean).join(', '))) : b));
+  }
   return general;
 }
 
