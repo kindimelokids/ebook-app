@@ -41,7 +41,7 @@ type Json = Record<string, any>;
 
 const isObject = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-/** The part of a book a `book-model` problem's path is in: "body.chapters[2].extras" is chapter 2, "backCover.description" the back cover. */
+/** The part of a book a `book-model` problem's path is in: "body.chapters[2].extras" is chapter 2, "backCover.description" the back cover, "body.letsTalkAndPlay.tips" Let's talk and play. */
 function partOf(path: string): FailurePart {
   const chapter = /^body\.chapters\[(\d+)\]/.exec(path);
   if (chapter) return { kind: 'chapter', chapter: Number(chapter[1]) };
