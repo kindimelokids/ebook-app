@@ -2,7 +2,7 @@ import { AiTextError, type AiText } from '../ai-text/index.ts';
 import type { CostRef } from '../metering/index.ts';
 import { casePartsOf, type CaseHeadingSet, type Part, type PartRef, type Profile, type StoryRef } from '../book-model/index.ts';
 import { casePlan } from './case-plan.ts';
-import { caseGroups, caseOutlineGroups, chapterGroups, countWords, extrasGroups, howToGroups, languageProblem, LENGTH_TOLERANCE, numberedStep, outlineGroups, pictureOutlineGroups, sentencesIn, storyGroups, titleKey } from './checks.ts';
+import { caseGroups, caseOutlineGroups, caseTableProblem, chapterGroups, countWords, extrasGroups, howToGroups, languageProblem, LENGTH_TOLERANCE, numberedStep, outlineGroups, pictureOutlineGroups, sentencesIn, storyGroups, titleKey } from './checks.ts';
 import { howToPlan } from './howto-plan.ts';
 import { marksCode, unmarked } from './marked-code.ts';
 import { backCoverPrompt } from './prompts/back-cover.ts';
@@ -273,6 +273,8 @@ export function createWriter({ ai }: { ai: AiText }): Writer {
       if (!String(answer.photoDescription).trim()) return { problem: 'the photo description is empty: write one sentence that says what the photo shows' };
       if (own === undefined && taken.has(titleKey(answer.title))) return { problem: `the title ${JSON.stringify(answer.title)} is already another case's; give this case a title of its own` };
       const part = asPart(answer);
+      const shape = caseTableProblem(part, slots);
+      if (shape) return { problem: shape };
       const problem = languageProblem(spec.profile, caseGroups(part, slots));
       if (problem) return { problem };
       return lengthVerdict(part, targetWords);
