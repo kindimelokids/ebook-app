@@ -307,7 +307,9 @@ test('AC1 (round 1 Medium 4): an English "What you need" list in a Hindi chapter
 test('AC1 (round 1 Medium 5, m1-step-guards AC2-3): a step title that starts with a quantity or a range is not a numbered step; "1)", "2:", "1- " and "Step 4" are', async () => {
   const profile = howToProfile('en');
   // Each title is put on the first step, which every chapter keeps, so each one reaches `numberedStep` (m1-step-guards AC2, AC3).
-  const quantities = ['10-minute soak', '24-hour cure', '1.5 litres of water', '3-way valve: open it', '5 - 10 minute rest', '1 – 2 minutes rest', '10 – 15 cm cut'];
+  const quantities = ['10-minute soak', '24-hour cure', '1.5 litres of water', '3-way valve: open it', '5 - 10 minute rest', '1 – 2 minutes rest', '10 – 15 cm cut',
+    // m2-suspended-hyphen AC1: a suspended hyphen ("2- to 3-hour") is a quantity; AC2: two spaces after the dash still read as a range.
+    '2- to 3-hour cure', '1- or 2-coat finish', '2- and 4-stroke engines', '5 -  10 minute rest'];
   for (const quantity of quantities) {
     const kept = setup((request) => {
       const answer = answerTo('en', request);
