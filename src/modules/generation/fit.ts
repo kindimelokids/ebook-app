@@ -19,7 +19,7 @@ const TOLERANCE = 0.2;
  * changes, its opener, its extras' room and its partly filled last page. Only the first plan uses the pages; words a page weigh as one
  * render among the book's own.
  */
-const START = { wordsPerPage: 580, fixedPages: 6, chapterPages: 3.5, freeWords: 800 };
+const START = { wordsPerPage: 580, fixedPages: 6, chapterPages: 3.5 };
 /** The start's words a page count as a render that moved the book this many pages. */
 const START_WEIGHT_PAGES = 1;
 /** A fit change moves one chapter by at most this many pages, unless the pages missing need more of every chapter. */
@@ -58,31 +58,47 @@ export function wordsPerPage(renders: readonly Measure[]): number {
 }
 
 /**
- * The pages a chapter of `words` takes beyond its first four: on the approved theme a chapter is 4 pages up to `START.freeWords` words,
- * then a page more for every `perPage` (f1 round 1, Medium 1).
+ * A chapter's pages as a cut sees them on the approved course theme: 4 up to `fourPages` words, 5 up to `fivePages`, then a page more for
+ * every `wordsPerPage`. The theme's renders since p6-f03-05b.m1, measured on 2026-12-31 (m2): a chapter is 4 pages up to 640 words, 5
+ * from 650 to 1,150, 6 to 1,550, 7 at 1,600, 8 from 1,700 to 2,100, 9 to 2,600 and 10 to 3,100. Of 24 chapters of 900 to 3,200 words,
+ * each cut to half its words, these figures count the pages 21 lose and one fewer for 3 (m2 AC1). The book's words a page, from its
+ * renders, count instead when they are fewer: the start's 580 counted a long chapter's cut short (m1 round 1, finding 1), and a book
+ * that shows fewer words a page loses more pages a cut.
  */
-const pagesOver = (words: number, perPage: number): number => Math.max(0, Math.ceil((words - START.freeWords) / perPage));
+const CHAPTER = { fourPages: 640, fivePages: 1150, wordsPerPage: 370 };
+/** A chapter of this many words or fewer is cut for pages only when the longer chapters cannot lose them (m1 AC6, m2 AC1). */
+const SHORT_CHAPTER_WORDS = 800;
+
+/** The pages a chapter of `words` takes beyond its first four, at `perPage` words a page past its fifth. */
+const pagesOver = (words: number, perPage: number): number =>
+  words <= CHAPTER.fourPages ? 0 : 1 + Math.max(0, Math.ceil((words - CHAPTER.fivePages) / perPage));
 
 /**
- * The pages a chapter of `words` can lose in one change: down to the least words, and never below half of it, and only the pages that
- * cut moves. A chapter of `START.freeWords` words or fewer is 4 pages whatever its words, so its cut loses none.
+ * The pages a chapter of `words` can lose in one change, at the fewer of `bookPerPage` and the theme's words a page: down to the least
+ * words, and never below half of it, and only the pages that cut moves. A chapter of `CHAPTER.fourPages` words or fewer is 4 pages
+ * whatever its words, so its cut loses none.
  */
-const canLose = (words: number, perPage: number): number => pagesOver(words, perPage) - pagesOver(Math.max(LEAST_CHAPTER_WORDS, words / 2), perPage);
+export function canLose(words: number, bookPerPage: number = CHAPTER.wordsPerPage): number {
+  const perPage = Math.min(bookPerPage, CHAPTER.wordsPerPage);
+  return pagesOver(words, perPage) - pagesOver(Math.max(LEAST_CHAPTER_WORDS, words / 2), perPage);
+}
 
 /**
  * The word targets of one fit change, aimed at N+1 pages. Each chapter starts a page, so a chapter moved by whole pages of words moves
  * by those pages, wherever its last page ends. The pages missing or extra go to as few chapters as can take them, at most `MOST_PAGES`
- * each: the chapters with the most regenerations left first, then the shortest (or, to lose pages, the longest), then the last. A writer
- * that writes long or short is then known from few chapters, before most of their regenerations are spent. Empty: no chapter can change.
+ * each: the chapters with the most regenerations left first, then the shortest (or, to lose pages, the longest), then the last. To lose
+ * pages, the chapters over `SHORT_CHAPTER_WORDS` come before all the others. A writer that writes long or short is then known from few
+ * chapters, before most of their regenerations are spent. Empty: no chapter can change.
  */
 export function wordTargets(pages: number, [lowest]: readonly [number, number], perPage: number, words: readonly number[], left: readonly number[]): { chapter: number; targetWords: number }[] {
   const missing = lowest + 1 - pages;
   const grow = missing > 0;
   const most = (chapter: number) => (grow ? Infinity : canLose(words[chapter], perPage));
+  const short = (chapter: number) => (!grow && words[chapter] <= SHORT_CHAPTER_WORDS ? 1 : 0);
   const order = words
     .map((_, chapter) => chapter)
     .filter((chapter) => left[chapter] > 0 && most(chapter) > 0)
-    .sort((a, b) => left[b] - left[a] || (grow ? words[a] - words[b] : words[b] - words[a]) || b - a);
+    .sort((a, b) => short(a) - short(b) || left[b] - left[a] || (grow ? words[a] - words[b] : words[b] - words[a]) || b - a);
   const cap = Math.max(MOST_PAGES, Math.ceil(Math.abs(missing) / Math.max(1, order.length)));
   const room = (chapter: number) => Math.min(cap, most(chapter));
   const chosen: number[] = [];
