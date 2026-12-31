@@ -15,6 +15,11 @@ answers it gets. `book-model` imports nothing outside itself (a test loads it an
 `book-schema.json` is a byte-for-byte copy of `projects/ebook-generator/architecture/book-schema.json` in the knowledge repo
 (the owner of the schema). The app's tests read this copy, never the other repo.
 
+The copy is schema 2.0 (`$id` `urn:ebook-generator:schema:book:2`), and `validate` reads every 1.x and 2.0 document as stored, by its
+shapes, never by its `schemaVersion`. The app still writes 1.1-shaped content on it: `writer/schemas.ts` asks for 5 MCQs with no marks,
+3 QnA, a worksheet of `items` and no worked example, as 1.1 did, until the practice put-back card brings the 2.0 shapes to `writer`,
+`layout` and `render` together (known-issues-f05 §7 bullet 11; `p6-f05-12`). 2.0 accepts that content.
+
 To refresh it after the schema changes there: `cp ../knowledge-repo/projects/ebook-generator/architecture/book-schema.json src/modules/book-model/book-schema.json`,
 then run `npm test`. `test/book-schema-copy.test.ts` fails while the two differ, and is skipped, with a message naming the path, when no
 knowledge repo sits beside this app.

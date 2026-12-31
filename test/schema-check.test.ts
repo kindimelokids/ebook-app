@@ -146,9 +146,9 @@ test('book-schema.json uses only keywords the check enforces or knows to be note
   assert.equal(unsupportedKeyword(bookSchema), null);
 });
 
-test('book-schema.json: its six sample books are valid', () => {
+test('book-schema.json: its seven sample books are valid', () => {
   const books = bookSchema.examples as { bookId: string }[];
-  assert.equal(books.length, 6);
+  assert.equal(books.length, 7);
   for (const book of books) assert.equal(schemaProblem(book, bookSchema), null, book.bookId);
 });
 
@@ -159,7 +159,7 @@ test('book-schema.json: a sample book broken in one place is refused, whichever 
     change(b);
     bad(b, bookSchema, words);
   };
-  refused((b) => (b.schemaVersion = '2.0'), /schemaVersion.*pattern/);
+  refused((b) => (b.schemaVersion = '3.0'), /schemaVersion.*pattern/);
   refused((b) => (b.bookId = 'has spaces'), /bookId.*pattern/);
   refused((b) => (b.versions = []), /versions.*fewer than 1/);
   refused((b) => delete b.versions, /missing versions/);
