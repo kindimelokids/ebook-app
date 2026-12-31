@@ -195,8 +195,6 @@ const placesOf = (w: Awaited<ReturnType<typeof world>>) => w.of('image').map((c)
 const regenerationsOf = (w: Awaited<ReturnType<typeof world>>) => w.of('part').filter((c) => c.ref.kind === 'chapter' && c.n > 1);
 /** A writer that writes `first` words at a chapter's first write, whatever it is asked, and then the words asked for. */
 const firstThen = (first: number) => (_chapter: number, feedback: Json | undefined, n: number) => (n === 1 ? first : feedback!.targetWords);
-/** The first plan's words a chapter, in the writer's count of a whole chapter: ((N+1) - (6 + 3.5n)) x 580 / n, at least 490. */
-const plan = (pages: number, chapters: number) => Math.max(490, Math.round(((pages + 1 - (6 + 3.5 * chapters)) * 580) / chapters));
 /**
  * A page model with the approved course theme's figures, as its renders gave them on 2026-12-30 (review round 2, finding 1): 6 pages of
  * front and back matter, and each chapter 4 pages up to about 800 words, then a page more for every 580. Chapters of equal words round
@@ -221,8 +219,8 @@ test('AC1: an attempt writes the outline, each chapter and the back cover, makes
   for (const c of w.of('part')) assert.deepEqual(c.outline, outlineAnswer('en', 3), 'each part is written from the outline');
   assert.deepEqual(
     w.of('part').map((c) => c.feedback),
-    [{ targetWords: 1643 }, { targetWords: 1643 }, { targetWords: 1643 }, undefined],
-    "each chapter's first write asks for the first plan's words, ((24+1) - (6 + 3.5 x 3)) x 580 / 3; the back cover for none",
+    [{ targetWords: 1335 }, { targetWords: 1335 }, { targetWords: 1335 }, undefined],
+    "each chapter's first write asks for the first plan's words: 25 pages less 7 of front and back matter, 6 a chapter, 1,335 words on the course theme (m8); the back cover for none",
   );
 
   // m = max(T, 1 + chapters) = max(5, 4) = 5: the cover, the three openers, then section 1.1
@@ -371,8 +369,8 @@ test('AC2: a change moves as few chapters as can take the pages missing, by whol
   const w = await world({ chapters: 3, pages: 24, words: (_c, f) => f!.targetWords, pagesOf: (_content, n) => (n === 1 ? 18 : 25), concurrency: 1 });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true);
-  assert.equal(plan(24, 3), 1643);
-  assert.deepEqual(regenerationsOf(w).map((r) => [r.ref.chapter, r.feedback.targetWords]), [[2, 1643 + 3 * 580], [1, 1643 + 2 * 580], [0, 1643 + 2 * 580]]);
+  assert.deepEqual(fit.firstPlan(24, 3), [1335, 1335, 1335]);
+  assert.deepEqual(regenerationsOf(w).map((r) => [r.ref.chapter, r.feedback.targetWords]), [[2, 1335 + 3 * 580], [1, 1335 + 2 * 580], [0, 1335 + 2 * 580]]);
 });
 
 test('AC2: 2 pages missing move one chapter; the next change takes the chapters with the most regenerations left, the shortest first', async () => {
@@ -411,8 +409,9 @@ test('AC2: a fit change that leaves the page count unchanged makes words a page 
   const w = await world({ chapters: 4, pages: 28, words: (_c, f) => f!.targetWords, pagesOf: (_content, n) => (n <= 2 ? 27 : 29), concurrency: 1 });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true);
-  assert.equal(plan(28, 4), 1305);
-  assert.deepEqual(regenerationsOf(w).map((r) => [r.ref.chapter, r.feedback.targetWords]), [[3, 1305 + 2 * 580], [2, 1305 + 2 * 1740]]);
+  // m8: the first plan sets chapters 1 and 2 on 5 pages and 3 and 4 on 6, so the changes take the shorter chapters, 2 then 1
+  assert.deepEqual(fit.firstPlan(28, 4), [895, 895, 1335, 1335]);
+  assert.deepEqual(regenerationsOf(w).map((r) => [r.ref.chapter, r.feedback.targetWords]), [[1, 895 + 2 * 580], [0, 895 + 2 * 1740]]);
 });
 
 // A page model like the course theme's: front matter, then each chapter's opener and extras pages, and its body at 300 words a page
@@ -425,7 +424,7 @@ for (const [pages, chapters, first] of [[28, 4, 568], [28, 2, null], [24, 2, nul
     assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
     if (!made.ok) return;
     assert.ok(made.rendered.pages >= pages && made.rendered.pages <= pages + 2);
-    for (const c of w.of('part').filter((p) => p.ref.kind === 'chapter' && p.n === 1)) assert.deepEqual(c.feedback, { targetWords: plan(pages, chapters) });
+    for (const c of w.of('part').filter((p) => p.ref.kind === 'chapter' && p.n === 1)) assert.deepEqual(c.feedback, { targetWords: fit.firstPlan(pages, chapters)[c.ref.chapter] });
   });
 }
 
@@ -1009,14 +1008,15 @@ test('AC6: a change that loses pages never rewrites a chapter of 800 words or fe
     chapters: 6,
     pages: 34,
     pagesOf: theme450,
-    words: (chapter, f) => {
-      const asked = f!.targetWords;
-      if (last[chapter] !== undefined && asked < last[chapter]) cuts.push({ chapter, from: last[chapter], to: asked });
-      last[chapter] = asked;
-      return asked;
+    // m8: the first plan no longer asks 773 words a chapter (it asks 490 and 895, which land on this theme), so the writer writes the
+    // finding's 773 at each chapter's first write, and then what it is asked
+    words: (chapter, f, n) => {
+      const got = n === 1 ? 773 : f!.targetWords;
+      if (last[chapter] !== undefined && got < last[chapter]) cuts.push({ chapter, from: last[chapter], to: got });
+      last[chapter] = got;
+      return got;
     },
   });
-  assert.equal(plan(34, 6), 773);
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
   if (!made.ok) return;
@@ -1045,12 +1045,14 @@ test('AC7: a one-chapter book of N = 50 with a writer 30% over runs out of chang
   // and the book has 2 regenerations; the fit is for the outlines the writer is asked for (N = 40 in 1 chapter fits, below).
   const model = (content: Json) => 6 + content.body.chapters.reduce((n: number, c: Json) => n + 4 + Math.max(0, Math.ceil((wordsOf(c) - 800) / 550)), 0);
   const asks: number[] = [];
-  const w = await world({ chapters: 1, pages: 50, words: (_c, f) => (asks.push(f!.targetWords), Math.round(f!.targetWords * 1.3)), pagesOf: model });
+  // m8: the first plan now asks 15,395 words (50 + 1 - 7 pages, the middle of the course theme's 44), so the first write is the
+  // finding's: 30% over the 24,070 words the first plan asked before
+  const w = await world({ chapters: 1, pages: 50, words: (_c, f, n) => (asks.push(f!.targetWords), Math.round((n === 1 ? 24070 : f!.targetWords) * 1.3)), pagesOf: model });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, false);
   if (made.ok) return;
   assert.deepEqual(w.of('render').map((c) => model(c.content)), [66, 62, 53]);
-  assert.deepEqual(asks, [24070, 22591, 18464]);
+  assert.deepEqual(asks, [15395, 22591, 18464]);
   assert.match(made.failure.reason, /53 pages after 3 renders.*no chapter has a regeneration left/);
   for (const bias of [1.3, 1, 0.7]) {
     const again = await world({ chapters: 1, pages: 40, words: (_c, f) => Math.round(f!.targetWords * bias), pagesOf: model });
