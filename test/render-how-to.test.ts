@@ -91,7 +91,8 @@ test('real engine, AC1, AC2: the English how-to is the approved sample\'s 25 pag
     // mistakes and the check; the steps' titles in order between them; then the extras' headings in AC18's order.
     const from = runs.indexOf(title);
     const [achieve, needs, steps, mistakes, check] = (['achieve', 'needs', 'steps', 'mistakes', 'check'] as const).map((k) => find(runs, upper(t(`howto.part.${k}` as Key, 'en'), 'en'), from));
-    assert.ok(achieve.page === starts[i] && Math.abs(achieve.y - needs.y) < 0.5 && achieve.x < needs.x, 'achieve beside need, on the chapter\'s first page');
+    // Side by side: the achieve heading a box's padding lower than the need heading, in the left column.
+    assert.ok(achieve.page === starts[i] && needs.page === starts[i] && Math.abs(achieve.y - needs.y) < pt(12) && achieve.x < needs.x, 'achieve beside need, on the chapter\'s first page');
     const stepTitles = chapter.steps.map((s: Json) => find(runs, s.title, from));
     const inOrder = [needs, steps, ...stepTitles, mistakes, check, ...['tips', 'worksheet'].map((k) => find(runs, t(`book.extras.${k}` as Key, 'en'), from)), find(runs, t('howto.extras.mcqs', 'en'), from), find(runs, t('book.extras.qna', 'en'), from), find(runs, upper(t('book.extras.checklist', 'en'), 'en'), from)];
     inOrder.forEach((r, k) => k > 0 && assert.ok(order(r) > order(inOrder[k - 1]), `"${r.text}" after "${inOrder[k - 1].text}"`));
@@ -108,6 +109,8 @@ test('real engine, AC1, AC2: the English how-to is the approved sample\'s 25 pag
   assert.equal(runs.filter((r) => r.text === upper(t('howto.answerKey.mcqs', 'en'), 'en')).length, 3, 'a quiz answers heading a chapter');
   assert.ok(runs.some((r) => r.text === `B. ${content.body.chapters[0].extras.mcqs[0].explanation}`), 'the letter, then the reason');
   assert.ok(runs.some((r) => r.page === 25 && r.text.startsWith(content.backCover.description[0].split(' ').slice(0, 3).join(' '))), 'the back cover is last');
+  // Each chapter and the key are bookmarks carrying their words (ADR 0003 Decision 4): a balanced title keeps its text in its heading.
+  for (const title of [...content.body.chapters.map((c: Json) => c.title), t('book.answerKey', 'en')]) assert.ok(latin1(result.bytes).includes(`/Title(${title})`), `a bookmark for "${title}"`);
 });
 
 test('real engine, AC1: with the disclaimer page it is its own page after the copyright page, in the theme\'s styles; the rest moves a page on', onEnglish, async () => {
@@ -134,7 +137,8 @@ test('real engine, AC3: a step with no picture leaves no gap: the next step move
   assert.deepEqual(gap.overflows, []);
   // The picture of step 1 and its caption are gone; step 2 moves up by the frame's height and the space above it (`--sp-3`).
   const caption = content.body.chapters[0].steps[0].figure.caption;
-  assert.ok(a.some((r) => r.text === caption) && !b.some((r) => r.text === caption));
+  const drawn = (runs: TextRun[], text: string) => runs.some((r) => r.text !== '' && (r.text === text || text.startsWith(r.text + ' ')));
+  assert.ok(drawn(a, caption) && !drawn(b, caption));
   const step2 = content.body.chapters[0].steps[1].title;
   const [before, after] = [find(a, step2), find(b, step2)];
   assert.equal(after.page, before.page);
@@ -178,7 +182,7 @@ test('real engine, AC3, AC23: a filled step picture is drawn in its frame with i
       // A Devanagari caption is upright, in a Hindi face (indian-languages tokens §Hindi, `.cap`).
       const small = runs.filter((r) => r.size === 8.5 && /\p{Script=Devanagari}/u.test(r.text));
       assert.ok(small.length > 10);
-      for (const r of small) assert.match(r.face, /^(KohinoorDevanagari|DevanagariSangamMN)-(?!.*Italic)/, `"${r.text.slice(0, 12)}" in ${r.face}`);
+      for (const r of small) assert.match(r.face, /^(KohinoorDevanagari|DevanagariSangamMN)(?!.*Italic)/, `"${r.text.slice(0, 12)}" in ${r.face}`);
     }
   }
 });

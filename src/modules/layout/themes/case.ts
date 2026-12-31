@@ -38,7 +38,7 @@ export const page: Page = {
  * orange and red text colours are not used for it. The CMYK values are the plain device conversion of the RGB value, black as K
  * only; the colour-managed conversion waits for the printers' profile (ADR 0003 Decision 4).
  */
-export const colours: Record<ColourName | TypeColourName, Colour> = {
+export const colours: Record<ColourName | Extract<TypeColourName, 'alert'>, Colour> = {
   ink: { rgb: '#000000', cmyk: [0, 0, 0, 100] },
   paper: { rgb: '#FFFFFF', cmyk: [0, 0, 0, 0] },
   accent: { rgb: '#14284B', cmyk: [73, 47, 0, 71] },

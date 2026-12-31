@@ -46,11 +46,16 @@ export type StyleName =
    * A case book's: the band on a chapter's later case pages and on its extras, a case's number, title and part headings, and the
    * dose of a Treatment line. A `…Long` title is the band's or the bar's title in two lines, for a title one line cannot hold.
    */
-  | 'bandKicker' | 'bandTitle' | 'chapterTitleLong' | 'bandTitleLong' | 'caseNumber' | 'caseTitle' | 'casePartHeading' | 'caseDose';
+  | 'bandKicker' | 'bandTitle' | 'chapterTitleLong' | 'bandTitleLong' | 'caseNumber' | 'caseTitle' | 'casePartHeading' | 'caseDose'
+  /**
+   * A how-to's: a contents row's number and page, a chapter's five part headings (the sample's h2), a step's number in its badge and
+   * its title (the h3), and the small capitals over each kind of answer in the answer key.
+   */
+  | 'contentsNumber' | 'contentsPage' | 'partHeading' | 'stepNumber' | 'stepTitle' | 'answerKeyLabel';
 
 export type ColourName = 'ink' | 'paper' | 'accent' | 'accentTint' | 'key' | 'keyTint' | 'write' | 'rule';
-/** A colour only some types' themes carry: a case book's alert, the complications part's rule. */
-export type TypeColourName = 'alert';
+/** A colour only some types' themes carry: a case book's alert, the complications part's rule; a how-to cover's subtitle. */
+export type TypeColourName = 'alert' | 'coverSub';
 /** A theme's colours: every type's, and those of its own type. */
 export type Colours = Record<ColourName, Colour> & Partial<Record<TypeColourName, Colour>>;
 
@@ -61,7 +66,7 @@ export type FontFile = { family: string; path: string };
 export type Run = { text: string; style: StyleName; lang: string; dir: 'ltr' | 'rtl' };
 
 /** A template's image place, as `imagePlaces` names it. */
-export type PlaceRef = 'cover' | 'chapter-opener' | 'section-figure' | 'case-photo';
+export type PlaceRef = 'cover' | 'chapter-opener' | 'section-figure' | 'case-photo' | 'step-figure';
 
 /** A picture in its place. `bytes` is null for a picture not given yet: the place is drawn as an empty frame of its size. */
 export type ImageElement = {
@@ -139,6 +144,28 @@ export type CaseBlock =
   | { kind: 'list'; items: Run[] }
   | { kind: 'numbered'; lines: { number: Run; cells: Run[]; labels?: (Run | null)[] }[] };
 
+/**
+ * A how-to's step (feature-05 AC14): its number for the badge, its title and text, and its one optional picture with its caption in
+ * the book's language (AC23, D7); null when the place is not filled, so nothing is drawn for it and the text closes up (AC22).
+ */
+export type HowToStep = { number: Run; title: Run; paragraphs: Run[]; figure: { image: ImageElement; caption: Run } | null };
+
+/**
+ * A how-to's extra: the same as every type's, with the line the how-to sample sets under its heading (a worksheet's is its
+ * instructions), or none. A how-to's checklist has no column heads: a tick box a statement (style-spec §Chapter pages).
+ */
+export type HowToExtra = { id: string; note: Run | null } & ExtraBody;
+
+/**
+ * The how-to's own lengths, beyond the page, spacing and frames every theme has (the how-to tokens §Spacing, §Image frames and
+ * boxes, §Cover): the badge circle, the tick box, the worksheet's drawing box, the gap between two columns, the chapter band's
+ * numeral column, the contents' number column, the cover's top band and its safe margin, a callout's bar and the small radius.
+ */
+export type HowToFrame = {
+  badgeMm: number; tickBoxMm: number; sketchMm: number; columnGapMm: number; numeralMm: number; contentsNumberMm: number;
+  coverBandMm: number; coverSafeMm: number; calloutBarMm: number; radiusSmallMm: number;
+};
+
 /** What a chapter's band shows: its kicker, and its title in one line or, when one cannot hold it, in two. */
 export type BandWords = { kicker: Run; title: Run; titleLong: Run };
 
@@ -187,10 +214,21 @@ export type Part =
       band: BandWords; extrasBand: BandWords;
       runningHead: RunningHead; frame: CaseFrame; cases: Case[]; extras: CaseExtra[];
     }
+  /**
+   * A how-to's chapter (feature-05 AC14): its numeral and title in a band on its first page, then its five parts under their
+   * headings: what you will achieve, what you need, the numbered steps, common mistakes, how to check it worked; then its extras.
+   */
+  | {
+      kind: 'howto-chapter'; folio: true; id: string; number: number; numeral: Run; title: Run; runningHead: RunningHead;
+      achieve: { heading: Run; paragraphs: Run[] }; needs: { heading: Run; items: Run[] }; steps: { heading: Run; steps: HowToStep[] };
+      mistakes: { heading: Run; items: Run[] }; check: { heading: Run; paragraphs: Run[] }; extras: HowToExtra[];
+    }
   | {
       kind: 'answer-key'; folio: true; id: string; title: Run; runningHead: RunningHead;
       /** The line under the title: one sentence for each kind of answer the key holds, quiz letters and model answers. */
       note: Run;
+      /** A how-to's: the headings over each chapter's quiz letters and its model answers, which its key sets instead of `note`. */
+      headings?: { mcqs: Run; qna: Run };
       chapters: { title: Run; mcqs: { number: number; answer: Run | null; explanation: Run | null }[]; qna: { number: number; modelAnswer: Run }[] }[];
     }
   | { kind: 'back-cover'; folio: false; title: Run; description: Run[]; author: Run };
@@ -218,6 +256,8 @@ export type RenderInput = {
   styles: Record<StyleName, TextStyle>;
   fonts: FontFile[];
   spacingMm: { steps: readonly number[]; radius: number; ruleHair: number; rule: number; ruleBar: number; writeLine: number };
+  /** Set on a how-to only: its own lengths, and the sign that its pages are drawn in the how-to sample's arrangement. */
+  howTo?: HowToFrame;
   parts: Part[];
 };
 

@@ -1,6 +1,7 @@
 // The element library: draws a composed book (layout's RenderInput, read as JSON) as the screen PDF, in the arrangement of its
-// type's approved sample: a Course book's (design/book-themes/course-workbook/sample-screen.pdf and its style-spec.md) and a case
-// book's (design/book-themes/reference-case-book/sample-a4.pdf and its style-spec.md).
+// type's approved sample: a Course book's (design/book-themes/course-workbook/sample-screen.pdf and its style-spec.md), a case
+// book's (design/book-themes/reference-case-book/sample-a4.pdf and its style-spec.md) and a how-to's
+// (design/book-themes/how-to-guide/sample-screen.pdf and its style-spec.md).
 // Every value comes from the input: sizes, faces, weights, colours and lengths are the theme's as layout resolved them, given to
 // each function as `theme`, the input's page, styles, colours, spacingMm and language, never the whole input;
 // the book's language and binding side are set by the main file before this library is read (ADR 0003 Decision 6).
@@ -57,9 +58,13 @@
 // A paragraph: a run as a block, with the theme's step `after` below it (none: nothing below it).
 #let para(theme, run, after: 1) = block(width: 100%, spacing: 0pt, below: if after == none { 0pt } else { step(theme, after) }, txt(theme, run))
 
+// A heading that is also a bookmark (the screen PDF keeps bookmarks, ADR 0003 Decision 4), labelled for the contents to link to.
+#let marked(theme, body, level, id) = [#heading(level: level, outlined: false, bookmarked: true, body)#label(id)]
+
 // A title as CSS's `text-wrap: balance` sets it: in the narrowest width that keeps its number of lines, so its lines are as even as
-// they can be (the sample's cover and title page break "Organise Your / Home in Small Steps").
-#let balanced(theme, run) = layout(size => {
+// they can be (the sample's cover and title page break "Organise Your / Home in Small Steps"). With an `id`, the title is a heading
+// of the first level labelled `id`; the heading holds the text itself, so its bookmark carries the title's words.
+#let balanced(theme, run, id: none) = layout(size => {
   let body = txt(theme, run)
   let full = measure(block(width: size.width, body)).height
   let (narrow, wide) = (0pt, size.width)
@@ -67,11 +72,8 @@
     let mid = (narrow + wide) / 2
     if measure(block(width: mid, body)).height <= full { wide = mid } else { narrow = mid }
   }
-  block(width: wide, spacing: 0pt, body)
+  block(width: wide, spacing: 0pt, if id == none { body } else { marked(theme, body, 1, id) })
 })
-
-// A heading that is also a bookmark (the screen PDF keeps bookmarks, ADR 0003 Decision 4), labelled for the contents to link to.
-#let marked(theme, body, level, id) = [#heading(level: level, outlined: false, bookmarked: true, body)#label(id)]
 
 // A heading with the accent rule under it (the sample's h2: contents, extras, answer key titles). Sticky: it stays with what follows.
 // It is as tall as the h2's box: its line, s1, then the rule (drawn on the box's edge, so half of it below).
@@ -320,12 +322,15 @@
 
 #let numbered(theme, n, run) = txt(theme, retext(run, str(n) + ". " + run.text))
 
-// A group kept on one page: a question with its options or its field, a tip, a label with what answers it. A group taller
-// than a page cannot be kept whole, so it breaks across pages rather than run off the foot of one.
-#let together(theme, after, body) = block(width: 100%, spacing: 0pt, below: step(theme, after), layout(size => {
+// A group kept on one page, `below` above the next: a question with its options or its field, a tip, a label with what answers
+// it. A group taller than a page cannot be kept whole, so it breaks across pages rather than run off the foot of one.
+#let keep(theme, below, body) = block(width: 100%, spacing: 0pt, below: below, layout(size => {
   let whole = measure(block(width: size.width, body)).height <= text-height(theme)
   block(width: 100%, breakable: not whole, spacing: 0pt, body)
 }))
+
+// The same, the theme's step `after` above the next.
+#let together(theme, after, body) = keep(theme, step(theme, after), body)
 
 // A table kept whole when it fits on a page below `lead`, the height of the sticky heading set right before it; a longer one breaks,
 // repeating its header row on every page it runs onto, so no row is shown without its column names and the heading is never
@@ -690,6 +695,339 @@
   }
 })
 
+// ---- A how-to / guide (the how-to theme's style-spec.md and sample-screen.pdf) ----
+
+// One of the how-to's own lengths, as layout gives them in `howTo`.
+#let ht(theme, name) = mm(theme.howTo.at(name))
+
+// Items one under the next, `gap` apart and `last` above what follows them, each kept on one page when it fits on one (a step, a
+// tip, a question, a group of answers).
+#let kept(theme, gap, items, last: 0pt) = for (k, item) in items.enumerate() { keep(theme, if k + 1 < items.len() { gap } else { last }, item) }
+
+// A picture in its place, or its place alone on the tint while it is not given: the cover's art edge to edge, a step's in a frame
+// with a line round it and small corners (`.frame`).
+#let howto-picture(theme, el, framed: false) = {
+  let w = mm(el.widthMm)
+  let h = mm(el.heightMm)
+  block(
+    width: w,
+    height: h,
+    spacing: 0pt,
+    clip: true,
+    fill: colour(theme.colours.accentTint),
+    radius: if framed { ht(theme, "radiusSmallMm") } else { 0pt },
+    stroke: if framed { mm(theme.spacingMm.rule) + colour(theme.colours.rule) } else { none },
+    if "file" in el { image(el.file, width: w, height: h, fit: "cover") },
+  )
+}
+
+// A balanced title (`text-wrap: balance`) as a block with no spacing of its own around it: `layout` alone would bring a block's
+// default spacing.
+#let balanced-block(theme, run) = block(width: 100%, spacing: 0pt, balanced(theme, run))
+
+// A page heading over a heading rule in the theme's colour (`.xhead`, `.toc h1`): the contents', an extra's and the answer key's.
+#let howto-xhead(theme, body) = block(
+  width: 100%,
+  spacing: 0pt,
+  below: step(theme, 3),
+  inset: (bottom: step(theme, 2)),
+  stroke: (bottom: mm(theme.spacingMm.ruleBar) + colour(theme.colours.accent)),
+  sticky: true,
+  body,
+)
+
+// A part heading (`h2`): its capitals under a heading rule in `rule`, or with none (the mistakes box's). Sticky: it stays with what
+// follows.
+#let howto-h2(theme, body, rule: none) = block(
+  width: 100%,
+  spacing: 0pt,
+  below: step(theme, 2),
+  inset: (top: if rule == none { 0pt } else { step(theme, 1) }),
+  stroke: (top: if rule == none { none } else { mm(theme.spacingMm.ruleBar) + colour(rule) }),
+  sticky: true,
+  body,
+)
+
+// Paragraphs a step apart, nothing under the last (`p`).
+#let paras(theme, runs) = for (k, p) in runs.enumerate() { para(theme, p, after: if k + 1 < runs.len() { 2 } else { none }) }
+
+// A list with an orange dot before each item, level with its first line (`ul.dots`).
+#let dots(theme, items) = for (k, item) in items.enumerate() {
+  let s = theme.styles.at(item.style)
+  let d = step(theme, 2)
+  block(width: 100%, spacing: 0pt, below: if k + 1 < items.len() { step(theme, 1) } else { 0pt }, grid(
+    columns: (step(theme, 4), 1fr),
+    pad(top: s.lineHeight * s.sizePt * 0.5pt - step(theme, 0), box(width: d, height: d, radius: 50%, fill: colour(theme.colours.key))),
+    txt(theme, item),
+  ))
+}
+
+// A number in a round badge with an orange ring (`.badge`), on the orange tint or on paper (a tip's).
+#let badge(theme, run, ground) = {
+  let b = ht(theme, "badgeMm")
+  box(width: b, height: b, radius: 50%, fill: ground, stroke: mm(theme.spacingMm.ruleBar) + colour(theme.colours.key), align(center + horizon, txt(theme, run)))
+}
+
+// A box to tick (`.cb`); in a line of text, lowered to sit centred on it, as `.opt` centres it.
+#let tick(theme, baseline: 0pt) = {
+  let b = ht(theme, "tickBoxMm")
+  box(width: b, height: b, baseline: baseline, radius: ht(theme, "radiusSmallMm"), stroke: mm(theme.spacingMm.rule) + colour(theme.colours.ink))
+}
+
+// The front cover: the orange band, the art edge to edge, then the title and subtitle at the top of the teal and the author at its
+// foot, `--cover-safe` from the edges (`.cover`).
+#let howto-cover(theme, part) = part-page(theme, part, fill: colour(theme.styles.coverTitle.reversedOn), margin: 0pt, {
+  let safe = ht(theme, "coverSafeMm")
+  block(width: 100%, height: ht(theme, "coverBandMm"), spacing: 0pt, fill: colour(theme.colours.key))
+  howto-picture(theme, part.image)
+  v(step(theme, 5))
+  pad(x: safe, {
+    para(theme, part.title, after: none)
+    if part.subtitle != none { v(step(theme, 3)); balanced-block(theme, part.subtitle) }
+  })
+  v(1fr)
+  pad(x: safe, bottom: safe, para(theme, part.author, after: none))
+})
+
+// The title page: a short orange bar, the title, the subtitle and the author, centred on the page (`.titlepage`).
+#let howto-title-page(theme, part) = part-page(theme, part, {
+  set align(center)
+  v(1fr)
+  block(width: ht(theme, "numeralMm"), height: ht(theme, "calloutBarMm"), spacing: 0pt, fill: colour(theme.colours.key))
+  v(step(theme, 5))
+  para(theme, part.title, after: none)
+  if part.subtitle != none { v(step(theme, 5)); balanced-block(theme, part.subtitle) }
+  v(step(theme, 5))
+  para(theme, part.author, after: none)
+  v(1fr)
+})
+
+// The contents: a row a chapter and one for the answer key, each its number in a column of its own, its title and the page it
+// starts on, over a dotted line (`.toc .item`).
+#let howto-contents(theme, part) = part-page(theme, part, {
+  howto-xhead(theme, txt(theme, part.title))
+  for entry in part.entries {
+    let target = label(entry.target)
+    link(target, block(
+      width: 100%,
+      spacing: 0pt,
+      below: step(theme, 3),
+      inset: (y: step(theme, 2)),
+      stroke: (bottom: (thickness: mm(theme.spacingMm.ruleHair), paint: colour(theme.colours.ink), dash: "dotted")),
+      lines({
+        box(width: ht(theme, "contentsNumberMm"), if entry.number != none { span(theme, retext(entry.text, entry.number, style: "contentsNumber")) })
+        h(step(theme, 2))
+        box(width: 1fr, span(theme, entry.text))
+        h(step(theme, 2))
+        context span(theme, retext(entry.text, str(locate(target).page()), style: "contentsPage"))
+      }),
+    ))
+  }
+})
+
+// A step: its number in a badge, then its title, its text and, only when it has a picture, the picture in its frame with the caption
+// beside it, at the frame's foot (`.step`, `figure`). A step with no picture has no frame: the next step follows its text.
+#let howto-step(theme, s) = grid(
+  columns: (ht(theme, "badgeMm"), 1fr),
+  column-gutter: step(theme, 3),
+  badge(theme, s.number, colour(theme.colours.keyTint)),
+  {
+    block(width: 100%, spacing: 0pt, below: step(theme, 0), txt(theme, s.title))
+    paras(theme, s.paragraphs)
+    if s.figure != none {
+      v(step(theme, 2))
+      grid(
+        columns: (mm(s.figure.image.widthMm), 1fr),
+        column-gutter: step(theme, 3),
+        align: bottom,
+        howto-picture(theme, s.figure.image, framed: true),
+        txt(theme, s.figure.caption),
+      )
+    }
+  },
+)
+
+// A worksheet's items in its outlined box (`.ws`): a label with boxes to tick, a label with a dashed line to write on, a table with
+// rows to fill in, a label over a box to draw in.
+#let howto-worksheet(theme, e) = block(
+  width: 100%,
+  spacing: 0pt,
+  inset: step(theme, 5),
+  radius: radius(theme),
+  stroke: mm(theme.spacingMm.rule) + colour(theme.colours.accent),
+  {
+    let line-h = mm(theme.spacingMm.writeLine)
+    let cell-y = step(theme, 1)
+    let dashed = (thickness: mm(theme.spacingMm.ruleHair), paint: colour(theme.colours.ink), dash: "dashed")
+    let items = e.items.map(item => {
+      if item.kind == "choose" {
+        // The label, then each option a box and its words (`.opt`): `--sp-4` after the label, `--sp-5` and `--sp-4` between options.
+        lines({
+          span(theme, item.label)
+          for (k, o) in item.options.enumerate() {
+            h(if k == 0 { step(theme, 3) } else { step(theme, 4) + step(theme, 3) })
+            tick(theme, baseline: 30%)
+            h(step(theme, 1))
+            span(theme, o)
+          }
+        })
+      } else if item.kind == "write" {
+        grid(columns: (auto, 1fr), column-gutter: step(theme, 3), align: bottom, txt(theme, item.label), block(width: 100%, height: line-h, spacing: 0pt, stroke: (bottom: dashed)))
+      } else if item.kind == "table" {
+        let n = item.columns.len()
+        // A row is `--line-h` high: a text cell's line stands on a strut of that height less the cell's inset; a row to fill is empty.
+        let strut = box(width: 0pt, height: line-h - 2 * cell-y)
+        table(
+          columns: (1fr,) * n,
+          stroke: mm(theme.spacingMm.ruleHair) + colour(theme.colours.accent),
+          inset: (x: step(theme, 2), y: cell-y),
+          table.header(..item.columns.map(c => table.cell(fill: colour(theme.colours.accentTint), txt(theme, c)))),
+          ..item.rows.flatten().map(c => lines({ strut; span(theme, c) })),
+          ..range(item.blankRows * n).map(_ => strut),
+        )
+      } else if item.kind == "draw" {
+        para(theme, item.label, after: 2)
+        block(width: 100%, height: ht(theme, "sketchMm"), spacing: 0pt, radius: radius(theme), fill: colour(theme.colours.accentTint), stroke: dashed)
+      }
+    })
+    if e.title != none { items.insert(0, txt(theme, e.title)) }
+    for (k, item) in items.enumerate() { block(width: 100%, spacing: 0pt, below: if k + 1 < items.len() { step(theme, 5) } else { 0pt }, item) }
+  },
+)
+
+// One extra under its heading, labelled with its id, then the line the sample sets under it, then what it holds; kept on one page
+// when it fits on one. The checklist's heading is a part heading (`h2`), the others' a page heading (`.xhead`).
+#let howto-extra(theme, e) = {
+  let heading = lines([#span(theme, e.heading)#metadata(none)#label(e.id)])
+  let head = if e.kind == "checklist" { howto-h2(theme, heading, rule: theme.colours.key) } else { howto-xhead(theme, heading) }
+  // The line under a page heading is a paragraph of the page's flow, its `--sp-3` and the flow's `--sp-4` under it; the checklist's
+  // tick line (`.scale`) has `--sp-2`.
+  let note = if e.note != none {
+    block(width: 100%, spacing: 0pt, below: if e.kind == "checklist" { step(theme, 1) } else { step(theme, 2) + step(theme, 3) }, sticky: true, txt(theme, e.note))
+  }
+  let body = if e.kind == "tips" {
+    // A tip: a card on the tint, its number in a badge on paper, its title and text (`.tip`).
+    kept(theme, step(theme, 5), e.tips.enumerate().map(((k, t)) => block(width: 100%, spacing: 0pt, inset: step(theme, 5), radius: radius(theme), fill: colour(theme.colours.accentTint), grid(
+      columns: (ht(theme, "badgeMm"), 1fr),
+      column-gutter: step(theme, 3),
+      badge(theme, retext(e.heading, str(k + 1), style: "tipNumber"), colour(theme.colours.paper)),
+      { if t.heading != none { block(width: 100%, spacing: 0pt, below: step(theme, 1), txt(theme, t.heading)) }; txt(theme, t.text) },
+    ))))
+  } else if e.kind == "worksheet" {
+    howto-worksheet(theme, e)
+  } else if e.kind == "mcqs" {
+    // A question: its number in a badge, the question, its options in two columns, each letter in a ring (`.mcq`, `.o`).
+    let ring = step(theme, 5)
+    kept(theme, step(theme, 4), e.questions.map(q => grid(
+      columns: (ht(theme, "badgeMm"), 1fr),
+      column-gutter: step(theme, 3),
+      badge(theme, retext(q.question, str(q.number), style: "quizNumber"), colour(theme.colours.keyTint)),
+      {
+        block(width: 100%, spacing: 0pt, below: step(theme, 2), txt(theme, q.question))
+        grid(columns: (1fr, 1fr), column-gutter: step(theme, 3), row-gutter: step(theme, 1), ..q.options.map(o => grid(
+          columns: (ring, 1fr),
+          column-gutter: step(theme, 2),
+          box(width: ring, height: ring, radius: 50%, stroke: mm(theme.spacingMm.rule) + colour(theme.colours.accent), align(center + horizon, txt(theme, o.label))),
+          txt(theme, o.text),
+        )))
+      },
+    )))
+  } else if e.kind == "qna" {
+    // A question, numbered, over three writing lines (`.qna`, `.lines`).
+    kept(theme, step(theme, 3), e.questions.map(q => {
+      block(width: 100%, spacing: 0pt, below: step(theme, 1), numbered(theme, q.number, q.question))
+      for _ in range(3) { block(width: 100%, height: mm(theme.spacingMm.writeLine), spacing: 0pt, stroke: (bottom: hair(theme))) }
+    }))
+  } else if e.kind == "checklist" {
+    // A row a statement: a box to tick, the statement, a hairline under it (`.crow`).
+    for s in e.statements {
+      block(width: 100%, spacing: 0pt, breakable: false, inset: (y: step(theme, 2)), stroke: (bottom: hair(theme)), grid(
+        columns: (ht(theme, "tickBoxMm"), 1fr),
+        column-gutter: step(theme, 3),
+        align: horizon,
+        tick(theme),
+        txt(theme, s),
+      ))
+    }
+  }
+  together(theme, 3, { head; note; body })
+}
+
+// A how-to chapter: its band on a new page, the teal bar with its numeral and title; what you will achieve in its tinted box beside
+// what you need; the steps; common mistakes in the orange box; how to check it worked in the teal outline; then its extras. Each
+// part is kept on one page when it fits on one, each step too, so a part's heading is never left at a page's foot.
+#let howto-chapter(theme, part) = part-page(theme, part, {
+  block(width: 100%, spacing: 0pt, below: step(theme, 3), breakable: false, radius: radius(theme), fill: colour(theme.colours.accent), inset: (x: step(theme, 4), y: step(theme, 2)), grid(
+    columns: (ht(theme, "numeralMm"), 1fr),
+    column-gutter: step(theme, 4),
+    align: horizon,
+    align(center, txt(theme, part.numeral)),
+    balanced(theme, part.title, id: part.id),
+  ))
+  context {
+    let gap = ht(theme, "columnGapMm")
+    let w = (text-width(theme) - gap) / 2
+    let achieve(height) = block(width: 100%, height: height, spacing: 0pt, radius: radius(theme), fill: colour(theme.colours.accentTint), inset: (x: step(theme, 4), y: step(theme, 3)), {
+      howto-h2(theme, txt(theme, part.achieve.heading), rule: theme.colours.accent)
+      paras(theme, part.achieve.paragraphs)
+    })
+    let needs = { howto-h2(theme, txt(theme, part.needs.heading), rule: theme.colours.key); dots(theme, part.needs.items) }
+    // The two columns are as tall as the taller, as a grid row stretches its boxes (`.cols`).
+    let h = calc.max(measure(block(width: w, achieve(auto))).height, measure(block(width: w, needs)).height)
+    keep(theme, step(theme, 3), grid(columns: (1fr, 1fr), column-gutter: gap, achieve(h), needs))
+  }
+  howto-h2(theme, txt(theme, part.steps.heading), rule: theme.colours.key)
+  kept(theme, step(theme, 4), part.steps.steps.map(s => howto-step(theme, s)), last: step(theme, 3))
+  together(theme, 3, block(width: 100%, spacing: 0pt, radius: (right: radius(theme)), fill: colour(theme.colours.keyTint), inset: (x: step(theme, 4), y: step(theme, 3)), stroke: (left: ht(theme, "calloutBarMm") + colour(theme.colours.key)), {
+    howto-h2(theme, txt(theme, part.mistakes.heading))
+    dots(theme, part.mistakes.items)
+  }))
+  together(theme, 3, block(width: 100%, spacing: 0pt, radius: radius(theme), inset: (x: step(theme, 4), y: step(theme, 3)), stroke: mm(theme.spacingMm.ruleBar) + colour(theme.colours.accent), {
+    howto-h2(theme, txt(theme, part.check.heading), rule: theme.colours.accent)
+    paras(theme, part.check.paragraphs)
+  }))
+  for e in part.extras { howto-extra(theme, e) }
+})
+
+// The answer key: its heading, then each chapter's answers kept together under a tinted bar with its title (`.key`): the quiz's,
+// each its letter and its reason, then the model answers, each kind under its small heading, every answer after its number.
+#let howto-answer-key(theme, part) = part-page(theme, part, {
+  howto-xhead(theme, marked(theme, txt(theme, part.title), 1, part.id))
+  let gap = step(theme, 2)
+  let answer(n, run) = grid(columns: (ht(theme, "contentsNumberMm"), 1fr), column-gutter: gap, txt(theme, retext(run, str(n) + ".", style: "answerKeyNumber")), txt(theme, run))
+  kept(theme, step(theme, 5), part.chapters.map(c => {
+    let rows = (block(width: 100%, spacing: 0pt, radius: ht(theme, "radiusSmallMm"), inset: (x: step(theme, 3), y: step(theme, 1)), fill: colour(theme.colours.accentTint), txt(theme, c.title)),)
+    let quiz = c.mcqs.filter(m => m.answer != none or m.explanation != none)
+    if quiz.len() > 0 {
+      rows.push(txt(theme, part.headings.mcqs))
+      for m in quiz {
+        let words = (m.answer, m.explanation).filter(r => r != none)
+        let first = words.first()
+        let text = if m.answer == none { first.text } else if m.explanation == none { m.answer.text + "." } else { m.answer.text + ". " + m.explanation.text }
+        rows.push(answer(m.number, retext(first, text)))
+      }
+    }
+    if c.qna.len() > 0 {
+      rows.push(txt(theme, part.headings.qna))
+      for q in c.qna { rows.push(answer(q.number, q.modelAnswer)) }
+    }
+    for (k, row) in rows.enumerate() { block(width: 100%, spacing: 0pt, below: if k + 1 < rows.len() { gap } else { 0pt }, row) }
+  }))
+})
+
+// The back cover: the orange band, the title, the description and the author at the top of the teal, `--cover-safe` from the edges
+// (`.back`). Its text is one fixed box, the page inside that margin: a description too long for it is clipped and marked.
+#let howto-back-cover(theme, part) = part-page(theme, part, fill: colour(theme.styles.backCoverTitle.reversedOn), margin: ht(theme, "coverSafeMm"), {
+  fixed-box((kind: "back-cover"), mm(theme.page.heightMm) - 2 * ht(theme, "coverSafeMm"), {
+    block(width: ht(theme, "numeralMm"), height: ht(theme, "coverBandMm"), spacing: 0pt, fill: colour(theme.colours.key))
+    v(step(theme, 5))
+    para(theme, part.title, after: 4)
+    for d in part.description { para(theme, d, after: 3) }
+    v(step(theme, 2))
+    para(theme, part.author, after: none)
+  })
+})
+
 #let draw = (
   "cover": cover,
   "title-page": title-page,
@@ -702,6 +1040,17 @@
   "back-cover": back-cover,
 )
 
+// A how-to's pages: the front pages, chapters, answer key and back cover in the how-to sample's arrangement; the copyright and
+// disclaimer pages as every type's.
+#let draw-how-to = draw + (
+  "cover": howto-cover,
+  "title-page": howto-title-page,
+  "contents": howto-contents,
+  "howto-chapter": howto-chapter,
+  "answer-key": howto-answer-key,
+  "back-cover": howto-back-cover,
+)
+
 // The document's title, for its metadata: the title on the cover.
 #let title-of(input) = input.parts.find(p => p.kind == "cover").title.text
 
@@ -709,10 +1058,12 @@
 // Each part is drawn with the theme alone, never with the whole input: Typst memoizes every call of a function on its
 // arguments, so a whole input given to each call made the render grow with the square of the pages (p4-render-speed-theme-dict).
 #let book(input) = {
-  let theme = (page: input.page, styles: input.styles, colours: input.colours, spacingMm: input.spacingMm, language: input.language)
+  let theme = (page: input.page, styles: input.styles, colours: input.colours, spacingMm: input.spacingMm, language: input.language, howTo: input.at("howTo", default: none))
+  // A how-to carries its own lengths, and is drawn in its own arrangement.
+  let drawn = if theme.howTo == none { draw } else { draw-how-to }
   set text(font: theme.styles.body.family, size: theme.styles.body.sizePt * 1pt, fill: colour(theme.colours.ink))
   show heading: it => it.body
   for part in input.parts {
-    (draw.at(part.kind))(theme, part)
+    (drawn.at(part.kind))(theme, part)
   }
 }

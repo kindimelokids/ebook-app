@@ -9,10 +9,12 @@ type Json = Record<string, any>;
  * the case book's are the same parts, each in its own theme's styles of these names.
  */
 export type ExtrasStyle =
-  | 'contentsSection' | 'calloutLabel' | 'calloutText' | 'body'
+  | 'calloutLabel' | 'calloutText' | 'body'
   | 'extrasHeading' | 'question' | 'option' | 'optionLetter' | 'tableText' | 'tableHeader' | 'fieldLabel' | 'checkStatement'
   | 'answerKeyTitle' | 'answerKeyHeading' | 'answerKey' | 'runningHead';
 export type ExtrasKit = Kit<never, ExtrasStyle>;
+/** What the contents' line of a chapter's extras is made with: its short names, in the style of a contents row under a chapter. */
+type ExtrasLineKit = Kit<never, 'contentsSection'>;
 
 /** The order a chapter's extras follow it in (feature-05 AC18). */
 export const EXTRAS_ORDER = ['tips', 'worksheet', 'mcqs', 'qna', 'checklist'] as const;
@@ -42,10 +44,10 @@ const OPTION_KEYS: Key[] = ['book.option.1', 'book.option.2', 'book.option.3', '
 const kindsOf = (extras: Json): ExtraKind[] => EXTRAS_ORDER.filter((kind) => extras[kind] !== undefined);
 
 /** The short names of the extras a chapter has, in their order. */
-export const shortNames = ({ fixed }: ExtrasKit, extras: Json): string[] => kindsOf(extras).map((kind) => fixed(SHORT_NAMES[kind], 'contentsSection').text);
+export const shortNames = ({ fixed }: ExtrasLineKit, extras: Json): string[] => kindsOf(extras).map((kind) => fixed(SHORT_NAMES[kind], 'contentsSection').text);
 
 /** A list of names as a line of its own: its first letter in capitals, as the sample sets it (a script without capitals is unchanged). */
-export const extrasLine = ({ run }: ExtrasKit, code: string, text: string): Run => run(text.charAt(0).toLocaleUpperCase(code) + text.slice(1), 'contentsSection');
+export const extrasLine = ({ run }: ExtrasLineKit, code: string, text: string): Run => run(text.charAt(0).toLocaleUpperCase(code) + text.slice(1), 'contentsSection');
 
 /** A chapter's extras, in AC18's order, only those it has; `n` is the chapter's number, which makes each extra's id. */
 export function extrasOf(kit: ExtrasKit, n: number, extras: Json): Extra[] {
