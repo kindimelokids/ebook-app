@@ -31,7 +31,16 @@ const alive = (pid: number): boolean => {
 
 // Taken when this file is loaded, before any test runs: a runner killed later leaves `process.ppid` at 1, and a run
 // keyed by that would watch launchd and never end.
-const RUNNER = process.env.NODE_TEST_CONTEXT ? process.ppid : process.pid;
+const RUNNER_IS_PARENT = Boolean(process.env.NODE_TEST_CONTEXT);
+const RUNNER = RUNNER_IS_PARENT ? process.ppid : process.pid;
+
+/**
+ * True once the run's runner is gone. A runner that has died but is not reaped yet (its parent is slow, as on a loaded
+ * machine) still answers `kill(pid, 0)`. A test file sees that death at once: the runner is its parent, and a process
+ * whose parent died has been given another one.
+ */
+const runnerGone = (watch: number): boolean =>
+  !(watch > 1) || !alive(watch) || (RUNNER_IS_PARENT && watch === RUNNER && process.ppid !== RUNNER);
 
 /** The run's key: the runner's pid inside `node --test`, this process's own pid for a bare `node file`. */
 const runKey = (): string => {
@@ -86,7 +95,7 @@ async function ensureCluster(): Promise<number> {
   for (;;) {
     // Every round, not once: a runner that dies while this call waits would otherwise leave each new owner to find it
     // gone, remove the folder and exit, and this loop to start another until the deadline.
-    if (!(watch > 1) || !alive(watch)) {
+    if (runnerGone(watch)) {
       throw new Error(`The test runner (pid ${watch}) is gone: no shared test Postgres is started or joined for it.`);
     }
     // The order matters for a caller that is not the owner's parent: what the owner leaves behind (cluster.json, the
