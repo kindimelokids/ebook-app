@@ -79,10 +79,8 @@ const withoutSchema2 = (defs: Json): Json => {
   delete worksheet.oneOf;
   delete worksheet.description;
   worksheet.required = ['items'];
-  // Only the sentence naming the 1.x kinds is kept: the one before it says 2.0 worksheets hold tasks instead.
-  const kinds = /write:.*$/s.exec(defs.WorksheetItem.description ?? '')?.[0];
-  if (kinds) defs.WorksheetItem.description = kinds;
-  else delete defs.WorksheetItem.description;
+  // From the sentence naming the 1.x kinds on, as 1.1 had it: the one before it says 2.0 worksheets hold tasks instead.
+  defs.WorksheetItem.description = defs.WorksheetItem.description.replace(/^.*?(?=write:)/s, '');
   delete defs.CourseBody.properties.chapters.items.properties.sections.items.properties.workedExamples;
   delete defs.HowToBody.properties.chapters.items.properties.steps.items.properties.workedExamples;
   return defs;
