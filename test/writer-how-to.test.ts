@@ -320,7 +320,9 @@ test('AC1 (round 1 Medium 5, m1-step-guards AC2-3): a step title that starts wit
     assert.equal(kept.calls.length, 1, `no re-ask for a quantity: ${quantity}`);
     assert.equal((part as Json).steps[0].title, quantity);
   }
-  for (const numbered of ['1) Turn the bike over', '2: Let the brake go', 'Step 4 Slide it out', '1 - Turn the bike over', '1- Turn the bike over', '1 – Turn the bike over']) {
+  for (const numbered of ['1) Turn the bike over', '2: Let the brake go', 'Step 4 Slide it out', '1 - Turn the bike over', '1- Turn the bike over', '1 – Turn the bike over',
+    // m2-suspended-hyphen round 1: a connector is a suspended hyphen only when a quantity follows it.
+    '1- To the left, turn the knob', '1 - Or use a cloth', '2- And then wait', '1- To-do list', '1- और भी', '1- या तो', '1- से शुरू करें']) {
     const t = setup((request, n) => {
       const answer = answerTo('en', request);
       if (n === 0) answer.steps[0].title = numbered;
