@@ -31,13 +31,23 @@ const MOST_PAGES = 3;
 const fixedPages = (chapters: number): number => 7 + Math.max(0, Math.ceil((chapters - 6) / 3));
 
 /**
- * The words that set a chapter on `pages` pages of the course theme (`CHAPTER`): for 4 pages the least words, so a writer 30% over stays
- * on 4 (637 of 640); for more, the middle of the words the theme sets on that many pages (895 for 5, 1,335 for 6, then 370 a page more).
+ * The words the course theme sets on a chapter of 5 to 10 pages, the middle of each page count's words: for 5 and 6 pages, `CHAPTER`'s
+ * (640 to 1,150 words, 1,150 to 1,520); for 7 to 10, m2's measures on the theme's renders (2026-12-31), where `CHAPTER`'s 370 words a
+ * page set 1,705 words on 8 pages: 7 pages at 1,600 (a probe set 1,625 on 7, 1,705 on 8), 8 from 1,700 to 2,100, 9 from 2,200 to 2,600
+ * and 10 from 2,700 to 3,100.
+ */
+const MIDDLE_WORDS = [895, 1335, 1625, 1900, 2400, 2900];
+/** Past 10 pages, unmeasured: a page more for each of these words, as from 8 to 10. */
+const LONG_WORDS_PER_PAGE = 500;
+
+/**
+ * The words that set a chapter on `pages` pages of the course theme: for 4 pages the least words, so a writer 30% over stays on 4
+ * (637 of 640); for more, the middle of the words the theme sets on that many pages.
  */
 const wordsOn = (pages: number): number =>
   pages <= 4 ? LEAST_CHAPTER_WORDS
-    : pages === 5 ? Math.round((CHAPTER.fourPages + CHAPTER.fivePages) / 2)
-    : Math.round(CHAPTER.fivePages + (pages - 5.5) * CHAPTER.wordsPerPage);
+    : pages <= 4 + MIDDLE_WORDS.length ? MIDDLE_WORDS[pages - 5]
+    : MIDDLE_WORDS[MIDDLE_WORDS.length - 1] + (pages - 4 - MIDDLE_WORDS.length) * LONG_WORDS_PER_PAGE;
 
 /**
  * Each chapter's words at its first write, so the first render lands at N+1 pages: the pages left by the front and back matter go to
