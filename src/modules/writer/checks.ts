@@ -208,6 +208,51 @@ export const caseGroups = (written: { title: string; parts: unknown[] }, slots: 
   ...Object.fromEntries(slots.map((slot, i) => [`${slot} part`, prose(written.parts[i])])),
 });
 
+/**
+ * The one case part that may hold a table: the Treatment row, printed as numbered lines with no header, a row a line, its second cell
+ * (the dose) in bold (style-spec §Case page, row 4; layout's case template). A table anywhere else would print the same way and lose its
+ * column names, so the general set's What to do is a list of steps.
+ */
+export const CASE_TABLE_PART = 'treatment';
+
+/** A case table's columns, as the case prompt asks for them and a refusal says them again. */
+export const CASE_TABLE_SHAPE = 'exactly three columns, in this order: the drug or measure, its dose, a short note';
+
+/** A column name that says it holds a dose: "Dose", "Adult dose", "Dosage", "खुराक" (with or without its nukta), "मात्रा". */
+const DOSE_NAME = /\bdos(?:e|es|age)\b|\u0916\u093C?\u0941\u0930\u093E\u0915|\u0959\u0941\u0930\u093E\u0915|\u092E\u093E\u0924\u094D\u0930\u093E/iu;
+
+/**
+ * A text that starts with an amount of a medicine: a number or a range, then a unit of dose ("120 mg every 6 hours", "1 mg/kg once a day",
+ * "1 से 2 कश"). A note that starts so is a second dose. A note that only names an amount later ("fever and pain; most 4 g in a day") is a note.
+ */
+const STARTS_WITH_DOSE =
+  /^\s*(?:up to\s+|about\s+)?\p{Nd}+(?:[.,]\p{Nd}+)?(?:\s*(?:to|-|–|से)\s*\p{Nd}+(?:[.,]\p{Nd}+)?)?\s*(?:mg|mcg|µg|μg|g|ml|IU|units?|puffs?|sprays?|drops?|tablets?|capsules?|teaspoons?|मि\.?\s?ग्रा\.?|मिलीग्राम|ग्राम|मि\.?\s?ली\.?|मिली(?:लीटर)?|कश|गोली|गोलियाँ|बूँद(?:ें)?)(?![\p{L}\p{M}])/iu;
+
+/**
+ * A case's tables, against the shape its page prints (`CASE_TABLE_PART`): a table only in the Treatment part, of three columns, drug or
+ * measure, dose, short note, with one dose a row. Two columns hold doses when two column names say "dose" or a row's note starts with
+ * an amount. The problem names the case and the part, for the writer to ask again with; null when every table keeps the shape.
+ */
+export function caseTableProblem(written: { title: string; parts: unknown[] }, slots: readonly string[]): string | null {
+  const tablesGo = slots.includes(CASE_TABLE_PART);
+  for (const [i, slot] of slots.entries()) {
+    const blocks: Json[] = Array.isArray(written.parts[i]) ? (written.parts[i] as Json[]) : [];
+    for (const table of blocks.filter((b) => b?.kind === 'table')) {
+      const where = `the ${slot} part of the case ${JSON.stringify(written.title)}`;
+      if (slot !== CASE_TABLE_PART) {
+        return `${where} has a table: ${tablesGo ? `only the ${CASE_TABLE_PART} part may hold one; write this part as paragraphs or a list` : 'write this part as paragraphs or a list, with no table'}`;
+      }
+      const columns: unknown[] = Array.isArray(table.columns) ? table.columns : [];
+      if (columns.length !== 3) return `${where} has a table of ${columns.length} columns: a table here has ${CASE_TABLE_SHAPE}, because its column names are not printed`;
+      const rows: unknown[][] = Array.isArray(table.rows) ? table.rows : [];
+      if (columns.filter((c) => DOSE_NAME.test(String(c))).length > 1 || rows.some((row) => STARTS_WITH_DOSE.test(String(row?.[2] ?? '')))) {
+        return `${where} has a table with doses in two columns: give each dose a row of its own, its first cell saying whom it is for ("Paracetamol, child"), and keep the third column a short note; the column names are not printed, so no cell may depend on one`;
+      }
+    }
+  }
+  return null;
+}
+
 /** A case book's outline: its title, its chapter titles and its case titles. */
 export const caseOutlineGroups = (outline: { title: string; chapters: { title: string; cases: { title: string }[] }[] }): Record<string, string[]> => ({
   title: [outline.title],

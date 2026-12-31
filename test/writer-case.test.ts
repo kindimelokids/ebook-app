@@ -971,7 +971,7 @@ for (const set of ['medical', 'general'] as const) {
       const t = await writeOneCase(caseProfile('en', set), 'en', [withPart('en', slot, [DRUG_DOSE_NOTE]), (request) => caseAnswer('en', request)]);
       assert.equal(t.calls.length, 2, slot);
       assert.match(t.calls[1].prompt, new RegExp(`the ${slot} part of the case "Case 1\\.1" has a table: `), slot);
-      assert.match(t.calls[1].prompt, set === 'medical' ? /only the Treatment part may hold one; write this part as paragraphs or a list/ : /write this part as paragraphs or a list, with no table/, slot);
+      assert.match(t.calls[1].prompt, set === 'medical' ? /only the treatment part may hold one; write this part as paragraphs or a list/ : /write this part as paragraphs or a list, with no table/, slot);
     }
   });
 }
