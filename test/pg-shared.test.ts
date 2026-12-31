@@ -308,6 +308,15 @@ async function child(mode: 'fail' | 'stale' | 'serve' | 'dying' | 'peer', extraE
   return { proc, exited, said: JSON.parse(text.trim()) as Said };
 }
 
+/** The JSON in `file`, or undefined until the file is there whole: a writer creates the file before it writes its text. */
+const whole = (file: string): any => {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return undefined;
+  }
+};
+
 const gone = async (runDir: string) => {
   await waitFor(`${runDir} to have no process`, () => !processLines().some((l) => l.includes(runDir)));
   await waitFor(`${runDir} to be removed`, () => !existsSync(runDir));
@@ -329,12 +338,12 @@ test('High 1: a file whose runner was SIGKILLed before its first startTestPg sta
   let orphan = 0;
   const owners: string[] = [];
   try {
-    await waitFor('the first test to start', () => existsSync(join(dir, 'ready')));
-    orphan = JSON.parse(readFileSync(join(dir, 'ready'), 'utf8')).pid;
+    await waitFor('the first test to start', () => whole(join(dir, 'ready')) !== undefined);
+    orphan = whole(join(dir, 'ready')).pid;
     runner.kill('SIGKILL');
     await exited;
-    await waitFor('the orphaned second test to answer', () => existsSync(join(dir, 'result')));
-    const result = JSON.parse(readFileSync(join(dir, 'result'), 'utf8'));
+    await waitFor('the orphaned second test to answer', () => whole(join(dir, 'result')) !== undefined);
+    const result = whole(join(dir, 'result'));
     for (const d of [p1, join(tmpdir(), `ebook-pg-run-p${runner.pid}`)]) {
       const owner = (() => {
         try {
@@ -398,16 +407,16 @@ test('High 1 (flake): a file whose runner is dead but not yet reaped answers "ru
   const exited = new Promise<void>((resolve) => holder.on('exit', () => resolve()));
   let orphan = 0;
   try {
-    await waitFor('the first test to start', () => existsSync(join(dir, 'ready')));
-    orphan = JSON.parse(readFileSync(join(dir, 'ready'), 'utf8')).pid;
+    await waitFor('the first test to start', () => whole(join(dir, 'ready')) !== undefined);
+    orphan = whole(join(dir, 'ready')).pid;
     const runner = Number(readFileSync(join(dir, 'runner'), 'utf8'));
     const runDir = join(tmpdir(), `ebook-pg-run-p${runner}`);
-    await waitFor('the orphaned second test to answer', () => existsSync(join(dir, 'result')));
-    const result = JSON.parse(readFileSync(join(dir, 'result'), 'utf8'));
+    await waitFor('the orphaned second test to answer', () => whole(join(dir, 'result')) !== undefined);
+    const result = whole(join(dir, 'result'));
     // Looked at before the holder lets the runner be reaped: an owner started for the dead runner is still there now.
     const folderMade = existsSync(runDir);
-    await waitFor('the holder to note the runner', () => existsSync(join(dir, 'held')));
-    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'held'), 'utf8')), { zombie: true }, 'the runner was reaped before the orphan answered: the staging did not stage a zombie');
+    await waitFor('the holder to note the runner', () => whole(join(dir, 'held')) !== undefined);
+    assert.deepEqual(whole(join(dir, 'held')), { zombie: true }, 'the runner was reaped before the orphan answered: the staging did not stage a zombie');
     await exited;
     assert.equal(result.url, undefined, `the orphan was given a database: ${result.url}`);
     assert.match(result.error, /runner/);
