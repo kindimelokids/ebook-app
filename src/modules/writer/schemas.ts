@@ -53,10 +53,37 @@ export const chapterSchema = (profile: Profile): Json => {
   return withDefs(chapter, defs);
 };
 
-/** The book schema's `$defs`, a copy, with a multiple-choice answer required to be marked: only a user's edit may leave `null`. */
+/**
+ * The book schema's `$defs`, a copy, as schema 1.1 held what the writer writes (`withoutSchema2`), with a multiple-choice answer required
+ * to be marked: only a user's edit may leave `null`.
+ */
 const answeredDefs = (): Json => {
-  const defs = structuredClone(bookSchema.$defs) as Json;
+  const defs = withoutSchema2(structuredClone(bookSchema.$defs) as Json);
   defs.Mcq.properties.answer = { type: 'integer', minimum: 0, maximum: 3, description: defs.Mcq.properties.answer.description };
+  return defs;
+};
+
+/**
+ * `defs` (a copy of the book schema's) cut back to the 1.x shapes the writer writes, until the practice cards put the 2.0 shapes back
+ * together in `writer`, `layout` and `render` (known-issues-f05 §7 bullet 11): `layout` and `render` read only 1.x worksheet `items`, so
+ * the worksheet keeps `items` and loses `tasks` (p6-f05-12, Decision 1). 5 MCQs, each with no marks and none an assertion-reason item; 3
+ * QnA; no worked example in a section or a step. Schema 2.0's `BookContent` accepts what this asks for, and strict mode, which requires
+ * every property, is never sent a 2.0-only one. The four exam-format extras never reach the writer (`EXTRAS`).
+ */
+const withoutSchema2 = (defs: Json): Json => {
+  defs.Extras.properties.mcqs = { type: 'array', minItems: 5, maxItems: 5, items: { $ref: '#/$defs/Mcq' } };
+  defs.Extras.properties.qna = { type: 'array', minItems: 3, maxItems: 3, items: { $ref: '#/$defs/Qna' } };
+  delete defs.Mcq.properties.marks;
+  const worksheet = defs.Worksheet;
+  delete worksheet.properties.tasks;
+  delete worksheet.oneOf;
+  delete worksheet.description;
+  worksheet.required = ['items'];
+  // From the sentence naming the 1.x kinds on, as 1.1 had it: the one before it says 2.0 worksheets hold tasks instead.
+  defs.WorksheetItem.description = defs.WorksheetItem.description.replace(/^.*?(?=write:)/s, '');
+  delete defs.CourseBody.properties.chapters.items.properties.sections.items.properties.workedExamples;
+  // Defensive, with no effect today: `howToSchema` rebuilds a step from `title` and `text` alone; kept so no later step schema takes it.
+  delete defs.HowToBody.properties.chapters.items.properties.steps.items.properties.workedExamples;
   return defs;
 };
 
@@ -147,7 +174,7 @@ export const howToSchema = (profile: Profile): Json => {
   const defs = explainedDefs();
   const chapter = structuredClone(defs.HowToBody.properties.chapters.items) as Json;
   const step = chapter.properties.steps.items;
-  // Only the step's text keys are kept: a picture place, `figure` and any later one (schema 1.2's optional `diagram`, ADR 0014), is not asked for.
+  // Only the step's text keys are kept: a picture place, `figure` and any later one (schema 2.1's optional `diagram`, ADR 0014), is not asked for.
   const kept = ['title', 'text'];
   step.properties = {
     ...Object.fromEntries(kept.map((k) => [k, step.properties[k]])),

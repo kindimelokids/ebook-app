@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
@@ -28,6 +28,9 @@ export type Listed = { list: string; entries: Entry[] };
 
 /** The name of a module's list of its conditionals. */
 export const LIST_NAME = 'conditionals.known.ts';
+
+/** What the checks cost, for the tests that bound it: the scans of the app itself, and the reads of `draws` (a cached answer is no read). */
+export const COUNTS = { appScans: 0, drawsReads: 0 };
 
 const posix = (base: string, path: string) => relative(base, path).split(sep).join('/');
 
@@ -78,6 +81,7 @@ type Fn = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression | ts
  * directly or through another such file. The `languages` module is not read: its catalogue is the words, not a screen.
  */
 export function findConditionals(base = root, keys: readonly string[] = KEYS): Conditional[] {
+  if (base === root) COUNTS.appScans++;
   const src = join(base, 'src');
   const program = ts.createProgram(sourceFiles(src), {
     jsx: ts.JsxEmit.ReactJSX,
@@ -221,12 +225,34 @@ export function findConditionals(base = root, keys: readonly string[] = KEYS): C
     return [...found].sort();
   };
 
-  /** Whether a part of the code draws: JSX, `t(...)`, or a variable or a function of this code that it uses and that does. */
+  /**
+   * Whether a part of the code draws: JSX, `t(...)`, or a variable or a function of this code that it uses and that does. Each part is
+   * read once (Tarjan's strongly connected parts): a read numbers itself and keeps the lowest number it went back to. A read that went
+   * back to one still under way (two functions that call each other) has a `false` that stands only for that way back, so it waits,
+   * and is settled with the answer of the first read of its cycle once that one is done; a `true` settles the cycle at once, as each
+   * part of a cycle reaches all the others.
+   */
   const drawsCache = new Map<ts.Node, boolean>();
+  /** The reads under way or waiting, by their number. */
+  const open = new Map<ts.Node, number>();
+  const waiting: ts.Node[] = [];
+  let numbered = 0;
+  /** The lowest number the read under way went back to. */
+  let low = Infinity;
   const draws = (start: ts.Node): boolean => {
     const known = drawsCache.get(start);
     if (known !== undefined) return known;
-    drawsCache.set(start, false);
+    const back = open.get(start);
+    if (back !== undefined) {
+      low = Math.min(low, back);
+      return false;
+    }
+    COUNTS.drawsReads++;
+    const mine = numbered++;
+    open.set(start, mine);
+    const mark = waiting.length;
+    const outer = low;
+    low = Infinity;
     let found = false;
     const visit = (n: ts.Node) => {
       if (found) return;
@@ -242,7 +268,16 @@ export function findConditionals(base = root, keys: readonly string[] = KEYS): C
       } else ts.forEachChild(n, visit);
     };
     visit(start);
-    drawsCache.set(start, found);
+    if (found || low >= mine) {
+      for (const n of [start, ...waiting.splice(mark)]) {
+        drawsCache.set(n, found);
+        open.delete(n);
+      }
+      low = outer;
+    } else {
+      waiting.push(start);
+      low = Math.min(outer, low);
+    }
     return found;
   };
 
@@ -371,12 +406,32 @@ export const KNOWN: { file: string; condition: string; reaches: Key[]; unreached
   entries.map((e) => ({ ...e, file: `${dirname(list)}/${e.file}`, reaches: e.reaches as Key[] })),
 );
 
+/** The test files a reason names: `test/<name>.test.ts`, or a path under `test/` that ends so. */
+const namedTests = (reason: string) => [...new Set(reason.match(/\btest\/[\w./-]+\.test\.ts\b/g) ?? [])];
+
+/**
+ * The strings a test's source writes whole: string literals and templates with no hole, never a comment, a regular expression or a
+ * template with a hole. A test reads a key only by writing the whole key (`'form.back'`, `"form.back"`, a backtick one): never by its
+ * words, which a short or common key shares with any test, nor by a longer key it starts.
+ */
+function writtenStrings(file: string, source: string): Set<string> {
+  const out = new Set<string>();
+  const visit = (n: ts.Node) => {
+    if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) out.add(n.text);
+    ts.forEachChild(n, visit);
+  };
+  visit(ts.createSourceFile(file, source, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS));
+  return out;
+}
+
 /**
  * What is wrong between the conditionals found and the lists: a list where no list may be (anywhere but at the top of a module or of a
  * route folder: never at `src/app`'s root), a conditional in a file no list can hold, one found and not in its folder's list, one listed
- * and gone, an entry that names no key, a key not in the catalogue, a key its branch does not draw, or an `unreached` with no reason.
+ * and gone, an entry that names no key, a key not in the catalogue, a key its branch does not draw, or an `unreached` with no reason,
+ * or whose reason names no test file, names one that is not under `base` (the app repo) or that sits in a subfolder of `test/` (which
+ * `npm test` does not run), or names tests none of which writes a key it reaches (`writtenStrings`).
  */
-export function listProblems(found: Conditional[], lists: Listed[], keys: readonly string[] = KEYS): string[] {
+export function listProblems(found: Conditional[], lists: Listed[], keys: readonly string[] = KEYS, base = root): string[] {
   const problems: string[] = [];
   const at = (c: { file: string; condition: string }) => `${c.file}: ${c.condition}`;
   const placed = (list: string) => listFolderOf(list) === dirname(list);
@@ -401,6 +456,20 @@ export function listProblems(found: Conditional[], lists: Listed[], keys: readon
     if (e.reaches.length === 0) problems.push(`${at(e)}: names no key: an entry names the words its branch shows, which the rendered check must see`);
     if (e.unreached !== undefined && e.unreached.trim().length < 40) {
       problems.push(`${at(e)}: says too little about why the drive cannot reach it, and which test reads its words instead`);
+    } else if (e.unreached !== undefined) {
+      const named = namedTests(e.unreached);
+      const written: Set<string>[] = [];
+      for (const file of named) {
+        if (file.includes('/', 'test/'.length)) problems.push(`${at(e)}: ${file} is in a subfolder of test/, which npm test does not run: name a test directly in test/`);
+        else if (existsSync(join(base, file))) written.push(writtenStrings(file, readFileSync(join(base, file), 'utf8')));
+        else problems.push(`${at(e)}: ${file} does not exist`);
+      }
+      if (named.length === 0) problems.push(`${at(e)}: names no test file (test/<name>.test.ts) that reads its words`);
+      else {
+        for (const k of e.reaches) {
+          if (!written.some((strings) => strings.has(k))) problems.push(`${at(e)}: "${k}": no test it names reads its words (none writes the key as a string)`);
+        }
+      }
     }
     const owns = new Set(found.filter((c) => at(c) === at(e)).flatMap((c) => c.owns));
     for (const k of e.reaches) {
