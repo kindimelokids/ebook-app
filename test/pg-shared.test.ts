@@ -224,6 +224,9 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 const { startTestPg } = await import(process.env.FIXTURE_HELPER);
 const dir = process.env.FIXTURE_DIR;
+// This file reports to its runner over stdout. Once the runner is killed a report fails (EPIPE), and that error, unhandled,
+// would end the file whenever its second test waits for the event loop, before it wrote what startTestPg answered.
+process.stdout.on('error', () => {});
 test('first', async () => {
   writeFileSync(join(dir, 'ready'), JSON.stringify({ runner: process.ppid, pid: process.pid }));
   const deadline = Date.now() + 20000;
@@ -305,6 +308,15 @@ async function child(mode: 'fail' | 'stale' | 'serve' | 'dying' | 'peer', extraE
   return { proc, exited, said: JSON.parse(text.trim()) as Said };
 }
 
+/** The JSON in `file`, or undefined until the file is there whole: a writer creates the file before it writes its text. */
+const whole = (file: string): any => {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return undefined;
+  }
+};
+
 const gone = async (runDir: string) => {
   await waitFor(`${runDir} to have no process`, () => !processLines().some((l) => l.includes(runDir)));
   await waitFor(`${runDir} to be removed`, () => !existsSync(runDir));
@@ -326,12 +338,12 @@ test('High 1: a file whose runner was SIGKILLed before its first startTestPg sta
   let orphan = 0;
   const owners: string[] = [];
   try {
-    await waitFor('the first test to start', () => existsSync(join(dir, 'ready')));
-    orphan = JSON.parse(readFileSync(join(dir, 'ready'), 'utf8')).pid;
+    await waitFor('the first test to start', () => whole(join(dir, 'ready')) !== undefined);
+    orphan = whole(join(dir, 'ready')).pid;
     runner.kill('SIGKILL');
     await exited;
-    await waitFor('the orphaned second test to answer', () => existsSync(join(dir, 'result')));
-    const result = JSON.parse(readFileSync(join(dir, 'result'), 'utf8'));
+    await waitFor('the orphaned second test to answer', () => whole(join(dir, 'result')) !== undefined);
+    const result = whole(join(dir, 'result'));
     for (const d of [p1, join(tmpdir(), `ebook-pg-run-p${runner.pid}`)]) {
       const owner = (() => {
         try {
@@ -352,6 +364,130 @@ test('High 1: a file whose runner was SIGKILLed before its first startTestPg sta
   } finally {
     if (orphan) try { process.kill(orphan); } catch { /* gone */ }
   }
+});
+
+/**
+ * The runner's parent in High 1 (flake): it starts `node --test <orphan>`, SIGKILLs the runner once the orphan's first test
+ * has begun, and then keeps its own event loop from turning until the orphan has answered (30 s at most). A dead child is
+ * reaped only on its parent's event loop, so the runner stays dead and not reaped, a zombie, all that time: what a loaded
+ * machine does when the parent is slow to run. `held` says whether the runner was still a zombie when the orphan answered.
+ */
+const HOLDER = `
+const { spawn } = require('node:child_process');
+const { existsSync, writeFileSync } = require('node:fs');
+const { join } = require('node:path');
+const dir = process.env.FIXTURE_DIR;
+const runner = spawn(process.execPath, ['--test', join(dir, 'orphan.test.mjs')], { stdio: 'ignore' });
+writeFileSync(join(dir, 'runner'), String(runner.pid));
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const poll = setInterval(() => {
+  if (!existsSync(join(dir, 'ready'))) return;
+  clearInterval(poll);
+  runner.kill('SIGKILL');
+  const deadline = Date.now() + 30000;
+  while (!existsSync(join(dir, 'result')) && Date.now() < deadline) sleep(20);
+  let zombie = true;
+  try { process.kill(runner.pid, 0); } catch { zombie = false; }
+  writeFileSync(join(dir, 'held'), JSON.stringify({ zombie }));
+}, 20);
+`;
+
+test('High 1 (flake): a file whose runner is dead but not yet reaped answers "runner is gone" and starts no owner', { timeout: 120000 }, async () => {
+  // bug-pg-shared-orphan-runner-flake: under load the test process reaped the SIGKILLed runner late. A dead runner that is
+  // not reaped still answers kill(pid, 0), so the orphan's startTestPg took it for alive, started an owner and slept; the
+  // orphan's stdout, a pipe to the dead runner, failed meanwhile and the orphan died before it answered.
+  const dir = mkdtempSync(join(tmpdir(), 'pg-shared-orphan-'));
+  made.push(dir);
+  writeFileSync(join(dir, 'orphan.test.mjs'), ORPHAN);
+  const holder = spawn(process.execPath, ['-e', HOLDER], {
+    stdio: 'ignore',
+    env: cleanEnv({ FIXTURE_HELPER: pathToFileURL(PG_HELPER).href, FIXTURE_DIR: dir }),
+  });
+  started.push(holder);
+  const exited = new Promise<void>((resolve) => holder.on('exit', () => resolve()));
+  let orphan = 0;
+  try {
+    await waitFor('the first test to start', () => whole(join(dir, 'ready')) !== undefined);
+    orphan = whole(join(dir, 'ready')).pid;
+    const runner = Number(readFileSync(join(dir, 'runner'), 'utf8'));
+    const runDir = join(tmpdir(), `ebook-pg-run-p${runner}`);
+    await waitFor('the orphaned second test to answer', () => whole(join(dir, 'result')) !== undefined);
+    const result = whole(join(dir, 'result'));
+    // Looked at before the holder lets the runner be reaped: an owner started for the dead runner is still there now.
+    const folderMade = existsSync(runDir);
+    await waitFor('the holder to note the runner', () => whole(join(dir, 'held')) !== undefined);
+    assert.deepEqual(whole(join(dir, 'held')), { zombie: true }, 'the runner was reaped before the orphan answered: the staging did not stage a zombie');
+    await exited;
+    assert.equal(result.url, undefined, `the orphan was given a database: ${result.url}`);
+    assert.match(result.error, /runner/);
+    assert.equal(folderMade, false, `a run folder was made, and an owner started, for a runner that was dead: ${runDir}`);
+    await gone(runDir);
+  } finally {
+    if (orphan) try { process.kill(orphan); } catch { /* gone */ }
+  }
+});
+
+/**
+ * A test file's child, as the next test stages it: started by the "file" with the file's environment, the run's key and
+ * `NODE_TEST_CONTEXT` included, it loads the helper while the file is its parent, then waits until the file has exited
+ * and only then calls startTestPg. The file exits once the child has loaded the helper (`loaded`, which notes the child's
+ * parent at that moment).
+ */
+const GRANDCHILD = `
+import { renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+const dir = process.env.FIXTURE_DIR;
+const { startTestPg } = await import(process.env.FIXTURE_HELPER);
+const file = process.ppid;
+writeFileSync(join(dir, 'loaded.tmp'), JSON.stringify({ parent: file }));
+renameSync(join(dir, 'loaded.tmp'), join(dir, 'loaded'));
+while (process.ppid === file) await new Promise((r) => setTimeout(r, 20));
+let answer;
+try {
+  answer = { url: (await startTestPg()).url };
+} catch (e) {
+  answer = { error: String(e.message) };
+}
+writeFileSync(join(dir, 'result.tmp'), JSON.stringify(answer));
+renameSync(join(dir, 'result.tmp'), join(dir, 'result'));
+`;
+const FILE_OF_GRANDCHILD = `
+const { spawn } = require('node:child_process');
+const { existsSync, writeFileSync } = require('node:fs');
+const { join } = require('node:path');
+const dir = process.env.FIXTURE_DIR;
+const child = spawn(process.execPath, ['--input-type=module', '-e', process.env.GRANDCHILD], { stdio: 'ignore' });
+writeFileSync(join(dir, 'file'), String(process.pid));
+const deadline = Date.now() + 60000;
+while (!existsSync(join(dir, 'loaded')) && Date.now() < deadline) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+process.exit(0);
+`;
+
+test('Low 1 (round 1 of the orphan flake): a test file\'s child that outlives the file still takes its live runner for alive', { timeout: 120000 }, async () => {
+  // Review round 1, Low 1: the runner check by parent pid is for the test file itself. A child of the file inherits
+  // NODE_TEST_CONTEXT and the run's key; once the file has exited its parent changes, but its runner is still running.
+  const runner = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  started.push(runner);
+  const dir = mkdtempSync(join(tmpdir(), 'pg-shared-grandchild-'));
+  made.push(dir);
+  const runDir = join(tmpdir(), `ebook-pg-run-p${runner.pid}`);
+  const file = spawn(process.execPath, ['-e', FILE_OF_GRANDCHILD], {
+    stdio: 'ignore',
+    env: {
+      ...cleanEnv({ FIXTURE_HELPER: pathToFileURL(PG_HELPER).href, FIXTURE_DIR: dir, GRANDCHILD }),
+      NODE_TEST_CONTEXT: 'child-v8',
+      EBOOK_TEST_PG_RUN: `p${runner.pid}`,
+    },
+  });
+  started.push(file);
+  await new Promise((resolve) => file.on('exit', resolve));
+  await waitFor('the child to answer', () => whole(join(dir, 'result')) !== undefined, 90000);
+  const result = whole(join(dir, 'result'));
+  assert.equal(whole(join(dir, 'loaded')).parent, whole(join(dir, 'file')), 'the child loaded the helper after the file had exited: the staging did not stage a file\'s child');
+  runner.kill('SIGTERM');
+  assert.equal(result.error, undefined, `the child took its live runner for gone: ${result.error}`);
+  assert.match(result.url ?? '', /^postgres:/);
+  await gone(runDir);
 });
 
 test('Medium 2: a start that fails removes the run folder and its data, and says why', { timeout: 120000 }, async () => {
