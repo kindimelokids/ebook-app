@@ -280,7 +280,7 @@ test('compose refuses what this template does not lay out yet, saying what', () 
   const content = sampleContent('en');
   assert.throws(() => compose(content, 'print-interior' as never), /print-interior/);
   assert.throws(() => imagePlaces('course', 'print-interior' as never), /print-interior/);
-  assert.throws(() => compose({ ...content, profile: { ...content.profile, type: 'picture-book' } }, 'screen'), /picture-book/);
+  assert.throws(() => compose({ ...content, profile: { ...content.profile, type: 'atlas' as never } }, 'screen'), /atlas/);
 });
 
 // Round 1 (p6-f03-04 review, Highs 1-2, Mediums 3, 4, 7): what each part holds, and every style as theme.css sets it.
