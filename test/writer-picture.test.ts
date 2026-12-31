@@ -288,6 +288,50 @@ test('AC1 (round 1 Medium 2): the ellipsis character ends a sentence as "..." do
   assert.equal(await writtenOnce('hi', ['पिप जाग गया| धूप खिली थी| हवा चल रही थी|']), 1, 'three are 3');
 });
 
+test('AC1 (m1 finding 1): other abbreviations do not end a sentence: Hindi "डॉ.", "Capt.", "Mt.", "a.m."/"p.m.", "MR."/"mr."', async () => {
+  assert.equal(await countedAs('hi', 'डॉ. उल्लू ने चाँद देखा। वह मुस्कुराया। फिर वह सो गया।'), null, 'three sentences');
+  assert.equal(await countedAs('hi', 'डॉ. उल्लू ने चाँद देखा। वह मुस्कुराया। फिर वह सो गया। वह हँसा।'), '4');
+  assert.equal(await countedAs('en', 'Capt. Crab waved. Pip waved. They smiled.'), null);
+  assert.equal(await countedAs('en', 'Mt. Fuji was tall. Pip climbed. He rested.'), null);
+  assert.equal(await countedAs('en', 'At 7 a.m. the bus came. Pip got on. He sat.'), null);
+  assert.equal(await countedAs('en', 'At 7 p.m. the bus left. Pip got off. He sat.'), null);
+  assert.equal(await countedAs('en', 'MR. FOX RAN. HE HID.'), null, 'two sentences');
+  assert.equal(await countedAs('en', 'mr. fox ran. He hid. He sat.'), null, 'three sentences');
+  assert.equal(await countedAs('en', 'Capt. Crab waved. Pip waved. They smiled. All sat.'), '4', 'the sentences after the title still count');
+});
+
+test('AC2 (m1 finding 2): a single capital letter, "St.", "Jr." or "Sr." at a real sentence end ends it; as an initial or a title it does not', async () => {
+  assert.equal(await countedAs('en', 'This is the letter A. It is red. B is blue. C is green.'), '4');
+  assert.equal(await countedAs('en', 'Pip walked down Main St. He saw a dog. It barked. He ran.'), '4');
+  assert.equal(await countedAs('en', 'Who is it? It is I. Pip smiled.'), null, 'three sentences');
+  assert.equal(await countedAs('en', 'Meet Jr. He is small.'), null, 'two sentences');
+  assert.equal(await countedAs('en', 'Meet Jr. He is small. He is Sr. too. He is kind.'), '4');
+  assert.equal(await countedAs('en', 'Who is it? It is I. Pip smiled. He sat.'), '4');
+  assert.equal(await writtenOnce('en', ['A. A. Milne smiled. J. R. Smith waved. The end.', 'Ms. Duck swam. St. Bernard barked. Prof. Mole dug a hole.']), 1, 'initials and titles still join the name');
+});
+
+test('AC2 (m1 round 1 Low 2): "Dr." and "Mrs." join the name; a next word that is one capital letter without a stop is a starter; each starter ends the sentence', async () => {
+  assert.equal(await countedAs('en', 'Pip met Dr. Owl. Owl waved. Pip left.'), null, 'three sentences');
+  assert.equal(await countedAs('en', 'Mrs. Hen sat. Pip ran. He hid.'), null, 'three sentences');
+  assert.equal(await countedAs('en', 'This is the letter A. A is red. B is blue. C is green.'), '4', 'the next "A" has no stop: it is a word, not an initial');
+  assert.equal(await countedAs('en', 'Pip said B. I like it. Bo ran. Cat hid.'), '4', 'the next "I" has no stop: it is a word');
+  const starters = [
+    'A', 'An', 'The', 'It', 'Its', 'He', 'She', 'They', 'We', 'I', 'You', 'This', 'That', 'These', 'Those', 'There', 'Then', 'His', 'Her', 'Their',
+    'Our', 'My', 'Your', 'Who', 'What', 'Where', 'When', 'Why', 'How', 'And', 'But', 'So', 'Now', 'Look', 'Oh', 'Is', 'Are', 'Was', 'Do', 'Did',
+    'Can', 'Will', 'Let', 'Come', 'Go', 'Yes', 'No', 'Not', 'One', 'Soon', 'Just', 'Here', 'If', 'As', 'In', 'On', 'At', 'Up', 'Down', 'With',
+    'After', 'Before', 'All', 'Every', 'Each', 'Some',
+  ];
+  for (const word of starters) {
+    assert.equal(await countedAs('en', `Meet Jr. ${word} is small. Bo ran. Cat hid.`), '4', `"${word}" starts a sentence after "Jr."`);
+  }
+});
+
+test('AC3 (m1 finding 3): a "|" does not end a sentence in a Latin-script book; a "!" or "?" after an honorific still does', async () => {
+  assert.equal(await writtenOnce('en', ['Pip ran | He hid | He sat | He slept.']), 1, 'one sentence');
+  assert.equal(await countedAs('en', 'Thank you, Mr! Pip ran. He hid. He sat.'), '4');
+  assert.equal(await countedAs('en', 'Who is Dr? Pip ran. He hid. He sat.'), '4');
+});
+
 test('AC1 (round 1 Medium 3): a decimal does not end a sentence: a page of three sentences with 2.5 in it is 3', async () => {
   assert.equal(await writtenOnce('en', ['Pip ran 2.5 miles. He rested. He ate.']), 1);
 });

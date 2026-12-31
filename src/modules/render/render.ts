@@ -58,6 +58,8 @@ function overflowsOf(marks: unknown): Overflow[] {
       : partRef?.kind === 'chapter' && Number.isSafeInteger(partRef.chapter) && partRef.chapter >= 1 ? { kind: 'chapter', chapter: partRef.chapter }
       // A case book's case, its title's or one of its seven parts' box: indexes from 0, as the book model names a case.
       : partRef?.kind === 'case' && index(partRef.chapter) && index(partRef.case) ? { kind: 'case', chapter: partRef.chapter, case: partRef.case }
+      // A how-to's chapter, its band's title: indexed from 0, as the book model names it.
+      : partRef?.kind === 'howto-chapter' && index(partRef.chapter) ? { kind: 'howto-chapter', chapter: partRef.chapter }
       : null;
     if (!ref || !length(neededPt) || !length(boxPt)) return bad(mark);
     return { partRef: ref, neededPt, boxPt };

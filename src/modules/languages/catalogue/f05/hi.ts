@@ -18,6 +18,19 @@ const hi: Record<keyof typeof en, string> = {
   'case.heading.general.whatCanGoWrong': 'क्या ग़लत हो सकता है',
   'case.number': 'केस {n}',
   'case.extras': 'अभ्यास',
+  // A how-to's fixed words (p6-f05-06): its five part headings (feature-05 AC14), and the words the approved how-to sample sets that
+  // the other types' templates do not: its quiz heading, the lines under its extras' headings, its answer key's two headings.
+  'howto.part.achieve': 'आप क्या कर पाएँगे',
+  'howto.part.needs': 'आपको क्या चाहिए',
+  'howto.part.steps': 'क़दम',
+  'howto.part.mistakes': 'आम ग़लतियाँ',
+  'howto.part.check': 'कैसे जाँचें कि काम हो गया',
+  'howto.extras.mcqs': 'बहुविकल्पीय प्रश्न',
+  'howto.note.tips': 'तीन छोटी बातें जो इस अध्याय को आसान बनाती हैं।',
+  'howto.note.mcqs': 'हर प्रश्न का एक उत्तर चुनें। उत्तर पीछे उत्तर-कुंजी में हैं।',
+  'howto.note.checklist': 'जो-जो आप अब कर सकते हैं, उन पर निशान लगाएँ।',
+  'howto.answerKey.mcqs': 'बहुविकल्पीय प्रश्नों के उत्तर',
+  'howto.answerKey.qna': 'प्रश्नों के आदर्श उत्तर',
 };
 
 export default hi;
