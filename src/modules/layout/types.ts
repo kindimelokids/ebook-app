@@ -131,11 +131,13 @@ export type RunningHead = { odd: Run; even: Run } | { left: Run; right: Run };
 /**
  * A block of a case's part: a paragraph, a bulleted list, or a table such as doses set as the Treatment row's numbered lines
  * (style-spec §Case page, row 4: "drug, dose in orange bold, short note"), one line a row, its cells in order, with no header line.
+ * A line has `labels` only when a cell's column is not the dose or the note by a usual name: `labels[k]` is drawn before cell `k`
+ * (null: nothing), so a dose is never told from another by a column name the page does not show.
  */
 export type CaseBlock =
   | { kind: 'paragraph'; text: Run }
   | { kind: 'list'; items: Run[] }
-  | { kind: 'numbered'; lines: { number: Run; cells: Run[] }[] };
+  | { kind: 'numbered'; lines: { number: Run; cells: Run[]; labels?: (Run | null)[] }[] };
 
 /** What a chapter's band shows: its kicker, and its title in one line or, when one cannot hold it, in two. */
 export type BandWords = { kicker: Run; title: Run; titleLong: Run };

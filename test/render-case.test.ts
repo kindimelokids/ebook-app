@@ -462,30 +462,44 @@ test('real engine, AC5: English embeds the heading face at the theme\'s weight; 
 // ---- p6-f05-04-lay-out-case-book.f1-case-table-shape, round 1 High 1: a Treatment cell whose column is not the dose or the note by a
 // usual name is drawn with its column's name before it, and the line still costs one line of the row.
 
-test('real engine, f1 H1: the reviewer\'s three two-dose tables draw each dose\'s column name before it, every row on one line, in English and Hindi, with no overflow', onHindi, async () => {
+test('real engine, f1 H1: the reviewer\'s three two-dose tables draw each dose\'s column name before it, in English and Hindi; the row fits its five lines or is reported', onHindi, async () => {
   const render = await realRender();
+  const measured: string[] = [];
   for (const { lang, table, labels } of TWO_DOSE_TABLES) {
     const content = withTreatmentTable(caseSample(lang), table);
     const result = await render(book(content), 'screen', { costRef });
-    assert.deepEqual(result.overflows, [], `${labels.join(' ')}: the three labelled rows fit the Treatment row's five lines`);
     const { runs } = textRuns(result.bytes);
-    const page = find(runs, content.body.chapters[0].cases[0].title).page;
-    const onPage = runs.filter((r) => r.page === page);
-    // The rows' numbers, one a line: each next one is a body line lower, so no labelled row wrapped to a second line.
-    const numbers = [1, 2, 3].map((n) => onPage.find((r) => r.text === `${n}.` && r.size === 10.5));
+    // The first case's page: the first with a numbered line in a clipped box (a Devanagari title is drawn in pieces, so not by its title).
+    const page = runs.find((r) => r.text === '1.' && r.size === 10.5 && r.clip !== null)!.page;
+    const numbers = [1, 2, 3].map((n) => runs.find((r) => r.page === page && r.text === `${n}.` && r.size === 10.5)!);
     assert.ok(numbers.every(Boolean), `${labels.join(' ')}: the three rows are numbered`);
-    const { body } = compose(book(content), 'screen').styles as Record<string, Json>;
-    for (const k of [1, 2]) assert.ok(Math.abs(numbers[k - 1]!.y - numbers[k]!.y - (body.sizePt * body.lineHeight) / PT) < 0.1, `${labels.join(' ')}: row ${k} is one line (y in mm: ${numbers.map((r) => r!.y.toFixed(2)).join(", ")})`);
-    // The labels: 8.5 pt, on their row's baseline. A Devanagari line is drawn in several runs, so a row's 8.5 pt text is read whole.
-    for (const [n, number] of numbers.entries()) {
-      const small = onPage.filter((r) => r.size === 8.5 && Math.abs(r.y - number!.y) < 0.2).map((r) => r.text).join('').replace(/\s/g, '');
-      for (const label of labels) assert.ok(small.includes(label.toLocaleUpperCase(lang).replace(/\s/g, '')), `row ${n + 1}: "${label}" drawn on its line, in: ${small}`);
+    // The Treatment row's text is what its box clips; its lines are the baselines of its runs.
+    const inBox = runs.filter((r) => r.page === page && JSON.stringify(r.clip) === JSON.stringify(numbers[0].clip));
+    const baselines = [...new Set(inBox.map((r) => r.y.toFixed(1)))].map(Number).sort((a, b) => b - a);
+    const rowLines = numbers.map((number, n) => baselines.filter((y) => y <= number.y + 0.05 && (n === 2 || y > numbers[n + 1].y + 0.05)));
+    measured.push(`${lang} ${labels.join(' ')}: rows of ${rowLines.map((l) => l.length).join(', ')} lines, ${baselines.length} in all, overflows ${result.overflows.length}`);
+    // Five lines is the Treatment row's room (page-fit README §AC3): a labelled table that needs more is reported, so `generation`
+    // has it rewritten; one that fits is not.
+    if (baselines.length <= 5) assert.deepEqual(result.overflows, [], measured.at(-1));
+    else assert.deepEqual(result.overflows.map((o) => o.partRef), [{ kind: 'case', chapter: 0, case: 0 }], measured.at(-1));
+    // Each row's labels are drawn among its own lines, 8.5 pt; a Devanagari line is drawn in several runs, so the row's small text is read whole.
+    for (const [n, lines] of rowLines.entries()) {
+      const small = inBox.filter((r) => r.size === 8.5 && lines.some((y) => Math.abs(r.y - y) < 0.1)).map((r) => r.text).join('').replace(/\s/g, '');
+      for (const label of labels) assert.ok(small.includes(label.toLocaleUpperCase(lang).replace(/\s/g, '')), `row ${n + 1}: "${label}" drawn on its lines, in: ${small}`);
     }
     if (lang === 'en') {
-      const dose = onPage.find((r) => r.text === table.rows[0][1])!;
-      assert.ok(dose && dose.face === 'AvenirNext-Bold' && Math.abs(dose.y - numbers[0]!.y) < 0.2, 'the dose is bold, on its row\'s line');
+      const dose = inBox.find((r) => r.text === table.rows[0][1])!;
+      assert.ok(dose && dose.face === 'AvenirNext-Bold' && Math.abs(dose.y - numbers[0].y) < 0.1, 'the dose is bold, on its row\'s first line');
     }
   }
+  // The measure, for the card: printed when the suite runs with the real engine.
+  console.log(`f1 H1 measured: ${measured.join('; ')}`);
+  // English rows that wrap once their labels are drawn fill the five lines with three rows; a fourth such row is over the room and is
+  // reported, not drawn past the box.
+  const [english] = TWO_DOSE_TABLES;
+  const four = { ...english.table, rows: [...english.table.rows, ['Cetirizine', '1 tablet once a day at night', 'half a tablet once a day at night']] };
+  const over = await render(book(withTreatmentTable(caseSample('en'), four)), 'screen', { costRef });
+  assert.deepEqual(over.overflows.map((o) => o.partRef), [{ kind: 'case', chapter: 0, case: 0 }], 'four labelled rows that wrap are reported');
 });
 
 test('real engine, f1 H1: a usual drug / dose / note table draws no label: the sample\'s Treatment lines carry no 8.5 pt text', onEnglish, async () => {

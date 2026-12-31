@@ -32,11 +32,14 @@ const WORDS_PER_LINE = 13;
 
 /**
  * The one table a case may hold (`checks.ts` `CASE_TABLE_PART`): its page prints each row as a numbered line, the dose in bold, with no
- * header (style-spec §Case page, row 4), so a cell that needs its column's name to be understood is lost in print.
+ * header (style-spec §Case page, row 4). Columns named "Dose" and "Note" print bare; any other column's name is printed before each of
+ * its cells (layout's case template), so a dose is never told from another by a name the page does not show.
  */
 const TABLE_RULE = [
   `Only the ${SLOTS[CASE_TABLE_PART].heading} part may hold a "table", and then ${CASE_TABLE_SHAPE}. One row is one medicine or measure, with one dose.`,
-  "The column names are not printed: each row prints as a numbered line, the dose in bold, so every cell must make sense without its column's name.",
+  'Name the second column "Dose" and the third "Note", in the book\'s language.',
+  "Those two names are not printed: each row prints as one numbered line, the dose in bold, so a dose or a note must make sense without its column's name.",
+  'A column under any other name has its name printed before each of its cells.',
   'No two columns may hold doses (no "adult dose" and "child dose" columns, no "before" and "after" columns): give a child\'s dose a row of its own, its first cell saying so ("Paracetamol, child").',
 ].join(' ');
 

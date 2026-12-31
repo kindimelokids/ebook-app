@@ -17,6 +17,22 @@ const HEADINGS: Record<CaseHeadingSet, Key[]> = {
 };
 const ALERT_PART = 6;
 
+/** A column's name as written, without its outer white space or a colon at its end. */
+const shownName = (name: string): string => name.trim().replace(/\s*:+$/u, '');
+/** A column's name as names are compared: NFC (so ख़ is one spelling), runs of white space as one, lower case. */
+const nameKey = (name: string): string => shownName(name).normalize('NFC').replace(/\s+/gu, ' ').toLowerCase();
+
+/**
+ * The usual names of a Treatment table's second and third columns, the dose and the note, in English and Hindi
+ * (owner-delegated 2026-12-31: recommended option). A cell under one of them prints bare, as the approved row draws it; under any
+ * other name, or a usual name in the other place, its column's name prints before it. The writer asks for "Dose" and "Note" in the
+ * book's language (`writer` case prompt).
+ */
+const USUAL_NAMES: Record<number, Set<string>> = {
+  1: new Set(['dose', 'dosage', 'खुराक', 'ख़ुराक', 'मात्रा', 'डोज़', 'डोज'].map(nameKey)),
+  2: new Set(['note', 'notes', 'टिप्पणी', 'नोट'].map(nameKey)),
+};
+
 /**
  * Lays a reference / case book out by its template (feature-05 §A, §C, §F, §G; the case theme's `style-spec.md`): the front pages
  * every type shares, in the case theme, with the case body. The content is taken as valid: `book-model.validate` is what checks it.
@@ -47,12 +63,20 @@ function caseBody(content: BookContent, kit: KitOf<typeof caseTheme>): Body {
       case 'list':
         return { kind: 'list', items: (b.items as string[]).map((item) => run(item, 'body')) };
       // The Treatment row's numbered lines (style-spec §Case page, row 4): a row a line, the dose (its second cell) bold, no header
-      // line, so a table costs a line a row of the row's five, as bullets do (round 1, High 1).
-      case 'table':
+      // line, so a table costs a line a row of the row's five, as bullets do (round 1, High 1). A cell whose column is not the dose
+      // or the note by a usual name has that name before it, small, as a part heading is (f1 round 1, High 1).
+      case 'table': {
+        const labels = (b.columns as string[]).map((name, k) => (k === 0 || USUAL_NAMES[k]?.has(nameKey(name)) || nameKey(name) === '' ? null : run(`${shownName(name)}:`, 'casePartHeading')));
+        const labelled = labels.some((label) => label !== null);
         return {
           kind: 'numbered',
-          lines: (b.rows as string[][]).map((row, n) => ({ number: run(`${n + 1}.`, 'body'), cells: row.map((cell, k) => run(cell, k === 1 ? 'caseDose' : 'body')) })),
+          lines: (b.rows as string[][]).map((row, n) => ({
+            number: run(`${n + 1}.`, 'body'),
+            cells: row.map((cell, k) => run(cell, k === 1 ? 'caseDose' : 'body')),
+            ...(labelled ? { labels: labels.map((label) => (label === null ? null : { ...label })) } : {}),
+          })),
         };
+      }
       default:
         throw new Error(`a case block of kind "${b.kind}" is not in the schema`);
     }

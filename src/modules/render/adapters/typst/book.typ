@@ -577,12 +577,21 @@
 }
 
 // A numbered line of a case's part, a row of a table such as doses (`.rx`): its number hanging, then its cells in one paragraph a
-// space apart, in their styles (the dose bold). A row costs a line of the body, as a bullet does; a long one wraps under itself.
-#let numbered-line(theme, line) = block(width: 100%, spacing: 0pt, grid(
-  columns: (step(theme, 3), 1fr),
-  txt(theme, line.number),
-  lines(line.cells.map(c => span(theme, c)).join(h(step(theme, 1)))),
-))
+// space apart, in their styles (the dose bold), each after its label when the line has one (its column's name, small). A row costs
+// a line of the body, as a bullet does; a long one wraps under itself.
+#let numbered-line(theme, line) = {
+  let labels = line.at("labels", default: none)
+  let cell(k, c) = {
+    let label = if labels == none { none } else { labels.at(k) }
+    if label != none { span(theme, label); h(step(theme, 0)) }
+    span(theme, c)
+  }
+  block(width: 100%, spacing: 0pt, grid(
+    columns: (step(theme, 3), 1fr),
+    txt(theme, line.number),
+    lines(line.cells.enumerate().map(((k, c)) => cell(k, c)).join(h(step(theme, 1)))),
+  ))
+}
 
 // A case's part's blocks, as the content holds them: paragraphs, bulleted lists and numbered lines, a step apart.
 #let case-blocks(theme, blocks, alert) = for (k, b) in blocks.enumerate() {
