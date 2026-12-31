@@ -1,8 +1,12 @@
 import type { PartRef } from '../book-model/index.ts';
+import type { StoryPlace } from '../layout/index.ts';
 import type { CostRef } from '../metering/index.ts';
 
-/** A text taller than its fixed box: what it needed and what the box holds, in points (ADR 0003 Decision 5). The text is clipped to its box. */
-export type Overflow = { partRef: PartRef; neededPt: number; boxPt: number };
+/**
+ * A text taller than its fixed box: what it needed and what the box holds, in points (ADR 0003 Decision 5). The text is clipped to its box.
+ * A picture book's story page or part title is named by its place in the content, a string (`layout`'s `StoryPlace`).
+ */
+export type Overflow = { partRef: PartRef | StoryPlace; neededPt: number; boxPt: number };
 
 /** A rendered file: its bytes, its page count read from the file itself (N3), and every fixed box that overflowed. */
 export type Rendered = { bytes: Uint8Array; pages: number; overflows: Overflow[] };

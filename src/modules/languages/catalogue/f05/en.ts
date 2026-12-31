@@ -29,6 +29,18 @@ const en = {
   'howto.note.checklist': 'Tick each one you can do now.',
   'howto.answerKey.mcqs': 'Multiple-choice answers',
   'howto.answerKey.qna': 'Model answers to the questions',
+  // A picture book's fixed words (p6-f05-07), as the approved picture-book sample sets them: a part's tab, "Let's talk and play" and the
+  // line under it, its extras' headings and the lines under the quiz and the questions.
+  'picture.part': 'Part {n}: {title}',
+  'picture.letsTalkAndPlay': 'Let\u2019s talk and play',
+  'picture.lead': 'For the grown-up and the child to share after the story.',
+  'picture.extras.tips': 'Tips for reading together',
+  'picture.extras.worksheet': 'Worksheet',
+  'picture.extras.worksheet.titled': 'Worksheet: {title}',
+  'picture.extras.mcqs': 'Pick the answer',
+  'picture.note.mcqs': 'A grown-up reads each question and the three answers. Point to one.',
+  'picture.extras.qna': 'Let\u2019s talk about it',
+  'picture.note.qna': 'Talk about each question together. A grown-up can write down what the child says.',
 } as const;
 
 export default en;
