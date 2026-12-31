@@ -208,6 +208,38 @@ export const caseGroups = (written: { title: string; parts: unknown[] }, slots: 
   ...Object.fromEntries(slots.map((slot, i) => [`${slot} part`, prose(written.parts[i])])),
 });
 
+/**
+ * The one case part that may hold a table: the Treatment row, printed as numbered lines with no header, a row a line, its second cell
+ * (the dose) in bold (style-spec §Case page, row 4; layout's case template). A table anywhere else would print the same way, its second
+ * cell bold as if a dose, so the general set's What to do is a list of steps.
+ */
+export const CASE_TABLE_PART = 'treatment';
+
+/** A case table's columns, as the case prompt asks for them and a refusal says them again. */
+export const CASE_TABLE_SHAPE = 'exactly three columns, in this order: the drug or measure, its dose, a short note';
+
+/**
+ * A case's tables, against the shape its page prints (`CASE_TABLE_PART`): a table only in the Treatment part, every block of every part
+ * read, and of three columns, drug or measure, dose, short note. Its cells are not read: two doses under column names that tell them
+ * apart are printed with those names (layout's case template, f1 round 1). The problem names the case and the part, for the writer to
+ * ask again with; null when every table keeps the shape.
+ */
+export function caseTableProblem(written: { title: string; parts: unknown[] }, slots: readonly string[]): string | null {
+  const tablesGo = slots.includes(CASE_TABLE_PART);
+  for (const [i, slot] of slots.entries()) {
+    const blocks: Json[] = Array.isArray(written.parts[i]) ? (written.parts[i] as Json[]) : [];
+    for (const table of blocks.filter((b) => b?.kind === 'table')) {
+      const where = `the ${slot} part of the case ${JSON.stringify(written.title)}`;
+      if (slot !== CASE_TABLE_PART) {
+        return `${where} has a table: ${tablesGo ? `only the ${CASE_TABLE_PART} part may hold one; write this part as paragraphs or a list` : 'write this part as paragraphs or a list, with no table'}`;
+      }
+      const columns: unknown[] = Array.isArray(table.columns) ? table.columns : [];
+      if (columns.length !== 3) return `${where} has a table of ${columns.length} columns: a table here has ${CASE_TABLE_SHAPE}, one row a medicine or measure`;
+    }
+  }
+  return null;
+}
+
 /** A case book's outline: its title, its chapter titles and its case titles. */
 export const caseOutlineGroups = (outline: { title: string; chapters: { title: string; cases: { title: string }[] }[] }): Record<string, string[]> => ({
   title: [outline.title],

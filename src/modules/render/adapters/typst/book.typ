@@ -1,5 +1,6 @@
-// The element library: draws a composed Course book (layout's RenderInput, read as JSON) as the screen PDF, in the arrangement
-// of the approved sample (design/book-themes/course-workbook/sample-screen.pdf and its style-spec.md).
+// The element library: draws a composed book (layout's RenderInput, read as JSON) as the screen PDF, in the arrangement of its
+// type's approved sample: a Course book's (design/book-themes/course-workbook/sample-screen.pdf and its style-spec.md) and a case
+// book's (design/book-themes/reference-case-book/sample-a4.pdf and its style-spec.md).
 // Every value comes from the input: sizes, faces, weights, colours and lengths are the theme's as layout resolved them, given to
 // each function as `theme`, the input's page, styles, colours, spacingMm and language, never the whole input;
 // the book's language and binding side are set by the main file before this library is read (ADR 0003 Decision 6).
@@ -15,10 +16,13 @@
 #let radius(theme) = mm(theme.spacingMm.radius)
 // The height of a page's text area: what a block kept whole must fit in.
 #let text-height(theme) = mm(theme.page.heightMm - theme.page.margins.topMm - theme.page.margins.bottomMm)
+// The width of a page's text area, the side column's room included.
+#let text-width(theme) = mm(theme.page.widthMm - theme.page.margins.innerMm - theme.page.margins.outerMm)
 
 // One run of text in its style, inline: pieces of one line are set side by side with it. Its line box is its style's line
 // height, as CSS sets it: 1em, 0.8em of it above the baseline, with half the leading above it and half below. A line of pieces in
-// several styles is as tall as the tallest.
+// several styles is as tall as the tallest. A style may set its text in capitals and space its letters (CSS's `text-transform`
+// and `letter-spacing`); a script with no capitals is unchanged.
 #let span(theme, run) = {
   let s = theme.styles.at(run.style)
   let half = (s.lineHeight - 1) / 2
@@ -32,8 +36,9 @@
     dir: if run.dir == "rtl" { rtl } else { ltr },
     top-edge: (0.8 + half) * 1em,
     bottom-edge: -(0.2 + half) * 1em,
+    tracking: s.at("trackingEm", default: 0) * 1em,
   )
-  run.text
+  if s.at("upper", default: false) { upper(run.text) } else { run.text }
 }
 
 // Lines set one on the next: each piece's line box (`span`) holds its style's leading, so nothing is added between lines. A
@@ -88,11 +93,12 @@
   block(width: w, height: h, radius: radius(theme), clip: true, fill: fill, spacing: 0pt, if "file" in el { image(el.file, width: w, height: h, fit: "cover") })
 }
 
-// A fixed box: its text is clipped to the box, and an overflow is marked for the adapter to read (ADR 0003 Decision 5).
+// A fixed box: its text is clipped to the box, and an overflow is marked for the adapter to read (ADR 0003 Decision 5). A text
+// that needs the box's height to within a thousandth of a point, the rounding of lengths made in millimetres, fits it.
 #let fixed-box(ref, height, body) = layout(size => {
   let needed = measure(block(width: size.width, body)).height
   block(width: size.width, height: height, clip: true, {
-    if needed > height { [#metadata((partRef: ref, neededPt: needed.pt(), boxPt: height.pt()))<overflow>] }
+    if needed > height + 0.001pt { [#metadata((partRef: ref, neededPt: needed.pt(), boxPt: height.pt()))<overflow>] }
     body
   })
 })
@@ -133,7 +139,9 @@
   place(left, dx: dx, block(width: mm(cols.sideMm), spacing: 0pt, body))
 }
 
-// A part's pages. A part with a folio shows its running head, over a hairline, and the page number, both on the outer side.
+// A part's pages. A part with a folio shows its running head, over a hairline, and the page number, both on the outer side; a
+// running head of a `left` and a `right` run shows them both on every page, at either end, and a page whose theme sets the folio
+// at the centre shows it centred, at its own distance from the foot when the theme gives one.
 // `margin` replaces the page's margins (the covers are set on the theme's s7 all round). A part with `side` keeps the side
 // column on the outer side of each page, out of its text area: the text runs in the main column, on the inner side, on every
 // page it reaches, and the running head and folio reach over the side column.
@@ -153,18 +161,23 @@
     },
     fill: fill,
     header-ascent: mm(m.topMm - p.headFromEdgeMm) - rule-box,
-    footer-descent: mm(m.bottomMm - p.headFromEdgeMm) - line-box,
+    footer-descent: mm(m.bottomMm - p.at("folioFromEdgeMm", default: p.headFromEdgeMm)) - line-box,
     header: if part.folio {
       context {
         let odd = calc.odd(here().page())
+        let head = part.runningHead
         wide(block(width: 100%, spacing: 0pt, inset: (bottom: step(theme, 0)), stroke: (bottom: ink-hair(theme)),
-          outer(odd, txt(theme, if odd { part.runningHead.odd } else { part.runningHead.even }))))
+          if "left" in head {
+            grid(columns: (1fr, 1fr), column-gutter: step(theme, 2), align(start, txt(theme, head.left)), align(end, txt(theme, head.right)))
+          } else { outer(odd, txt(theme, if odd { head.odd } else { head.even })) }))
       }
     },
     footer: if part.folio {
       context {
         let n = here().page()
-        wide(outer(calc.odd(n), txt(theme, (text: str(n), style: "folio", lang: part.runningHead.odd.lang, dir: part.runningHead.odd.dir))))
+        let any = if "left" in part.runningHead { part.runningHead.left } else { part.runningHead.odd }
+        let number = txt(theme, (text: str(n), style: "folio", lang: any.lang, dir: any.dir))
+        if p.at("folioAt", default: none) == "centre" { align(center, number) } else { wide(outer(calc.odd(n), number)) }
       }
     },
     body,
@@ -348,6 +361,74 @@
   },
 ))
 
+// What an extra holds, in the main column, under its head: its tips, worksheet items, quiz questions, questions or checklist.
+// `lead` is the height that stands above a table that comes first in it (`headed-table`).
+#let extra-body(theme, e, lead) = {
+  if e.kind == "tips" {
+    for (k, t) in e.tips.enumerate() { tip(theme, k + 1, t, e.heading) }
+  } else if e.kind == "worksheet" {
+    for (k, item) in e.items.enumerate() {
+      if item.kind == "write" {
+        together(theme, 1, { para(theme, item.label, after: 0); write-field(theme, 1) })
+      } else if item.kind == "choose" {
+        together(theme, 1, { para(theme, item.label, after: 0); for o in item.options { tick-line(theme, txt(theme, o)) } })
+      } else if item.kind == "table" {
+        let n = item.columns.len()
+        headed-table(
+          theme,
+          if n == 1 { (1fr,) } else { (auto,) + (1fr,) * (n - 1) },
+          item.columns,
+          lead: if k == 0 { lead } else { 0pt },
+          ..item.rows.flatten().map(c => table-cell(theme, c)),
+          ..range(item.blankRows * n).map(_ => table-cell(theme, retext(item.columns.first(), ""))),
+        )
+        // A table ends the worksheet with nothing under it (the sample's); an item after it starts a step below.
+        if k + 1 < e.items.len() { v(step(theme, 1)) }
+      } else if item.kind == "draw" {
+        together(theme, 1, {
+          para(theme, item.label, after: 0)
+          rect(width: 100%, height: 60mm, stroke: hair(theme), radius: radius(theme))
+        })
+      }
+    }
+  } else if e.kind == "mcqs" {
+    for q in e.questions {
+      together(theme, 1, {
+        // The number hangs in a column of its own, the question beside it, and the options right under it (`.mcq .q`).
+        block(width: 100%, spacing: 0pt, grid(
+          columns: (step(theme, 3), 1fr),
+          column-gutter: step(theme, 1),
+          txt(theme, retext(q.question, str(q.number) + ".", style: "quizNumber")),
+          txt(theme, q.question),
+        ))
+        pad(left: step(theme, 5), grid(
+          columns: (1fr, 1fr),
+          column-gutter: step(theme, 2),
+          ..q.options.map(o => pad(y: step(theme, 0) / 2, grid(
+            columns: (step(theme, 3), 1fr),
+            txt(theme, retext(o.label, o.label.text + ".")),
+            txt(theme, o.text),
+          ))),
+        ))
+      })
+    }
+  } else if e.kind == "qna" {
+    for q in e.questions {
+      together(theme, 2, { block(width: 100%, spacing: 0pt, below: step(theme, 0), numbered(theme, q.number, q.question)); write-field(theme, 3) })
+    }
+  } else if e.kind == "checklist" {
+    let box-col = step(theme, 6)
+    headed-table(
+      theme,
+      (1fr, box-col, box-col, box-col),
+      e.columns,
+      lead: lead,
+      align: (start + horizon, center + horizon, center + horizon, center + horizon),
+      ..e.statements.map(s => (txt(theme, s), tick-box(theme), tick-box(theme), tick-box(theme))).flatten(),
+    )
+  }
+}
+
 // One extra in the main column, under its ruled heading, labelled with its id for the contents to link to; its note in the side
 // column. An extra that fits on a page is kept on one, as the sample sets each (pages 7 to 9); a longer one flows on.
 #let extra(theme, e) = context {
@@ -359,71 +440,7 @@
   let cols = theme.page.columns
   let hs = measure(block(width: mm(cols.sideMm), side)).height
   let lead = if hs > text-height(theme) { 0pt } else { measure(block(width: mm(cols.mainMm), head)).height + step(theme, 2) }
-  together(theme, 4, beside(theme, head, {
-    if e.kind == "tips" {
-      for (k, t) in e.tips.enumerate() { tip(theme, k + 1, t, e.heading) }
-    } else if e.kind == "worksheet" {
-      for (k, item) in e.items.enumerate() {
-        if item.kind == "write" {
-          together(theme, 1, { para(theme, item.label, after: 0); write-field(theme, 1) })
-        } else if item.kind == "choose" {
-          together(theme, 1, { para(theme, item.label, after: 0); for o in item.options { tick-line(theme, txt(theme, o)) } })
-        } else if item.kind == "table" {
-          let n = item.columns.len()
-          headed-table(
-            theme,
-            if n == 1 { (1fr,) } else { (auto,) + (1fr,) * (n - 1) },
-            item.columns,
-            lead: if k == 0 { lead } else { 0pt },
-            ..item.rows.flatten().map(c => table-cell(theme, c)),
-            ..range(item.blankRows * n).map(_ => table-cell(theme, retext(item.columns.first(), ""))),
-          )
-          // A table ends the worksheet with nothing under it (the sample's); an item after it starts a step below.
-          if k + 1 < e.items.len() { v(step(theme, 1)) }
-        } else if item.kind == "draw" {
-          together(theme, 1, {
-            para(theme, item.label, after: 0)
-            rect(width: 100%, height: 60mm, stroke: hair(theme), radius: radius(theme))
-          })
-        }
-      }
-    } else if e.kind == "mcqs" {
-      for q in e.questions {
-        together(theme, 1, {
-          // The number hangs in a column of its own, the question beside it, and the options right under it (`.mcq .q`).
-          block(width: 100%, spacing: 0pt, grid(
-            columns: (step(theme, 3), 1fr),
-            column-gutter: step(theme, 1),
-            txt(theme, retext(q.question, str(q.number) + ".", style: "quizNumber")),
-            txt(theme, q.question),
-          ))
-          pad(left: step(theme, 5), grid(
-            columns: (1fr, 1fr),
-            column-gutter: step(theme, 2),
-            ..q.options.map(o => pad(y: step(theme, 0) / 2, grid(
-              columns: (step(theme, 3), 1fr),
-              txt(theme, retext(o.label, o.label.text + ".")),
-              txt(theme, o.text),
-            ))),
-          ))
-        })
-      }
-    } else if e.kind == "qna" {
-      for q in e.questions {
-        together(theme, 2, { block(width: 100%, spacing: 0pt, below: step(theme, 0), numbered(theme, q.number, q.question)); write-field(theme, 3) })
-      }
-    } else if e.kind == "checklist" {
-      let box-col = step(theme, 6)
-      headed-table(
-        theme,
-        (1fr, box-col, box-col, box-col),
-        e.columns,
-        lead: lead,
-        align: (start + horizon, center + horizon, center + horizon, center + horizon),
-        ..e.statements.map(s => (txt(theme, s), tick-box(theme), tick-box(theme), tick-box(theme))).flatten(),
-      )
-    }
-  }, side, gap: 2, after: none))
+  together(theme, 4, beside(theme, head, extra-body(theme, e, lead), side, gap: 2, after: none))
 }
 
 // A chapter's opener, over both columns: its numeral beside its kicker and title, its lead, its picture, and the ruled list of
@@ -521,6 +538,158 @@
   })
 })
 
+// ---- A reference / case book (the case theme's style-spec.md and sample-a4.pdf) ----
+
+// A chapter's band, `--band-h` high at the top of the text area: on its first case page the bar, its kicker and title reversed out
+// of the accent ground and labelled `id` for the contents and the bookmarks; on its later case pages and over its extras, the
+// same box on the tint ground. The box is the same height on every page, so nothing below it moves. The title takes one line in
+// its style; one that needs more is set in its long style, which holds two lines (round 1, High 2). A text the box still cannot
+// hold is clipped to it and, on the bar (`ref` given), marked as an overflow of the page the bar is on (ADR 0003 Decision 5); the
+// later bands set the same words in the same width, so the bar's mark stands for them.
+#let band(theme, frame, words, ground, id: none, ref: none) = block(
+  width: 100%,
+  height: mm(frame.bandMm),
+  spacing: 0pt,
+  radius: radius(theme),
+  clip: true,
+  fill: ground,
+  inset: (x: step(theme, 3)),
+  layout(size => {
+    let s = theme.styles.at(words.title.style)
+    let one = measure(block(width: size.width, txt(theme, words.title))).height <= s.sizePt * s.lineHeight * 1pt + 0.001pt
+    let title = txt(theme, if one { words.title } else { words.titleLong })
+    let body = { txt(theme, words.kicker); if id == none { title } else { marked(theme, title, 1, id) } }
+    let needed = measure(block(width: size.width, body)).height
+    if ref != none and needed > size.height + 0.001pt { [#metadata((partRef: ref, neededPt: needed.pt(), boxPt: size.height.pt()))<overflow>] }
+    align(horizon, body)
+  }),
+)
+
+// A bullet of a case's list: a dot of `--s-1` in the accent (in the alert colour on the alert ground), level with its first line.
+#let bullet(theme, item, alert) = {
+  let s = theme.styles.at(item.style)
+  let d = step(theme, 0)
+  block(width: 100%, spacing: 0pt, grid(
+    columns: (step(theme, 2), 1fr),
+    pad(top: (s.sizePt * s.lineHeight * 1pt - d) / 2, box(width: d, height: d, radius: 50%, fill: colour(if alert { theme.colours.alert } else { theme.colours.accent }))),
+    txt(theme, item),
+  ))
+}
+
+// A numbered line of a case's part, a row of a table such as doses (`.rx`): its number hanging, then its cells in one paragraph a
+// space apart, in their styles (the dose bold), each after its label when the line has one (its column's name, small). A row costs
+// a line of the body, as a bullet does; a long one wraps under itself.
+#let numbered-line(theme, line) = {
+  let labels = line.at("labels", default: none)
+  let cell(k, c) = {
+    let label = if labels == none { none } else { labels.at(k) }
+    if label != none { span(theme, label); h(step(theme, 0)) }
+    span(theme, c)
+  }
+  block(width: 100%, spacing: 0pt, grid(
+    columns: (step(theme, 3), 1fr),
+    txt(theme, line.number),
+    lines(line.cells.enumerate().map(((k, c)) => cell(k, c)).join(h(step(theme, 1)))),
+  ))
+}
+
+// A case's part's blocks, as the content holds them: paragraphs, bulleted lists and numbered lines, a step apart.
+#let case-blocks(theme, blocks, alert) = for (k, b) in blocks.enumerate() {
+  if k > 0 { v(step(theme, 0)) }
+  if b.kind == "paragraph" { txt(theme, b.text) }
+  else if b.kind == "list" { for item in b.items { bullet(theme, item, alert) } }
+  else if b.kind == "numbered" { for line in b.lines { numbered-line(theme, line) } }
+}
+
+// One of a case's seven rows, `height` high: a rule over it, the heading in the `--label-w` column and the text beside it in a
+// fixed box, clipped to it and marked when it overflows (ADR 0003 Decision 5). The alert row has the alert ground, a heavier rule
+// in the alert colour, and its own padding at the sides.
+#let case-row(theme, frame, ref, part, height) = {
+  let pad = step(theme, 1)
+  block(
+    width: 100%,
+    height: height,
+    spacing: 0pt,
+    breakable: false,
+    inset: (y: pad, x: if part.alert { pad } else { 0pt }),
+    radius: if part.alert { radius(theme) } else { 0pt },
+    fill: if part.alert { colour(theme.colours.keyTint) } else { none },
+    stroke: (top: if part.alert { mm(theme.spacingMm.rule) + colour(theme.colours.alert) } else { hair(theme) }),
+    grid(columns: (mm(frame.labelMm), 1fr), txt(theme, part.heading), fixed-box(ref, height - 2 * pad, case-blocks(theme, part.blocks, part.alert))),
+  )
+}
+
+// A case on its page, the text area's height, kept whole (feature-05 AC12): the band, the case's number and title in their fixed
+// box, its photo (an empty frame of its size while it is not made), and the seven rows in the ratio of the frame's shares of what
+// is left. Each box is fixed, so the case takes exactly one page whatever its text.
+#let case-page(theme, part, c, first) = {
+  let frame = part.frame
+  let title = mm(frame.titleMm)
+  let rows = text-height(theme) - mm(frame.bandMm) - step(theme, 2) - title - step(theme, 1) - mm(c.photo.heightMm) - step(theme, 2)
+  let total = frame.rowShares.sum()
+  block(width: 100%, height: text-height(theme), spacing: 0pt, breakable: false, {
+    if first {
+      band(theme, frame, part, colour(theme.colours.accent), id: part.id, ref: c.partRef)
+    } else {
+      band(theme, frame, part.band, colour(theme.colours.accentTint))
+    }
+    v(step(theme, 2))
+    fixed-box(c.partRef, title, { txt(theme, c.number); marked(theme, txt(theme, c.title), 2, c.id) })
+    v(step(theme, 1))
+    picture(theme, c.photo)
+    v(step(theme, 2))
+    for (k, p) in c.parts.enumerate() { case-row(theme, frame, c.partRef, p, rows * frame.rowShares.at(k) / total) }
+  })
+}
+
+// One extra of a case chapter, under its heading with the accent bar at its side (`.h3x`), labelled with its id for the contents
+// to link to, then its note, when it has one, as a line of use (`.ws-intro`): tips as boxes side by side (`.tips`), each question
+// with two ruled writing lines (`.lines`), the others as a Course chapter's. An extra that fits on a page is kept on one; a longer
+// one flows on.
+#let case-extra(theme, e) = context {
+  let heading-run = if e.kind == "worksheet" and e.title != none { retext(e.heading, e.heading.text + ": " + e.title.text) } else { e.heading }
+  let head = block(width: 100%, spacing: 0pt, below: step(theme, 1), inset: (left: step(theme, 2)), stroke: (left: bar(theme, theme.colours.key)), sticky: true,
+    lines([#span(theme, heading-run)#metadata(none)#label(e.id)]))
+  let note = if e.note != none { block(width: 100%, spacing: 0pt, below: step(theme, 1), sticky: true, lines({ span(theme, e.note.label); h(step(theme, 0)); span(theme, e.note.text) })) }
+  let lead = measure(block(width: text-width(theme), { head; note })).height
+  together(theme, 3, {
+    head
+    note
+    if e.kind == "tips" {
+      grid(
+        columns: (1fr,) * e.tips.len(),
+        column-gutter: step(theme, 2),
+        ..e.tips.map(t => block(width: 100%, spacing: 0pt, inset: step(theme, 2), radius: radius(theme), fill: colour(theme.colours.accentTint), stroke: (left: bar(theme, theme.colours.accent)), {
+          if t.heading != none { para(theme, t.heading, after: 0) }
+          txt(theme, t.text)
+        })),
+      )
+    } else if e.kind == "qna" {
+      for q in e.questions {
+        together(theme, 2, {
+          numbered(theme, q.number, q.question)
+          pad(left: step(theme, 3), for _ in range(2) { block(width: 100%, height: mm(theme.spacingMm.writeLine), spacing: 0pt, stroke: (bottom: hair(theme))) })
+        })
+      }
+    } else { extra-body(theme, e, lead) }
+  })
+}
+
+// A case book's chapter: each case on a page of its own, the first under the chapter's bar, then its extras from the next page,
+// under the extras band (feature-05 AC11, Q10).
+#let case-chapter(theme, part) = part-page(theme, part, {
+  for (k, c) in part.cases.enumerate() {
+    if k > 0 { pagebreak() }
+    case-page(theme, part, c, k == 0)
+  }
+  if part.extras.len() > 0 {
+    pagebreak()
+    band(theme, part.frame, part.extrasBand, colour(theme.colours.accentTint))
+    v(step(theme, 3))
+    for e in part.extras { case-extra(theme, e) }
+  }
+})
+
 #let draw = (
   "cover": cover,
   "title-page": title-page,
@@ -528,6 +697,7 @@
   "disclaimer": disclaimer,
   "contents": contents,
   "chapter": chapter,
+  "case-chapter": case-chapter,
   "answer-key": answer-key,
   "back-cover": back-cover,
 )

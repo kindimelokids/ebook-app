@@ -1,4 +1,5 @@
 import { casePartsOf, type CaseHeadingSet, type Profile } from '../../book-model/index.ts';
+import { CASE_TABLE_PART, CASE_TABLE_SHAPE } from '../checks.ts';
 import { marksCode } from '../marked-code.ts';
 import { extrasOrdered } from '../schemas.ts';
 import { asData, bookFacts, EXTRA_WORDS, markingLine } from './shared.ts';
@@ -10,14 +11,14 @@ const SLOTS: Record<string, { heading: string; holds: string }> = {
   complaints: { heading: 'Complaints', holds: 'what the person feels and notices, as they would say it' },
   diagnosis: { heading: 'Diagnosis', holds: 'the likely condition, and how it is told apart from others like it' },
   investigations: { heading: 'Investigations', holds: 'the tests that confirm it or rule out others' },
-  treatment: { heading: 'Treatment', holds: 'medicines with their doses, and other measures; a table of doses fits here' },
+  treatment: { heading: 'Treatment', holds: 'medicines with their doses, and other measures; it may be a table, as said below' },
   advice: { heading: 'Advice', holds: 'what the reader does day to day' },
   followUp: { heading: 'Follow-up', holds: 'when to be seen again, and what is looked at then' },
   complications: { heading: 'Complications', holds: 'the danger signs, and what can follow if nothing is done' },
   situation: { heading: 'Situation', holds: 'what the reader meets or notices' },
   whatItIs: { heading: 'What it is', holds: 'what is behind it, in plain words' },
   howToCheck: { heading: 'How to check', holds: 'how to confirm it, step by step' },
-  whatToDo: { heading: 'What to do', holds: 'the steps that put it right; a table fits here' },
+  whatToDo: { heading: 'What to do', holds: 'the steps that put it right, as a "list", one step an item, in the order they are done' },
   whenToReview: { heading: 'When to review', holds: 'when to look at it again, and what to look for' },
   whatCanGoWrong: { heading: 'What can go wrong', holds: 'the warning signs, and when to call an expert' },
 };
@@ -28,6 +29,19 @@ const SLOTS: Record<string, { heading: string; holds: string }> = {
  */
 const LINES = [4, 2, 3, 5, 4, 2, 3];
 const WORDS_PER_LINE = 13;
+
+/**
+ * The one table a case may hold (`checks.ts` `CASE_TABLE_PART`): its page prints each row as a numbered line, the dose in bold, with no
+ * header (style-spec §Case page, row 4). Columns named "Dose" and "Note" print bare; any other column's name is printed before each of
+ * its cells (layout's case template), so a dose is never told from another by a name the page does not show.
+ */
+const TABLE_RULE = [
+  `Only the ${SLOTS[CASE_TABLE_PART].heading} part may hold a "table", and then ${CASE_TABLE_SHAPE}. One row is one medicine or measure, with one dose.`,
+  'Name the second column "Dose" and the third "Note", in the book\'s language.',
+  "Those two names are not printed: each row prints as one numbered line, the dose in bold, so a dose or a note must make sense without its column's name.",
+  'A column under any other name has its name printed before each of its cells.',
+  'No two columns may hold doses (no "adult dose" and "child dose" columns, no "before" and "after" columns): give a child\'s dose a row of its own, its first cell saying so ("Paracetamol, child").',
+].join(' ');
 
 const quoted = (titles: string[]): string => titles.map(asData).join('; ');
 
@@ -52,9 +66,10 @@ export const casePrompt = (profile: Profile, set: CaseHeadingSet, outline: CaseO
     isNew
       ? `Write one more case for this chapter. Give it a new title, none of the titles already in the book, which are, as JSON strings: ${quoted(outline.chapters.flatMap((c) => c.cases.map((x) => x.title)))}.`
       : `Write the case titled ${asData(category.cases[index].title)}. Do not repeat what the other cases cover.`,
-    'The case has its title, a photo description, and seven parts, each one or more blocks: a "paragraph", a "list" of short items, or a "table" of at most 4 columns.',
+    'The case has its title, a photo description, and seven parts, each one or more blocks: a "paragraph" or a "list" of short items.',
     `Keep each part within its lines. A full line holds about ${WORDS_PER_LINE} words, and each list item starts a new line. The parts, in this order:`,
     ...casePartsOf(set).map((slot, i) => `- ${slot}, under the heading "${SLOTS[slot].heading}": ${SLOTS[slot].holds}; at most ${LINES[i]} lines.`),
+    ...(casePartsOf(set).includes(CASE_TABLE_PART) ? [TABLE_RULE] : []),
     "The photo description is one sentence that tells the picture maker what the case's photo shows. It is not printed in the book: write it in English, with no names and no words in the picture.",
     ...(targetWords !== undefined ? [`Write about ${targetWords} words in all, counting every word of the case's title and parts.`] : []),
     'Answer as json in the shape of the schema.',
