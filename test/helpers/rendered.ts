@@ -232,3 +232,38 @@ export async function seedOrders(pgPort: number): Promise<SeededOrders> {
     await c.end();
   }
 }
+
+/** The books `seedLibrary` made, by the order each was made for: being made (`running`, `failed`, `failedCover`), made (`ready`), another user's. */
+export type SeededLibrary = { running: string; ready: string; failed: string; failedCover: string; others: string };
+
+/**
+ * The library's book of each accepted order `seedOrders` made, written as `library` keeps them, so My Library (`/library`) lists them
+ * (p6-f03-15): the book of the order made holds one version, `readyVersion`, titled with its topic; every other book has none and is
+ * being made (a failed order's book too, until C's `p6-f02-15` drops it). Kept apart from `seedOrders`, whose tests count no book.
+ */
+export async function seedLibrary(pgPort: number, orders: SeededOrders): Promise<SeededLibrary> {
+  const c = new pg.Client({ connectionString: `postgres://postgres:postgres@localhost:${pgPort}/ebook` });
+  await c.connect();
+  try {
+    const bookOf = async (orderId: string) => {
+      const [row] = (await c.query(`select user_id, book_id, form ->> 'topic' as topic from orders_orders where order_id = $1`, [orderId])).rows;
+      const profile = { type: 'course-workbook', language: { code: 'hi', script: 'Deva', direction: 'ltr' }, topic: row.topic };
+      await c.query('insert into library_books (book_id, user_id, profile) values ($1, $2, $3::jsonb)', [row.book_id, row.user_id, JSON.stringify(profile)]);
+      return { bookId: String(row.book_id), topic: String(row.topic), profile };
+    };
+    const ready = await bookOf(orders.ready);
+    await c.query(
+      `insert into library_versions (version_id, book_id, number, content, check_record, origin, made_from, created_at) values ($1, $2, 1, $3::jsonb, '{"passed": true}'::jsonb, 'order', null, $4)`,
+      [orders.readyVersion, ready.bookId, JSON.stringify({ profile: ready.profile, cover: { title: ready.topic } }), '2026-12-23T10:00:00+05:30'],
+    );
+    return {
+      running: (await bookOf(orders.running)).bookId,
+      ready: ready.bookId,
+      failed: (await bookOf(orders.failed)).bookId,
+      failedCover: (await bookOf(orders.failedCover)).bookId,
+      others: (await bookOf(orders.others)).bookId,
+    };
+  } finally {
+    await c.end();
+  }
+}
