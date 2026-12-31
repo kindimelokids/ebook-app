@@ -1556,3 +1556,79 @@ for (const [pages, chapters, writer, renders] of [
     assert.ok(rewrites <= Math.max(0, got[0] - (pages + 1)), `${rewrites} rewrites (renders ${got.join(', ')})`);
   });
 }
+
+// ---- p6-f03-10-attempt-makes-book.m8-first-plan-pages ---------------------------------------------------------------------------
+// m2's 48-book grid on the real render: N = 26 to 58, the outline's suggested chapter count (round(N/7)) +1 and +2, three writers
+const GRID_WRITERS = { exact: WRITERS['writes what it is asked'], '+30%': WRITERS['writes 30% over'], '-30%': WRITERS['writes 30% short'] } as const;
+const GRID = [26, 30, 34, 38, 42, 46, 52, 58].flatMap((pages) =>
+  [1, 2].flatMap((more) => Object.keys(GRID_WRITERS).map((writer) => ({ pages, chapters: Math.round(pages / 7) + more, writer: writer as keyof typeof GRID_WRITERS }))),
+);
+
+// The course theme's pages for a chapter of `words`, as m2 measured them above (4 up to 640 words, 5 from 650 to 1,150, ...), and its
+// front and back matter, measured on 2026-12-31 (m8, the same render) in books of n chapters of 880 words: 7 pages for 4 to 6
+// chapters, 8 for 7 to 9 and 9 for 10 to 12
+const THEME_CHAPTER: readonly (readonly [number, number])[] = [[640, 4], [1150, 5], [1550, 6], [1650, 7], [2100, 8], [2600, 9], [3100, 10]];
+const themeChapterPages = (words: number) => THEME_CHAPTER.find(([most]) => words <= most)![1];
+const THEME_FIXED: Readonly<Record<number, number>> = { 4: 7, 5: 7, 6: 7, 7: 8, 8: 8, 9: 8, 10: 9, 11: 9, 12: 9 };
+
+test('m8 AC1: the first plan sets the chapters on whole pages of the course theme, so each book of the grid that n chapters can hold is planned at N+1', () => {
+  for (const { pages, chapters } of GRID.filter((b) => b.writer === 'exact')) {
+    const planned = fit.firstPlan(pages, chapters);
+    assert.equal(planned.length, chapters);
+    if (THEME_FIXED[chapters] + 4 * chapters > pages + 1) {
+      assert.deepEqual(new Set(planned), new Set([490]), `N = ${pages} in ${chapters}: every chapter asked for the least words`);
+      continue;
+    }
+    const at = THEME_FIXED[chapters] + planned.reduce((n, words) => n + themeChapterPages(words), 0);
+    assert.equal(at, pages + 1, `N = ${pages} in ${chapters}: ${planned.join(', ')} words, ${at} pages`);
+  }
+});
+
+test('m8 AC1: N = 34 in 6 chapters is planned as 2 chapters of 4 pages and 4 of 5, each in the middle of the words the theme sets on them', () => {
+  // 35 pages less 7 of front and back matter: 28 = 6 x 4 + 4. A chapter of 4 pages is asked for the least words (490, so a writer
+  // 30% over, 637, stays on 4 pages); one of 5 for the middle of 640 and 1,150 words; the pages over go to the last chapters
+  assert.deepEqual(fit.firstPlan(34, 6), [490, 490, 895, 895, 895, 895]);
+  assert.deepEqual(fit.firstPlan(52, 8), [895, 895, 895, 1335, 1335, 1335, 1335, 1335], '53 - 8 = 45 = 8 x 5 + 5');
+});
+
+// The grid at m2's head (2984c20, START's ((N+1) - (6 + 3.5n)) x 580 / n words a chapter), measured on 2026-12-31 on the real
+// render: [N, chapters, writer, first render's pages, fits, renders, rewrites]. 18 first renders land in N to N+2; 45 books fit (not
+// N = 26 in 6, which 6 chapters of 4 pages and 6 fixed pages cannot hold), in 77 renders and 106 rewrites
+const GRID_AT_M2: readonly (readonly [number, number, string, number, boolean, number, number])[] = [
+  [26, 5, 'exact', 26, true, 1, 0], [26, 5, '+30%', 27, true, 1, 0], [26, 5, '-30%', 26, true, 1, 0],
+  [26, 6, 'exact', 30, false, 1, 0], [26, 6, '+30%', 31, false, 2, 6], [26, 6, '-30%', 30, false, 1, 0],
+  [30, 5, 'exact', 31, true, 1, 0], [30, 5, '+30%', 33, true, 2, 2], [30, 5, '-30%', 27, true, 3, 3],
+  [30, 6, 'exact', 30, true, 1, 0], [30, 6, '+30%', 31, true, 1, 0], [30, 6, '-30%', 30, true, 1, 0],
+  [34, 6, 'exact', 37, true, 2, 2], [34, 6, '+30%', 37, true, 2, 2], [34, 6, '-30%', 31, true, 2, 2],
+  [34, 7, 'exact', 36, true, 1, 0], [34, 7, '+30%', 36, true, 1, 0], [34, 7, '-30%', 36, true, 1, 0],
+  [38, 6, 'exact', 37, true, 2, 1], [38, 6, '+30%', 43, true, 2, 4], [38, 6, '-30%', 37, true, 2, 1],
+  [38, 7, 'exact', 43, true, 2, 4], [38, 7, '+30%', 43, true, 2, 4], [38, 7, '-30%', 36, true, 2, 1],
+  [42, 7, 'exact', 43, true, 1, 0], [42, 7, '+30%', 50, true, 2, 7], [42, 7, '-30%', 43, true, 1, 0],
+  [42, 8, 'exact', 48, true, 2, 5], [42, 8, '+30%', 48, true, 2, 5], [42, 8, '-30%', 40, true, 2, 1],
+  [46, 8, 'exact', 48, true, 1, 0], [46, 8, '+30%', 56, true, 2, 5], [46, 8, '-30%', 48, true, 1, 0],
+  [46, 9, 'exact', 44, true, 2, 1], [46, 9, '+30%', 53, true, 2, 6], [46, 9, '-30%', 44, true, 2, 1],
+  [52, 8, 'exact', 56, true, 2, 3], [52, 8, '+30%', 65, true, 2, 6], [52, 8, '-30%', 48, true, 2, 2],
+  [52, 9, 'exact', 53, true, 1, 0], [52, 9, '+30%', 63, true, 2, 9], [52, 9, '-30%', 53, true, 1, 0],
+  [58, 9, 'exact', 63, true, 2, 4], [58, 9, '+30%', 72, true, 2, 7], [58, 9, '-30%', 53, true, 2, 2],
+  [58, 10, 'exact', 59, true, 1, 0], [58, 10, '+30%', 69, true, 2, 10], [58, 10, '-30%', 58, true, 1, 0]
+];
+
+test('real engine, m8 AC1: on the 48-book grid, more first renders land in N to N+2 than at m2\'s head, no book that fit there fails, no more renders or rewrites in all', { skip: absent }, async (t) => {
+  const landed = (first: number, pages: number) => first >= pages && first <= pages + 2;
+  const sum = (rows: readonly (readonly [number, number, string, number, boolean, number, number])[], k: 5 | 6) => rows.reduce((n, r) => n + r[k], 0);
+  const now: (readonly [number, number, string, number, boolean, number, number])[] = [];
+  for (const { pages, chapters, writer } of GRID) {
+    const { made, renders, rewrites } = await realAttempt(pages, chapters, GRID_WRITERS[writer]);
+    now.push([pages, chapters, writer, renders[0], made.ok, renders.length, rewrites]);
+    t.diagnostic(JSON.stringify(now.at(-1)));
+  }
+  const before = GRID_AT_M2.filter(([pages, , , first]) => landed(first, pages)).length;
+  const after = now.filter(([pages, , , first]) => landed(first, pages)).length;
+  t.diagnostic(`landed ${before} -> ${after}; fit ${GRID_AT_M2.filter((r) => r[4]).length} -> ${now.filter((r) => r[4]).length}; renders ${sum(GRID_AT_M2, 5)} -> ${sum(now, 5)}; rewrites ${sum(GRID_AT_M2, 6)} -> ${sum(now, 6)}`);
+  assert.ok(after > before, `${after} first renders land in N to N+2, ${before} at m2's head`);
+  for (const [i, [pages, chapters, writer, , fits]] of GRID_AT_M2.entries()) {
+    if (fits) assert.equal(now[i][4], true, `N = ${pages} in ${chapters}, a writer ${writer}: it fit at m2's head`);
+  }
+  assert.ok(sum(now, 5) <= sum(GRID_AT_M2, 5), `${sum(now, 5)} renders, ${sum(GRID_AT_M2, 5)} at m2's head`);
+  assert.ok(sum(now, 6) <= sum(GRID_AT_M2, 6), `${sum(now, 6)} rewrites, ${sum(GRID_AT_M2, 6)} at m2's head`);
+});
