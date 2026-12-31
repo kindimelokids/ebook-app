@@ -1405,6 +1405,54 @@ test("m3 AC4: concurrency 1 gives today's order of calls, one after another, wha
   assert.ok(regenerationsOf(w).length > 0, 'a fit change runs too');
 });
 
+// ---- p6-f03-10-attempt-makes-book.m7-rewrite-k-at-a-time-test -------------------------------------------------------------------
+// A fit change's and a check round's rewrites after the first, held as the m3 AC4 tests hold the first writes and the pictures: each
+// waits until k are under way, so the most at once is k exactly, not a bound on the time (`inWaves`) that a smaller run still meets.
+
+/**
+ * `held(ms, k)` for the rewrites only (a chapter's writes after its first), and only after the first rewrite: that one is written
+ * alone, so held until k were under way it would wait out the gate. Every other call runs as it comes.
+ */
+function rewritesHeld(k: number) {
+  const h = held(() => 30, k);
+  let first = true;
+  const hook = (call: Call) => {
+    if (call.step !== 'part' || call.ref.kind !== 'chapter' || call.n === 1) return;
+    if (first) return void (first = false);
+    return h.hook(call);
+  };
+  return { ...h, hook };
+}
+
+test("m7 AC1: a fit change's rewrites after the first run exactly k at once: 6 chapters at concurrency 3, in 2 runs of 3", async () => {
+  const h = rewritesHeld(3);
+  // 1 + 2 x 3 chapters, every one grown by the fit change, so each run after the first is a full k
+  const w = await world({ chapters: 7, pages: 48, imageCount: 8, chapterCap: 7, pagesOf: (_c, n) => (n === 1 ? 18 : 48), concurrency: 3, hook: h.hook });
+  const made = await w.gen.attempt(w.job());
+  assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
+  const again = regenerationsOf(w);
+  assert.equal(again.length, 7, 'each chapter written again once');
+  assert.equal(h.spans.length, 6, 'the rewrites after the first, each held');
+  assert.equal(h.most.part, 3, `${h.most.part} rewrites under way at once`);
+  assert.equal(h.atOnce(h.spans.map((s) => s.call)), 3, 'and 3 of them writing at once');
+});
+
+test("m7 AC1: a check round's rewrites after the first run exactly k at once: 8 chapters at concurrency 4, in 2 runs of 4", async () => {
+  const h = rewritesHeld(4);
+  const w = await world({ chapters: 9, imageCount: 10, chapterCap: 9, pagesOf: () => 24, concurrency: 4, hook: h.hook });
+  const failure = { stage: 'checking' as const, kind: 'check' as const, reason: 'test: the judge failed it' };
+  const made = await w.checked(w.job(), async (_made, round) =>
+    round > 0
+      ? ({ checkRecord: { round } } as any)
+      : { failure, rewrite: Array.from({ length: 9 }, (_, chapter) => ({ partRef: { kind: 'chapter' as const, chapter }, failure })) },
+  );
+  assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
+  assert.equal(regenerationsOf(w).length, 9, 'each chapter the check failed written again once');
+  assert.equal(h.spans.length, 8, 'the rewrites after the first, each held');
+  assert.equal(h.most.part, 4, `${h.most.part} rewrites under way at once`);
+  assert.equal(h.atOnce(h.spans.map((s) => s.call)), 4, 'and 4 of them writing at once');
+});
+
 // ---- p6-f03-10-attempt-makes-book.m2-long-chapter-cuts --------------------------------------------------------------------------
 // The pages a cut loses. The approved course theme was measured on 2026-12-31 (Typst 0.15.1, the theme's fonts, master 0ec8de6): a
 // book of 6 chapters, 5 of 490 words and the last of W, as `chapterOf` writes them. The pages its last chapter takes, by W:
