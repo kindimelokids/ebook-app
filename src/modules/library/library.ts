@@ -234,3 +234,32 @@ export async function screenPdf(userId: string, versionId: string): Promise<Scre
   if (!pdf) return { refused: 'file-missing' };
   return { pdf, title: String(row.title ?? '') };
 }
+
+/** A version as My Library lists it: its number, what made it and when (the maker's `createdAt`). */
+export type ListedVersion = { versionId: string; number: number; origin: Origin; madeAt: string };
+/**
+ * A book as My Library lists it: a made book by the cover title of its newest version, a book being made (no version yet) by its
+ * order's topic; versions newest first.
+ */
+export type ListedBook = { bookId: string; title: string; made: boolean; versions: ListedVersion[] };
+
+/** The user's books, newest first (the order they were made in), each with its versions, newest first. Another user's never. */
+export async function list(userId: string): Promise<ListedBook[]> {
+  const books = await query(`select book_id, profile ->> 'topic' as topic from library_books where user_id = $1 order by made_order desc`, [userId]);
+  const versions = await query(
+    `select v.version_id, v.book_id, v.number, v.origin, v.created_at, v.content -> 'cover' ->> 'title' as title
+       from library_versions v join library_books b on b.book_id = v.book_id
+      where b.user_id = $1
+      order by v.number desc`,
+    [userId],
+  );
+  return books.map((book) => {
+    const own = versions.filter((v) => v.book_id === book.book_id);
+    return {
+      bookId: String(book.book_id),
+      title: String(own[0]?.title ?? book.topic ?? ''),
+      made: own.length > 0,
+      versions: own.map((v) => ({ versionId: String(v.version_id), number: Number(v.number), origin: v.origin as Origin, madeAt: String(v.created_at) })),
+    };
+  });
+}

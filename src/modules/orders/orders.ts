@@ -35,6 +35,12 @@ export type MakeAnswer = DraftAnswer | { refused: 'not-local' } | { refused: 'st
  * book and job, and the job's status from `generation` (`null` if it has none). `state` follows the job: `accepted` while it runs,
  * `delivered` once its book is kept, `failed` once it ended without one.
  */
+/**
+ * An accepted order as My Library lists it (f08 plan §Library interface row 6, which `p6-f08-05` completes with `endedAt`): its book,
+ * topic, `state` as `OrderView`'s, and when it was accepted.
+ */
+export type OrderListing = { orderId: string; bookId: string | null; topic: string; state: OrderView['state']; acceptedAt: number };
+
 export type OrderView = {
   orderId: string;
   userId: string;
@@ -299,6 +305,30 @@ export function createOrders({ now, catalog, contentPolicy, library, generation,
     });
   }
 
+  /** `accepted` while the job runs or has no status, `delivered` once its book is kept, `failed` once it ended without one. */
+  const stateOf = (progress: JobStatus | null): OrderView['state'] =>
+    progress?.state === 'succeeded' ? 'delivered' : progress?.state === 'ended' ? 'failed' : 'accepted';
+
+  /**
+   * The user's accepted orders, newest first, each with its book and its state, which follows its job as `order`'s does; an open order
+   * and another user's are not listed. My Library links a book being made to its order by it (f08 plan Risk 13).
+   */
+  async function listFor(userId: string): Promise<OrderListing[]> {
+    const rows = await query(
+      `select order_id, form ->> 'topic' as topic, accepted_at, book_id, job_id from orders_orders where user_id = $1 and state <> 'open' order by accepted_at desc, order_id`,
+      [userId],
+    );
+    return Promise.all(
+      rows.map(async (row) => ({
+        orderId: String(row.order_id),
+        bookId: row.book_id === null ? null : String(row.book_id),
+        topic: String(row.topic ?? ''),
+        state: stateOf(generation && row.job_id ? await generation.status(String(row.job_id)) : null),
+        acceptedAt: Number(row.accepted_at),
+      })),
+    );
+  }
+
   /** The user's accepted order, with its job's status; null for an open order, an unknown one or another user's (shown nothing of it). */
   async function order(orderId: string, { userId }: { userId: string }): Promise<OrderView | null> {
     const [row] = await query(
@@ -310,7 +340,7 @@ export function createOrders({ now, catalog, contentPolicy, library, generation,
     return {
       orderId: String(row.order_id),
       userId: String(row.user_id),
-      state: progress?.state === 'succeeded' ? 'delivered' : progress?.state === 'ended' ? 'failed' : 'accepted',
+      state: stateOf(progress),
       topic: String(row.topic ?? ''),
       madeLocally: row.made_locally === true,
       acceptedAt: Number(row.accepted_at),
@@ -320,5 +350,5 @@ export function createOrders({ now, catalog, contentPolicy, library, generation,
     };
   }
 
-  return { draft, draftOf, tiers, makeLocally, order };
+  return { draft, draftOf, tiers, makeLocally, order, listFor };
 }
