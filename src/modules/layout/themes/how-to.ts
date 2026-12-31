@@ -192,7 +192,10 @@ function familiesFor(script: string): { head: string[]; body: string[] } {
   return families[script];
 }
 
-/** Every style, resolved for the script; Devanagari has no italic, so its captions are upright (indian-languages tokens, `.cap`). */
+/**
+ * Every style, resolved for the script; Devanagari has no italic, so its captions are upright (indian-languages tokens, `.cap`), and
+ * its caps styles carry no letter-spacing, which would break the headline (shirorekha) between letters (round 1, Medium 1).
+ */
 export function stylesFor(script: string): Record<FrontStyle | HowToStyle, TextStyle> {
   const roles = familiesFor(script);
   const styles = {} as Record<FrontStyle | HowToStyle, TextStyle>;
@@ -205,7 +208,7 @@ export function stylesFor(script: string): Record<FrontStyle | HowToStyle, TextS
       italic: (spec.italic ?? false) && script !== 'Deva',
       colour: structuredClone(colours[spec.colour ?? 'ink']),
       ...(spec.reversedOn ? { reversedOn: structuredClone(colours[spec.reversedOn]) } : {}),
-      ...(spec.caps ? { upper: true as const, trackingEm: CAPS } : {}),
+      ...(spec.caps ? { upper: true as const, ...(script === 'Deva' ? {} : { trackingEm: CAPS }) } : {}),
     };
   }
   return styles;

@@ -953,16 +953,29 @@
   together(theme, 3, { head; note; body })
 }
 
-// A how-to chapter: its band on a new page, the teal bar with its numeral and title; what you will achieve in its tinted box beside
-// what you need; the steps; common mistakes in the orange box; how to check it worked in the teal outline; then its extras. Each
-// part is kept on one page when it fits on one, each step too, so a part's heading is never left at a page's foot.
+// A title held to `lines` lines of its style (`body` is how it is set): one that needs more is clipped to them and marked as an
+// overflow of `ref` (ADR 0003 Decision 5), as the case band marks its own.
+#let held(theme, run, lines, ref, body) = layout(size => {
+  let s = theme.styles.at(run.style)
+  let most = lines * s.sizePt * s.lineHeight * 1pt
+  let needed = measure(block(width: size.width, body)).height
+  if needed > most + 0.001pt {
+    [#metadata((partRef: ref, neededPt: needed.pt(), boxPt: most.pt()))<overflow>]
+    block(width: size.width, height: most, clip: true, spacing: 0pt, body)
+  } else { body }
+})
+
+// A how-to chapter: its band on a new page, the teal bar with its numeral and its title of at most two lines (style-spec); what you
+// will achieve in its tinted box beside what you need; the steps; common mistakes in the orange box; how to check it worked in the
+// teal outline; then its extras. Each part is kept on one page when it fits on one, each step too, so a part's heading is never
+// left at a page's foot.
 #let howto-chapter(theme, part) = part-page(theme, part, {
   block(width: 100%, spacing: 0pt, below: step(theme, 3), breakable: false, radius: radius(theme), fill: colour(theme.colours.accent), inset: (x: step(theme, 4), y: step(theme, 2)), grid(
     columns: (ht(theme, "numeralMm"), 1fr),
     column-gutter: step(theme, 4),
     align: horizon,
     align(center, txt(theme, part.numeral)),
-    balanced(theme, part.title, id: part.id),
+    held(theme, part.title, 2, part.partRef, balanced(theme, part.title, id: part.id)),
   ))
   context {
     let gap = ht(theme, "columnGapMm")

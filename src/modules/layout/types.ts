@@ -217,9 +217,10 @@ export type Part =
   /**
    * A how-to's chapter (feature-05 AC14): its numeral and title in a band on its first page, then its five parts under their
    * headings: what you will achieve, what you need, the numbered steps, common mistakes, how to check it worked; then its extras.
+   * `partRef` is the place in the book an overflow of its band's title is reported against (ADR 0003 Decision 5).
    */
   | {
-      kind: 'howto-chapter'; folio: true; id: string; number: number; numeral: Run; title: Run; runningHead: RunningHead;
+      kind: 'howto-chapter'; folio: true; id: string; partRef: PartRef; number: number; numeral: Run; title: Run; runningHead: RunningHead;
       achieve: { heading: Run; paragraphs: Run[] }; needs: { heading: Run; items: Run[] }; steps: { heading: Run; steps: HowToStep[] };
       mistakes: { heading: Run; items: Run[] }; check: { heading: Run; paragraphs: Run[] }; extras: HowToExtra[];
     }

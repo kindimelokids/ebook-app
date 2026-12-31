@@ -73,6 +73,7 @@ function howToBody(content: BookContent, kit: KitOf<typeof howToTheme>): Body {
       kind: 'howto-chapter',
       folio: true,
       id: `chapter-${n}`,
+      partRef: { kind: 'howto-chapter', chapter: i },
       number: n,
       numeral: run(String(n), 'chapterNumeral'),
       title: run(chapter.title, 'chapterTitle'),

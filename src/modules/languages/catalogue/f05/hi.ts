@@ -28,7 +28,7 @@ const hi: Record<keyof typeof en, string> = {
   'howto.extras.mcqs': 'बहुविकल्पीय प्रश्न',
   'howto.note.tips': 'तीन छोटी बातें जो इस अध्याय को आसान बनाती हैं।',
   'howto.note.mcqs': 'हर प्रश्न का एक उत्तर चुनें। उत्तर पीछे उत्तर-कुंजी में हैं।',
-  'howto.note.checklist': 'जो-जो आप अब कर सकते हैं, उस पर निशान लगाएँ।',
+  'howto.note.checklist': 'जो-जो आप अब कर सकते हैं, उन पर निशान लगाएँ।',
   'howto.answerKey.mcqs': 'बहुविकल्पीय प्रश्नों के उत्तर',
   'howto.answerKey.qna': 'प्रश्नों के आदर्श उत्तर',
 };
