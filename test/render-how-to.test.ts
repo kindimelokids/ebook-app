@@ -111,6 +111,33 @@ test('real engine, AC1, AC2: the English how-to is the approved sample\'s 25 pag
   assert.ok(runs.some((r) => r.page === 25 && r.text.startsWith(content.backCover.description[0].split(' ').slice(0, 3).join(' '))), 'the back cover is last');
   // Each chapter and the key are bookmarks carrying their words (ADR 0003 Decision 4): a balanced title keeps its text in its heading.
   for (const title of [...content.body.chapters.map((c: Json) => c.title), t('book.answerKey', 'en')]) assert.ok(latin1(result.bytes).includes(`/Title(${title})`), `a bookmark for "${title}"`);
+  // The back cover in the how-to's arrangement (`.back`), not the other types': its text inside the 0.5 in cover safe margin, the
+  // author right after the description, high on the page, not at its foot (round 1, Low 5).
+  const back = runs.filter((r) => r.page === 25 && r.text !== '');
+  assert.ok(Math.abs(Math.min(...back.map((r) => r.x)) - inch(0.5)) < 0.5, `the back cover's text starts 0.5 in from the edge: ${Math.min(...back.map((r) => r.x))} mm`);
+  const author = back.reduce((low, r) => (r.y < low.y ? r : low));
+  assert.equal(author.text, upper(content.cover.author, 'en'), 'the author is the last line');
+  assert.ok(author.y > inch(9) / 2, `the author follows the description, in the page's upper half: ${author.y} mm from the foot`);
+});
+
+test('real engine, round 1 Medium 3: a chapter title holds two lines of the band; one too long for two is clipped to them and reported; the page count is unchanged', onEnglish, async () => {
+  const render = await realRender();
+  const content = howToSample('en');
+  const fits = await render(book(content), 'screen', { costRef });
+  const long = structuredClone(content);
+  long.body.chapters[0].title = 'Take the wheel off the frame, the chain and the brakes without bending anything';
+  assert.deepEqual(validate(long, HOWTO_CREATED_AT), { valid: true });
+  const over = await render(book(long), 'screen', { costRef });
+  assert.equal(over.pages, fits.pages, 'the page count is unchanged');
+  assert.equal(over.overflows.length, 1, JSON.stringify(over.overflows));
+  assert.deepEqual(over.overflows[0].partRef, { kind: 'howto-chapter', chapter: 0 }, 'the chapter whose band it is, counted from 0');
+  const style = compose(book(long), 'screen').styles.chapterTitle;
+  const twoLines = 2 * style.sizePt * style.lineHeight;
+  assert.ok(Math.abs(over.overflows[0].boxPt - twoLines) < 0.01 && over.overflows[0].neededPt > twoLines, JSON.stringify(over.overflows[0]));
+  // Clipped: the title's words are drawn inside a clip no taller than its two lines.
+  const words = textRuns(over.bytes).runs.filter((r) => r.size === 26 && r.text !== '' && long.body.chapters[0].title.includes(r.text));
+  assert.ok(words.length > 0);
+  for (const r of words) assert.ok(r.clip && r.clip.top - r.clip.bottom <= pt(twoLines) + 0.1, `"${r.text}" is clipped to two lines`);
 });
 
 test('real engine, AC1: with the disclaimer page it is its own page after the copyright page, in the theme\'s styles; the rest moves a page on', onEnglish, async () => {

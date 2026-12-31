@@ -292,6 +292,19 @@ test('AC5: Hindi is set in the faces the Indian-language tokens name, before the
   }
 });
 
+test('round 1 Medium 1: a Devanagari book\'s caps styles carry no letter-spacing, which would break the headline; an English book\'s are tracked', () => {
+  const en = make(howToSample('en'));
+  const hi = make(howToSample('hi'));
+  const caps = Object.entries(en.styles).filter(([, s]) => s.upper).map(([name]) => name);
+  assert.ok(caps.includes('partHeading') && caps.includes('runningHead'), caps.join(', '));
+  for (const name of caps) assert.equal(en.styles[name as keyof typeof en.styles].trackingEm, 0.08, `en ${name}`);
+  for (const [name, style] of Object.entries(hi.styles)) assert.equal(style.trackingEm ?? 0, 0, `hi ${name}`);
+});
+
+test('round 1 Low 7: the Hindi checklist note pairs the plural "जो-जो" with the plural "उन पर"', () => {
+  assert.match(t('howto.note.checklist', 'hi'), /^जो-जो .* उन पर /);
+});
+
 test('every run names a style the how-to RenderInput carries, and it carries every style render reads for a how-to by name', () => {
   for (const content of BOOKS()) {
     const input = make(content);
