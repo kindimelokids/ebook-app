@@ -118,7 +118,7 @@ const en = {
   'order.check.judge': 'the AI review of the text',
   'order.check.sensitive': 'books on medical, legal or financial topics are not made yet',
   'order.check.schema': 'the book\'s structure',
-  'order.check.counts': 'the number of quiz questions or questions and answers',
+  'order.check.counts': 'the number of multiple-choice or open questions',
   'order.check.page-count': 'the number of pages',
   'order.check.overflow': 'text that did not fit its box',
   'order.check.image-missing': 'a missing picture',
