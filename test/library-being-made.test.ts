@@ -51,13 +51,15 @@ beforeEach(async () => {
 // ---- library.list: the user's books, a book being made by its topic, a made one by its title ---------------------------------------
 
 const newBook = (userId: string, topic: string) => tx(() => library.createBook(userId, profileOf('en', { topic }) as never));
-const content = (title: string) => {
+/** A version's content: the book's own profile (`addVersion` keeps one profile for every version), under a cover title. */
+const content = (topic: string, title: string) => {
   const c = sampleContent('en');
+  c.profile = profileOf('en', { topic });
   c.cover.title = title;
   return c as never;
 };
-const keep = (bookId: string, title: string, attempt = 1, origin: library.Origin = 'order') =>
-  library.addVersion(bookId, content(title), { screenPdf: new TextEncoder().encode('pdf') }, origin, null, 0, {
+const keep = (bookId: string, topic: string, title: string, attempt = 1, origin: library.Origin = 'order') =>
+  library.addVersion(bookId, content(topic, title), { screenPdf: new TextEncoder().encode('pdf') }, origin, null, 0, {
     originRef: { jobId: `job-${bookId}`, attempt },
     createdAt: CREATED_AT,
     checkRecord: { passed: true },
@@ -73,8 +75,8 @@ test('AC1: library.list answers a book being made by its topic, not made and wit
   folderStore();
   const making = await newBook(USER, 'Weekend sourdough');
   const made = await newBook(USER, 'Growing herbs');
-  assert.ok('versionId' in (await keep(made, 'Growing herbs on a windowsill')));
-  const second = await keep(made, 'Growing herbs on a windowsill, again', 2);
+  assert.ok('versionId' in (await keep(made, 'Growing herbs', 'Growing herbs on a windowsill')));
+  const second = await keep(made, 'Growing herbs', 'Growing herbs on a windowsill, again', 2);
   assert.ok('versionId' in second);
 
   const listed = await library.list(USER);
@@ -236,7 +238,7 @@ for (const lang of ['en', 'hi'] as const) {
 }
 
 test('AC1: the bar of a book being made fills with the stage it is at; a book with no link draws no link', () => {
-  const at = (stage: ShelfEntry & { made: false }['stage']) => /--p:\s*(\d+)/.exec(shelf([{ ...making, stage }]))?.[1];
+  const at = (stage: Extract<ShelfEntry, { made: false }>['stage']) => /--p:\s*(\d+)/.exec(shelf([{ ...making, stage }]))?.[1];
   assert.equal(at(null), '0');
   assert.equal(at('contents'), '0');
   assert.ok(Number(at('chapters')) > 0 && Number(at('chapters')) < Number(at('files')));
