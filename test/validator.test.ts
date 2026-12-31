@@ -318,6 +318,16 @@ test('a schema failure in a story part of a picture book is not named as Let\'s 
   }
 });
 
+// m2-lets-talk-part-name round 1, Low 1: a name that only starts like Let's talk and play's is not it
+test('a schema failure at body.letsTalkAndPlayX is not named as Let\'s talk and play', async () => {
+  const { content, createdAt } = sampleOf('picture-book');
+  content.body.letsTalkAndPlayX = { tips: 7 };
+  const { schema } = await countsOf(content, createdAt);
+  assert.ok(schema.length > 0, 'the extra property fails the schema check');
+  // book-model reports an unexpected property at its parent, so no path reaches `partOf` as `body.letsTalkAndPlayX...` today
+  assert.deepEqual(schema.map((f) => [f.partRef, (f.detail as { problem: string }).problem]), [['body', 'the answer.body has an unexpected letsTalkAndPlayX']]);
+});
+
 // AC3
 test('every sample of book-schema.json has no counts failure, those with MCQs and QnA ordered among them', async () => {
   const samples = schemaSamples();
