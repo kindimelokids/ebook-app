@@ -235,7 +235,10 @@ export async function screenPdf(userId: string, versionId: string): Promise<Scre
   return { pdf, title: String(row.title ?? '') };
 }
 
-/** A version as My Library lists it: its number, what made it and when (the maker's `createdAt`). */
+/**
+ * A version as My Library lists it: its number, what made it and when: `madeAt` is the maker's `createdAt` as an ISO 8601 UTC string, as
+ * the f08 plan's §Library interface writes every time (the version keeps it at its own offset: A24).
+ */
 export type ListedVersion = { versionId: string; number: number; origin: Origin; madeAt: string };
 /**
  * A book as My Library lists it: a made book by the cover title of its newest version, a book being made (no version yet) by its
@@ -259,7 +262,7 @@ export async function list(userId: string): Promise<ListedBook[]> {
       bookId: String(book.book_id),
       title: String(own[0]?.title ?? book.topic ?? ''),
       made: own.length > 0,
-      versions: own.map((v) => ({ versionId: String(v.version_id), number: Number(v.number), origin: v.origin as Origin, madeAt: String(v.created_at) })),
+      versions: own.map((v) => ({ versionId: String(v.version_id), number: Number(v.number), origin: v.origin as Origin, madeAt: new Date(String(v.created_at)).toISOString() })),
     };
   });
 }

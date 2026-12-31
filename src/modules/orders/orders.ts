@@ -31,11 +31,11 @@ export type DraftAnswer =
 export type MakeAnswer = DraftAnswer | { refused: 'not-local' } | { refused: 'stand-in-ai' };
 
 /**
- * An accepted order as My Library lists it, in the f08 plan's §Library interface row 6 shape: its book, topic, `state` as `OrderView`'s,
- * when it was accepted, and `endedAt`, null until it ended. Nothing records an order's end time yet, so it is null for every order until
- * `p6-f08-05` completes `listFor` with it.
+ * An accepted order as My Library lists it, in the f08 plan's §Library interface row 6 shape, whose times are ISO 8601 UTC strings: its
+ * book, topic, `state` as `OrderView`'s, when it was accepted, and `endedAt`, null until it ended. Nothing records an order's end time
+ * yet, so it is null for every order until `p6-f08-05` completes `listFor` with it.
  */
-export type OrderListing = { orderId: string; bookId: string | null; topic: string; state: OrderView['state']; acceptedAt: number; endedAt: number | null };
+export type OrderListing = { orderId: string; bookId: string | null; topic: string; state: OrderView['state']; acceptedAt: string; endedAt: string | null };
 
 /**
  * An accepted order as its page reads it: its topic, when it was accepted and how (`madeLocally`: in local mode, with no payment), its
@@ -325,7 +325,7 @@ export function createOrders({ now, catalog, contentPolicy, library, generation,
         bookId: row.book_id === null ? null : String(row.book_id),
         topic: String(row.topic ?? ''),
         state: stateOf(generation && row.job_id ? await generation.status(String(row.job_id)) : null),
-        acceptedAt: Number(row.accepted_at),
+        acceptedAt: new Date(Number(row.accepted_at)).toISOString(),
         endedAt: null,
       })),
     );
