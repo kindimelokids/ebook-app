@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { Suspense, type CSSProperties, type ReactNode } from 'react';
 import type { Stage } from '../../modules/generation/index.ts';
 import { dir, LANGS, t, type Lang } from '../../modules/languages/index.ts';
 import { AppShell, Icon } from '../../modules/ui-kit/index.ts';
@@ -24,6 +24,15 @@ export function LibraryFrame({ lang, children }: { lang: Lang; children: ReactNo
         {children}
       </AppShell>
     </div>
+  );
+}
+
+/** My Library's page: the frame at once, the cards drawn empty while `shelf` is still read, then the shelf (A11 `#s-loading`). */
+export function LibraryPageView({ lang, shelf }: { lang: Lang; shelf: ReactNode }) {
+  return (
+    <LibraryFrame lang={lang}>
+      <Suspense fallback={<LibraryLoading lang={lang} />}>{shelf}</Suspense>
+    </LibraryFrame>
   );
 }
 

@@ -1,11 +1,10 @@
 import { redirect } from 'next/navigation';
-import { Suspense } from 'react';
 import type { Stage } from '../../modules/generation/index.ts';
 import { t, type Lang } from '../../modules/languages/index.ts';
 import { list } from '../../modules/library/index.ts';
 import { composition } from '../composition.ts';
 import { pageContext } from '../page-context.ts';
-import { LibraryFrame, LibraryLoading, LibraryShelf } from './library-screen.tsx';
+import { LibraryPageView, LibraryShelf } from './library-screen.tsx';
 import { shelfOf } from './shelf.ts';
 
 export async function generateMetadata() {
@@ -31,16 +30,11 @@ async function Shelf({ userId, lang }: { userId: string; lang: Lang }) {
 
 /**
  * My Library (A11), for its owner: the frame at once, the cards drawn empty while the list is read, then the books. A visitor is sent to
- * sign in; another user's books are never listed (`library.list` and `orders.listFor` read the signed-in user's only).
+ * sign in with `returnTo` (module-map-surface's `/library` row; the stand-in sign-in reads no address yet, feature 01's will); another
+ * user's books are never listed (`library.list` and `orders.listFor` read the signed-in user's only).
  */
 export default async function LibraryPage() {
   const { user, lang } = await pageContext();
-  if (!user) redirect(`/sign-in?next=${encodeURIComponent('/library')}`);
-  return (
-    <LibraryFrame lang={lang}>
-      <Suspense fallback={<LibraryLoading lang={lang} />}>
-        <Shelf userId={user.userId} lang={lang} />
-      </Suspense>
-    </LibraryFrame>
-  );
+  if (!user) redirect(`/sign-in?returnTo=${encodeURIComponent('/library')}`);
+  return <LibraryPageView lang={lang} shelf={<Shelf userId={user.userId} lang={lang} />} />;
 }
