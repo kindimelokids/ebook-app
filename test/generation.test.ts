@@ -1609,6 +1609,20 @@ test('m8 AC1: the real fit matrix\'s books of 4 chapters or more, at fewer chapt
   assert.deepEqual(fit.firstPlan(36, 4), [1625, 1625, 1900, 1900], '37 - 7 = 30 = 4 x 7 + 2');
 });
 
+test('m8 round 1, Medium 2: a check\'s rewrite asks each chapter for its own first plan: N = 52 in 8, chapter 8 for 1,335 and chapter 1 for 895', async () => {
+  // the first plan is [895 x 3, 1335 x 5]; the book lands at its first render, so no fit change moves an aim before the check
+  const w = await world({ chapters: 8, pages: 52, chapterCap: 8, words: (_c, f) => f!.targetWords, pagesOf: () => 53, concurrency: 1 });
+  const failure = { stage: 'checking' as const, kind: 'check' as const, reason: 'test: the judge failed it' };
+  const made = await w.checked(w.job(), async (_made, round) =>
+    round > 0
+      ? ({ checkRecord: { round } } as any)
+      : { failure, rewrite: [7, 0].map((chapter) => ({ partRef: { kind: 'chapter' as const, chapter }, failure })) },
+  );
+  assert.equal(made.ok, true, made.ok ? '' : made.failure.reason);
+  assert.deepEqual(fit.firstPlan(52, 8), [895, 895, 895, 1335, 1335, 1335, 1335, 1335]);
+  assert.deepEqual(regenerationsOf(w).map((r) => [r.ref.chapter, r.feedback.targetWords]), [[7, 1335], [0, 895]]);
+});
+
 // The grid at m2's head (2984c20, START's ((N+1) - (6 + 3.5n)) x 580 / n words a chapter), measured on 2026-12-31 on the real
 // render: [N, chapters, writer, first render's pages, fits, renders, rewrites]. 18 first renders land in N to N+2; 45 books fit (not
 // N = 26 in 6, which 6 chapters of 4 pages and 6 fixed pages cannot hold), in 77 renders and 106 rewrites
