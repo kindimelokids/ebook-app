@@ -310,6 +310,22 @@ test('AC2 (m1 finding 2): a single capital letter, "St.", "Jr." or "Sr." at a re
   assert.equal(await writtenOnce('en', ['A. A. Milne smiled. J. R. Smith waved. The end.', 'Ms. Duck swam. St. Bernard barked. Prof. Mole dug a hole.']), 1, 'initials and titles still join the name');
 });
 
+test('AC2 (m1 round 1 Low 2): "Dr." and "Mrs." join the name; a next word that is one capital letter without a stop is a starter; each starter ends the sentence', async () => {
+  assert.equal(await countedAs('en', 'Pip met Dr. Owl. Owl waved. Pip left.'), null, 'three sentences');
+  assert.equal(await countedAs('en', 'Mrs. Hen sat. Pip ran. He hid.'), null, 'three sentences');
+  assert.equal(await countedAs('en', 'This is the letter A. A is red. B is blue. C is green.'), '4', 'the next "A" has no stop: it is a word, not an initial');
+  assert.equal(await countedAs('en', 'Pip said B. I like it. Bo ran. Cat hid.'), '4', 'the next "I" has no stop: it is a word');
+  const starters = [
+    'A', 'An', 'The', 'It', 'Its', 'He', 'She', 'They', 'We', 'I', 'You', 'This', 'That', 'These', 'Those', 'There', 'Then', 'His', 'Her', 'Their',
+    'Our', 'My', 'Your', 'Who', 'What', 'Where', 'When', 'Why', 'How', 'And', 'But', 'So', 'Now', 'Look', 'Oh', 'Is', 'Are', 'Was', 'Do', 'Did',
+    'Can', 'Will', 'Let', 'Come', 'Go', 'Yes', 'No', 'Not', 'One', 'Soon', 'Just', 'Here', 'If', 'As', 'In', 'On', 'At', 'Up', 'Down', 'With',
+    'After', 'Before', 'All', 'Every', 'Each', 'Some',
+  ];
+  for (const word of starters) {
+    assert.equal(await countedAs('en', `Meet Jr. ${word} is small. Bo ran. Cat hid.`), '4', `"${word}" starts a sentence after "Jr."`);
+  }
+});
+
 test('AC3 (m1 finding 3): a "|" does not end a sentence in a Latin-script book; a "!" or "?" after an honorific still does', async () => {
   assert.equal(await writtenOnce('en', ['Pip ran | He hid | He sat | He slept.']), 1, 'one sentence');
   assert.equal(await countedAs('en', 'Thank you, Mr! Pip ran. He hid. He sat.'), '4');
