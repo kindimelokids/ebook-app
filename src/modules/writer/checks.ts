@@ -260,19 +260,51 @@ export const outlineGroups = (outline: { title: string; chapters: { title: strin
 /**
  * A sentence ends at a run of `.`, `!`, `?`, `…`, `।` or `॥` (and in a Devanagari book `|`, typed for the danda), with any closing quote or
  * bracket after it, before white space or the end of the text. So "Whoosh! The kite flew up, up, up!" is two, “Hoo! I can see your
- * kite,” said Owl. is two, an ellipsis ends one sentence, not three, and 2.5 ends none. A lone full stop after an honorific (Mr., Mrs.,
- * Ms., Dr., St., Prof., Jr., Sr.) or an initial (A.) ends none: "Mr. Fox found a kite." is one. Text after the last end counts as one
- * more sentence if it has a letter in it; a text with no letter is none.
+ * kite,” said Owl. is two, an ellipsis ends one sentence, not three, and 2.5 ends none. Text after the last end counts as one more
+ * sentence if it has a letter in it; a text with no letter is none.
+ *
+ * A lone full stop (not "!" or "?") after an abbreviation is told from a sentence end by the word before it:
+ * - a title, in any case, always introduces a name and ends none: Mr, Mrs, Ms, Dr, Prof, Capt, Mt, डॉ ("Capt. Crab waved." is one);
+ * - an ambiguous abbreviation (a single capital letter, St, Jr, Sr, or a dotted one such as a.m., p.m., U.S.) ends a sentence only when
+ *   the next word is a capitalised sentence starter (a pronoun, an article, a question word: It, He, The ...), so "Meet Jr. He is
+ *   small." and "Main St. He saw a dog." are two and two, while "St. Bernard barked.", "A. A. Milne smiled." and "at 7 a.m. the bus
+ *   came." are one each. A name after it is no starter, and so is read as the name the abbreviation introduces. The letter "I" is
+ *   the pronoun, so it ends a sentence ("It is I. Pip smiled.") unless the next word is another initial.
+ * A name that follows an ambiguous abbreviation at a real sentence end ("the letter A. Pip ran.") is an undercount we accept.
  */
 const SENTENCE_ENDS = { Latn: /[.!?\u2026\u0964\u0965]+[”’"')\]]*(?=\s|$)/gu, Deva: /[.!?\u2026\u0964\u0965|]+[”’"')\]]*(?=\s|$)/gu };
-const ABBREVIATION = /(?:^|[^\p{L}])(?:Mr|Mrs|Ms|Dr|St|Prof|Jr|Sr|\p{Lu})$/u;
+const WORD_BEFORE = /[\p{L}\p{M}]+(?:\.[\p{L}\p{M}]+)*$/u;
+const WORD_AFTER = /^\s+(\p{Lu}[\p{L}\p{M}']*)(\.?)/u;
+const TITLES = new Set(['mr', 'mrs', 'ms', 'dr', 'prof', 'capt', 'mt', 'डॉ']);
+const AMBIGUOUS = new Set(['st', 'jr', 'sr']);
+const STARTERS = new Set([
+  'a', 'an', 'the', 'it', 'its', 'he', 'she', 'they', 'we', 'i', 'you', 'this', 'that', 'these', 'those', 'there', 'then', 'his', 'her', 'their',
+  'our', 'my', 'your', 'who', 'what', 'where', 'when', 'why', 'how', 'and', 'but', 'so', 'now', 'look', 'oh', 'is', 'are', 'was', 'do', 'did',
+  'can', 'will', 'let', 'come', 'go', 'yes', 'no', 'not', 'one', 'soon', 'just', 'here', 'if', 'as', 'in', 'on', 'at', 'up', 'down', 'with',
+  'after', 'before', 'all', 'every', 'each', 'some',
+]);
+
+/** Whether the full stop that ends `before` (the text up to it) is an abbreviation's, so it ends no sentence; `after` is the text past it. */
+const abbreviationStop = (before: string, after: string): boolean => {
+  const word = WORD_BEFORE.exec(before)?.[0];
+  if (!word) return false;
+  const key = word.toLowerCase();
+  if (TITLES.has(key)) return true;
+  const initial = /^\p{Lu}$/u.test(word);
+  if (!initial && !AMBIGUOUS.has(key) && !word.includes('.')) return false;
+  const next = WORD_AFTER.exec(after);
+  if (!next) return true;
+  const nextInitial = next[2] === '.' && /^\p{Lu}$/u.test(next[1]);
+  if (nextInitial) return true;
+  if (word === 'I') return false;
+  return !STARTERS.has(next[1].toLowerCase());
+};
 
 export const sentencesIn = (text: string, script: string): number => {
   const pieces: string[] = [];
   let from = 0;
   for (const end of text.matchAll(script === 'Deva' ? SENTENCE_ENDS.Deva : SENTENCE_ENDS.Latn)) {
-    const before = text.slice(0, end.index);
-    if (end[0] === '.' && ABBREVIATION.test(before)) continue;
+    if (end[0] === '.' && abbreviationStop(text.slice(0, end.index), text.slice(end.index + 1))) continue;
     pieces.push(text.slice(from, end.index));
     from = end.index + end[0].length;
   }
