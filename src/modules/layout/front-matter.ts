@@ -1,6 +1,6 @@
 import { OFFERED, t, type Key } from '../languages/index.ts';
 import type { BookContent } from '../book-model/index.ts';
-import type { Colour, ColourName, ContentsEntry, DisclaimerWording, FontFile, Format, ImageElement, Page, Part, PlaceRef, RenderInput, Run, StyleName, TextStyle } from './types.ts';
+import type { Colours, ContentsEntry, DisclaimerWording, FontFile, Format, ImageElement, Page, Part, PlaceRef, RenderInput, Run, StyleName, TextStyle } from './types.ts';
 
 type Json = Record<string, any>;
 
@@ -34,7 +34,7 @@ export type FrontStyle = (typeof FRONT_STYLES)[number];
  */
 export type Theme<P extends PlaceRef = never, S extends StyleName = never> = {
   page: Page;
-  colours: Record<ColourName, Colour>;
+  colours: Colours;
   spacingMm: RenderInput['spacingMm'];
   frames: Record<FrontPlace | P, Frame>;
   /** Every style, resolved for the script; a script the theme has no faces for throws, naming it. */
@@ -75,14 +75,21 @@ const DISCLAIMER_ORDER: readonly DisclaimerWording['kind'][] = ['medical', 'lega
 const FOLIO_STYLES: readonly StyleName[] = ['folio'];
 const KIND_STYLES: Partial<Record<Part['kind'], readonly StyleName[]>> = {
   chapter: ['contentsSection', 'calloutLabel', 'calloutText', 'openerNumber', 'tipNumber', 'quizNumber'],
+  // A case chapter's quiz questions are numbered as a Course chapter's are.
+  'case-chapter': ['quizNumber', 'chapterTitleLong', 'bandTitleLong'],
   'answer-key': ['answerKeyNumber'],
 };
+/** The colours of a type's own that `render` reads for a part: a case's complications rule and bullets. */
+const KIND_COLOURS: Partial<Record<Part['kind'], readonly (keyof Colours)[]>> = { 'case-chapter': ['alert'] };
 
-/** Throws, naming the style, when a part needs a style `render` reads that the theme does not carry. */
-function checkStyles(parts: readonly Part[], styles: Partial<Record<StyleName, TextStyle>>): void {
+/** Throws, naming the style or colour, when a part needs one `render` reads that the theme does not carry. */
+function checkStyles(parts: readonly Part[], styles: Partial<Record<StyleName, TextStyle>>, colours: Colours): void {
   for (const part of parts) {
     for (const name of [...(part.folio ? FOLIO_STYLES : []), ...(KIND_STYLES[part.kind] ?? [])]) {
       if (styles[name] === undefined) throw new Error(`the theme has no style "${name}", which render reads on a ${part.kind} part`);
+    }
+    for (const name of KIND_COLOURS[part.kind] ?? []) {
+      if (colours[name] === undefined) throw new Error(`the theme has no colour "${name}", which render reads on a ${part.kind} part`);
     }
   }
 }
@@ -141,7 +148,7 @@ export function composeBook<P extends PlaceRef = never, S extends StyleName = ne
         ];
 
   const styles = theme.stylesFor(script);
-  checkStyles(parts, styles);
+  checkStyles(parts, styles, theme.colours);
 
   return {
     format,

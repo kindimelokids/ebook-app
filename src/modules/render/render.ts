@@ -52,8 +52,13 @@ function overflowsOf(marks: unknown): Overflow[] {
   return marks.map((mark): Overflow => {
     const { partRef, neededPt, boxPt } = (mark ?? {}) as Record<string, any>;
     const length = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >= 0;
+    const index = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
     const ref: PartRef | null =
-      partRef?.kind === 'back-cover' ? { kind: 'back-cover' } : partRef?.kind === 'chapter' && Number.isSafeInteger(partRef.chapter) && partRef.chapter >= 1 ? { kind: 'chapter', chapter: partRef.chapter } : null;
+      partRef?.kind === 'back-cover' ? { kind: 'back-cover' }
+      : partRef?.kind === 'chapter' && Number.isSafeInteger(partRef.chapter) && partRef.chapter >= 1 ? { kind: 'chapter', chapter: partRef.chapter }
+      // A case book's case, its title's or one of its seven parts' box: indexes from 0, as the book model names a case.
+      : partRef?.kind === 'case' && index(partRef.chapter) && index(partRef.case) ? { kind: 'case', chapter: partRef.chapter, case: partRef.case }
+      : null;
     if (!ref || !length(neededPt) || !length(boxPt)) return bad(mark);
     return { partRef: ref, neededPt, boxPt };
   });
