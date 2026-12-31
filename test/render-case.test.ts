@@ -460,7 +460,8 @@ test('real engine, AC5: English embeds the heading face at the theme\'s weight; 
 });
 
 // ---- p6-f05-04-lay-out-case-book.f1-case-table-shape, round 1 High 1: a Treatment cell whose column is not the dose or the note by a
-// usual name is drawn with its column's name before it, and the line still costs one line of the row.
+// usual name is drawn with its column's name before it. Its labels can make the row wrap: an English two-dose row measured two lines,
+// and a part over its five lines is reported (the measure below).
 
 test('real engine, f1 H1: the reviewer\'s three two-dose tables draw each dose\'s column name before it, in English and Hindi; the row fits its five lines or is reported', onHindi, async () => {
   const render = await realRender();

@@ -17,8 +17,8 @@ const HEADINGS: Record<CaseHeadingSet, Key[]> = {
 };
 const ALERT_PART = 6;
 
-/** A column's name as written, without its outer white space or a colon at its end. */
-const shownName = (name: string): string => name.trim().replace(/\s*:+$/u, '');
+/** A column's name as written, without its outer white space or the marks at its end: colons, full stops, the visarga (ः) typed as a colon. */
+const shownName = (name: string): string => name.trim().replace(/[\s:.\u0903]+$/u, '');
 /** A column's name as names are compared: NFC (so ख़ is one spelling), runs of white space as one, lower case. */
 const nameKey = (name: string): string => shownName(name).normalize('NFC').replace(/\s+/gu, ' ').toLowerCase();
 
@@ -63,8 +63,9 @@ function caseBody(content: BookContent, kit: KitOf<typeof caseTheme>): Body {
       case 'list':
         return { kind: 'list', items: (b.items as string[]).map((item) => run(item, 'body')) };
       // The Treatment row's numbered lines (style-spec §Case page, row 4): a row a line, the dose (its second cell) bold, no header
-      // line, so a table costs a line a row of the row's five, as bullets do (round 1, High 1). A cell whose column is not the dose
-      // or the note by a usual name has that name before it, small, as a part heading is (f1 round 1, High 1).
+      // line, so a short row costs a line of the row's five, as a bullet does (round 1, High 1). A cell whose column is not the dose
+      // or the note by a usual name has that name before it, small, as a part heading is (f1 round 1, High 1); its labels can make a
+      // row wrap (an English two-dose row measured two lines), and a part over its room is reported as overflow, never cut unseen.
       case 'table': {
         const labels = (b.columns as string[]).map((name, k) => (k === 0 || USUAL_NAMES[k]?.has(nameKey(name)) || nameKey(name) === '' ? null : run(`${shownName(name)}:`, 'casePartHeading')));
         const labelled = labels.some((label) => label !== null);
