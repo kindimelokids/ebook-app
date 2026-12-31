@@ -174,6 +174,14 @@ test('AC3: no description left in any writer schema, plain or strict, speaks of 
   }
 });
 
+test('AC3: the worksheet item\'s description the writer sends is exactly schema 1.1\'s, word for word', () => {
+  const v11 = 'write: a labelled blank to fill in; choose: tick one of the options; table: prefilled rows ("" for an empty cell) and blank rows; draw: a box to draw in.';
+  for (const [key, plain] of everySchema()) {
+    if (plain.$defs?.WorksheetItem) assert.equal(plain.$defs.WorksheetItem.description, v11, key);
+  }
+  assert.equal(schemas.chapterSchema(PROFILES.course).$defs.WorksheetItem.description, v11);
+});
+
 // ---- AC4: strict mode is never refused over a 2.0-only field
 
 const KEY = 'sk-test-secret-123456';
