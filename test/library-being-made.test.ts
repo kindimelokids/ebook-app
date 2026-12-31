@@ -27,6 +27,13 @@ const USER = 'user-1';
 const OTHER = 'user-2';
 const NOW = Date.UTC(2026, 11, 31, 9, 0, 0);
 
+/**
+ * The f08 plan's §Library interface: "Times are ISO 8601 UTC strings". A time of rows 6 and 7 is one, to the second or to the
+ * millisecond, ending in `Z` (p6-f03-15.f1: the format is asserted, not one producer's exact text).
+ */
+const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+const isIsoUtc = (value: unknown): value is string => typeof value === 'string' && ISO_UTC.test(value) && !Number.isNaN(Date.parse(value));
+
 let testPg: TestPg;
 let blobDir: string;
 
@@ -86,12 +93,17 @@ test('AC1: library.list answers a book being made by its topic, not made and wit
   assert.equal(ready.made, true);
   assert.equal(ready.title, 'Growing herbs on a windowsill, again', 'a made book shows the title of its newest version');
   assert.deepEqual(
-    ready.versions.map((v) => [v.number, v.origin, v.madeAt]),
+    ready.versions.map((v) => [v.number, v.origin]),
     [
-      [2, 'order', CREATED_AT],
-      [1, 'order', CREATED_AT],
+      [2, 'order'],
+      [1, 'order'],
     ],
   );
+  // `madeAt` is the version's time (the maker's `createdAt`, at +05:30) as an ISO 8601 UTC string (f08 plan §Library interface row 7).
+  for (const v of ready.versions) {
+    assert.ok(isIsoUtc(v.madeAt), `madeAt is ${v.madeAt}`);
+    assert.equal(Date.parse(v.madeAt), Date.parse(CREATED_AT));
+  }
   assert.equal(ready.versions[0].versionId, second.versionId);
 });
 
@@ -161,6 +173,11 @@ async function accepted(userId: string, topic: string, acceptedAt: number, ids: 
   return { orderId, bookId, jobId };
 }
 
+test('p6-f03-15.f1 AC1, AC5: a time of the library interface is an ISO 8601 UTC string: a number, a local offset or a date alone is not', () => {
+  for (const ok of ['2026-12-31T08:59:58.000Z', '2026-12-31T08:59:58Z', new Date(NOW).toISOString()]) assert.ok(isIsoUtc(ok), ok);
+  for (const bad of [NOW, String(NOW), '2026-12-23T10:00:00+05:30', '2026-12-31', '2026-12-31 08:59:58Z', 'not a time', null]) assert.ok(!isIsoUtc(bad), String(bad));
+});
+
 test('AC1: orders.listFor answers the user\'s accepted orders, newest first, each with its book, topic and state; an open one and another user\'s are not listed', async () => {
   const first = await accepted(USER, 'Chess', NOW - 2000);
   const second = await accepted(USER, 'Sourdough', NOW - 1000);
@@ -173,13 +190,15 @@ test('AC1: orders.listFor answers the user\'s accepted orders, newest first, eac
     [third.jobId]: status({ state: 'succeeded', stage: 'ready', versionId: 'v-1' }),
   });
 
-  // The map's row-6 shape (f08 plan §Library interface row 6): `endedAt` is null until the order ends. Only the running order's is fixed
-  // here; an ended order's end time is `p6-f08-05`'s to fill (nothing records one yet), so it is held to the field's type alone.
+  // The map's row-6 shape (f08 plan §Library interface row 6), its times ISO 8601 UTC strings: `endedAt` is null until the order ends.
+  // Only the running order's is fixed here; an ended order's end time is `p6-f08-05`'s to fill (nothing records one yet), so it is
+  // held to the field's type alone: null or an ISO 8601 UTC string.
   const listed = await orders.listFor(USER);
   for (const o of listed) assert.deepEqual(Object.keys(o).sort(), ['acceptedAt', 'bookId', 'endedAt', 'orderId', 'state', 'topic']);
-  for (const o of listed) assert.ok(o.endedAt === null || typeof o.endedAt === 'number', `endedAt is ${o.endedAt}`);
+  for (const o of listed) assert.ok(isIsoUtc(o.acceptedAt), `acceptedAt is ${o.acceptedAt}`);
+  for (const o of listed) assert.ok(o.endedAt === null || isIsoUtc(o.endedAt), `endedAt is ${o.endedAt}`);
   assert.deepEqual(
-    listed.map(({ endedAt, ...o }) => o),
+    listed.map(({ endedAt, acceptedAt, ...o }) => ({ ...o, acceptedAt: Date.parse(acceptedAt) })),
     [
       { orderId: third.orderId, bookId: third.bookId, topic: 'Herbs', state: 'delivered', acceptedAt: NOW },
       { orderId: second.orderId, bookId: second.bookId, topic: 'Sourdough', state: 'accepted', acceptedAt: NOW - 1000 },
@@ -195,12 +214,12 @@ test('AC1: orders.listFor answers the user\'s accepted orders, newest first, eac
 test('AC1: the shelf lists every book in library.list\'s order: one being made with its order and stage, a made one with its newest version', () => {
   const entries = shelfOf(
     [
-      { bookId: 'b-made', title: 'Growing herbs', made: true, versions: [{ versionId: 'v-2', number: 2, origin: 'edit', madeAt: CREATED_AT }, { versionId: 'v-1', number: 1, origin: 'order', madeAt: CREATED_AT }] },
+      { bookId: 'b-made', title: 'Growing herbs', made: true, versions: [{ versionId: 'v-2', number: 2, origin: 'edit', madeAt: '2026-12-23T04:30:00.000Z' }, { versionId: 'v-1', number: 1, origin: 'order', madeAt: '2026-12-23T04:30:00.000Z' }] },
       { bookId: 'b-making', title: 'Weekend sourdough', made: false, versions: [] },
     ],
     [
-      { orderId: 'o-making', bookId: 'b-making', topic: 'Weekend sourdough', state: 'accepted', acceptedAt: NOW, endedAt: null },
-      { orderId: 'o-made', bookId: 'b-made', topic: 'Growing herbs', state: 'delivered', acceptedAt: NOW - 1, endedAt: null },
+      { orderId: 'o-making', bookId: 'b-making', topic: 'Weekend sourdough', state: 'accepted', acceptedAt: new Date(NOW).toISOString(), endedAt: null },
+      { orderId: 'o-made', bookId: 'b-made', topic: 'Growing herbs', state: 'delivered', acceptedAt: new Date(NOW - 1).toISOString(), endedAt: null },
     ],
     { 'o-making': 'images' },
   );
@@ -220,7 +239,25 @@ const making: ShelfEntry = { made: false, bookId: 'b-making', title: 'मधु�
 const ready: ShelfEntry = { made: true, bookId: 'b-made', title: 'टमाटर उगाना', versionId: 'v-ready' };
 const shelf = (entries: ShelfEntry[], lang: Lang = 'en') => renderToStaticMarkup(createElement(LibraryShelf, { lang, entries }));
 const textOf = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
-const entryOf = (html: string, bookId: string) => new RegExp(`<div[^>]*data-book="${bookId}"[\\s\\S]*?</a></div></div></div>`).exec(html)?.[0] ?? '';
+/**
+ * One book's card in the shelf's HTML: from the element that carries its `data-book` to the next card's, or to the end. It reads no
+ * closing tag, so a card whose controls are links or buttons, in any order, is found whole (p6-f03-15.f1, round 2 Medium 3).
+ */
+const entryOf = (html: string, bookId: string) => {
+  const at = html.indexOf(`data-book="${bookId}"`);
+  if (at < 0) return '';
+  const next = html.indexOf('data-book="', at + 1);
+  return html.slice(html.lastIndexOf('<', at), next < 0 ? html.length : html.lastIndexOf('<', next));
+};
+
+test('p6-f03-15.f1 AC4: a card is found whole by its data-book, whatever its last control', () => {
+  const card = (id: string, controls: string) => `<div class="card" data-book="${id}" data-made="true"><div class="book"><div class="grow"><h3>T ${id}</h3>${controls}</div></div></div>`;
+  const html = `<div class="stack">${card('b-1', '<a href="/x">Open</a><button type="button">Download</button>')}${card('b-2', '<button>Get</button>')}</div>`;
+  assert.match(entryOf(html, 'b-1'), /^<div class="card" data-book="b-1"[\s\S]*T b-1[\s\S]*<button type="button">Download<\/button>/);
+  assert.doesNotMatch(entryOf(html, 'b-1'), /b-2/);
+  assert.match(entryOf(html, 'b-2'), /T b-2[\s\S]*<button>Get<\/button>/);
+  assert.equal(entryOf(html, 'b-3'), '');
+});
 
 for (const lang of ['en', 'hi'] as const) {
   test(`AC1, AC5 (${lang}): a book being made says so, with a link to its order's page; a made one shows its title, ready, with its file`, () => {
@@ -355,11 +392,26 @@ test('AC1: signed in, My Library shows the book being made with a link to its or
   assert.equal(await page.eval<string>(`document.querySelector('nav [aria-current=page]')?.getAttribute('href') ?? ''`), '/library');
 });
 
+/** Where a redirect to sign in goes, read decoded: `/sign-in?returnTo=/library` and `/sign-in?returnTo=%2Flibrary` are the same answer. */
+const signInFor = (location: string) => {
+  const url = new URL(location, 'http://app.invalid');
+  return { path: url.pathname, returnTo: url.searchParams.get('returnTo') };
+};
+
+test('p6-f03-15.f1 AC3: the sign-in redirect is read decoded: the literal and the encoded returnTo both pass, another path or name does not', () => {
+  for (const ok of ['/sign-in?returnTo=/library', '/sign-in?returnTo=%2Flibrary', 'http://127.0.0.1:3000/sign-in?returnTo=%2Flibrary']) {
+    assert.deepEqual(signInFor(ok), { path: '/sign-in', returnTo: '/library' }, ok);
+  }
+  for (const bad of ['/sign-in?next=%2Flibrary', '/sign-in?returnTo=%2Fnew', '/login?returnTo=/library']) {
+    assert.notDeepEqual(signInFor(bad), { path: '/sign-in', returnTo: '/library' }, bad);
+  }
+});
+
 test('AC2: signed out and in again, My Library still lists the running order as being made, and its link shows the stage reached', { timeout: 240_000 }, async () => {
   const { app } = await theApp();
   const out = await fetch(`${app.url}/library`, { headers: { cookie: 'local_visitor=1' }, redirect: 'manual' });
   assert.ok([302, 303, 307, 308].includes(out.status), `a visitor got ${out.status}`);
-  assert.match(out.headers.get('location') ?? '', /\/sign-in\?returnTo=%2Flibrary$/);
+  assert.deepEqual(signInFor(out.headers.get('location') ?? ''), { path: '/sign-in', returnTo: '/library' });
   assert.doesNotMatch(await out.text(), /मधुमक्खी पालन/, 'the signed-out page shows the book');
 
   const page = await open('/library');
