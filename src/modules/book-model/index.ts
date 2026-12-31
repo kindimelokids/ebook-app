@@ -4,11 +4,11 @@ import type { CaseHeadingSet, Problem, SectionList, SectionsType, ValidateResult
 
 export { versionTime } from './version-time.ts';
 export { schemaProblem, schemaProblems, strictSchema, unsupportedKeyword } from './schema-check.ts';
-export type { BookContent, BookType, CaseHeadingSet, SectionsType, JsonSchema, Kind, Part, PartRef, Problem, Profile, ProfileType, SectionList, StoryRef, ValidateResult } from './types.ts';
+export type { BookContent, BookType, CaseHeadingSet, ExamFormat, SectionsType, JsonSchema, Kind, Part, PartRef, Problem, Profile, ProfileType, SectionList, StoryRef, ValidateResult } from './types.ts';
 
 type Json = Record<string, any>;
 
-/** The book schema, schema 1.1, exactly as `book-schema.json` holds it. Read it; never change it. */
+/** The book schema, schema 2.0, exactly as `book-schema.json` holds it. Read it; never change it. */
 export const bookSchema: Readonly<Json> = bookSchemaFile;
 
 /** One version's content alone is checked against `#/$defs/BookContent`, with the schema's `$defs` beside it so `$ref` still resolves. */
@@ -75,7 +75,7 @@ function tableProblems(node: unknown, at: string, found: Problem[]): void {
   }
 }
 
-/** A course chapter's `intro` is optional in the schema only so 1.0 documents stay valid; schema 1.1 content has one in every chapter. */
+/** A course chapter's `intro` is optional in the schema only so 1.0 documents stay valid; content of schema 1.1 and later has one in every chapter. */
 function introProblems(content: Json, found: Problem[]): void {
   if (content.profile?.type !== 'course-workbook' || !Array.isArray(content.body?.chapters)) return;
   content.body.chapters.forEach((chapter: unknown, i: number) => {
@@ -84,8 +84,8 @@ function introProblems(content: Json, found: Problem[]): void {
 }
 
 /**
- * Whether `content` is a book's content under schema 1.1, with `createdAt` the version's creation time. It finds what the schema
- * says and the two rules it cannot (`book-schema.md` §What the schema does not check): a table row with as many cells as columns,
+ * Whether `content` is a book's content under schema 2.0, the newest, which takes 1.x content too, with `createdAt` the version's
+ * creation time. It finds what the schema says and the two rules it cannot (`book-schema.md` §What the schema does not check): a table row with as many cells as columns,
  * and `copyrightPage.year` the calendar year of `createdAt` **at the offset written in it**, the year the user who made the version saw
  * (`2027-01-01T02:00:00+05:30` is 2027 although it is still 2026 in UTC; `2026-12-31T23:30:00-05:00` is 2026). Every problem names the
  * part of the book it is in, and every problem is reported, not only the first: a schema defect in each part that has one.

@@ -6,7 +6,8 @@ import { databaseUrl, setUpModules } from '../instrumentation.ts';
 import type { AiText, AiTextOptions } from '../modules/ai-text/index.ts';
 import * as blobs from '../modules/blob-store/index.ts';
 import * as db from '../modules/db/index.ts';
-import { createGeneration, type Generation } from '../modules/generation/index.ts';
+// `settingsFromEnv` renamed here: `startWorker`'s own `generation` (the instance it makes) would hide a namespace of that name.
+import { createGeneration, settingsFromEnv as generationSettingsFromEnv, type Generation } from '../modules/generation/index.ts';
 import * as images from '../modules/images/index.ts';
 import { createJobs, type Jobs } from '../modules/jobs/index.ts';
 import { imagePlaces } from '../modules/layout/index.ts';
@@ -50,11 +51,13 @@ export type StartOptions = Pick<AiTextOptions, 'fetch' | 'record'> & { engineSha
  * and `blob-store` on `LOCAL_BLOB_DIR`. The text AI is the web's own rule, `makeAi`; `render` is the Typst adapter at the engine its
  * settings name, run outside any `db.tx`. Before `jobs` starts, `generation` is made on them (its queue `generation.attempts` then
  * runs here): the writer and the AI judge on that text AI, the pictures, the layout's places, that `render` and the free checks.
+ * `generation` writes, makes pictures and rewrites `GENERATION_CONCURRENCY` at a time (default 6), read with the other settings.
  * `stop()` lets go of all of it, `jobs` before the database.
  */
 export async function startWorker(env: Env, options: StartOptions = {}): Promise<Worker> {
   const imageSettings = images.settingsFromEnv(env);
   const renderSettings = render.settingsFromEnv(env);
+  const generationSettings = generationSettingsFromEnv(env);
   const ai = makeAi(env, { fetch: options.fetch, record: options.record });
   const blobDir = resolve(env.LOCAL_BLOB_DIR || DEFAULT_BLOB_DIR);
   const engine = await render.checkEngine(renderSettings, options.engineSha256);
@@ -86,6 +89,7 @@ export async function startWorker(env: Env, options: StartOptions = {}): Promise
       render: options.render ?? renderBook,
       validator: createValidator({ ai }),
       freeChecks,
+      ...generationSettings,
     });
     // Before the runner starts: an attempt it takes at once makes pictures and keeps files
     images.connect(imageSettings);

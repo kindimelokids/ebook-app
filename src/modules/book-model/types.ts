@@ -13,7 +13,10 @@ export type Kind = 'medical' | 'legal' | 'financial';
 /** Which seven headings a case book's cases use (feature-05 AC13, D6): medical exactly when the topic check found medical. */
 export type CaseHeadingSet = 'medical' | 'general';
 
-/** Schema 1.1's `profile`: fixed at the order, the same in every version of a book. */
+/** One exam format a curriculum book's syllabus list records, with its marks (schema 2.0's `ExamFormat`). */
+export type ExamFormat = { format: 'mcq' | 'assertion-reason' | 'short-answer' | 'numerical' | 'case-based' | 'long-answer'; marks: number };
+
+/** Schema 2.0's `profile`, which every 1.x profile fits: fixed at the order, the same in every version of a book. */
 export type Profile = {
   type: ProfileType;
   language: { code: string; script: string; direction: 'ltr' | 'rtl' };
@@ -23,6 +26,8 @@ export type Profile = {
   extrasOrdered: { tips: boolean; worksheet: boolean; mcqs: boolean; qna: boolean; checklist: boolean };
   /** A case book only. */
   caseHeadingSet?: CaseHeadingSet;
+  /** A curriculum book only (schema 2.0): a course / workbook ordered with a curriculum. Absent in every 1.x profile. */
+  curriculum?: { examFormats: ExamFormat[] };
   topic: string;
   orderedAt: string;
   sensitiveTick: boolean;
@@ -30,7 +35,10 @@ export type Profile = {
   topicCheckKinds: Kind[];
 };
 
-/** A book's content as schema 1.1 holds it. `validate` is what says a value is one. */
+/**
+ * A book's content as schema 2.0 holds it, which takes every 1.x document as stored. `validate` is what says a value is one. The writer
+ * still writes 1.1-shaped content (`writer/schemas.ts`), until the practice put-back card.
+ */
 export type BookContent = {
   profile: Profile;
   cover: { title: string; subtitle?: string; author: string; image: { asset: string; source: string } };
