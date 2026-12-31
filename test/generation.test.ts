@@ -1428,6 +1428,13 @@ test('m2 AC1: a cut of a chapter over 800 words counts the pages the course them
   matchesTheTheme(CUTS_MEASURED);
 });
 
+test("m2 AC1: a book whose renders show fewer words a page than the theme's 370 counts a cut's pages at its own rate (round 1, Medium 1)", () => {
+  // 2,230 words cut to 1,115: at the theme's 370 words a page, 4 pages over the first four less 1 is 3; at the book's 296, 5 less 1 is 4
+  assert.equal(fit.canLose(2230), 3);
+  assert.equal(fit.canLose(2230, 296), 4, 'the book\'s rate, lower than the theme\'s');
+  assert.equal(fit.canLose(2230, 580), 3, 'a book rate above the theme\'s counts at the theme\'s');
+});
+
 test('m2 AC1: chapters of 800 words or fewer are cut only when the longer chapters cannot lose the pages', () => {
   // 2 pages to lose: chapter 3, of 1,500 words, can lose 1 (to 750 words) and chapter 4, of 2,400 words, 3; chapters 1 and 2, of
   // 780 words, have more regenerations left, but the longer chapters lose the pages
@@ -1484,11 +1491,11 @@ test('real engine, m2 AC1: a cut of a chapter over 800 words loses the pages the
 // at base 20cd46d and three it found better. The course theme has changed since (p6-f03-05b.m1, f7a11bf: a chapter of 773 words is
 // now 5 pages, not 4), so the renders are bound by base 20cd46d's cut count (`Math.ceil((words - Math.max(490, words / 2)) / perPage)`)
 // run at master 0ec8de6 on today's theme: 69, 64, 60 pages and 8 rewrites; 50, 46, 44 and 6; 56, 54 and 2; 37, 35 and 2; 53, 47 and
-// 6; 58. Each chapter of the first three, of 1,350 words or so and 6 pages, loses one page cut to half its words, so the rewrites are
+// 6; 58. m2 round 1, Low 2: each bound is head's own count, one render fewer than base's on the two books of a writer 30% over. Each chapter of the first three, of 1,350 words or so and 6 pages, loses one page cut to half its words, so the rewrites are
 // bound by the pages the first render is over N+1: no chapter is written again for a page it does not lose
 for (const [pages, chapters, writer, renders] of [
-  [58, 10, 'writes 30% over', 3],
-  [42, 7, 'writes 30% over', 3],
+  [58, 10, 'writes 30% over', 2],
+  [42, 7, 'writes 30% over', 2],
   [52, 8, 'writes what it is asked', 2],
   [34, 6, 'writes what it is asked', 2],
   [46, 9, 'writes 30% over', 2],
