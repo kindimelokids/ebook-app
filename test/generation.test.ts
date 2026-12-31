@@ -1596,6 +1596,19 @@ test('m8 AC1: N = 34 in 6 chapters is planned as 2 chapters of 4 pages and 4 of 
   assert.deepEqual(fit.firstPlan(52, 8), [895, 895, 895, 1335, 1335, 1335, 1335, 1335], '53 - 8 = 45 = 8 x 5 + 5');
 });
 
+test('m8 AC1: the real fit matrix\'s books of 4 chapters or more, at fewer chapters than the grid\'s, are planned at N+1 too: 7 and 8 pages a chapter', () => {
+  // the m1 matrix above: N = 24 to 60, the suggested chapter count and one fewer. A chapter of 7 pages is asked for 1,625 words (m2
+  // measured 7 pages at 1,600 and 8 at 1,700; a probe of 2026-12-31 gave 7 at 1,625 and 8 at 1,705)
+  for (const pages of [24, 28, 33, 34, 36, 40, 44, 48, 50, 60]) {
+    for (const chapters of [Math.round(pages / 7), Math.round(pages / 7) - 1].filter((n) => n >= 4 && THEME_FIXED[n] + 4 * n <= pages + 1)) {
+      const planned = fit.firstPlan(pages, chapters);
+      const at = THEME_FIXED[chapters] + planned.reduce((n, words) => n + themeChapterPages(words), 0);
+      assert.equal(at, pages + 1, `N = ${pages} in ${chapters}: ${planned.join(', ')} words, ${at} pages`);
+    }
+  }
+  assert.deepEqual(fit.firstPlan(36, 4), [1625, 1625, 1900, 1900], '37 - 7 = 30 = 4 x 7 + 2');
+});
+
 // The grid at m2's head (2984c20, START's ((N+1) - (6 + 3.5n)) x 580 / n words a chapter), measured on 2026-12-31 on the real
 // render: [N, chapters, writer, first render's pages, fits, renders, rewrites]. 18 first renders land in N to N+2; 45 books fit (not
 // N = 26 in 6, which 6 chapters of 4 pages and 6 fixed pages cannot hold), in 77 renders and 106 rewrites
