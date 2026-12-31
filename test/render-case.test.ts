@@ -418,6 +418,45 @@ test('real engine, round 1 High 2: a 60-character chapter title takes two lines 
   assert.ok(Math.abs(over.overflows[0].boxPt - bandPt) < 0.01 && over.overflows[0].neededPt > bandPt, JSON.stringify(over.overflows[0]));
 });
 
+// ---- p6-f05-04-lay-out-case-book.m4-band-limit-and-cell-gap-tests (round 2 findings 4 and 5) ----
+
+test('real engine, m4 AC1: a chapter title just past the band\'s two lines (126 characters, three lines of the long style) is reported against the band\'s box', onEnglish, async () => {
+  const render = await realRender();
+  const title = 'Respiratory infections and chronic lung conditions in adults, and the long list of the conditions that follow them in children';
+  assert.ok(title.length >= 100 && title.length <= 145, `${title.length} characters`);
+  const content = withChapterTitle(caseSample('en'), title);
+  const bandPt = (compose(book(content), 'screen').parts.find((p) => p.kind === 'case-chapter') as Json).frame.bandMm * PT;
+  const result = await render(book(content), 'screen', { costRef });
+  assert.equal(result.overflows.length, 1, `three lines are over the band's two: ${JSON.stringify(result.overflows)}`);
+  const [over] = result.overflows;
+  assert.deepEqual(over.partRef, { kind: 'case', chapter: 0, case: 0 }, 'the page the bar is on');
+  assert.ok(Math.abs(over.boxPt - bandPt) < 0.01, `the band's box: ${JSON.stringify(over)}`);
+  // The kicker and three lines of the long style need 70.55 pt against the box's 51.84; a fourth line would need about 90.
+  assert.ok(over.neededPt > bandPt + 10 && over.neededPt < bandPt + 30, JSON.stringify(over));
+});
+
+test('real engine, m4 AC2: a numbered line\'s cells are a space apart: the dose starts at least a space\'s width after the drug\'s end', onEnglish, async () => {
+  const render = await realRender();
+  // A drug of n letters "i" ends n advances after it starts, so the dose's start less the drug's start is n advances plus the gap
+  // between the cells: with n = 1 and 2 the gap is 2 * d(1) - d(2), whatever the letter's width. A space's width is the difference
+  // between "i i" and "ii".
+  const start = async (drug: string) => {
+    const content = withTreatmentTable(caseSample('en'), { kind: 'table', columns: ['Medicine', 'Dose', 'Note'], rows: [[drug, '100 mcg', 'x'], ['Inhaled steroid', 'twice a day', 'x'], ['Spacer device', 'with every puff', 'x']] });
+    const { runs } = textRuns((await render(book(content), 'screen', { costRef })).bytes);
+    const number = runs.find((r) => r.text === '1.' && r.size === 10.5 && r.clip !== null)!;
+    const line = runs.filter((r) => r.page === number.page && Math.abs(r.y - number.y) < 0.2);
+    const dose = line.find((r) => r.text === '100 mcg')!;
+    const first = line.find((r) => r.text === drug)!;
+    assert.ok(dose && first && /Bold/.test(dose.face), `"${drug}" and its dose are on one line: ${JSON.stringify(line.map((r) => r.text))}`);
+    return dose.x - first.x;
+  };
+  const [one, two, spaced] = [await start('i'), await start('ii'), await start('i i')];
+  const gap = 2 * one - two;
+  const space = spaced - two;
+  assert.ok(space > 0.5, `a space is ${space} mm wide`);
+  assert.ok(gap >= space - 0.001, `the gap between the cells is ${gap} mm, a space is ${space} mm`);
+});
+
 test('real engine, AC3: a photo not made yet is an empty frame of its size; with every photo given the book has the same pages', onEnglish, async () => {
   const content = english();
   const render = await realRender();
