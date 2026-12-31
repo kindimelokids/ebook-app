@@ -7,7 +7,10 @@ fails a free check generation needs before delivery. Later cards add the other f
   `schema` check (`partRef: 'createdAt'`), never `not-checked` (A24).
 - `pageCounts` is `{screen: number}`, the screen PDF's page count.
 - Answers `{passed, failures: [{partRef, check, detail}]}`. `check` is `schema` (every `book-model.validate` problem, in every defective part, `detail: {part, problem}`,
-  one failure for each part, on the chapter, the back cover, `cover` or `copyrightPage` it is in), `page-count` (`partRef: 'book'`, N to N+2 of `profile.pagesOrdered`), `overflow` (one failure per
+  one failure for each part, on the chapter, the back cover, `cover` or `copyrightPage` it is in), `counts` (an ordered MCQ list of other than 5,
+  or QnA list of other than 3, in a chapter's extras or a picture book's Let's talk and play (`partRef: 'letsTalkAndPlay'`), one failure for each such
+  list, `detail: {part, extra, found, wanted}`; schema 2.0 leaves the count to the validator, feature-04 AC8; an extra not ordered, missing or not a list
+  is the `schema` check's; a book with a curriculum is not counted here: its counts are per book, the practice validator card's), `page-count` (`partRef: 'book'`, N to N+2 of `profile.pagesOrdered`), `overflow` (one failure per
   listed overflow, `detail: {neededPt, boxPt}`) or `image-missing` (a place with no made picture, `detail: {place}`; a figure left `null` is an
   unfilled optional place, not a failure). Only the Course places are read (cover, chapter opener, section figure); case photos, how-to step
   figures and picture-book pictures are not, and the planner of feature 05 carries the check for those types.

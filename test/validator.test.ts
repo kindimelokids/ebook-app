@@ -24,6 +24,8 @@ beforeEach(async () => {
   await query('delete from validator_reports');
 });
 
+type Json = Record<string, any>;
+
 const ctx = { createdAt: CREATED_AT };
 const N = 24;
 const run = (content: unknown, pages = N, overflows: { partRef: unknown; neededPt: number; boxPt: number }[] = [], c: object = ctx) =>
@@ -221,6 +223,104 @@ test('an unfilled optional place (figure null) is not a missing picture', async 
   const report = await run(content);
   assert.equal(report.failures.filter((f) => f.check === 'image-missing').length, 0);
   assert.equal(report.passed, true);
+});
+
+// ---- the counts of MCQs and QnA (p6-f05-12-app-on-book-schema-2.m1-extras-count-check; feature-04 AC8) ----
+
+/** Every version of every sample book in `book-schema.json`, with its index, type and the `createdAt` its copyright year is read at. */
+const schemaSamples = (): { name: string; content: Json; createdAt: string }[] =>
+  (bookSchema as Json).examples.flatMap((example: Json, i: number) =>
+    example.versions.map((version: Json, v: number) => ({ name: `example ${i} version ${v} (${example.schemaVersion}, ${version.content.profile.type})`, content: structuredClone(version.content), createdAt: version.createdAt })),
+  );
+const sampleOf = (type: string): { content: Json; createdAt: string } => {
+  const found = schemaSamples().find((s) => s.content.profile.type === type && s.content.profile.curriculum === undefined);
+  assert.ok(found, `a sample ${type} book`);
+  return found;
+};
+const countsOf = async (content: Json, createdAt: string) => {
+  const report = await run(content, content.profile.pagesOrdered, [], { createdAt });
+  return { counts: report.failures.filter((f) => f.check === 'counts'), schema: report.failures.filter((f) => f.check === 'schema') };
+};
+const resize = (items: Json[], to: number): Json[] => Array.from({ length: to }, (_, k) => structuredClone(items[k % items.length]));
+
+// AC1, AC4
+for (const type of ['course-workbook', 'reference-case-book', 'how-to-guide']) {
+  for (const [extra, wanted, wrong] of [['mcqs', 5, [4, 6]], ['qna', 3, [2, 4]]] as const) {
+    for (const found of wrong) {
+      test(`${type}: a chapter with ${found} ${extra} fails counts on that chapter, naming ${extra}, ${found} and ${wanted}; the schema check passes`, async () => {
+        const { content, createdAt } = sampleOf(type);
+        const i = content.body.chapters.length - 1;
+        const extras = content.body.chapters[i].extras;
+        extras[extra] = resize(extras[extra], found);
+        const { counts, schema } = await countsOf(content, createdAt);
+        assert.deepEqual(schema, [], 'book-model accepts the count: it is the validator\'s (book-schema-2.test AC2)');
+        assert.deepEqual(counts, [{ partRef: { kind: 'chapter', chapter: i }, check: 'counts', detail: { part: `body.chapters[${i}].extras.${extra}`, extra, found, wanted } }]);
+      });
+    }
+  }
+}
+
+test('each chapter is counted: two chapters with wrong counts are both named, in book order, one failure for each extra found wrong', async () => {
+  const { content, createdAt } = sampleOf('course-workbook');
+  content.body.chapters[2].extras.mcqs.pop();
+  content.body.chapters[0].extras.qna.pop();
+  content.body.chapters[0].extras.mcqs.pop();
+  const { counts } = await countsOf(content, createdAt);
+  assert.deepEqual(
+    counts.map((f) => [f.partRef, f.detail.extra, f.detail.found]),
+    [
+      [{ kind: 'chapter', chapter: 0 }, 'mcqs', 4],
+      [{ kind: 'chapter', chapter: 0 }, 'qna', 2],
+      [{ kind: 'chapter', chapter: 2 }, 'mcqs', 4],
+    ],
+  );
+  assert.equal((await run(content, content.profile.pagesOrdered, [], { createdAt })).passed, false, 'a counts failure fails the version');
+});
+
+// AC2
+for (const [extra, found, wanted] of [['mcqs', 4, 5], ['qna', 2, 3]] as const) {
+  test(`a picture book whose Let's talk and play holds ${found} ${extra} fails counts, naming Let's talk and play`, async () => {
+    const { content, createdAt } = sampleOf('picture-book');
+    assert.equal(content.profile.extrasOrdered[extra], true);
+    content.body.letsTalkAndPlay[extra] = resize(content.body.letsTalkAndPlay[extra], found);
+    const { counts, schema } = await countsOf(content, createdAt);
+    assert.deepEqual(schema, []);
+    assert.deepEqual(counts, [{ partRef: 'letsTalkAndPlay', check: 'counts', detail: { part: `body.letsTalkAndPlay.${extra}`, extra, found, wanted } }]);
+  });
+}
+
+// AC3
+test('every sample of book-schema.json has no counts failure, those with MCQs and QnA ordered among them', async () => {
+  const samples = schemaSamples();
+  assert.ok(samples.some((s) => s.content.profile.extrasOrdered.mcqs && s.content.profile.extrasOrdered.qna), 'a sample orders both');
+  for (const { name, content, createdAt } of samples) assert.deepEqual((await countsOf(content, createdAt)).counts, [], name);
+});
+
+test('the 2.0 curriculum sample is not counted here: its MCQs (assertion-reason items among them) and exam-format items are counted per book by the practice validator card (known-issues-f05 §7 bullet 1)', async () => {
+  const curriculum = schemaSamples().find((s) => s.content.profile.curriculum !== undefined);
+  assert.ok(curriculum, 'the 2.0 sample records a curriculum');
+  const mcqs = curriculum.content.body.chapters[0].extras.mcqs;
+  assert.notEqual(mcqs.length, 5, 'its MCQs are not 5, and still pass');
+  assert.ok(mcqs.some((m: Json) => m.kind === 'assertion-reason'));
+  assert.deepEqual((await countsOf(curriculum.content, curriculum.createdAt)).counts, []);
+});
+
+test('an extra not ordered is not counted: the schema refuses it there, the counts check does not', async () => {
+  const { content, createdAt } = sampleOf('course-workbook');
+  content.profile.extrasOrdered.mcqs = false;
+  content.body.chapters[1].extras.mcqs.pop();
+  const { counts, schema } = await countsOf(content, createdAt);
+  assert.deepEqual(counts, []);
+  assert.ok(schema.length > 0, 'the extra not ordered fails the schema check (ExtrasMatchOrder)');
+});
+
+test('an ordered extra that is missing or not a list is the schema check\'s, never a counts failure', async () => {
+  const { content, createdAt } = sampleOf('course-workbook');
+  delete content.body.chapters[0].extras.mcqs;
+  content.body.chapters[1].extras.qna = 'x';
+  const { counts, schema } = await countsOf(content, createdAt);
+  assert.deepEqual(counts, []);
+  assert.deepEqual(schema.map((f) => JSON.stringify(f.partRef)).sort(), [0, 1].map((chapter) => JSON.stringify({ kind: 'chapter', chapter })));
 });
 
 test('all four checks report together in one call, each failure on its own check', async () => {
