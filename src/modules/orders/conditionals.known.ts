@@ -56,13 +56,13 @@ export const KNOWN: { file: string; condition: string; reaches: string[]; unreac
     condition: "p.reason === 'not-offered'",
     reaches: ['form.error.language.notOffered'],
     unreached:
-      'the language box offers only the languages on offer, so only a form sent by hand is told this; test/languages.test.ts holds its Hindi words to Hindi, as every key',
+      'the language box offers only the languages on offer, so only a form sent by hand is told this; test/conditionals.test.ts reads its words, in English and in Hindi',
   },
   {
     file: 'problem-words.ts',
     condition: "p.reason === 'not-for-sale'",
     reaches: ['form.error.tier.notForSale'],
     unreached:
-      'the form shows only the tiers on sale, so only a form sent by hand, or one kept while its tier was withdrawn, is told this; test/languages.test.ts holds its Hindi words to Hindi',
+      'the form shows only the tiers on sale, so only a form sent by hand, or one kept while its tier was withdrawn, is told this; test/conditionals.test.ts reads its words, in English and in Hindi',
   },
 ];

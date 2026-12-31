@@ -1,8 +1,8 @@
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
-import { en } from '../../src/modules/languages/catalogue/index.ts';
+import { en, hi } from '../../src/modules/languages/catalogue/index.ts';
 import type { Key } from '../../src/modules/languages/index.ts';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -221,12 +221,24 @@ export function findConditionals(base = root, keys: readonly string[] = KEYS): C
     return [...found].sort();
   };
 
-  /** Whether a part of the code draws: JSX, `t(...)`, or a variable or a function of this code that it uses and that does. */
+  /**
+   * Whether a part of the code draws: JSX, `t(...)`, or a variable or a function of this code that it uses and that does. Two functions
+   * that call each other: a `false` reached while one of them was still being read stands only for the cycle's own way back, not for the
+   * function, so it is kept only once the outermost read is done (a `true` is always kept).
+   */
   const drawsCache = new Map<ts.Node, boolean>();
+  const reading = new Set<ts.Node>();
+  let backToReading = false;
   const draws = (start: ts.Node): boolean => {
     const known = drawsCache.get(start);
     if (known !== undefined) return known;
-    drawsCache.set(start, false);
+    if (reading.has(start)) {
+      backToReading = true;
+      return false;
+    }
+    reading.add(start);
+    const outer = backToReading;
+    backToReading = false;
     let found = false;
     const visit = (n: ts.Node) => {
       if (found) return;
@@ -242,7 +254,9 @@ export function findConditionals(base = root, keys: readonly string[] = KEYS): C
       } else ts.forEachChild(n, visit);
     };
     visit(start);
-    drawsCache.set(start, found);
+    reading.delete(start);
+    if (found || !backToReading || reading.size === 0) drawsCache.set(start, found);
+    backToReading ||= outer;
     return found;
   };
 
@@ -371,12 +385,36 @@ export const KNOWN: { file: string; condition: string; reaches: Key[]; unreached
   entries.map((e) => ({ ...e, file: `${dirname(list)}/${e.file}`, reaches: e.reaches as Key[] })),
 );
 
+/** The test files a reason names: `test/<name>.test.ts`. */
+const namedTests = (reason: string) => [...new Set(reason.match(/\btest\/[\w./-]+\.test\.ts\b/g) ?? [])];
+
+/**
+ * Whether a test's source reads the words of a key: it writes the key, or the words of the key in English or in Hindi (each fixed part
+ * between the `{name}`s of the words, in this order). A test that reads every key at once (a walk of the catalogue) reads none by name.
+ */
+function readsKey(source: string, key: string): boolean {
+  if (source.includes(key)) return true;
+  return [en, hi].some((words) => {
+    const text = (words as Record<string, string | undefined>)[key];
+    if (text === undefined) return false;
+    let at = 0;
+    for (const part of text.split(/\{\w+\}/).map((p) => p.trim()).filter((p) => p !== '')) {
+      const i = source.indexOf(part, at);
+      if (i < 0) return false;
+      at = i + part.length;
+    }
+    return text.replace(/\{\w+\}/g, '').trim() !== '';
+  });
+}
+
 /**
  * What is wrong between the conditionals found and the lists: a list where no list may be (anywhere but at the top of a module or of a
  * route folder: never at `src/app`'s root), a conditional in a file no list can hold, one found and not in its folder's list, one listed
- * and gone, an entry that names no key, a key not in the catalogue, a key its branch does not draw, or an `unreached` with no reason.
+ * and gone, an entry that names no key, a key not in the catalogue, a key its branch does not draw, or an `unreached` with no reason,
+ * or whose reason names no test file, names one that is not under `base` (the app repo), or names tests that read the words of none of
+ * a key it reaches (`readsKey`).
  */
-export function listProblems(found: Conditional[], lists: Listed[], keys: readonly string[] = KEYS): string[] {
+export function listProblems(found: Conditional[], lists: Listed[], keys: readonly string[] = KEYS, base = root): string[] {
   const problems: string[] = [];
   const at = (c: { file: string; condition: string }) => `${c.file}: ${c.condition}`;
   const placed = (list: string) => listFolderOf(list) === dirname(list);
@@ -401,6 +439,19 @@ export function listProblems(found: Conditional[], lists: Listed[], keys: readon
     if (e.reaches.length === 0) problems.push(`${at(e)}: names no key: an entry names the words its branch shows, which the rendered check must see`);
     if (e.unreached !== undefined && e.unreached.trim().length < 40) {
       problems.push(`${at(e)}: says too little about why the drive cannot reach it, and which test reads its words instead`);
+    } else if (e.unreached !== undefined) {
+      const named = namedTests(e.unreached);
+      const sources: string[] = [];
+      for (const file of named) {
+        if (existsSync(join(base, file))) sources.push(readFileSync(join(base, file), 'utf8'));
+        else problems.push(`${at(e)}: ${file} does not exist`);
+      }
+      if (named.length === 0) problems.push(`${at(e)}: names no test file (test/<name>.test.ts) that reads its words`);
+      else {
+        for (const k of e.reaches) {
+          if (!sources.some((source) => readsKey(source, k))) problems.push(`${at(e)}: "${k}": no test it names reads its words (by key, or by the words)`);
+        }
+      }
     }
     const owns = new Set(found.filter((c) => at(c) === at(e)).flatMap((c) => c.owns));
     for (const k of e.reaches) {
