@@ -1542,20 +1542,23 @@ test('real engine, m2 AC1: a cut of a chapter over 800 words loses the pages the
 // now 5 pages, not 4), so the renders are bound by base 20cd46d's cut count (`Math.ceil((words - Math.max(490, words / 2)) / perPage)`)
 // run at master 0ec8de6 on today's theme: 69, 64, 60 pages and 8 rewrites; 50, 46, 44 and 6; 56, 54 and 2; 37, 35 and 2; 53, 47 and
 // 6; 58. m2 round 1, Low 2: each bound is head's own count, one render fewer than base's on the two books of a writer 30% over. Each chapter of the first three, of 1,350 words or so and 6 pages, loses one page cut to half its words, so the rewrites are
-// bound by the pages the first render is over N+1: no chapter is written again for a page it does not lose
+// bound by the pages the first render is over N+1: no chapter is written again for a page it does not lose.
+// m8: the first plan aims at N+1 on today's theme, so N = 58 in 10 with a writer 30% short first renders 48 pages, not 58: the old
+// plan's overshoot had met the writer's 30% by chance. It fits in 3 renders (base 20cd46d: 4 on the old theme) and 5 rewrites, bound
+// as the others by the pages the first render is off N+1 (11 under it)
 for (const [pages, chapters, writer, renders] of [
   [58, 10, 'writes 30% over', 2],
   [42, 7, 'writes 30% over', 2],
   [52, 8, 'writes what it is asked', 2],
   [34, 6, 'writes what it is asked', 2],
   [46, 9, 'writes 30% over', 2],
-  [58, 10, 'writes 30% short', 1],
+  [58, 10, 'writes 30% short', 3],
 ] as const) {
-  test(`real engine, m2 AC1: N = ${pages} in ${chapters} chapters, a writer that ${writer}, fits in ${renders} renders at most, a rewrite a page over N+1 at most`, { skip: absent }, async () => {
+  test(`real engine, m2 AC1: N = ${pages} in ${chapters} chapters, a writer that ${writer}, fits in ${renders} renders at most, a rewrite a page off N+1 at most`, { skip: absent }, async () => {
     const { made, renders: got, rewrites } = await realAttempt(pages, chapters, WRITERS[writer]);
     assert.equal(made.ok, true, made.ok ? '' : `${made.failure.reason} (renders ${got.join(', ')})`);
     assert.ok(got.length <= renders, `renders ${got.join(', ')}`);
-    assert.ok(rewrites <= Math.max(0, got[0] - (pages + 1)), `${rewrites} rewrites (renders ${got.join(', ')})`);
+    assert.ok(rewrites <= Math.abs(got[0] - (pages + 1)), `${rewrites} rewrites (renders ${got.join(', ')})`);
   });
 }
 
