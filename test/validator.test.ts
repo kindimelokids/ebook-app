@@ -277,6 +277,9 @@ test('each chapter is counted: two chapters with wrong counts are both named, in
   assert.equal((await run(content, content.profile.pagesOrdered, [], { createdAt })).passed, false, 'a counts failure fails the version');
 });
 
+/** The one name of Let's talk and play in a failure (m2-lets-talk-part-name): `StoryRef`'s kind as a string, so `generation`'s `isPart` (an object test) does not send it to the writer as a `PartRef`. */
+const LETS_TALK = 'lets-talk-and-play';
+
 // AC2
 for (const [extra, found, wanted] of [['mcqs', 4, 5], ['qna', 2, 3]] as const) {
   test(`a picture book whose Let's talk and play holds ${found} ${extra} fails counts, naming Let's talk and play`, async () => {
@@ -285,9 +288,35 @@ for (const [extra, found, wanted] of [['mcqs', 4, 5], ['qna', 2, 3]] as const) {
     content.body.letsTalkAndPlay[extra] = resize(content.body.letsTalkAndPlay[extra], found);
     const { counts, schema } = await countsOf(content, createdAt);
     assert.deepEqual(schema, []);
-    assert.deepEqual(counts, [{ partRef: 'letsTalkAndPlay', check: 'counts', detail: { part: `body.letsTalkAndPlay.${extra}`, extra, found, wanted } }]);
+    assert.deepEqual(counts, [{ partRef: LETS_TALK, check: 'counts', detail: { part: `body.letsTalkAndPlay.${extra}`, extra, found, wanted } }]);
   });
 }
+
+// m2-lets-talk-part-name AC1
+test('a counts failure and a schema failure inside Let\'s talk and play name it the same, and a string, never an object or "body"', async () => {
+  const { content, createdAt } = sampleOf('picture-book');
+  content.body.letsTalkAndPlay.mcqs = resize(content.body.letsTalkAndPlay.mcqs, 4);
+  content.body.letsTalkAndPlay.worksheet.title = 7;
+  const { counts, schema } = await countsOf(content, createdAt);
+  assert.deepEqual(counts.map((f) => f.partRef), [LETS_TALK]);
+  assert.ok(schema.length > 0, 'the worksheet title fails the schema check');
+  assert.deepEqual([...new Set(schema.map((f) => f.partRef))], [LETS_TALK]);
+  for (const f of schema) assert.match((f.detail as { part: string }).part, /^body\.letsTalkAndPlay\b/);
+  assert.equal(typeof counts[0].partRef, 'string');
+});
+
+// m2-lets-talk-part-name AC2
+test('a schema failure in a story part of a picture book is not named as Let\'s talk and play', async () => {
+  const { content, createdAt } = sampleOf('picture-book');
+  delete content.body.parts[0].pages;
+  content.body.parts[0].title = 7;
+  const { schema } = await countsOf(content, createdAt);
+  assert.ok(schema.length > 0, 'the story part fails the schema check');
+  for (const f of schema) {
+    assert.match((f.detail as { part: string }).part, /^body\.parts\[0\]/);
+    assert.notEqual(f.partRef, LETS_TALK);
+  }
+});
 
 // AC3
 test('every sample of book-schema.json has no counts failure, those with MCQs and QnA ordered among them', async () => {
