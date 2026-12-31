@@ -14,21 +14,41 @@ export const LEAST_CHAPTER_WORDS = 490;
  */
 const TOLERANCE = 0.2;
 /**
- * Where the fit starts, before the book's own renders say more: the approved course theme (p6-f03-05b), measured on its renders on
- * 2026-12-30. A chapter's words a page, in the writer's count; the front and back matter's pages; and each chapter's pages that no word
- * changes, its opener, its extras' room and its partly filled last page. Only the first plan uses the pages; words a page weigh as one
- * render among the book's own.
+ * Where the fit's words a page start, before the book's own renders say more: the approved course theme (p6-f03-05b), measured on its
+ * renders on 2026-12-30. A chapter's words a page, in the writer's count; they weigh as one render among the book's own.
  */
-const START = { wordsPerPage: 580, fixedPages: 6, chapterPages: 3.5 };
+const START = { wordsPerPage: 580 };
 /** The start's words a page count as a render that moved the book this many pages. */
 const START_WEIGHT_PAGES = 1;
 /** A fit change moves one chapter by at most this many pages, unless the pages missing need more of every chapter. */
 const MOST_PAGES = 3;
 
-/** Each chapter's words at its first write, so the first render lands near N+1 pages: ((N+1) - (6 + 3.5n)) x 580 / n, at least 490. */
-export function firstPlan(pagesOrdered: number, chapters: number): number {
-  const body = pagesOrdered + 1 - (START.fixedPages + START.chapterPages * chapters);
-  return Math.max(LEAST_CHAPTER_WORDS, Math.round((body * START.wordsPerPage) / chapters));
+/**
+ * The course theme's front and back matter in a book of `chapters` chapters, which its contents make longer: measured on its renders on
+ * 2026-12-31 (m8), in books of 4 to 12 chapters of 880 words, 7 pages up to 6 chapters, 8 for 7 to 9 and 9 for 10 to 12. Chapters of
+ * 490 words, whose contents rows are fewer, give one page less up to 6 chapters and past 9.
+ */
+const fixedPages = (chapters: number): number => 7 + Math.max(0, Math.ceil((chapters - 6) / 3));
+
+/**
+ * The words that set a chapter on `pages` pages of the course theme (`CHAPTER`): for 4 pages the least words, so a writer 30% over stays
+ * on 4 (637 of 640); for more, the middle of the words the theme sets on that many pages (895 for 5, 1,335 for 6, then 370 a page more).
+ */
+const wordsOn = (pages: number): number =>
+  pages <= 4 ? LEAST_CHAPTER_WORDS
+    : pages === 5 ? Math.round((CHAPTER.fourPages + CHAPTER.fivePages) / 2)
+    : Math.round(CHAPTER.fivePages + (pages - 5.5) * CHAPTER.wordsPerPage);
+
+/**
+ * Each chapter's words at its first write, so the first render lands at N+1 pages: the pages left by the front and back matter go to
+ * the chapters as whole pages of the course theme, as evenly as they divide, the pages over to the last chapters. A book its chapters
+ * cannot hold at 4 pages each asks every chapter for the least words.
+ */
+export function firstPlan(pagesOrdered: number, chapters: number): number[] {
+  const body = pagesOrdered + 1 - fixedPages(chapters);
+  const each = Math.floor(body / chapters);
+  const over = body - each * chapters;
+  return Array.from({ length: chapters }, (_, chapter) => wordsOn(each + (chapter >= chapters - over ? 1 : 0)));
 }
 
 /** A render of the book: the chapters' words in it, and its pages. */
