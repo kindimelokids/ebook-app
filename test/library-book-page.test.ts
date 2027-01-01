@@ -196,7 +196,11 @@ test('AC4: a book still being made has no version and is linked to the user\'s o
   const mine = await accepted(USER, 'Weekend sourdough', NOW - 1000, { bookId });
   await accepted(OTHER, 'Someone else\'s', NOW, { bookId });
   const book = (await bookOf(USER, bookId, readsOf())) as BookView;
-  assert.deepEqual(book, { bookId, title: 'Weekend sourdough', versions: [], orderId: mine.orderId });
+  // Round 1 L6: the fields the AC names, so a later card may add one to the book's view (p6-f11-05's refunded mark).
+  assert.equal(book.bookId, bookId);
+  assert.equal(book.title, 'Weekend sourdough');
+  assert.deepEqual(book.versions, []);
+  assert.equal(book.orderId, mine.orderId);
   const lonely = await newBook(USER, 'No order');
   assert.equal(((await bookOf(USER, lonely, readsOf())) as BookView).orderId, null);
 });
@@ -507,6 +511,41 @@ test('AC2: a version whose file is gone gets no link: the page says the file cou
   assert.equal(await page.eval<string>(`document.querySelector('[data-download-failed="${versionId}"]').textContent`), t('library.book.downloadFailed', 'en'));
   assert.deepEqual(await page.eval<string[]>('window.__went'), [], 'a refused download opens a page');
   assert.equal(await page.eval<boolean>(`document.querySelector('[data-download="${versionId}"]').disabled`), false, 'the button can ask again');
+});
+
+/** Records each navigation the page starts (Chrome's Navigation API) and stops it, so the page stays to be read. */
+const RECORD_NAVIGATION = `(() => { window.__went = []; navigation.addEventListener('navigate', (e) => { window.__went.push(e.destination.url); e.preventDefault(); }); })()`;
+
+test('AC2 (round 1 M2): after a link comes back the button is free again, and a second press gets and opens a second link', { timeout: 240_000 }, async () => {
+  const { app, seeded } = await theApp();
+  const page = await open(`/library/books/${seeded.bookId}`);
+  await page.waitFor(`Object.keys(document.querySelector('[data-download="${seeded.v1}"]') ?? {}).some((k) => k.startsWith('__reactFiber'))`, 60_000);
+  await page.eval(RECORD_NAVIGATION);
+  const button = `document.querySelector('[data-download="${seeded.v1}"]')`;
+  await page.eval(`${button}.click()`);
+  await page.waitFor('window.__went.length === 1', 30_000);
+  await page.waitFor(`${button}.disabled === false`, 10_000);
+  await page.eval(`${button}.click()`);
+  await page.waitFor('window.__went.length === 2', 30_000);
+  const went = await page.eval<string[]>('window.__went');
+  for (const url of went) assert.match(new URL(url).pathname, /^\/d\/[A-Za-z0-9_-]{43}$/);
+  assert.notEqual(went[0], went[1], 'each press gets a link of its own');
+  assert.equal(new URL(went[0]).origin, new URL(app.url).origin);
+});
+
+test('AC4 (round 1 M1): a session that ended while the page was open is sent to sign in on a press, returning to this page', { timeout: 240_000 }, async () => {
+  const { seeded } = await theApp();
+  const path = `/library/books/${seeded.bookId}`;
+  const page = await open(path);
+  await page.waitFor(`Object.keys(document.querySelector('[data-download="${seeded.v1}"]') ?? {}).some((k) => k.startsWith('__reactFiber'))`, 60_000);
+  await page.eval(RECORD_NAVIGATION);
+  // The stand-in session ends: the page's next request goes as a visitor, which POST /api/library/download answers 401.
+  await page.eval(`document.cookie = 'local_visitor=1; path=/'`);
+  await page.eval(`document.querySelector('[data-download="${seeded.v1}"]').click()`);
+  await page.waitFor('window.__went.length > 0', 30_000);
+  const [went] = await page.eval<string[]>('window.__went');
+  assert.deepEqual(signInFor(went), { path: '/sign-in', returnTo: path });
+  assert.equal(await page.eval<number>('document.querySelectorAll("[data-download-failed]").length'), 0, 'a session gone is told as a file not got');
 });
 
 test('AC4: another user\'s book id shows the same not-found page as an unknown one, and none of the book', { timeout: 240_000 }, async () => {
