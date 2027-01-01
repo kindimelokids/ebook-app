@@ -201,6 +201,12 @@ const rings = (all: Shape[]) => all.filter((r) => r.stroked && Math.abs(r.right 
 /** A worksheet table's row rules: stroked lines across the table (wider than 3 in), no height. */
 const rowRules = (all: Shape[]) => all.filter((r) => r.stroked && r.top - r.bottom < 0.3 && r.right - r.left > inch(3));
 
+/** Each blank row's height in mm, top to bottom: the gap between one row rule and the next, under the prefilled row's closing rule. */
+function blankHeights(closing: Shape[]): number[] {
+  const tops = closing.map((r) => r.top).sort((a, b) => b - a);
+  return tops.slice(1).map((top, k) => tops[k] - top);
+}
+
 /**
  * The first run on `page` (at `size` when given) where `text` starts, after checking the whole text is drawn from it in reading order,
  * over as many lines as it wraps to: each next run carries the text's next words.
@@ -467,6 +473,8 @@ test('real engine, f1 AC1, AC2, AC3: every printed text of Let\'s talk and play 
   // Its blank rows, counted: under the prefilled row's text and above item 4, one rule closes the prefilled row and one each blank row.
   const closing = rowRules(page22).filter((g) => g.top < cells[0].y && g.top > numbers[3].y);
   assert.equal(closing.length, 1 + table.blankRows, `the prefilled row's closing rule and exactly ${table.blankRows} blank rows, before item 4`);
+  // Each one high enough for a child to write in: its cell is `--sp-4` (0.4 in, 10.2 mm) high, so a row is at least 10 mm.
+  blankHeights(closing).forEach((mm, k) => assert.ok(mm >= 10, `blank row ${k + 1} is ${mm.toFixed(1)} mm high, at least 10 mm`));
   // 4, write: its label, then a ring after its last words.
   const write = whole(runs, ws.items[3].label, 22);
   assert.ok(near(write, numbers[3]), 'the write item on line 4');
@@ -593,6 +601,7 @@ test('real engine, f1 AC1, AC2, AC3: every printed text of Let\'s talk and play 
   const [prefilled, write] = [sheet[4 + ws.items[1].options.length + ws.items[2].columns.length], sheet[sheet.length - 1]];
   const closing = rowRules(page15).filter((g) => g.top < prefilled.y && g.top > write.y);
   assert.equal(closing.length, 1 + ws.items[2].blankRows, `the prefilled row's closing rule and exactly ${ws.items[2].blankRows} blank rows, before item 4`);
+  blankHeights(closing).forEach((mm, k) => assert.ok(mm >= 10, `blank row ${k + 1} is ${mm.toFixed(1)} mm high, at least 10 mm`));
   assert.equal(page15.filter((g) => g.filled && g.fill === '1 1 1' && Math.abs(g.right - g.left - inch(0.9)) < 0.5 && Math.abs(g.top - g.bottom - inch(1.8)) < 0.5).length, 1, 'the sketch box');
 
   // Page 16, the quiz: heading, line; each question's number, the question, each option; each option's letter, in its ring.
