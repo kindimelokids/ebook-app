@@ -1,7 +1,7 @@
-import { localFolder, type BlobAdapter } from './adapters/local-folder.ts';
+import { localFolder, type BlobAdapter, type SignedProof, type SignedRead } from './adapters/local-folder.ts';
 
 export { localFolder };
-export type { BlobAdapter };
+export type { BlobAdapter, SignedProof, SignedRead };
 
 let open: BlobAdapter | null = null;
 
@@ -54,4 +54,33 @@ export async function remove(prefix: string, key: string): Promise<void> {
   const store = connected();
   checkName(prefix, key);
   await store.remove(prefix, key);
+}
+
+/**
+ * An address that serves `<prefix>/<key>` for `ttlSeconds` (whole, above 0) from now, read from origin when `fresh` (ADR 0006's
+ * `useCache: false`; the local folder always is). The connected adapter makes it; one with no signed addresses is an error, never an
+ * address that serves without a check.
+ */
+export async function signedUrl(prefix: string, key: string, ttlSeconds: number, options: { fresh?: boolean } = {}): Promise<string> {
+  const store = connected();
+  checkName(prefix, key);
+  if (!(Number.isInteger(ttlSeconds) && ttlSeconds > 0)) throw new RangeError(`ttlSeconds is whole seconds above 0; got ${ttlSeconds}.`);
+  if (!store.signedUrl) throw new Error('The connected blob store makes no signed address.');
+  return store.signedUrl(prefix, key, ttlSeconds, options);
+}
+
+/**
+ * Reads the file a signed address names, for the route that serves the adapter's addresses: the bytes while its `sig` is the adapter's
+ * and its `exp` is to come, `missing` when rightly signed and no file is there, and `refused` for anything else, a name that is not plain
+ * and an adapter with no signed addresses included. Never throws for what a request can send.
+ */
+export async function readSigned(prefix: string, key: string, proof: SignedProof): Promise<SignedRead> {
+  const store = connected();
+  try {
+    checkName(prefix, key);
+  } catch {
+    return { refused: true };
+  }
+  if (!store.readSigned) return { refused: true };
+  return store.readSigned(prefix, key, proof);
 }
