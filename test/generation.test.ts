@@ -1690,20 +1690,22 @@ test('real engine, m8 AC1: on the 48-book grid, more first renders land in N to 
 
 // ---- p6-f03-10-attempt-makes-book.m8-first-plan-pages.m1-long-chapter-words -----------------------------------------------------
 
-test('real engine, m8.m1 AC1: books of 6 chapters planned at 7, 8, 9 and 10 pages a chapter first render in N to N+2', { skip: absent }, async () => {
+test('real engine, m8.m1 AC1: books of 6 chapters planned at 7, 8, 9 and 10 pages a chapter first render in N to N+2', { skip: absent }, async (t) => {
   // N + 1 = the front and back matter + 6 chapters of p pages, so each chapter is asked for the same words, the middle of p's
   for (const chapterPages of [7, 8, 9, 10]) {
     const pages = fit.fixedPages(6, 6 * chapterPages) + 6 * chapterPages - 1;
     const planned = fit.firstPlan(pages, 6);
     assert.deepEqual(planned.map(themeChapterPages), Array(6).fill(chapterPages), `N = ${pages} in 6: ${planned.join(', ')} words`);
     const got = await realPages(planned);
+    t.diagnostic(`N = ${pages} in 6, ${planned[0]} words a chapter: ${got} pages`);
     assert.ok(got >= pages && got <= pages + 2, `N = ${pages} in 6, ${planned[0]} words a chapter: ${got} pages`);
   }
 });
 
 for (const [pages, chapters] of [[36, 4], [58, 8]] as const) {
-  test(`real engine, m8.m1 AC2: N = ${pages} in ${chapters} chapters, the outline's suggested count, a writer that writes what it is asked, first renders in N to N+2`, { skip: absent }, async () => {
+  test(`real engine, m8.m1 AC2: N = ${pages} in ${chapters} chapters, the outline's suggested count, a writer that writes what it is asked, first renders in N to N+2`, { skip: absent }, async (t) => {
     const { made, renders } = await realAttempt(pages, chapters, WRITERS['writes what it is asked']);
+    t.diagnostic(`planned ${fit.firstPlan(pages, chapters).join(', ')} words; renders ${renders.join(', ')}`);
     assert.equal(made.ok, true, made.ok ? '' : `${made.failure.reason} (renders ${renders.join(', ')})`);
     assert.ok(renders[0] >= pages && renders[0] <= pages + 2, `the first render: ${renders.join(', ')} pages`);
   });
