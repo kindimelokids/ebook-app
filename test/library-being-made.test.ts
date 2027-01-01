@@ -65,10 +65,10 @@ const content = (topic: string, title: string) => {
   c.cover.title = title;
   return c as never;
 };
-const keep = (bookId: string, topic: string, title: string, attempt = 1, origin: library.Origin = 'order') =>
+const keep = (bookId: string, topic: string, title: string, attempt = 1, origin: library.Origin = 'order', createdAt = CREATED_AT) =>
   library.addVersion(bookId, content(topic, title), { screenPdf: new TextEncoder().encode('pdf') }, origin, null, 0, {
     originRef: { jobId: `job-${bookId}`, attempt },
-    createdAt: CREATED_AT,
+    createdAt,
     checkRecord: { passed: true },
   });
 
@@ -105,6 +105,15 @@ test('AC1: library.list answers a book being made by its topic, not made and wit
     assert.equal(Date.parse(v.madeAt), Date.parse(CREATED_AT));
   }
   assert.equal(ready.versions[0].versionId, second.versionId);
+});
+
+test('p6-f03-15.f1 round 1 Medium 1: a version made in the afternoon UTC is listed at its 24-hour UTC time, not 12 hours off', async () => {
+  folderStore();
+  const book = await newBook(USER, 'Evening bread');
+  // 20:00 at +05:30 is 14:30 UTC: a 12-hour clock would write it as 02:30.
+  assert.ok('versionId' in (await keep(book, 'Evening bread', 'Evening bread', 1, 'order', '2026-12-23T20:00:00+05:30')));
+  const [listed] = await library.list(USER);
+  assert.deepEqual(listed.versions.map((v) => v.madeAt), ['2026-12-23T14:30:00.000Z']);
 });
 
 test('AC1: library.list answers only that user\'s books; a user with none gets an empty list', async () => {
