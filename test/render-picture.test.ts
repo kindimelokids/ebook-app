@@ -457,7 +457,7 @@ test('real engine, f1 AC1, AC2, AC3: every printed text of Let\'s talk and play 
     assert.ok(ringBefore(word), `"${option}" after its ring`);
     last = word;
   }
-  // 3, table: its header row, each column's name in order, then its prefilled row, then its blank rows (each 0.4 in) before item 4.
+  // 3, table: its header row, each column's name in order, then its prefilled row, then exactly its blank rows before item 4.
   const table = ws.items[2];
   const header = table.columns.map((c: string) => at(22, c)[0]);
   assert.ok(header.every(Boolean), `the table's header: ${table.columns.join(', ')}`);
