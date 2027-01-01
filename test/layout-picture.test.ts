@@ -123,6 +123,12 @@ test('AC16, AC17: no page carries the checklist, no extras sit between parts; wi
   }
 });
 
+test('AC16: content that carries a checklist in Let\'s talk and play is refused, naming the checklist, not laid out without it', () => {
+  const content = pictureSample('en');
+  content.body.letsTalkAndPlay.checklist = [{ statement: 'I can name the four friends.' }];
+  assert.throws(() => make(content), /checklist/);
+});
+
 test('AC17: Let\'s talk and play holds the extras ordered, in AC18\'s order, each under the template\'s heading; no answer is printed with its question', () => {
   for (const lang of ['en', 'hi'] as const) {
     const content = pictureSample(lang);

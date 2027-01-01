@@ -2,11 +2,13 @@
 // 8.5 x 8.5 in, in the arrangement of the approved sample (design/book-themes/picture-book/sample-screen.pdf and its STYLE.md): the
 // shared front pages, each part from a new page with its title on a tab over its first picture, a page a picture and its sentences in a
 // fixed text box, "Let's talk and play" once after the last part, the answer key, the back cover.
-// The tests need Typst 0.15.1 and the picture theme's font files (Arial Rounded Bold, Chalkboard SE, Avenir Next; Kohinoor Devanagari
+// The first tests run a stand-in engine, so they run everywhere. The real-engine tests need Typst 0.15.1 and the picture theme's font files (Arial Rounded Bold, Chalkboard SE, Avenir Next; Kohinoor Devanagari
 // and Devanagari Sangam MN for Hindi) in RENDER_FONT_DIR, and say why they skip.
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import sharp from 'sharp';
 import { checkEngine, createRender, settingsFromEnv, type Engine } from '../src/modules/render/index.ts';
@@ -25,6 +27,67 @@ const book = (content: Json) => content as BookContent;
 const inch = (n: number) => n * 25.4;
 const pt = (n: number) => n / PT;
 const PAGE = inch(8.5);
+
+// ---- A stand-in engine: it writes a plain PDF and prints the overflow marks it is given (no wall time, no Typst) ----
+
+const made: string[] = [];
+const tempDir = (prefix: string) => {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  made.push(dir);
+  return dir;
+};
+after(() => {
+  for (const dir of made) rmSync(dir, { recursive: true, force: true });
+});
+
+const plainPdf = (pages: number) => {
+  const kids = Array.from({ length: pages }, (_, i) => `${i + 3} 0 R`).join(' ');
+  const objects = [`<</Type/Catalog/Pages 2 0 R>>`, `<</Type/Pages/Count ${pages}/Kids[${kids}]>>`];
+  for (let i = 0; i < pages; i++) objects.push('<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 612]>>');
+  return `%PDF-1.7\n${objects.map((o, i) => `${i + 1} 0 obj\n${o}\nendobj\n`).join('')}trailer\n<</Root 1 0 R>>\n%%EOF\n`;
+};
+
+async function standInRender(marks: unknown[]) {
+  const dir = tempDir('render-picture-standin-');
+  const path = join(dir, 'engine');
+  writeFileSync(
+    path,
+    `#!${process.execPath}
+const fs = require('fs'), p = require('path');
+const args = process.argv.slice(2);
+if (args[0] === 'compile') fs.writeFileSync(p.resolve(args[args.length - 1]), ${JSON.stringify(plainPdf(25))});
+else process.stdout.write(${JSON.stringify(JSON.stringify(marks))});
+`,
+  );
+  chmodSync(path, 0o755);
+  const fontDir = tempDir('render-picture-fonts-');
+  // The picture theme's files and the course theme's, empty: the stand-in reads none, `render` only checks that they are there.
+  const names = [...compose(book(pictureSample('en')), 'screen').fonts, ...compose(book(pictureSample('hi')), 'screen').fonts].map((f) => basename(f.path));
+  for (const name of new Set([...names, 'Charter.ttc', 'Avenir Next.ttc'])) writeFileSync(join(fontDir, name), '');
+  const engine = await checkEngine({ binaryPath: path, fontDir }, createHash('sha256').update(readFileSync(path)).digest('hex'));
+  return createRender({ engine, inTx: () => false, record: async () => {} });
+}
+
+test('AC2: a story page\'s and a part title\'s overflow marks come back as {partRef, neededPt, boxPt}, each place as the content names it', async () => {
+  const marks = [
+    { partRef: 'body.parts[1].pages[2]', neededPt: 140.5, boxPt: 136.8 },
+    { partRef: 'body.parts[0].title', neededPt: 60.48, boxPt: 40.32 },
+    { partRef: 'body.parts[12].pages[0]', neededPt: 150, boxPt: 136.8 },
+    { partRef: { kind: 'back-cover' }, neededPt: 500, boxPt: 400 },
+  ];
+  const result = await (await standInRender(marks))(book(pictureSample('en')), 'screen', { costRef });
+  assert.deepEqual(result.overflows, marks);
+  assert.equal(result.pages, 25);
+});
+
+test('AC2: a malformed story place fails the render, saying so', async () => {
+  for (const partRef of ['body.parts[1].pages[2] ', 'content.body.parts[0].title', 'body.parts[-1].pages[0]', 'body.parts[01].title', 'body.parts[0].pages[1.5]', 'body.parts[0]', 'body.parts[0].caption', 'parts[0].title', '']) {
+    const render = await standInRender([{ partRef, neededPt: 10, boxPt: 5 }]);
+    await assert.rejects(render(book(pictureSample('en')), 'screen', { costRef }), /malformed overflow mark/, JSON.stringify(partRef));
+  }
+});
+
+// ---- The real engine ----
 
 const settings = settingsFromEnv(process.env);
 const absent = settings.binaryPath && settings.fontDir && existsSync(settings.binaryPath) ? false : 'needs the real Typst 0.15.1 and the theme fonts: set RENDER_TYPST_PATH and RENDER_FONT_DIR';
@@ -108,14 +171,17 @@ test('real engine, AC1, AC2: the English picture book is the approved sample\'s 
     const tabRun = runs.find((r) => r.size === 18 && r.text === tab)!;
     assert.ok(tabRun, `the tab "${tab}"`);
     assert.equal(tabRun.page, starts[p], `part ${p + 1} starts on page ${starts[p]}`);
+    // A right-hand page: the tab at the frame's top outer corner, so its words start in the page's right half.
+    assert.ok(tabRun.x > PAGE / 2, `the tab on page ${starts[p]} at the outer (right) corner: ${(tabRun.x / 25.4).toFixed(2)} in`);
     assert.equal(runs.filter((r) => r.size === 18 && r.text === tab).length, 1, 'the tab only on the part\'s first page');
     assert.equal(contentsPage(runs, 4, part.title), starts[p], 'the contents give the part its page');
     part.pages.forEach((page: Json, q: number) => {
       const n = starts[p] + q;
       const first = find(runs, page.text);
       assert.deepEqual([first.page, first.size, CHALKBOARD.test(first.face)], [n, 24, true], `page ${n}'s sentences, in ${first.face}`);
-      // Under the picture: the frame, 0.96 in to 5.56 in from the top, then `--sp-3`; the text's first line starts 5.8 in down.
-      assert.ok(fromTop(first) > inch(5.8) && fromTop(first) < inch(5.8) + pt(24 * 1.42), `page ${n}: the text under the picture, ${(fromTop(first) / 25.4).toFixed(2)} in down`);
+      // Under the picture: the frame, 0.96 in to 5.56 in from the top, then `--sp-3`; the text's first line starts 5.8 in down, its
+      // baseline 0.34 in lower (Chalkboard SE at 24 pt on a 1.42 line), so at 6.14 in: without the `--sp-3` it would be at 5.9 in.
+      assert.ok(Math.abs(fromTop(first) - inch(6.137)) < inch(0.05), `page ${n}: the text under the picture, ${(fromTop(first) / 25.4).toFixed(3)} in down`);
       // The text starts at the page's inner margin: 0.8 in on a right-hand (odd) page, 0.6 in on a left-hand one.
       assert.ok(Math.abs(first.x - inch(n % 2 === 1 ? 0.8 : 0.6)) < 0.3, `page ${n}: the text at the inner margin, ${(first.x / 25.4).toFixed(3)} in`);
     });
@@ -161,6 +227,10 @@ test('real engine, AC1, AC2: the English picture book is the approved sample\'s 
   const keyRuns = [key, runs.find((r) => r.page === 24 && r.size === 20 && r.text === ltp)!, find(runs, t('picture.extras.mcqs', 'en'), runs.indexOf(key)), find(runs, '1. A', runs.indexOf(key)),
     find(runs, `1. ${content.body.letsTalkAndPlay.qna[0].question}`, runs.indexOf(key)), find(runs, content.body.letsTalkAndPlay.qna[0].modelAnswer, runs.indexOf(key))];
   keyRuns.forEach((r, k) => k > 0 && assert.ok(r && r.page === 24 && order(r) > order(keyRuns[k - 1]), `"${r?.text}" after "${keyRuns[k - 1].text}" on the key's page`));
+  // With no reasons given, the quiz's letters share one line, in order (`.key dl`: "1. A  2. B  3. C  4. A  5. B").
+  const letters = content.body.letsTalkAndPlay.mcqs.map((m: Json, k: number) => find(runs, `${k + 1}. ${'ABC'[m.answer]}`, runs.indexOf(key)));
+  assert.equal(new Set(letters.map((r: TextRun) => r.y.toFixed(2))).size, 1, 'the letters on one line');
+  letters.forEach((r: TextRun, k: number) => k > 0 && assert.ok(r.x > letters[k - 1].x, `letter ${k + 1} after letter ${k}`));
   // The back cover last, its paragraphs in the story face, the author at its foot.
   const description = find(runs, content.backCover.description[0], runs.indexOf(key));
   assert.deepEqual([description.page, CHALKBOARD.test(description.face)], [25, true], `the back cover's words, in ${description.face}`);
@@ -229,6 +299,12 @@ test('real engine, AC2: a part title too long for two lines of its tab is clippe
   assert.equal(over.overflows[0].partRef, 'body.parts[0].title');
   const style = compose(book(long), 'screen').styles.partTab;
   assert.ok(Math.abs(over.overflows[0].boxPt - 2 * style.sizePt * style.lineHeight) < 0.01, JSON.stringify(over.overflows[0]));
+  // Clipped: the tab's lines are drawn inside a clip two of its lines high, and the third is below that clip's foot.
+  const tab = textRuns(over.bytes).runs.filter((r) => r.page === 5 && r.size === 18);
+  assert.ok(tab.length >= 3, tab.map((r) => r.text).join(' | '));
+  const box = pt(2 * style.sizePt * style.lineHeight);
+  assert.ok(tab.every((r) => r.clip && r.clip.top - r.clip.bottom <= box + 0.1), 'each line inside a clip no taller than two lines');
+  assert.ok(tab[0].y > tab[0].clip!.bottom && tab[1].y > tab[1].clip!.bottom && tab[2].y < tab[2].clip!.bottom, 'two lines shown, the third clipped');
 });
 
 test('real engine, AC2: a part title that fits its tab but not its running head\'s one line is reported once, against the part\'s title, and its head is clipped to the band', onEnglish, async () => {
@@ -252,6 +328,19 @@ test('real engine, AC2: a part title that fits its tab but not its running head\
   assert.ok(heads.every(band), 'each line of the head is drawn inside a clip no larger than the band');
   const [first, second] = heads;
   assert.ok(first.y > first.clip!.bottom && second.y < second.clip!.bottom, `the first line in the band, the second below it: ${fromTop(first) / 25.4}, ${fromTop(second) / 25.4}`);
+});
+
+test('real engine, AC17: the questions open a page of their own after the tips, as the sample sets them, also when they are too many for one page', onEnglish, async () => {
+  // Three short tips, then six questions, more than a page holds with their writing lines: they start on a new page and run on.
+  const content = withExtras(pictureSample('en'), ['tips', 'qna']);
+  for (const tip of content.body.letsTalkAndPlay.tips) tip.text = 'Read it slowly.';
+  const [q] = content.body.letsTalkAndPlay.qna;
+  content.body.letsTalkAndPlay.qna = Array.from({ length: 6 }, (_, k) => ({ ...q, question: `Who helped Pip, ${k + 1}?` }));
+  assert.deepEqual(validate(book(content), PICTURE_CREATED_AT), { valid: true });
+  const result = await (await realRender())(book(content), 'screen', { costRef });
+  const { runs } = textRuns(result.bytes);
+  assert.deepEqual([find(runs, t('picture.extras.tips', 'en')).page, find(runs, t('picture.extras.qna', 'en')).page], [21, 22]);
+  assert.deepEqual([find(runs, 'Who helped Pip, 1?').page, find(runs, 'Who helped Pip, 6?').page], [22, 23], 'they run on to the next page');
 });
 
 test('real engine, AC1: with the disclaimer page it is its own page after the copyright page, in the theme\'s styles; the rest moves a page on', onEnglish, async () => {
@@ -287,6 +376,11 @@ test('real engine, AC1, AC5: the Hindi picture book: Hindi faces, /Lang hi, each
   const tabs = runs.filter((r) => r.size === 18 && r.text !== '');
   const tabPages = [...new Set(tabs.map((r) => r.page))];
   assert.deepEqual(tabPages, [5, 8, 11], 'each part starts on a new page');
+  // The tab at the frame's top outer corner: on page 8, a left-hand page, its words start at the outer margin (0.6 in), the frame's
+  // border (0.07 in), `--sp-3` and the tab's own `--sp-3`; on the right-hand pages 5 and 11, in the page's right half.
+  const left = (n: number) => Math.min(...tabs.filter((r) => r.page === n).map((r) => r.x));
+  assert.ok(Math.abs(left(8) - inch(0.6 + 0.07 + 0.24 + 0.24)) < 0.5, `page 8's tab starts ${(left(8) / 25.4).toFixed(2)} in from the left`);
+  for (const n of [5, 11]) assert.ok(left(n) > PAGE / 2, `page ${n}'s tab at the right: ${(left(n) / 25.4).toFixed(2)} in`);
   for (const r of tabs) assert.match(r.face, /^KohinoorDevanagari-Bold/, `the tab "${r.text}" in the Hindi display face, bold`);
   // Each content page: its sentences in the story's Hindi face, on its own page.
   // A Devanagari cluster is its own run, so a page's sentences are its 24 pt runs joined, spaces aside.
