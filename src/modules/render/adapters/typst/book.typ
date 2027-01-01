@@ -1,7 +1,8 @@
 // The element library: draws a composed book (layout's RenderInput, read as JSON) as the screen PDF, in the arrangement of its
 // type's approved sample: a Course book's (design/book-themes/course-workbook/sample-screen.pdf and its style-spec.md), a case
-// book's (design/book-themes/reference-case-book/sample-a4.pdf and its style-spec.md) and a how-to's
-// (design/book-themes/how-to-guide/sample-screen.pdf and its style-spec.md).
+// book's (design/book-themes/reference-case-book/sample-a4.pdf and its style-spec.md), a how-to's
+// (design/book-themes/how-to-guide/sample-screen.pdf and its style-spec.md) and a picture book's
+// (design/book-themes/picture-book/sample-screen.pdf and its STYLE.md).
 // Every value comes from the input: sizes, faces, weights, colours and lengths are the theme's as layout resolved them, given to
 // each function as `theme`, the input's page, styles, colours, spacingMm and language, never the whole input;
 // the book's language and binding side are set by the main file before this library is read (ADR 0003 Decision 6).
@@ -1041,22 +1042,313 @@
   })
 })
 
-// A part every type has, drawn in the how-to sample's arrangement on a how-to's page (it carries the how-to's lengths), else as
-// the other types draw it.
-#let by-type(shared, how-to) = (theme, part) => if "howTo" in theme.page { how-to(theme, part) } else { shared(theme, part) }
+// ---- A children's picture book (the picture theme's STYLE.md and sample-screen.pdf) ----
 
-// Each part kind's drawing. A how-to's copyright and disclaimer pages are every type's.
+// One of the picture book's own lengths, as layout gives them on its page.
+#let pb(theme, name) = mm(theme.page.picture.at(name))
+
+// A picture book's pages: the page's margins, mirrored, or `margin` in their place (the covers set none). A part with a folio shows
+// its running head in the top band and its page number in the foot band, each the band's height, one line, on the outer side, with
+// no rule (`.runhead`, `.folio`): a right-hand page's head names what its part names on odd pages, a left-hand page's the book. A head
+// longer than its line is clipped to it; a part's tab marks its title for it (`part-tab`).
+#let picture-page(theme, part, body, fill: none, margin: none) = {
+  let p = theme.page
+  let m = p.margins
+  let band = pb(theme, "bandMm")
+  let outer(n, content) = block(width: 100%, height: band, spacing: 0pt, clip: true, align((if outer-right(theme, n) { right } else { left }) + top, content))
+  page(
+    width: mm(p.widthMm),
+    height: mm(p.heightMm),
+    margin: if margin != none { margin } else { (top: mm(m.topMm), bottom: mm(m.bottomMm), inside: mm(m.innerMm), outside: mm(m.outerMm)) },
+    fill: fill,
+    header-ascent: mm(m.topMm - p.headFromEdgeMm) - band,
+    footer-descent: mm(m.bottomMm - p.folioFromEdgeMm) - band,
+    header: if part.folio {
+      context {
+        let n = here().page()
+        outer(n, txt(theme, if calc.odd(n) { part.runningHead.odd } else { part.runningHead.even }))
+      }
+    },
+    footer: if part.folio {
+      context {
+        let n = here().page()
+        let any = part.runningHead.odd
+        outer(n, txt(theme, (text: str(n), style: "folio", lang: any.lang, dir: any.dir)))
+      }
+    },
+    body,
+  )
+}
+
+// A picture in its place, edge to edge, or its place alone on `ground` while it is not given.
+#let picture-fill(el, ground) = {
+  let w = mm(el.widthMm)
+  let h = mm(el.heightMm)
+  block(width: w, height: h, spacing: 0pt, clip: true, fill: ground, if "file" in el { image(el.file, width: w, height: h, fit: "cover") })
+}
+
+// A pill on paper (`.byline span`, `.back .author`): the author's name, `--sp-1` above and below it and `--sp-3` at its sides.
+#let pill(theme, run) = box(fill: colour(theme.colours.paper), inset: (x: step(theme, 2), y: step(theme, 0)), radius: radius(theme), txt(theme, run))
+
+// The front cover (`.cover`): the sky to the page's edges, the picture across its lower part to the edges (an empty place on the soft
+// accent while it is not made), the title centred at the top, the subtitle under it when there is one (feature-05 AC4), and the author
+// in a pill at the byline's place, or lower when the title and subtitle need the room.
+#let picture-cover(theme, part) = picture-page(theme, part, fill: colour(theme.colours.sky), margin: 0pt, {
+  let inset = pb(theme, "coverInsetMm")
+  let w = mm(theme.page.widthMm) - 2 * inset
+  place(bottom + left, picture-fill(part.image, colour(theme.colours.accentTint)))
+  place(top + left, dx: inset, dy: inset, block(width: w, spacing: 0pt, {
+    set align(center)
+    let words = block(width: w, spacing: 0pt, {
+      txt(theme, part.title)
+      if part.subtitle != none { block(width: 100%, spacing: 0pt, above: step(theme, 2), txt(theme, part.subtitle)) }
+    })
+    words
+    context block(width: 100%, spacing: 0pt, above: calc.max(pb(theme, "bylineTopMm") - inset - measure(words).height, step(theme, 2)), pill(theme, part.author))
+  }))
+})
+
+// The title page (`.title-page`): the title, the subtitle and the author, centred on the page.
+#let picture-title-page(theme, part) = picture-page(theme, part, {
+  set align(center)
+  v(1fr)
+  txt(theme, part.title)
+  if part.subtitle != none { v(step(theme, 2)); txt(theme, part.subtitle) }
+  v(step(theme, 4))
+  txt(theme, part.author)
+  v(1fr)
+})
+
+// The contents (`.toc`): a row a part, its number in a column of its own, its title, a dotted leader and the page it starts on; then,
+// after a gap, Let's talk and play and the answer key, which have no number.
+#let picture-contents(theme, part) = picture-page(theme, part, {
+  v(step(theme, 4))
+  block(width: 100%, spacing: 0pt, below: step(theme, 3), txt(theme, part.title))
+  let dots = (thickness: pb(theme, "dotMm"), paint: colour(theme.colours.ink), dash: "dotted")
+  for (k, entry) in part.entries.enumerate() {
+    if entry.number == none and (k == 0 or part.entries.at(k - 1).number != none) { v(step(theme, 2)) }
+    let target = label(entry.target)
+    link(target, block(width: 100%, spacing: 0pt, inset: (y: step(theme, 1)), lines({
+      if entry.number != none { box(width: pb(theme, "contentsNumberMm"), span(theme, retext(entry.text, entry.number, style: "contentsNumber"))) }
+      span(theme, entry.text)
+      h(step(theme, 1))
+      box(width: 1fr, move(dy: -step(theme, 0), line(length: 100%, stroke: dots)))
+      h(step(theme, 1))
+      context span(theme, retext(entry.text, str(locate(target).page()), style: "contentsPage"))
+    })))
+  }
+})
+
+// A part's tab (`.tab`): its title on the soft accent, its lower corners rounded, as wide as its words up to `most`. It is the part's
+// heading, labelled for the contents and the bookmarks, held to two lines of its style. A title that needs more is clipped to them,
+// and a title whose running head needs more than its one line is clipped there: either is marked, once, as an overflow of the
+// title's place (ADR 0003 Decision 5), the tab's numbers when the tab is over, else the head's.
+#let part-tab(theme, part, most) = context {
+  let pad = step(theme, 2)
+  let words = txt(theme, part.tab)
+  let w = calc.min(measure(words).width + 0.5pt, most - 2 * pad)
+  let r = pb(theme, "tabRadiusMm")
+  let s = theme.styles.at(part.tab.style)
+  let tab-most = 2 * s.sizePt * s.lineHeight * 1pt
+  let tab-needed = measure(block(width: w, words)).height
+  let h = theme.styles.at(part.runningHead.odd.style)
+  let head-most = h.sizePt * h.lineHeight * 1pt
+  let text-width = mm(theme.page.widthMm - theme.page.margins.innerMm - theme.page.margins.outerMm)
+  let head-needed = measure(block(width: text-width, txt(theme, part.runningHead.odd))).height
+  let over = if tab-needed > tab-most + 0.001pt { (tab-needed, tab-most) } else if head-needed > head-most + 0.001pt { (head-needed, head-most) }
+  if over != none { [#metadata((partRef: part.tabRef, neededPt: over.at(0).pt(), boxPt: over.at(1).pt()))<overflow>] }
+  block(width: w + 2 * pad, spacing: 0pt, fill: colour(theme.colours.accentTint), inset: (x: pad, y: step(theme, 0)), radius: (bottom-left: r, bottom-right: r),
+    align(start, block(width: w, height: calc.min(tab-needed, tab-most), spacing: 0pt, clip: true, marked(theme, words, 1, part.id))))
+}
+
+// A story picture in its frame (`.frame`): its corners rounded, its border in the frame colour inside its edge, on the sky while the
+// picture is not made yet; the part's tab, on its first page, at the frame's top outer corner, `--sp-3` in from the border.
+#let story-frame(theme, el, tab, on-right) = {
+  let w = mm(el.widthMm)
+  let h = mm(el.heightMm)
+  let b = pb(theme, "frameBorderMm")
+  let r = pb(theme, "frameRadiusMm")
+  let side = b + step(theme, 2)
+  block(width: w, height: h, spacing: 0pt, radius: r, clip: true, fill: colour(theme.colours.sky), {
+    if "file" in el { image(el.file, width: w, height: h, fit: "cover") }
+    place(top + left, dx: b / 2, dy: b / 2, rect(width: w - b, height: h - b, radius: r - b / 2, stroke: b + colour(theme.colours.accent)))
+    if tab != none { place(top + if on-right { right } else { left }, dx: if on-right { -side } else { side }, dy: b, tab(w - 2 * side)) }
+  })
+}
+
+// A part (feature-05 AC15): a page a content page, each its picture in its frame `--sp-2` below the text block's top, then its sentences
+// `--sp-3` under the frame in the fixed text box, which ends at the text block's foot; a text taller than the box is clipped to it and
+// marked as an overflow of its page (ADR 0003 Decision 5). Each page is the text block's height, kept whole, so a part takes a page a
+// content page whatever its text.
+#let picture-story(theme, part) = picture-page(theme, part, {
+  for (k, pg) in part.pages.enumerate() {
+    block(width: 100%, height: 100%, spacing: 0pt, breakable: false, context {
+      v(step(theme, 1))
+      story-frame(theme, pg.picture, if k == 0 { most => part-tab(theme, part, most) }, outer-right(theme, here().page()))
+      v(step(theme, 2))
+      fixed-box(pg.ref, pb(theme, "storyBoxMm"), txt(theme, pg.text))
+    })
+  }
+})
+
+// A number in a small round badge on the soft accent (`.badge.sm`), at the top of its row.
+#let small-badge(theme, n, like, style) = box(width: step(theme, 3), height: step(theme, 3), radius: 50%, fill: colour(theme.colours.accentTint),
+  align(center + horizon, txt(theme, retext(like, str(n), style: style))))
+
+// A row a badge begins (`.tips li`, `.q`): the badge, `--sp-3`, then what it numbers.
+#let badged(theme, badge, body) = grid(columns: (step(theme, 3), 1fr), column-gutter: step(theme, 2), badge, body)
+
+// A ring to mark or fill in (`.blanks i`, `.opt b`), `--sp-4` round, lowered to sit centred on the line it is in; a letter in it, or none.
+#let ring(theme, letter: none) = box(width: step(theme, 3), height: step(theme, 3), baseline: 30%, radius: 50%, stroke: mm(theme.spacingMm.rule) + colour(theme.colours.ink), fill: colour(theme.colours.paper),
+  if letter != none { align(center + horizon, txt(theme, letter)) })
+
+// A worksheet on its card (`.worksheet`): a white box to draw in when an item asks for a drawing (`.wk`), beside its items, numbered:
+// a label alone (drawn in the box), a label with a ring to write in, a label with its options each after a ring, a table to fill in.
+#let picture-worksheet(theme, e) = {
+  let drawn = e.items.any(item => item.kind == "draw")
+  let items = e.items.map(item => {
+    if item.kind == "write" { lines({ span(theme, item.label); h(step(theme, 0)); ring(theme) }) }
+    else if item.kind == "choose" {
+      lines({
+        span(theme, item.label)
+        for o in item.options { h(step(theme, 2)); ring(theme); h(step(theme, 0)); span(theme, o) }
+      })
+    } else if item.kind == "table" {
+      let n = item.columns.len()
+      table(
+        columns: (1fr,) * n,
+        stroke: mm(theme.spacingMm.rule) + colour(theme.colours.ink),
+        inset: step(theme, 0),
+        table.header(..item.columns.map(c => txt(theme, c))),
+        ..item.rows.flatten().map(c => txt(theme, c)),
+        ..range(item.blankRows * n).map(_ => block(height: step(theme, 3))),
+      )
+    } else { txt(theme, item.label) }
+  })
+  let list = for (k, item) in items.enumerate() {
+    block(width: 100%, spacing: 0pt, below: step(theme, 1), grid(columns: (step(theme, 2), 1fr), txt(theme, retext(e.items.at(k).at("label", default: e.heading), str(k + 1) + ".", style: "fieldLabel")), item))
+  }
+  block(width: 100%, spacing: 0pt, fill: colour(theme.colours.keyTint), radius: radius(theme), inset: (x: step(theme, 3), y: step(theme, 2)), if drawn {
+    grid(columns: (pb(theme, "sketchWidthMm"), 1fr), column-gutter: step(theme, 3),
+      block(width: 100%, height: pb(theme, "sketchHeightMm"), spacing: 0pt, radius: pb(theme, "radiusSmallMm"), fill: colour(theme.colours.paper)), pad(left: step(theme, 2), list))
+  } else { pad(left: step(theme, 2), list) })
+}
+
+// One extra under its heading (`.sec h3`), labelled with its id, the line the sample sets under it when it has one (`.lead`), then what
+// it holds; `--sp-3` above it, none when it opens a page (`.sec.top`). An extra that fits on a page is kept on one; a longer one flows on,
+// each tip and question kept whole.
+#let picture-extra(theme, e, top: false) = {
+  let head = block(width: 100%, spacing: 0pt, below: step(theme, 1), sticky: true, lines([#span(theme, e.heading)#metadata(none)#label(e.id)]))
+  let lead = if e.lead != none { block(width: 100%, spacing: 0pt, below: step(theme, 2), sticky: true, txt(theme, e.lead)) }
+  let badge(n, like) = small-badge(theme, n, like, if e.kind == "tips" { "tipNumber" } else { "quizNumber" })
+  let body = if e.kind == "tips" {
+    kept(theme, step(theme, 1), e.tips.enumerate().map(((k, t)) => badged(theme, badge(k + 1, t.text), {
+      if t.heading != none { txt(theme, t.heading) }
+      txt(theme, t.text)
+    })))
+  } else if e.kind == "worksheet" {
+    picture-worksheet(theme, e)
+  } else if e.kind == "mcqs" {
+    kept(theme, step(theme, 2), e.questions.map(q => badged(theme, badge(q.number, q.question), {
+      txt(theme, q.question)
+      block(width: 100%, spacing: 0pt, above: step(theme, 0), lines(for (k, o) in q.options.enumerate() {
+        if k > 0 { h(step(theme, 2)) }
+        box({ ring(theme, letter: o.label); h(step(theme, 0)); span(theme, o.text) })
+      }))
+    })))
+  } else if e.kind == "qna" {
+    kept(theme, step(theme, 2), e.questions.map(q => badged(theme, badge(q.number, q.question), {
+      txt(theme, q.question)
+      v(step(theme, 1))
+      for _ in range(2) { block(width: 100%, height: step(theme, 3), spacing: 0pt, stroke: (bottom: mm(theme.spacingMm.rule) + colour(theme.colours.ink))) }
+    })))
+  }
+  block(width: 100%, spacing: 0pt, above: if top { 0pt } else { step(theme, 2) }, together(theme, 0, { head; lead; body }))
+}
+
+// "Let's talk and play" (`.extra`): its heading, labelled for the contents and the bookmarks, the line under it, then each extra
+// ordered: the tips and the worksheet after the line, the quiz and the questions each from a new page, as the sample sets them (pages
+// 21 to 23), unless one is the first.
+#let picture-lets-talk(theme, part) = picture-page(theme, part, {
+  block(width: 100%, spacing: 0pt, marked(theme, txt(theme, part.title), 1, part.id))
+  block(width: 100%, spacing: 0pt, above: step(theme, 1), txt(theme, part.lead))
+  for (k, e) in part.extras.enumerate() {
+    let opens = k > 0 and e.kind in ("mcqs", "qna")
+    if opens { pagebreak(weak: true) }
+    picture-extra(theme, e, top: opens)
+  }
+})
+
+// The answer key (`.key`): its heading, then each group under its title (`.keyh`): the quiz's heading over its letters in a row, or
+// each letter with its reason when the answers carry one, then each question, numbered, over its model answer (`dt`, `dd`).
+#let picture-answer-key(theme, part) = picture-page(theme, part, {
+  block(width: 100%, spacing: 0pt, marked(theme, txt(theme, part.title), 1, part.id))
+  let dt(run) = block(width: 100%, spacing: 0pt, above: step(theme, 1), sticky: true, txt(theme, run))
+  for c in part.chapters {
+    block(width: 100%, spacing: 0pt, above: step(theme, 3), below: step(theme, 1), sticky: true, txt(theme, c.title))
+    let quiz = c.mcqs.filter(m => m.answer != none or m.explanation != none)
+    if quiz.len() > 0 {
+      dt(part.headings.mcqs)
+      let answer(m) = {
+        let first = (m.answer, m.explanation).filter(r => r != none).first()
+        let words = if m.answer == none { first.text } else if m.explanation == none { m.answer.text } else { m.answer.text + ". " + m.explanation.text }
+        retext(first, str(m.number) + ". " + words)
+      }
+      if quiz.all(m => m.explanation == none) {
+        block(width: 100%, spacing: 0pt, lines(for (k, m) in quiz.enumerate() { if k > 0 { h(step(theme, 2)) }; span(theme, answer(m)) }))
+      } else { for m in quiz { block(width: 100%, spacing: 0pt, txt(theme, answer(m))) } }
+    }
+    for q in c.qna {
+      dt(retext(q.question, str(q.number) + ". " + q.question.text))
+      block(width: 100%, spacing: 0pt, txt(theme, q.modelAnswer))
+    }
+  }
+})
+
+// The back cover (`.back`): the sky to the edges, a cream card `--m-cover` from the top and sides with the title centred over the
+// description, and the author in a pill at the foot's left; the lower right is left clear for the barcode (D1). The card is as tall as
+// its text, down to the barcode area's top or `--sp-3` above the author, whichever is higher: a description too long for that is clipped
+// to it and marked (ADR 0003 Decision 5).
+#let picture-back-cover(theme, part) = picture-page(theme, part, fill: colour(theme.colours.sky), margin: 0pt, {
+  let inset = pb(theme, "coverInsetMm")
+  let w = mm(theme.page.widthMm) - 2 * inset
+  let page-h = mm(theme.page.heightMm)
+  let pad = (x: step(theme, 4), y: step(theme, 3))
+  let author = pill(theme, part.author)
+  let words = {
+    block(width: 100%, spacing: 0pt, below: step(theme, 2), align(center, txt(theme, part.title)))
+    for d in part.description { para(theme, d, after: 1) }
+  }
+  context {
+    let foot = calc.min(page-h - pb(theme, "barcodeInsetMm") - pb(theme, "barcodeHeightMm"), page-h - inset - measure(author).height - step(theme, 2))
+    let most = foot - inset - 2 * pad.y
+    let needed = measure(block(width: w - 2 * pad.x, words)).height
+    place(top + left, dx: inset, dy: inset, block(width: w, spacing: 0pt, fill: colour(theme.colours.keyTint), radius: pb(theme, "frameRadiusMm"), inset: pad, {
+      if needed > most + 0.001pt { [#metadata((partRef: (kind: "back-cover"), neededPt: needed.pt(), boxPt: most.pt()))<overflow>] }
+      block(width: 100%, height: calc.min(needed, most), spacing: 0pt, clip: true, words)
+    }))
+  }
+  place(bottom + left, dx: inset, dy: -inset, author)
+})
+
+// A part every type has, drawn in the how-to sample's arrangement on a how-to's page (it carries the how-to's lengths), in the picture
+// sample's on a picture book's page (it carries the picture book's), else as the other types draw it.
+#let by-type(shared, how-to, picture) = (theme, part) => if "howTo" in theme.page { how-to(theme, part) } else if "picture" in theme.page { picture(theme, part) } else { shared(theme, part) }
+
+// Each part kind's drawing. A how-to's and a picture book's copyright and disclaimer pages are every type's.
 #let draw = (
-  "cover": by-type(cover, howto-cover),
-  "title-page": by-type(title-page, howto-title-page),
+  "cover": by-type(cover, howto-cover, picture-cover),
+  "title-page": by-type(title-page, howto-title-page, picture-title-page),
   "copyright": copyright,
   "disclaimer": disclaimer,
-  "contents": by-type(contents, howto-contents),
+  "contents": by-type(contents, howto-contents, picture-contents),
   "chapter": chapter,
   "case-chapter": case-chapter,
   "howto-chapter": howto-chapter,
-  "answer-key": by-type(answer-key, howto-answer-key),
-  "back-cover": by-type(back-cover, howto-back-cover),
+  "story-part": picture-story,
+  "lets-talk-and-play": picture-lets-talk,
+  "answer-key": by-type(answer-key, howto-answer-key, picture-answer-key),
+  "back-cover": by-type(back-cover, howto-back-cover, picture-back-cover),
 )
 
 // The document's title, for its metadata: the title on the cover.

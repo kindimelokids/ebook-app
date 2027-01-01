@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { bookSchema, type BookContent, type PartRef } from '../book-model/index.ts';
-import { compose, type FontFile, type Format } from '../layout/index.ts';
+import { compose, type FontFile, type Format, type StoryPlace } from '../layout/index.ts';
 import { record as meteringRecord } from '../metering/index.ts';
 import { binaryProblems, makePdf, pinnedSha256 } from './adapters/typst/index.ts';
 import { pageCount } from './pdf.ts';
@@ -43,7 +43,11 @@ export async function checkEngine(settings: RenderSettings, expectedSha256: stri
   return engine;
 }
 
-/** An overflow mark as the engine wrote it, checked: a part the book model names, two lengths in points. */
+/** A picture book's story page's text box or a part's title, by its place in the content (`StoryPlace`). */
+const STORY_PLACE = /^body\.parts\[(0|[1-9]\d*)\]\.(pages\[(0|[1-9]\d*)\]|title)$/;
+const isStoryPlace = (ref: unknown): ref is StoryPlace => typeof ref === 'string' && STORY_PLACE.test(ref);
+
+/** An overflow mark as the engine wrote it, checked: a part the book model names, or a place in a picture book's story; two lengths in points. */
 function overflowsOf(marks: unknown): Overflow[] {
   const bad = (mark: unknown): never => {
     throw new Error(`The renderer wrote a malformed overflow mark: ${JSON.stringify(mark)}`);
@@ -53,8 +57,9 @@ function overflowsOf(marks: unknown): Overflow[] {
     const { partRef, neededPt, boxPt } = (mark ?? {}) as Record<string, any>;
     const length = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >= 0;
     const index = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
-    const ref: PartRef | null =
-      partRef?.kind === 'back-cover' ? { kind: 'back-cover' }
+    const ref: PartRef | StoryPlace | null =
+      isStoryPlace(partRef) ? partRef
+      : partRef?.kind === 'back-cover' ? { kind: 'back-cover' }
       : partRef?.kind === 'chapter' && Number.isSafeInteger(partRef.chapter) && partRef.chapter >= 1 ? { kind: 'chapter', chapter: partRef.chapter }
       // A case book's case, its title's or one of its seven parts' box: indexes from 0, as the book model names a case.
       : partRef?.kind === 'case' && index(partRef.chapter) && index(partRef.case) ? { kind: 'case', chapter: partRef.chapter, case: partRef.case }
