@@ -198,6 +198,9 @@ function shapes(bytes: Uint8Array, n: number): Shape[] {
 /** A ring (`ring` in `book.typ`): a stroked circle `--sp-4` (0.4 in) round. */
 const rings = (all: Shape[]) => all.filter((r) => r.stroked && Math.abs(r.right - r.left - inch(0.4)) < 1.5 && Math.abs(r.top - r.bottom - inch(0.4)) < 1.5);
 
+/** A worksheet table's row rules: stroked lines across the table (wider than 3 in), no height. */
+const rowRules = (all: Shape[]) => all.filter((r) => r.stroked && r.top - r.bottom < 0.3 && r.right - r.left > inch(3));
+
 /**
  * The first run on `page` (at `size` when given) where `text` starts, after checking the whole text is drawn from it in reading order,
  * over as many lines as it wraps to: each next run carries the text's next words.
@@ -461,7 +464,9 @@ test('real engine, f1 AC1, AC2, AC3: every printed text of Let\'s talk and play 
   assert.ok(near(header[0], numbers[2]) && header.every((r: TextRun) => near(r, header[0], 0.5)) && header[1].x > header[0].x, 'the header row on line 3, its columns left to right');
   const cells = table.rows[0].map((c: string) => at(22, c)[0]);
   assert.ok(cells.every((r: TextRun, k: number) => r && near(r, cells[0], 0.5) && r.y < header[0].y && Math.abs(r.x - header[k].x) < 0.5), 'the prefilled row under the header, each cell under its column');
-  assert.ok(cells[0].y - numbers[3].y > table.blankRows * inch(0.4), `${table.blankRows} blank rows before item 4`);
+  // Its blank rows, counted: under the prefilled row's text and above item 4, one rule closes the prefilled row and one each blank row.
+  const closing = rowRules(page22).filter((g) => g.top < cells[0].y && g.top > numbers[3].y);
+  assert.equal(closing.length, 1 + table.blankRows, `the prefilled row's closing rule and exactly ${table.blankRows} blank rows, before item 4`);
   // 4, write: its label, then a ring after its last words.
   const write = whole(runs, ws.items[3].label, 22);
   assert.ok(near(write, numbers[3]), 'the write item on line 4');
@@ -473,12 +478,18 @@ test('real engine, f1 AC1, AC2, AC3: every printed text of Let\'s talk and play 
   whole(runs, t('picture.extras.mcqs', 'en'), 23, 20);
   whole(runs, t('picture.note.mcqs', 'en'), 23, 16);
   const ringsOn23 = rings(shapes(result.bytes, 23));
+  let previous: TextRun | undefined;
   ex.mcqs.forEach((m: Json, k: number) => {
     const q = whole(runs, m.question, 23);
     assert.ok(at(23, String(k + 1)).some((r) => near(r, q) && r.x < q.x), `question ${k + 1}'s number in its badge`);
+    assert.ok(!previous || q.y < previous.y, `question ${k + 1} below question ${k}'s options`);
     const from = runs.indexOf(q);
+    let last = q;
     m.options.forEach((option: string, o: number) => {
       const word = find(runs, option, from);
+      assert.ok(word.page === 23 && word.y < q.y && (o === 0 || word.y < last.y - 0.5 || (near(word, last, 0.5) && word.x > last.x)), `question ${k + 1}: "${option}" under the question, after "${last.text}"`);
+      last = word;
+      previous = word;
       const letter = runs.slice(from).find((r) => r.page === 23 && r.text === 'ABC'[o] && Math.abs(r.y - word.y) < 4 && r.x < word.x && word.x - r.x < inch(0.5));
       assert.ok(letter && ringsOn23.some((g) => g.left < letter.x && letter.x < g.right && g.bottom < letter.y && letter.y < g.top), `question ${k + 1}: "${option}" after its letter ${'ABC'[o]}, in its ring`);
     });
@@ -514,21 +525,28 @@ test('real engine, f1 AC1, AC2, AC3: every printed text of Let\'s talk and play 
   }
 });
 
-/** Text without spaces, a cluster the reader gives twice (some Devanagari clusters come two runs, `छुछु`) given once. */
-function squash(text: string): string {
-  let [was, now] = ['', text.replace(/\s/g, '')];
-  while (was !== now) [was, now] = [now, now.replace(/(.{1,3})\1/gu, '$1')];
-  return now;
+/** Text without its spaces (a Devanagari line comes a cluster to a run, the spaces between words not always drawn). */
+const squash = (text: string) => text.replace(/\s/g, '');
+
+/**
+ * Whether run `i` is the PDF reader's repeat of a cluster: the reader gives some Devanagari clusters twice (`छु` in `कछुआ`, `दू` in
+ * `दूसरे`), the copy a run of no width drawn where the next run begins, its text the end of the run before it. A letter the text
+ * itself repeats (`मदद`, `पापा`) is a run of its own width, and is kept.
+ */
+function repeated(runs: TextRun[], i: number): boolean {
+  const [before, run, next] = [runs[i - 1], runs[i], runs[i + 1]];
+  return !!before && !!next && next.page === run.page && Math.abs(next.x - run.x) < 0.2 && Math.abs(next.y - run.y) < 0.5 && before.text.endsWith(run.text);
 }
 
 /**
  * Where `text` is drawn on `page`, a Devanagari cluster to a run: the page is read line by line, top to bottom (runs within a line in
- * the order drawn), and the text, squashed, must lie within it whole, at or after offset `from`. Returns its offset in the page's text
+ * the order drawn, the reader's repeats left out), and the text, without spaces, must lie within it whole, at or after offset `from`. Returns its offset in the page's text
  * and the line it begins on.
  */
 function drawnAt(runs: TextRun[], page: number, text: string, from = 0): { at: number; y: number } {
   const lines: { y: number; text: string }[] = [];
-  for (const r of runs.filter((r) => r.page === page && r.text !== '')) {
+  const drawn = runs.filter((r) => r.page === page && r.text !== '');
+  for (const r of drawn.filter((_, i) => !repeated(drawn, i))) {
     const line = lines.find((l) => Math.abs(l.y - r.y) < 0.5);
     if (line) line.text += r.text;
     else lines.push({ y: r.y, text: r.text });
@@ -571,6 +589,10 @@ test('real engine, f1 AC1, AC2, AC3: every printed text of Let\'s talk and play 
   assert.ok(at(15, '0.').length === 0 && at(15, '5.').length === 0, 'numbered from 1 to 4');
   const page15 = shapes(result.bytes, 15);
   assert.equal(rings(page15).length, ws.items[1].options.length + 1, 'a ring for each option and one for the write item');
+  // The table's blank rows, counted: under the prefilled row and above the write item, one rule closes that row and one each blank row.
+  const [prefilled, write] = [sheet[4 + ws.items[1].options.length + ws.items[2].columns.length], sheet[sheet.length - 1]];
+  const closing = rowRules(page15).filter((g) => g.top < prefilled.y && g.top > write.y);
+  assert.equal(closing.length, 1 + ws.items[2].blankRows, `the prefilled row's closing rule and exactly ${ws.items[2].blankRows} blank rows, before item 4`);
   assert.equal(page15.filter((g) => g.filled && g.fill === '1 1 1' && Math.abs(g.right - g.left - inch(0.9)) < 0.5 && Math.abs(g.top - g.bottom - inch(1.8)) < 0.5).length, 1, 'the sketch box');
 
   // Page 16, the quiz: heading, line; each question's number, the question, each option; each option's letter, in its ring.
