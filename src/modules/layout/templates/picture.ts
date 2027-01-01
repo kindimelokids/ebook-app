@@ -15,7 +15,16 @@ const LETS_TALK_AND_PLAY = 'lets-talk-and-play';
  * to draw its pages in the picture sample's arrangement. The content is taken as valid: `book-model.validate` is what checks it.
  */
 export function composePicture(content: BookContent, format: 'screen', pictures: ReadonlyMap<string, Uint8Array>): RenderInput {
-  return composeBook(content, format, pictureTheme, pictures, (kit) => pictureBody(content, kit));
+  let byline: Run | null = null;
+  const input = composeBook(content, format, pictureTheme, pictures, (kit) => {
+    byline = kit.fixed('picture.byline', 'coverAuthor', { author: content.cover.author });
+    return pictureBody(content, kit);
+  });
+  // The front cover's pill reads the template's "by" and the author, as the sample's "by Mira Anand"; the title page and the back cover
+  // name the author alone, as the sample does.
+  const [cover, ...rest] = input.parts;
+  if (cover.kind !== 'cover' || byline === null) throw new Error('composeBook puts the cover first');
+  return { ...input, parts: [{ ...cover, author: byline }, ...rest] };
 }
 
 /** The same run in another style of the theme. */

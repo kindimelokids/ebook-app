@@ -29,8 +29,9 @@ const en = {
   'howto.note.checklist': 'Tick each one you can do now.',
   'howto.answerKey.mcqs': 'Multiple-choice answers',
   'howto.answerKey.qna': 'Model answers to the questions',
-  // A picture book's fixed words (p6-f05-07), as the approved picture-book sample sets them: a part's tab, "Let's talk and play" and the
-  // line under it, its extras' headings and the lines under the quiz and the questions.
+  // A picture book's fixed words (p6-f05-07), as the approved picture-book sample sets them: the cover's "by" before the author, a
+  // part's tab, "Let's talk and play" and the line under it, its extras' headings and the lines under the quiz and the questions.
+  'picture.byline': 'by {author}',
   'picture.part': 'Part {n}: {title}',
   'picture.letsTalkAndPlay': 'Let\u2019s talk and play',
   'picture.lead': 'For the grown-up and the child to share after the story.',

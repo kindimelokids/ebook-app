@@ -32,6 +32,7 @@ const hi: Record<keyof typeof en, string> = {
   'howto.answerKey.mcqs': 'बहुविकल्पीय प्रश्नों के उत्तर',
   'howto.answerKey.qna': 'प्रश्नों के आदर्श उत्तर',
   // A picture book's fixed words (p6-f05-07): the headings speak to the child, the lines under them to the grown-up reading with them.
+  'picture.byline': 'रचना: {author}',
   'picture.part': 'भाग {n}: {title}',
   'picture.letsTalkAndPlay': 'आओ बातें करें और खेलें',
   'picture.lead': 'कहानी के बाद बड़े और बच्चे मिलकर करें।',
