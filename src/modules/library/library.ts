@@ -234,3 +234,37 @@ export async function screenPdf(userId: string, versionId: string): Promise<Scre
   if (!pdf) return { refused: 'file-missing' };
   return { pdf, title: String(row.title ?? '') };
 }
+
+/**
+ * A version as My Library lists it: its number, what made it and when: `madeAt` is the maker's `createdAt` as an ISO 8601 UTC string, as
+ * the f08 plan's §Library interface writes every time (the version keeps it at its own offset: A24). Converted by the database from the
+ * stored text, so `library` still reads no clock and makes no date of its own.
+ */
+export type ListedVersion = { versionId: string; number: number; origin: Origin; madeAt: string };
+/**
+ * A book as My Library lists it: a made book by the cover title of its newest version, a book being made (no version yet) by its
+ * order's topic; versions newest first.
+ */
+export type ListedBook = { bookId: string; title: string; made: boolean; versions: ListedVersion[] };
+
+/** The user's books, newest first (the order they were made in), each with its versions, newest first. Another user's never. */
+export async function list(userId: string): Promise<ListedBook[]> {
+  const books = await query(`select book_id, profile ->> 'topic' as topic from library_books where user_id = $1 order by made_order desc`, [userId]);
+  const versions = await query(
+    `select v.version_id, v.book_id, v.number, v.origin, v.content -> 'cover' ->> 'title' as title,
+            to_char(v.created_at::timestamptz at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as made_at
+       from library_versions v join library_books b on b.book_id = v.book_id
+      where b.user_id = $1
+      order by v.number desc`,
+    [userId],
+  );
+  return books.map((book) => {
+    const own = versions.filter((v) => v.book_id === book.book_id);
+    return {
+      bookId: String(book.book_id),
+      title: String(own[0]?.title ?? book.topic ?? ''),
+      made: own.length > 0,
+      versions: own.map((v) => ({ versionId: String(v.version_id), number: Number(v.number), origin: v.origin as Origin, madeAt: String(v.made_at) })),
+    };
+  });
+}
