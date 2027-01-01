@@ -49,8 +49,10 @@ interface is plan `feature-05-book-types.md` §Type interface and plan `feature-
 6. **Never outside:** a book answered is in N to N+2; one still outside after its fit renders fails the attempt on `page-fit`, with no
    picture made, no check run and no version saved.
 7. **A how-to is fitted by words** (f03-10 AC2's loop, 09 AC4): a first render outside N to N+2 is followed by at least one more fit
-   render; before each, named chapters are regenerated, each with a word target of its own, new, fewer than the words it last wrote
-   when the book was over N+2 and more when under N; at most 2 regenerations a chapter; a page-fit failure on real Typst shows 2 fit
+   render; before each, named chapters are regenerated, each with a word target of its own; at most 2 regenerations a chapter; the
+   book lands in N to N+2 or the attempt fails on the page fit. Which way a target moves is not checked: f03-10's `askFor` corrects
+   each aim for the writer's bias (uncorrected at the first change) and asks the least words once more, so a cut may ask for more
+   words than were last written or asked, or the same target again (round 2, High 1); a page-fit failure on real Typst shows 2 fit
    renders or more and a regeneration. The fit renders are those up to the first in N to N+2 (`fitRendersOf`): a render with the
    pictures after the fit is not one of the 6 (round 1, Low 4).
 8. **A fixed box's overflow is no page:** the fit neither adds nor removes for it, and the overflow reaches the book answered.
