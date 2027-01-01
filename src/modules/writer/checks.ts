@@ -27,7 +27,24 @@ const SCRIPT_NAMES: Record<string, string> = { Deva: 'Devanagari' };
 const LETTER = /\p{L}/u;
 
 /** Text between “ ” is a quotation. A quote is masked within its own text; an opener with no closer in that text masks nothing. */
-const withoutQuotes = (text: string): string => text.replace(/“[^”]*”/gu, ' ');
+const QUOTE = /“[^”]*”/gu;
+const withoutQuotes = (text: string): string => text.replace(QUOTE, ' ');
+
+/** The words of a text: runs between white space with a letter in them (a dash or a number alone is no word). */
+const wordsOf = (text: string): string[] => text.split(/\s+/u).filter(hasLetter);
+
+/**
+ * Whether a text is mostly quoted English: its words with a Latin letter inside “ ” are more than two thirds of all its words. Such a
+ * text counts whole, quotes included, so one Hindi word beside a quoted English title or paragraph does not hide it. The measure is
+ * words, not letters: by letters `मेनू में “Format Cells and Number Formatting” चुनें` (a Hindi sentence naming a menu, 5 quoted words
+ * of 8) and `“Excel Made Easy for Beginners” गाइड` (an English title, 5 of 6) are both near 90% quoted, because a Devanagari word
+ * has few letters once its vowel signs are left out; by words they stand at 62% and 83%. So a quoted name in a Hindi sentence, and a
+ * quoted English sentence with its Hindi meaning beside it (`“I am going to school.” — मैं स्कूल जा रहा हूँ।`), keep the quote left out.
+ */
+const mostlyQuotedEnglish = (text: string): boolean => {
+  const quotedEnglish = [...text.matchAll(QUOTE)].flatMap(([quote]) => quote.split(/\s+/u).filter((word) => /\p{Script=Latin}/u.test(word)));
+  return quotedEnglish.length * 3 > wordsOf(text).length * 2;
+};
 
 /** A word of prose: two letters or more, and not one letter said again and again as a date or time format code is (`dd`, `mmm`, `yyyy`, `hh`). */
 const isProseWord = (word: string): boolean => word.length >= 2 && !/^(.)\1+$/iu.test(word);
@@ -75,8 +92,9 @@ const hasLetter = (text: string): boolean => LETTER.test(text);
 
 /**
  * The text of one text that counts. Two rules leave words out, and neither may leave English uncounted:
- * - Quotes are left out, but only from written text around them: when nothing but code is left outside the quotes, the whole text
- *   counts, quotes included. So `“GETTING STARTED”` is counted as English, and `VLOOKUP: “खोजो और लाओ”` is judged by its Hindi.
+ * - Quotes are left out, but only from written text around them: when nothing but code is left outside the quotes, or the text is
+ *   mostly quoted English (`mostlyQuotedEnglish`), the whole text counts, quotes included. So `“GETTING STARTED”` and
+ *   `“Excel Made Easy for Beginners” गाइड` are counted as English, and `VLOOKUP: “खोजो और लाओ”` is judged by its Hindi.
  * - ALL-CAPS words are left out only when they are code (`withoutCodeWords`); ALL-CAPS English is never left out.
  * The two cannot be told apart by shape (`IF AND OR फ़ंक्शन` is code, `एक्सेल MADE EASY` is English, both one Hindi word and short
  * capitals), so the line is drawn by name. A text of nothing but code (a formula alone, `VLOOKUP` alone) counts for nothing here;
@@ -84,7 +102,7 @@ const hasLetter = (text: string): boolean => LETTER.test(text);
  */
 const counted = (text: string): string => {
   const unquoted = withoutQuotes(text);
-  for (const basis of unquoted === text ? [text] : [unquoted, text]) {
+  for (const basis of unquoted === text || mostlyQuotedEnglish(text) ? [text] : [unquoted, text]) {
     const written = withoutCodeWords(withoutCode(basis));
     if (hasLetter(written)) return written;
   }
@@ -133,9 +151,13 @@ const placedLetters = (placed: Placed[]): string[] => {
  * A Devanagari book must be written in Devanagari: each group of texts (`groups` name them: "title", "extras.mcqs", ...)
  * is at least half Devanagari letters, out of all its letters. Only letters count: vowel signs, virama, anusvara and digits do not,
  * on either side. Left out of the count, per text: “quoted” text (curly quotes only, each text alone, so an opener with no closer masks
- * nothing; a text with nothing but code outside its quotes counts whole), short Latin text in brackets after Devanagari, and code-like tokens
- * (`=VLOOKUP(...)`, `#N/A`, a function name or key such as `IFERROR` or `CTRL`; ALL-CAPS English is counted). A group with no counted letters at all is counted again
+ * nothing; a text with nothing but code outside its quotes, or more than two thirds quoted English by words, counts whole), short Latin
+ * text in brackets after Devanagari, and code-like tokens (`=VLOOKUP(...)`, `#N/A`, a function name or key such as `IFERROR` or `CTRL`; ALL-CAPS English is counted). A group with no counted letters at all is counted again
  * with its function names and keys (`namesCounted`), so a title of only such names is judged as English. A group written in English is not allowed. Each group is judged alone, so English extras are not hidden by a Hindi body.
+ * A Latin name kept bare in a Hindi title or heading (`Microsoft Excel की बुनियादी बातें`, `Ledger और Group`) is counted and can refuse
+ * it: the prompt asks for each term in Devanagari with its English form in brackets (`माइक्रोसॉफ्ट एक्सेल (Microsoft Excel) की ...`), which
+ * is accepted, and the re-ask names the Devanagari script. Such a title has as many Latin words as an English title with two Hindi words,
+ * and its names are ordinary English words (Ledger, Group, Reports), so no count or list tells them apart: one re-ask is the cost.
  * A worksheet and MCQs are counted otherwise: only the code the model marked is left out, and every other letter counts
  * (`placedLetters`); their re-ask names the marking rule, which a model can follow, and not how the check reads the marks.
  */
