@@ -264,7 +264,7 @@ test('AC3: a link whose version or file row is gone opens as refused (A13 #s-fat
   assert.equal((await opened(b.link.slice(3))).headers.get('location'), '/link-refused?reason=invalid');
 });
 
-test('AC3: the link is expired from exactly 900 s after issue, by library\'s clock; a token that is not 43 base64url characters is refused unread', async (t) => {
+test('AC3: the link is expired from exactly 900 s after issue, by library\'s clock; a token that is not 43 base64url characters is refused', async (t) => {
   const { versionId } = await keep(OWNER);
   t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2027, 0, 2, 0, 0, 0, 500) });
   const issued = Date.now();
@@ -281,6 +281,17 @@ test('AC3: the link is expired from exactly 900 s after issue, by library\'s clo
   }
 });
 
+test('AC2 (round 1 M2): with no clock configured, library refuses to give or open a link, naming the missing clock, and writes nothing', async () => {
+  // A copy of library's link code that the app's wiring never configured: the one in use was given its clock by libraryStore().
+  const unconfigured = (await import(`../src/modules/library/links.ts?unconfigured=${randomUUID()}`)) as typeof import('../src/modules/library/links.ts');
+  const { versionId } = await keep(OWNER);
+  await assert.rejects(unconfigured.download({ userId: OWNER }, versionId, 'screen'), /library has no clock/);
+  assert.equal((await query('select count(*)::int as n from library_links'))[0].n, 0, 'no link row without a clock');
+  const given = await library.download({ userId: OWNER }, versionId, 'screen');
+  assert.ok('link' in given);
+  await assert.rejects(unconfigured.open(given.link.slice(3)), /library has no clock/);
+});
+
 test('AC2: the link and its redirect are not cached and send no referrer, so the token does not leave in a header', async () => {
   const { versionId } = await keep(OWNER);
   const res = await asked({ versionId, format: 'screen' });
@@ -293,6 +304,7 @@ test('AC2: the link and its redirect are not cached and send no referrer, so the
   const file = await fetched(redirect.headers.get('location')!);
   assert.equal(file.headers.get('content-type'), 'application/pdf');
   assert.match(file.headers.get('cache-control') ?? '', /private/);
+  assert.match(file.headers.get('cache-control') ?? '', /no-store/, 'the served file is not kept after its address ends (round 1 L5)');
   assert.match(file.headers.get('content-disposition') ?? '', /^attachment/);
 });
 
