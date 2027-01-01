@@ -206,14 +206,23 @@ function growthOf(small: number, big: number): number {
 
 const GROWTH_LIMIT = 20; // linear growth at 10x the input is about 10x; quadratic is about 100x
 
-/** Growth in time of `run(n)` from n to 10n, over the median of several runs. */
-function measuredGrowth(run: (n: number) => void, n: number): number {
+const SHAPE_BUDGET_MS = 10_000; // a check this slow is far past linear: fail with a message, not a hang
+
+/** Growth in time of `run(n)` from n to 10n, over the median of several runs; throws when the runs take longer than the budget. */
+function measuredGrowth(run: (n: number) => void, n: number, budgetMs = SHAPE_BUDGET_MS): number {
   const small: number[] = [];
   const big: number[] = [];
-  run(n); // warm up
+  const started = performance.now();
+  const over = () => performance.now() - started > budgetMs;
+  const tooLong = () => new Error(`took longer than ${budgetMs} ms to sample, so it does not grow linearly`);
+  // One call at n, timed: a check that grows as n squared would take about 100 times as long at 10n, and one call cannot be
+  // interrupted, so refuse it now if that would pass the budget.
+  const warm = timed(() => run(n), 1);
+  if (warm * 100 > budgetMs || over()) throw tooLong();
   for (let i = 0; i < 7; i++) {
     small.push(timed(() => run(n), 5));
     big.push(timed(() => run(n * 10), 5));
+    if (over()) throw tooLong();
   }
   return growthOf(median(small), median(big));
 }
