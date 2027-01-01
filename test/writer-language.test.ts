@@ -376,3 +376,21 @@ test('m1 AC3: a “ is paired with the nearest ” after it: in `“१ “२�
   });
   assert.equal(part.sections[0].paragraphs[0], 'अंक “१ “२” 3 ” इस क्रम में लिखे गए हैं।');
 });
+
+test('m1 round 1 M1: a ⟦ closes at the nearest ⟧ after it: between two marked spans, `अध्याय ३` still becomes 3', async () => {
+  const part = await hindiChapterOf((chapter) => {
+    chapter.sections[0].paragraphs[0] = '⟦x = ५⟧ लिखें, फिर अध्याय ३ में ⟦print(x)⟧ देखें।';
+  });
+  assert.equal(part.sections[0].paragraphs[0], 'x = ५ लिखें, फिर अध्याय 3 में print(x) देखें।');
+});
+
+test('m1 round 1 M2: of the quote marks only “ ” keep digits: inside single curly quotes ‘ ’, inside straight " quotes and between a " and a curly mark they become 0-9', async () => {
+  const part = await hindiChapterOf((chapter) => {
+    chapter.sections[0].paragraphs[0] = 'माँ ने कहा ‘२ रोटी लो’ और वह मान गया।';
+    chapter.sections[0].paragraphs[1] = 'उसने लिखा "३ केले" और फिर "४" भी लिखा।';
+    chapter.summary[0] = 'मिले-जुले चिह्न: "५ आम” और “६ आम" दोनों में अंक बदलते हैं।';
+  });
+  assert.equal(part.sections[0].paragraphs[0], 'माँ ने कहा ‘2 रोटी लो’ और वह मान गया।');
+  assert.equal(part.sections[0].paragraphs[1], 'उसने लिखा "3 केले" और फिर "4" भी लिखा।');
+  assert.equal(part.summary[0], 'मिले-जुले चिह्न: "5 आम” और “6 आम" दोनों में अंक बदलते हैं।', 'a straight " neither opens nor closes a kept span');
+});
