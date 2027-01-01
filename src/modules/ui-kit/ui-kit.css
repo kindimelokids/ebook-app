@@ -160,6 +160,26 @@ label.seg-opt:has(input:checked) { background: var(--c-card); box-shadow: var(--
 label.seg-opt:has(input:focus-visible) { outline: var(--bw-3) solid var(--c-orange-soft); }
 [hidden] { display: none !important; }
 
+/* My Library (A11): a book as a card with its cover, a book being made with its bar, and the cards drawn empty while the list loads. */
+.title { font-size: var(--fs-xl); }
+.stack-s > * + * { margin-block-start: var(--s-2); }
+.ico.lg { width: var(--size-icon-lg); height: var(--size-icon-lg); }
+.card h3 { font-size: var(--fs-lg); margin-block-end: var(--s-2); }
+.card.teal { background: var(--c-teal-soft); border-color: var(--c-teal); }
+.card.orange { background: var(--c-orange-soft); border-color: var(--c-orange); }
+.btn.sec { background: var(--c-teal); border-color: var(--c-teal); }
+.book { display: flex; gap: var(--s-4); align-items: flex-start; }
+.book > .grow { min-width: 0; }
+.book .btn.soft { background: var(--c-teal-soft); color: var(--c-teal-ink); border-color: var(--c-teal-soft); }
+.cover { width: var(--size-thumb); aspect-ratio: 3/4; border-radius: var(--s-1) var(--r-sm) var(--r-sm) var(--s-1); background: var(--c-teal); color: var(--c-on-color); display: grid; place-items: center; padding: var(--s-2); text-align: center; font-family: var(--font-book); font-size: var(--fs-xs); flex: none; box-shadow: var(--e-1); }
+.cover.o { background: var(--c-orange); }
+.bar { height: var(--s-3); background: var(--c-sand); border-radius: var(--r-pill); overflow: hidden; }
+.bar i { display: block; height: 100%; width: calc(var(--p) * 1%); background: var(--c-teal); border-radius: var(--r-pill); }
+.bar.or i { background: var(--c-orange); }
+.skel { height: var(--s-4); border-radius: var(--r-sm); background: var(--c-sand); width: calc(var(--p, 100) * 1%); animation: pulse var(--t-pulse) ease-in-out infinite; }
+.skel.tall { height: var(--size-bar); border-radius: var(--r-md); }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+
 @media (max-width: 40rem) {
   .topnav { display: none; }
   .topbar { padding: var(--s-3); flex-wrap: nowrap; gap: var(--s-1); }
