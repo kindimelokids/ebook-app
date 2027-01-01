@@ -123,6 +123,19 @@ test('AC16, AC17: no page carries the checklist, no extras sit between parts; wi
   }
 });
 
+test('AC3 (round 1 Low 8): the cover\'s pill reads the template\'s "by" with the author, as the sample\'s "by Mira Anand"; the title page and the back cover name the author alone', () => {
+  for (const lang of ['en', 'hi'] as const) {
+    const content = pictureSample(lang);
+    const input = make(content);
+    const [cover] = partsOf(input, 'cover');
+    assert.deepEqual([cover.author.text, cover.author.style, cover.author.lang], [t('picture.byline', lang, { author: content.cover.author }), 'coverAuthor', lang]);
+    assert.notEqual(cover.author.text, content.cover.author);
+    assert.equal(partsOf(input, 'title-page')[0].author.text, content.cover.author);
+    assert.equal(partsOf(input, 'back-cover')[0].author.text, content.cover.author);
+  }
+  assert.equal(t('picture.byline', 'en', { author: 'Mira Anand' }), 'by Mira Anand');
+});
+
 test('AC16: content that carries a checklist in Let\'s talk and play is refused, naming the checklist, not laid out without it', () => {
   const content = pictureSample('en');
   content.body.letsTalkAndPlay.checklist = [{ statement: 'I can name the four friends.' }];

@@ -70,6 +70,47 @@ function hindiSample(): Json {
 /** A valid picture book in English (the schema's sample) or Hindi. */
 export const pictureSample = (lang: 'en' | 'hi'): Json => (lang === 'en' ? englishSample() : hindiSample());
 
+/**
+ * A picture book in the shape the writer makes it (`writer`'s `pictureExtrasSchema` in strict mode, which sends every property, and its
+ * prompt, which asks for a worksheet "with a title, instructions and its items"): the sample with a subtitle on the cover, a heading on
+ * every tip, the worksheet's instructions and an item of each kind (draw, choose, a table with prefilled and blank rows, write), and a
+ * reason with each quiz answer.
+ */
+export function pictureGenerated(lang: 'en' | 'hi'): Json {
+  const content = pictureSample(lang);
+  const extras = content.body.letsTalkAndPlay;
+  if (lang === 'en') {
+    const headings = ['Say it together', 'Look first', 'Again tomorrow'];
+    extras.tips.forEach((tip: Json, k: number) => (tip.heading = headings[k]));
+    extras.worksheet = {
+      title: 'Make a kite',
+      instructions: 'Use crayons or pencils. A grown-up can read each line aloud.',
+      items: [
+        { kind: 'draw', label: 'Colour the kite with your favourite colours.' },
+        { kind: 'choose', label: 'Which colour was the kite?', options: ['Red', 'Blue', 'Yellow'] },
+        { kind: 'table', columns: ['Friend', 'How they helped'], rows: [['Owl', 'Saw the kite']], blankRows: 2 },
+        { kind: 'write', label: 'How many friends helped Pip? Write the number:' },
+      ],
+    };
+    const reasons = ['Pip found the kite under the big tree.', 'Bunny saw it fly toward the pond.', 'It was stuck in the tallest branch.', 'Turtle stood at the bottom.', 'The friends fly the kite together.'];
+    extras.mcqs.forEach((m: Json, k: number) => (m.explanation = reasons[k]));
+  } else {
+    const headings = ['साथ में बोलें', 'पहले देखें', 'फिर से पढ़ें'];
+    extras.tips.forEach((tip: Json, k: number) => (tip.heading = headings[k]));
+    extras.worksheet = {
+      title: 'पतंग बनाओ',
+      instructions: 'रंग या पेंसिल लो। बड़े हर पंक्ति पढ़कर सुनाएँ।',
+      items: [
+        { kind: 'draw', label: 'पतंग में अपने पसंद के रंग भरो।' },
+        { kind: 'choose', label: 'पतंग किस रंग की थी?', options: ['लाल', 'नीली', 'पीली'] },
+        { kind: 'table', columns: ['दोस्त', 'कैसे मदद की'], rows: [['उल्लू', 'पतंग देखी']], blankRows: 2 },
+        { kind: 'write', label: 'पिप की मदद कितने दोस्तों ने की? संख्या लिखो:' },
+      ],
+    };
+  }
+  return content;
+}
+
 /** The book with only the extras named ordered; with none, it has no Let's talk and play (feature-05 AC17). */
 export function withExtras(content: Json, kinds: string[]): Json {
   const book = structuredClone(content);

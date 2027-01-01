@@ -8,6 +8,7 @@ import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { inflateSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import sharp from 'sharp';
@@ -17,7 +18,7 @@ import { makePdf } from '../src/modules/render/adapters/typst/index.ts';
 import { validate, type BookContent } from '../src/modules/book-model/index.ts';
 import { t } from '../src/modules/languages/index.ts';
 import type { CostRef } from '../src/modules/metering/index.ts';
-import { PICTURE_CREATED_AT, pictureAssets, pictureSample, withDisclaimer, withExtras, withPageText } from './helpers/picture-book.ts';
+import { PICTURE_CREATED_AT, pictureAssets, pictureGenerated, pictureSample, withDisclaimer, withExtras, withPageText } from './helpers/picture-book.ts';
 import { find, latin1, objectText, pageCount, pageObjects, PT, textRuns, type TextRun } from './helpers/pdf-runs.ts';
 
 type Json = Record<string, any>;
@@ -118,6 +119,35 @@ const pictures = async (content: Json) => {
   const jpeg = new Uint8Array(await sharp({ create: { width: 40, height: 30, channels: 3, background: { r: 90, g: 120, b: 160 } } }).jpeg().toBuffer());
   return new Map(pictureAssets(content).map((a) => [a, jpeg]));
 };
+
+/**
+ * The box each picture is drawn in on page `n` (from 1), in mm from the page's lower left: the image's unit square through the
+ * transforms in force at its `Do` (PDF 1.7 §8.3.4, §8.8). Text objects are set aside first: no `q`, `Q` or `cm` is inside one.
+ */
+function imageBoxes(bytes: Uint8Array, n: number): { left: number; bottom: number; right: number; top: number }[] {
+  const pdf = latin1(bytes);
+  const page = objectText(pdf, pageObjects(pdf)[n - 1]);
+  const stream = /\/Contents\s+(\d+)\s+0\s+R/.exec(page)![1];
+  const start = pdf.indexOf('stream', pdf.indexOf(`\n${stream} 0 obj`)) + 'stream\n'.length;
+  const raw = Buffer.from(bytes).subarray(start, pdf.indexOf('endstream', start));
+  const content = inflateSync(raw).toString('latin1').replace(/\bBT\b[\s\S]*?\bET\b/g, ' ');
+  type M = number[];
+  const times = (m: M, k: M): M => [m[0] * k[0] + m[1] * k[2], m[0] * k[1] + m[1] * k[3], m[2] * k[0] + m[3] * k[2], m[2] * k[1] + m[3] * k[3], m[4] * k[0] + m[5] * k[2] + k[4], m[4] * k[1] + m[5] * k[3] + k[5]];
+  let ctm: M = [1, 0, 0, 1, 0, 0];
+  const saved: M[] = [];
+  const boxes: { left: number; bottom: number; right: number; top: number }[] = [];
+  for (const m of content.matchAll(/((?:[-+]?[\d.]+\s+){6})cm|(?<![\w/])q(?!\w)|(?<![\w/])Q(?!\w)|\/[\w.]+\s+Do/g)) {
+    if (m[1]) ctm = times(m[1].trim().split(/\s+/).map(Number), ctm);
+    else if (m[0] === 'q') saved.push(ctm);
+    else if (m[0] === 'Q') ctm = saved.pop()!;
+    else {
+      const xs = [ctm[4], ctm[0] + ctm[4], ctm[2] + ctm[4], ctm[0] + ctm[2] + ctm[4]].map((v) => v / PT);
+      const ys = [ctm[5], ctm[1] + ctm[5], ctm[3] + ctm[5], ctm[1] + ctm[3] + ctm[5]].map((v) => v / PT);
+      boxes.push({ left: Math.min(...xs), right: Math.max(...xs), bottom: Math.min(...ys), top: Math.max(...ys) });
+    }
+  }
+  return boxes;
+}
 
 /** Each page is 8.5 x 8.5 in (feature-05 AC24), and draws text: no page is blank (AC2). */
 function square(bytes: Uint8Array, runs: TextRun[]) {
@@ -240,6 +270,93 @@ test('real engine, AC1, AC2: the English picture book is the approved sample\'s 
   assert.ok(!runs.some((r) => r.text === t('book.extras.checklist', 'en')));
   // Each part, Let's talk and play and the key are bookmarks carrying their words (ADR 0003 Decision 4).
   for (const title of [...content.body.parts.map((p: Json, i: number) => t('picture.part', 'en', { n: i + 1, title: p.title })), ltp, t('book.answerKey', 'en')]) assert.ok(bookmarked(result.bytes, title), `a bookmark for "${title}"`);
+});
+
+test('real engine, AC1, AC17 (round 1 High): the book in the writer\'s shape: subtitles, tip headings, the worksheet\'s instructions and every item, the quiz letters in their rings, the key\'s reasons; its pages as they fall', onEnglish, async () => {
+  const content = pictureGenerated('en');
+  assert.deepEqual(validate(book(content), PICTURE_CREATED_AT), { valid: true });
+  const result = await (await realRender())(book(content), 'screen', { costRef, pictures: await pictures(content) });
+  const { runs } = textRuns(result.bytes);
+  assert.deepEqual(result.overflows, []);
+  square(result.bytes, runs);
+  const extras = content.body.letsTalkAndPlay;
+
+  // The cover (feature-05 AC4): the title, the subtitle under it in its 20 pt style, then "by" and the author in the pill (the sample's
+  // "by Mira Anand"); the picture across the page's foot, edge to edge, 5.35 in high.
+  const subtitle = find(runs, content.cover.subtitle);
+  const titleFoot = runs.filter((r) => r.page === 1 && r.size === 54).reduce((a, r) => Math.min(a, r.y), Infinity);
+  const pill = find(runs, t('picture.byline', 'en', { author: content.cover.author }));
+  assert.deepEqual([subtitle.page, subtitle.size, pill.page], [1, 20, 1]);
+  assert.ok(subtitle.y < titleFoot && pill.y < subtitle.y, 'title, subtitle, author, from the top down');
+  // The picture fills its place ("fit: cover"), so its box may overrun the place, clipped: its centre is the place's, 2.675 in up.
+  const [art] = imageBoxes(result.bytes, 1);
+  assert.ok(art && Math.abs((art.bottom + art.top) / 2 - inch(5.35 / 2)) < 0.5 && art.left <= 0.5 && art.right >= PAGE - 0.5, `the cover picture at the foot: ${JSON.stringify(art)}`);
+  // The title page: the title, the subtitle, the author, from the top down.
+  const pageTwo = runs.filter((r) => r.page === 2);
+  const [tTitle, tSub, tAuthor] = [content.cover.title, content.cover.subtitle, content.cover.author].map((text) => pageTwo.find((r) => r.text === text));
+  assert.ok(tTitle && tSub && tAuthor && tTitle.y > tSub.y && tSub.y > tAuthor.y, 'the title page holds the subtitle between the title and the author');
+
+  // The pages as they fall (round 1, Medium 6): tip headings make the tips taller than the sample's, so the worksheet, kept whole on its
+  // card, starts page 22; the quiz and the questions each open their page after it; the key is on 25 and the back cover on 26.
+  const ltpPage = runs.find((r) => r.size === 30 && r.text === t('picture.letsTalkAndPlay', 'en'))!.page;
+  const heads = [ltpPage, ...(['picture.extras.tips', 'picture.extras.mcqs', 'picture.extras.qna'] as const).map((k) => find(runs, t(k, 'en')).page)];
+  const worksheetHead = find(runs, t('picture.extras.worksheet.titled', 'en', { title: extras.worksheet.title }));
+  assert.deepEqual([...heads, worksheetHead.page, runs.find((r) => r.size === 30 && r.text === t('book.answerKey', 'en'))!.page, result.pages], [21, 21, 23, 24, 22, 25, 26]);
+
+  // Each tip's heading, then its text under it, on page 21.
+  extras.tips.forEach((tip: Json) => {
+    const [heading, text] = [find(runs, tip.heading), find(runs, tip.text)];
+    assert.deepEqual([heading.page, text.page], [21, 21], tip.heading);
+    assert.ok(heading.y > text.y && heading.y - text.y < inch(0.4), `"${tip.heading}" right above its text`);
+  });
+  // The worksheet's instructions under its heading, above its first item; a table's blank rows below its prefilled ones, each a row
+  // high, before the next item; the choose item's options each after a ring.
+  const instructions = find(runs, extras.worksheet.instructions);
+  const firstItem = find(runs, extras.worksheet.items[0].label);
+  assert.ok(instructions.page === 22 && instructions.y < worksheetHead.y && instructions.y > firstItem.y, 'the instructions between the heading and the first item');
+  const lastRow = find(runs, 'Saw the kite');
+  const after = find(runs, extras.worksheet.items[3].label);
+  assert.ok(lastRow.y - after.y > 2 * inch(0.4), `two blank rows of 0.4 in between the table's last row and the next item: ${((lastRow.y - after.y) / 25.4).toFixed(2)} in`);
+  // The quiz on 23: each option after its letter, in its ring on the option's line (the ring sits lowered, centred on the line, so the
+  // letter's baseline is some 3 mm under the option's).
+  extras.mcqs.forEach((m: Json, k: number) => {
+    const question = find(runs, m.question);
+    const from = runs.indexOf(question);
+    m.options.forEach((option: string, o: number) => {
+      const text = find(runs, option, from);
+      const letter = runs.slice(from).find((r) => r.page === text.page && r.text === 'ABC'[o] && Math.abs(r.y - text.y) < 4 && r.x < text.x && text.x - r.x < inch(0.5));
+      assert.ok(letter, `question ${k + 1}: "${option}" after its letter ${'ABC'[o]}`);
+    });
+  });
+  // The key on 25: each quiz answer with its reason, one to a line.
+  const keyAt = runs.findIndex((r) => r.size === 30 && r.text === t('book.answerKey', 'en'));
+  extras.mcqs.forEach((m: Json, k: number) => {
+    const line = find(runs, `${k + 1}. ${'ABC'[m.answer]}. ${m.explanation}`, keyAt);
+    assert.deepEqual([line.page, line.text], [25, `${k + 1}. ${'ABC'[m.answer]}. ${m.explanation}`], 'the letter and its reason, whole, on one line');
+  });
+  // The back cover: the author's pill at the foot's left, `--m-cover` from both edges (feature-05 D1 keeps the right for the barcode).
+  const author = runs.filter((r) => r.page === 26 && r.text === content.cover.author)[0];
+  assert.ok(author && author.x < inch(0.7 + 0.24 + 0.1) && author.x > inch(0.7) && fromTop(author) > PAGE - inch(1.2), `the back cover's author at the foot's left: ${(author?.x / 25.4).toFixed(2)} in`);
+});
+
+test('real engine, AC1, AC5 (round 1 High): the Hindi book in the writer\'s shape fits, with its tip headings and instructions drawn', onHindi, async () => {
+  const content = pictureGenerated('hi');
+  assert.deepEqual(validate(book(content), PICTURE_CREATED_AT), { valid: true });
+  const result = await (await realRender())(book(content), 'screen', { costRef });
+  assert.deepEqual(result.overflows, []);
+  const { runs } = textRuns(result.bytes);
+  // A Devanagari cluster comes as its own run, and the reader may give a cluster's letters twice: so a line is read as the set of its
+  // letters, and each heading and the instructions must be a line of their own, after the last part, with exactly their letters.
+  const letters = (text: string) => [...new Set(text.replace(/[\s।:?,]/g, ''))].sort().join('');
+  const lines = new Map<string, string>();
+  for (const r of runs.filter((r) => r.page > 13 && r.text !== '')) {
+    const key = `${r.page}:${r.y.toFixed(1)}`;
+    lines.set(key, (lines.get(key) ?? '') + r.text);
+  }
+  const drawn = new Set([...lines.values()].map(letters));
+  for (const words of [...content.body.letsTalkAndPlay.tips.map((tip: Json) => tip.heading), content.body.letsTalkAndPlay.worksheet.instructions]) {
+    assert.ok(drawn.has(letters(words)), `"${words}" is drawn, a line of its own`);
+  }
 });
 
 test('real engine, AC1, AC17: without extras neither Let\'s talk and play nor the answer key; the contents list the parts alone', onEnglish, async () => {
@@ -426,4 +543,9 @@ test('real engine, AC2: a back cover description too long for its card is clippe
   const over = await (await realRender())(book(long), 'screen', { costRef });
   assert.equal(over.pages, 25);
   assert.deepEqual(over.overflows.map((o) => o.partRef), [{ kind: 'back-cover' }], JSON.stringify(over.overflows));
+  // The card ends at the higher of the barcode area's top (feature-05 D1) and `--sp-3` above the author's pill: here the barcode's, 8.5 in
+  // less its 0.25 in inset and 1.2 in height; the text box is that less the card's `--m-cover` top and its `--sp-4` padding above and below.
+  const frame = compose(book(long), 'screen').page.picture!;
+  const box = PAGE - frame.barcodeInsetMm - frame.barcodeHeightMm - frame.coverInsetMm - 2 * inch(0.4);
+  assert.ok(Math.abs(over.overflows[0].boxPt - box * PT) < 0.5, `the card stops at the barcode area: ${over.overflows[0].boxPt} pt, ${(box * PT).toFixed(2)} pt`);
 });
