@@ -368,7 +368,7 @@ export function createWriter({ ai }: { ai: AiText }): Writer {
     }
     if (ref.kind === 'back-cover') {
       const part = await ask<Part>(spec, 'write', backCoverPrompt(profile, book), backCoverSchema(), (json) => {
-        const problem = languageProblem(profile, { 'back cover': { titles: json.description as string[] } });
+        const problem = languageProblem(profile, { 'back cover': { titles: json.description as string[], bylines: true } });
         return problem ? { problem } : null;
       });
       return { part, words: countWords(part) };
