@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-type IconName = 'book' | 'globe' | 'plus' | 'info' | 'alert';
+type IconName = 'book' | 'globe' | 'plus' | 'info' | 'alert' | 'eye' | 'download' | 'spark';
 
 const PATHS: Record<IconName, ReactNode> = {
   book: <path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5zM19 19v2H6" />,
@@ -23,11 +23,19 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M12 10v5M12 18h.01" />
     </>
   ),
+  eye: (
+    <>
+      <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  download: <path d="M12 3v13M6 11l6 6 6-6M4 21h16" />,
+  spark: <path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" />,
 };
 
-export function Icon({ name }: { name: IconName }) {
+export function Icon({ name, large }: { name: IconName; large?: boolean }) {
   return (
-    <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className={large ? 'ico lg' : 'ico'} viewBox="0 0 24 24" aria-hidden="true">
       {PATHS[name]}
     </svg>
   );

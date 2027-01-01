@@ -40,6 +40,16 @@ const en = {
   'book.extras.short.qna': 'questions',
   'book.extras.short.checklist': 'self check',
   'book.list.and': '{first} and {last}',
+  // My Library (A11, p6-f03-15): a book being made links to its order's page; a made one is ready to download.
+  'library.title': 'My Library',
+  'library.making.cover': 'Being made',
+  'library.making.line': 'Being made now · no file yet',
+  'library.making.watch': 'Watch it',
+  'library.ready.cover': 'Book',
+  'library.ready.line': 'Ready to download',
+  'library.empty.title': 'Welcome! Your shelf is empty.',
+  'library.empty.body': 'Ready to make your first book?',
+  'library.empty.start': 'Start a book',
 } as const;
 
 export default en;
