@@ -4,6 +4,7 @@ import { createAiText, settingsFromEnv, fakeAdapter, type AdapterRequest, type U
 import { validate, bookSchema, type Profile } from '../src/modules/book-model/index.ts';
 import { createWriter, WriterError, type WriterSpec, type Outline } from '../src/modules/writer/index.ts';
 import { assemble, backCoverAnswer, chapterAnswer, CREATED_AT, outlineAnswer, profileOf } from './helpers/course-book.ts';
+import { caseGroups, caseOutlineGroups, chapterGroups, howToGroups, languageProblem, outlineGroups, pictureOutlineGroups } from '../src/modules/writer/checks.ts';
 
 const KEY = 'sk-test-secret-123456';
 const costRef = { bookId: 'b-1', jobId: 'j-1', attempt: 1 };
@@ -1498,4 +1499,34 @@ test('AC1 (m2 round 1 High 2): every quote of a text is added up: two English qu
 test('AC1 (m2 round 1 Medium 3): a quote\'s Hindi words are no quoted English: “Excel Formulas और Functions” गाइड (3 of 5) is accepted', async () => {
   await acceptedTitle('“Excel Formulas और Functions” गाइड');
   await acceptedChapterTitle('“Excel Formulas और Functions” गाइड');
+});
+
+/** A quoted English title beside one Hindi word: counted whole, and so refused, wherever titles, headings and cover text are judged. */
+const QUOTED_TITLE = '“Excel Made Easy for Beginners” गाइड';
+
+test('AC1 (m2 round 1 Critical 1): every title, heading and cover group of every book type counts a mostly quoted English text whole', () => {
+  const hi = profileOf('hi') as Profile;
+  const t = QUOTED_TITLE;
+  const hindi = 'अपना सामान जुटाएँ';
+  const howTo = { title: hindi, steps: [{ title: hindi, text: [hindi] }], needs: [hindi], achieve: [hindi], mistakes: [hindi], check: [hindi], extras: {} };
+  const places: [string, Record<string, any>][] = [
+    ['title', outlineGroups({ title: t, chapters: [{ title: hindi }] })],
+    ['chapter titles', outlineGroups({ title: hindi, chapters: [{ title: t }, { title: t }] })],
+    ['title', caseOutlineGroups({ title: t, chapters: [{ title: hindi, cases: [{ title: hindi }] }] })],
+    ['chapter titles', caseOutlineGroups({ title: hindi, chapters: [{ title: t, cases: [{ title: hindi }] }] })],
+    ['case titles', caseOutlineGroups({ title: hindi, chapters: [{ title: hindi, cases: [{ title: t }, { title: t }] }] })],
+    ['title', pictureOutlineGroups({ title: t, parts: [{ title: hindi }] })],
+    ['part titles', pictureOutlineGroups({ title: hindi, parts: [{ title: t }, { title: t }] })],
+    ['title', chapterGroups({ ...chapterAnswer('hi', 0), title: t })],
+    ['section headings', chapterGroups(withHeadings([t]))],
+    ['title', howToGroups({ ...howTo, title: t })],
+    ['step titles', howToGroups({ ...howTo, steps: [{ title: t, text: [hindi] }] })],
+    ['title', caseGroups({ title: t, parts: [hindi] }, ['history'])],
+  ];
+  for (const [name, groups] of places) {
+    assert.equal(languageProblem(hi, groups), `the ${name} is not in Hindi: write all of it in the Devanagari script`, `${name}: ${JSON.stringify(groups[name])}`);
+  }
+  // where teaching goes, the same text is masked and judged by its Hindi word
+  assert.equal(languageProblem(hi, howToGroups({ ...howTo, needs: [t] })), null, 'list of what you need');
+  assert.equal(languageProblem(hi, caseGroups({ title: hindi, parts: [t] }, ['history'])), null, 'a case part');
 });
