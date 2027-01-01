@@ -292,7 +292,8 @@ for (const lang of ['en', 'hi'] as const) {
   test(`AC3 (${lang}): each version shows Passed our quality checks, and a disclaimer page added and why: the user's tick, or the AI judge with the kinds found`, () => {
     const html = screen(sample, lang);
     for (const x of sample.versions) assert.ok(textOf(blockOf(html, x.versionId)).includes(t('library.book.passed', lang)), x.versionId);
-    const kinds = (list: string[]) => new Intl.ListFormat(lang === 'hi' ? 'hi-IN' : 'en-GB', { type: 'conjunction' }).format(list.map((k) => t(`library.book.kind.${k}` as never, lang)));
+    const KIND_KEY = { medical: 'library.book.kind.medical', legal: 'library.book.kind.legal', financial: 'library.book.kind.financial' } as const;
+    const kinds = (list: (keyof typeof KIND_KEY)[]) => new Intl.ListFormat(lang === 'hi' ? 'hi-IN' : 'en-GB', { type: 'conjunction' }).format(list.map((k) => t(KIND_KEY[k], lang)));
     assert.ok(textOf(blockOf(html, 'v-2')).includes(t('library.book.disclaimer.tick', lang)), blockOf(html, 'v-2'));
     assert.ok(textOf(blockOf(html, 'v-3')).includes(t('library.book.disclaimer.aiJudge', lang, { kinds: kinds(['legal', 'financial']) })), blockOf(html, 'v-3'));
     assert.match(blockOf(html, 'v-2'), /data-disclaimer="tick"/);
@@ -301,7 +302,8 @@ for (const lang of ['en', 'hi'] as const) {
       assert.ok(!textOf(blockOf(html, id)).includes(t('library.book.disclaimer.tick', lang)), id);
       assert.doesNotMatch(blockOf(html, id), /data-disclaimer/, `${id} shows a disclaimer page it has not`);
     }
-    assert.ok(!textOf(blockOf(html, 'v-2')).includes(t('library.book.kind.legal', lang)), 'the tick names no kind the judge found');
+    assert.ok(!textOf(blockOf(html, 'v-2')).includes(t('library.book.disclaimer.aiJudge', lang, { kinds: kinds(['medical']) })), 'a tick is told as the judge\'s finding');
+    assert.ok(!textOf(blockOf(html, 'v-3')).includes(t('library.book.disclaimer.tick', lang)), 'the judge\'s finding is told as a tick');
     const failed = screen({ ...sample, versions: [v(1, 'order', { passed: false })] }, lang);
     assert.ok(!textOf(failed).includes(t('library.book.passed', lang)), 'a version with no passing record is shown as passed');
   });
@@ -375,7 +377,7 @@ test('AC2, AC4: askForLink answers sign-in on 401, and failed on 404, 400, a 200
 // ---- The page, in the app as `npm run dev` runs it -------------------------------------------------------------------------------
 
 const OWNER = 'local-test-user';
-type Seeded = { bookId: string; v1: string; v2: string; othersBook: string; pdf: string };
+type Seeded = { bookId: string; v1: string; v2: string; othersBook: string; pdf: string; fileGone: { bookId: string; versionId: string } };
 let app: Server | null = null;
 let chrome: Browser | null = null;
 let appBlobs: string | null = null;
@@ -383,7 +385,8 @@ let seeded: Seeded | null = null;
 
 /**
  * The app, with the local user's book of two versions kept as `library` keeps them (version 1 the order's, with its screen file;
- * version 2 an edit made from it, whose record has the AI judge's disclaimer page), and another user's made book.
+ * version 2 an edit made from it, whose record has the AI judge's disclaimer page), a book of the user's whose one version has no file
+ * kept, and another user's made book.
  */
 async function theApp(): Promise<{ app: Server; chrome: Browser; seeded: Seeded }> {
   if (!app) {
@@ -419,7 +422,9 @@ async function theApp(): Promise<{ app: Server; chrome: Browser; seeded: Seeded 
       const v2 = await version(mine.bookId, mine.content, 2, 'edit', v1, record({ addedBecause: 'ai-judge', kinds: ['medical'] }), `${pdf} v2`);
       const theirs = await put('someone-else-f08-05', 'दूसरे का गुप्त विषय');
       await version(theirs.bookId, theirs.content, 1, 'order', null, record(null), '%PDF-1.7 not yours');
-      seeded = { bookId: mine.bookId, v1, v2, othersBook: theirs.bookId, pdf };
+      const gone = await put(OWNER, 'घर का बजट');
+      const goneVersion = await version(gone.bookId, gone.content, 1, 'order', null, record(null), null);
+      seeded = { bookId: mine.bookId, v1, v2, othersBook: theirs.bookId, pdf, fileGone: { bookId: gone.bookId, versionId: goneVersion } };
     } finally {
       await c.end();
     }
@@ -486,6 +491,20 @@ test('AC2: signed in, the book page lists both versions; Download screen PDF get
   assert.equal(redirect.status, 302);
   const file = await fetch(new URL(redirect.headers.get('location')!, app.url));
   assert.equal(await file.text(), seeded.pdf);
+});
+
+test('AC2: a version whose file is gone gets no link: the page says the file could not be got, opens nothing, and the button asks again', { timeout: 240_000 }, async () => {
+  const { seeded } = await theApp();
+  const { bookId, versionId } = seeded.fileGone;
+  const page = await open(`/library/books/${bookId}`);
+  await page.waitFor(`Object.keys(document.querySelector('[data-download]') ?? {}).some((k) => k.startsWith('__reactFiber'))`, 60_000);
+  await page.eval(`(() => { window.__went = []; navigation.addEventListener('navigate', (e) => { window.__went.push(e.destination.url); e.preventDefault(); }); })()`);
+  assert.equal(await page.eval<number>('document.querySelectorAll("[data-download-failed]").length'), 0, 'the failure is shown before any press');
+  await page.eval(`document.querySelector('[data-download="${versionId}"]').click()`);
+  await page.waitFor(`document.querySelector('[data-download-failed="${versionId}"]')`, 30_000);
+  assert.equal(await page.eval<string>(`document.querySelector('[data-download-failed="${versionId}"]').textContent`), t('library.book.downloadFailed', 'en'));
+  assert.deepEqual(await page.eval<string[]>('window.__went'), [], 'a refused download opens a page');
+  assert.equal(await page.eval<boolean>(`document.querySelector('[data-download="${versionId}"]').disabled`), false, 'the button can ask again');
 });
 
 test('AC4: another user\'s book id shows the same not-found page as an unknown one, and none of the book', { timeout: 240_000 }, async () => {
