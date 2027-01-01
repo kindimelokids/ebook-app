@@ -710,6 +710,26 @@ test('real engine, m2 AC1: a chapter title of one word too wide for its side sho
   for (const h of chapter) assert.ok(h.right.endsWith('…') && title.startsWith(h.right.slice(0, -1)) && h.right.length > 60, `page ${h.page}: "${h.right}"`);
 });
 
+test('real engine, m2 round 1 Medium 1: a Hindi chapter title of one word too wide for its side is cut at a whole grapheme cluster, never inside a conjunct', onHindi, async () => {
+  const render = await realRender();
+  const word = 'संक्षिप्तीकरणक्षत्रिय'.repeat(12);
+  // Intl's grapheme clusters are Typst's here: "क्षि" and "त्रि" are one cluster each (Unicode 15.1 conjuncts).
+  const clusters = [...new Intl.Segmenter('hi', { granularity: 'grapheme' }).segment(word)].map((c) => c.segment);
+  assert.deepEqual(clusters.slice(0, 9), ['सं', 'क्षि', 'प्ती', 'क', 'र', 'ण', 'क्ष', 'त्रि', 'य']);
+  // With this book title the side's width ends inside "क्षि": a cut by code points would show "…संक्ष…", a conjunct without its vowel sign.
+  const bookTitle = 'रोज़ की चिकित्सा बुक';
+  const content = withBookTitle(withChapterTitle(caseSample('hi'), word), bookTitle);
+  const result = await render(book(content), 'screen', { costRef });
+  const all = heads(textRuns(result.bytes).runs, content, bookTitle);
+  const chapter = all.filter((h) => h.right.startsWith('संक्षि'));
+  assert.ok(chapter.length >= content.body.chapters[0].cases.length + 1, `chapter 1's pages: ${chapter.length}`);
+  const whole = new Set(clusters.map((_, k) => clusters.slice(0, k + 1).join('')));
+  for (const h of chapter) {
+    assert.ok(h.right.endsWith('…') && h.right.length > 40, `page ${h.page}: "${h.right}"`);
+    assert.ok(whole.has(h.right.slice(0, -1)), `page ${h.page}: "${h.right}" ends on a whole cluster`);
+  }
+});
+
 test('real engine, m2 AC1: Hindi: an 83-character chapter title is drawn whole on one line; with a 73-character book title each side is shortened at a word, on one line', onHindi, async () => {
   const render = await realRender();
   const title = 'साँस की पुरानी बीमारियाँ और वयस्कों में फेफड़ों के संक्रमण, दमा और उसकी देखभाल सहित';
