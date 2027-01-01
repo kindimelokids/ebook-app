@@ -214,6 +214,25 @@ test('AC3: every decimal digit set Unicode has (each numbering system Intl knows
   assert.equal((part.sections as Json[])[0].paragraphs[0], `अध्याय में अंक हैं ${digits.map(() => '0123456789').join(' ')} और बस इतना ही।`);
 });
 
+test('AC3 (round 1 Medium 3): an English book is not spared: its outline title "Class १० basics" comes back as "Class 10 basics"', async () => {
+  const t = setup(() => ({ title: 'Class १० basics', chapters: [{ title: 'Light and १ mirror' }] }));
+  const outline = await t.writer.outline({ profile: profileOf('en') as Profile, chapterCap: 7, costRef });
+  assert.equal(t.calls.length, 1);
+  assert.equal(outline.title, 'Class 10 basics');
+  assert.equal(outline.chapters[0].title, 'Light and 1 mirror');
+});
+
+test('AC3 (round 1 Medium 3): a table cell, a Text in an array inside an array, is turned too: a worksheet row\'s "१० मिनट" comes back as "10 मिनट"', async () => {
+  const answer = structuredClone(ASCII);
+  const table = answer.extras.worksheet.items.find((item: Json) => item.kind === 'table');
+  table.rows[0][1] = '१० मिनट';
+  const t = setup(() => answer);
+  const { part } = await t.writer.writePart(hindiSpec({ title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
+  const written = (part.extras as Json).worksheet.items.find((item: Json) => item.kind === 'table');
+  assert.equal(written.rows[0][1], '10 मिनट');
+  assert.doesNotMatch(JSON.stringify(part), OTHER_DIGIT);
+});
+
 test('AC3: the digits become 0-9 before the checks: a new case titled "मामला १.१" is refused as the title of case "मामला 1.1", and asked again', async () => {
   const profile = { ...crossProfile('case', 'hi'), topic: 'प्राथमिक चिकित्सा में दिखने वाली आम बीमारियाँ' } as Profile;
   const caseAnswer = (request: AdapterRequest, title: string): Json => {
