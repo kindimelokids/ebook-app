@@ -67,14 +67,18 @@ function connectDatabase(): void {
 const DEFAULT_BLOB_DIR = '.tmp/blobs';
 
 /**
- * What the local download needs, in local mode only: the database, and `blob-store` on its local folder. Milestone B's link replaces
- * the route that uses it (`p6-f08-04`); production's files are ADR 0006's store, never this folder.
+ * What a download needs, in local mode only: the database, `library`'s clock (the system's, read at each call, so a link's 15 minutes
+ * are never the database's time), and `blob-store` on its local folder, whose signed addresses the
+ * `/blob/[...path]` route serves, signed with `BLOB_LOCAL_SIGNING_KEY`, else the process's random key (f08 plan Risk 4: never a refusal).
+ * The one setting that picks the adapter, `APP_MODE`, picks its addresses too; production's files are ADR 0006's store, never this folder.
  */
 export async function libraryStore(): Promise<void> {
   if (process.env.APP_MODE !== 'local') throw new Error('The local file folder is used in local mode only.');
   connectDatabase();
   if (filesConnected) return;
-  blobs.connect(blobs.localFolder(resolve(/* turbopackIgnore: true */ process.env.LOCAL_BLOB_DIR || DEFAULT_BLOB_DIR)));
+  library.configure({ clock: () => Date.now() });
+  const folder = resolve(/* turbopackIgnore: true */ process.env.LOCAL_BLOB_DIR || DEFAULT_BLOB_DIR);
+  blobs.connect(blobs.localFolder(folder, { signingKey: process.env.BLOB_LOCAL_SIGNING_KEY || undefined }));
   filesConnected = true;
 }
 
