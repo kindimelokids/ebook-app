@@ -1561,18 +1561,30 @@ test('AC1 (f1): headings and a chapter title that name the English taught, in �
   await acceptedTitle('“What is your name?” पूछना');
 });
 
-test('AC2 (f1): titles are judged each on its own, and the group by how many pass: one English heading among Hindi ones is accepted, two of three are refused', () => {
+test('AC2 (f1): titles are judged each on its own, and the group by how many pass: one English heading among Hindi ones is accepted, two of three are refused, two of four accepted; a title of code only does not count', () => {
   const hi = profileOf('hi') as Profile;
   const long = 'Working with large spreadsheets and many formulas';
   assert.equal(languageProblem(hi, chapterGroups(withHeadings([long, 'सूत्र लिखना', 'चार्ट बनाना']))), null);
   assert.equal(languageProblem(hi, chapterGroups(withHeadings([long, 'Charts and graphs', 'चार्ट बनाना']))), 'the section headings is not in Hindi: write all of it in the Devanagari script');
-  assert.equal(languageProblem(hi, chapterGroups(withHeadings([long, 'सूत्र', 'चार्ट बनाना', 'Charts']))), null, 'two of four pass: half');
+  const titled = (titles: string[]) => outlineGroups({ title: 'सूत्र', chapters: titles.map((title) => ({ title })) });
+  assert.equal(languageProblem(hi, titled([long, 'सूत्र', 'चार्ट बनाना', 'Charts'])), null, 'two of four pass: half');
+  assert.equal(languageProblem(hi, titled(['Charts and graphs', '=SUM(A1:A10)'])), 'the chapter titles is not in Hindi: write all of it in the Devanagari script', 'a formula alone has no letters and no vote');
+});
+
+test('AC2 (f1): a byline is what follows the last dash, a spaced hyphen too: testimonials signed " - राम" are refused as a back cover; Hindi between two dashes is no byline', async () => {
+  await refusedBackCover(Array(3).fill('“Clear, simple and practical: the best guide for any beginner.” - राम'));
+  const t = backCoverOf(Array(3).fill('“Good morning” — सुप्रभात — “Good night”'));
+  await t.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'back-cover' });
+  assert.equal(t.calls.length, 1);
 });
 
 test('AC4 (f1, round 2 Medium 2): how-to running text and a story page are not judged as titles: English around quoted Hindi speech is refused there', () => {
   const hi = profileOf('hi') as Profile;
   const hindi = 'अपना सामान जुटाएँ';
-  const english = '“नमस्ते, आप कैसे हैं? मैं ठीक हूँ, धन्यवाद।” said the shopkeeper with a smile';
+  // English narration around quoted Hindi speech: judged as written, its narration is what counts; judged as a title it would count
+  // whole, the quoted Hindi with its vowel signs outweighing the English, and pass
+  const english = '“नमस्ते भाई साहब, आप कैसे हैं? मैं बिल्कुल ठीक हूँ, धन्यवाद।” said the shopkeeper with a smile';
+  assert.equal(languageProblem(hi, { 'as a title': { titles: [english] } }), null);
   const howTo = { title: hindi, steps: [{ title: hindi, text: [english] }], needs: [hindi], achieve: [english], mistakes: [english], check: [english], extras: {} };
   assert.equal(languageProblem(hi, howToGroups(howTo)), 'the running text is not in Hindi: write all of it in the Devanagari script');
   assert.equal(languageProblem(hi, storyGroups([{ text: english }])), 'the page 1 is not in Hindi: write all of it in the Devanagari script');
