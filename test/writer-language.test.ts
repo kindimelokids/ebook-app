@@ -354,6 +354,13 @@ test('m1 AC3: a “ with no closing ” in its Text keeps nothing: its digits be
   assert.equal(part.sections[0].paragraphs[0], 'हिंदी अंक “1 को एक और 2 को दो पढ़ते हैं।');
 });
 
+test('m1 AC3: a ⟦ with no closing ⟧ in its Text keeps nothing either: its digits become 0-9, and the writer takes the ⟦ off', async () => {
+  const part = await hindiChapterOf((chapter) => {
+    chapter.sections[0].paragraphs[0] = 'पायथन में ⟦int("४२") लिखने पर संख्या बनती है।';
+  });
+  assert.equal(part.sections[0].paragraphs[0], 'पायथन में int("42") लिखने पर संख्या बनती है।');
+});
+
 test('m1 AC3: the pairing is one Text\'s own: a “ in one paragraph and a ” in the next keep nothing, and a ” before any “ opens nothing', async () => {
   const part = await hindiChapterOf((chapter) => {
     chapter.sections[0].paragraphs[0] = 'पहला अंक “१ इस अनुच्छेद में है।';
