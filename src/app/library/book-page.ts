@@ -32,7 +32,7 @@ function disclaimerOf(record: Record<string, unknown>): Disclaimer | null {
  * The user's book `bookId` for its page (A12), or `null` for a book that is another user's or none at all: both answer alike, and no
  * version of a book not the user's is read (feature-08 AC11). The book and its versions come from `library.list(userId)`, which holds
  * only that user's books, versions newest first; each version's check record from `library.version`. A version is shown as passed only
- * when its record says `passed: true`. A book with no version yet is linked to the user's order that names it.
+ * when its record says `passed: true`; its disclaimer page is told whenever the record names one. A book with no version yet is linked to the user's order that names it.
  */
 export async function bookOf(userId: string, bookId: string, reads: BookReads): Promise<BookView | null> {
   const book = (await reads.list(userId)).find((b) => b.bookId === bookId);
@@ -41,7 +41,7 @@ export async function bookOf(userId: string, bookId: string, reads: BookReads): 
     book.versions.map(async (listed): Promise<VersionView> => {
       const record = (await reads.version(listed.versionId))?.checkRecord ?? null;
       const passed = record !== null && record.passed === true;
-      return { ...listed, passed, disclaimer: passed ? disclaimerOf(record) : null };
+      return { ...listed, passed, disclaimer: record === null ? null : disclaimerOf(record) };
     }),
   );
   const orderId = book.made ? null : ((await reads.listFor(userId)).find((o) => o.bookId === bookId)?.orderId ?? null);
