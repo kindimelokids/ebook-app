@@ -2,6 +2,7 @@ import { AiTextError, type AiText } from '../ai-text/index.ts';
 import type { CostRef } from '../metering/index.ts';
 import { casePartsOf, type CaseHeadingSet, type Part, type PartRef, type Profile, type StoryRef } from '../book-model/index.ts';
 import { casePlan } from './case-plan.ts';
+import { asciiDigits } from './digits.ts';
 import { caseGroups, caseOutlineGroups, caseTableProblem, chapterGroups, countWords, extrasGroups, howToGroups, languageProblem, LENGTH_TOLERANCE, numberedStep, outlineGroups, pictureOutlineGroups, sentencesIn, storyGroups, titleKey } from './checks.ts';
 import { howToPlan } from './howto-plan.ts';
 import { marksCode, unmarked } from './marked-code.ts';
@@ -84,7 +85,8 @@ export function createWriter({ ai }: { ai: AiText }): Writer {
     for (let call = 0; call <= MORE_CALLS; call++) {
       let json: T;
       try {
-        ({ json } = (await ai.complete({ purpose, tier: spec.profile.tier, prompt: prompt + retry, schema, costRef: spec.costRef })) as { json: T });
+        const answer = await ai.complete({ purpose, tier: spec.profile.tier, prompt: prompt + retry, schema, costRef: spec.costRef });
+        json = asciiDigits(answer.json) as T; // past the schema check, before any other: a script's own digits never refuse a part
       } catch (e) {
         if (!(e instanceof AiTextError)) throw e;
         if (e.kind !== 'invalid-answer') {
