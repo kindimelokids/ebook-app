@@ -21,7 +21,7 @@ import { checkEngine, createRender, settingsFromEnv as renderSettings } from '..
 import { validate } from '../../src/modules/book-model/index.ts';
 import * as generation from '../../src/modules/generation/index.ts';
 import { howToSample } from '../../test/helpers/how-to-book.ts';
-import { AUTHOR, NOW, profileFor, resetAll, startAll, stopAll, TIERS, wordsIn, type Book, type Json } from './support.ts';
+import { AUTHOR, fitRendersOf, NOW, profileFor, resetAll, startAll, stopAll, TIERS, wordsIn, type Book, type Json } from './support.ts';
 
 const real = renderSettings(process.env);
 const absent =
@@ -82,7 +82,7 @@ function howToChapter(title: string, words: number, profile: Json): Json {
   return chapter;
 }
 
-/** One attempt of the how-to on the real render, its writer `bias` over every chapter it writes; the pages of each render, in order. */
+/** One attempt of the how-to on the real render, its writer `bias` over every chapter it writes; the pages of each render, in order, and each chapter write. */
 async function biasedAttempt(book: Book, bias: number) {
   const profile = profileFor(book);
   const planner = outlineWriter();
@@ -134,15 +134,19 @@ for (const bias of [0.75, -0.29]) {
     const name = `${bias > 0 ? '+' : '−'}${Math.round(Math.abs(bias) * 100)}%`;
     test(`09 AC4: a how-to of N = ${book.pages} (${book.extras === 'all' ? 'every extra' : 'no extra'}), its writer ${name} on every chapter, lands in N to N+2 within 6 fit renders on the real templates, or the attempt fails on the page fit; no book answered is outside N to N+2`, { skip: absent }, async (t) => {
       const { result, thrown, renders, asked } = await biasedAttempt(book, bias);
+      // A chapter's writes after its first are its regenerations; the fit renders are those up to the first in N to N+2 (round 1, Low 4)
+      const chaptersWritten = new Set(asked.map((a) => a.ref.chapter)).size;
+      const regenerations = asked.length - chaptersWritten;
+      const fits = fitRendersOf(renders, book.pages);
       const outcome = thrown ? `threw: ${thrown instanceof Error ? thrown.message : String(thrown)}` : result!.ok ? `made, ${result!.rendered.pages} pages` : `failed (${result!.failure.kind}): ${result!.failure.reason}`;
-      t.diagnostic(`how-to N=${book.pages} bias ${name}: ${renders.length} renders, pages ${renders.map((r) => r.pages).join(', ') || 'none'}; ${asked.length} chapter writes; ${outcome}`);
+      t.diagnostic(`how-to N=${book.pages} bias ${name}: ${renders.length} renders, pages ${renders.map((r) => r.pages).join(', ') || 'none'}; ${fits.length} fit renders; ${asked.length} chapter writes, ${regenerations} of them regenerations; ${outcome}`);
 
       assert.equal(thrown, undefined, `generation does not make a how-to yet (p6-f05-09): the attempt threw, a crash and not a book: ${outcome}`);
       const [low, high] = [book.pages, book.pages + 2];
       if (!result!.ok) {
         assert.equal(result!.failure.kind, 'page-fit', `generation did not fit the how-to (p6-f05-09): the attempt ${outcome}; only the page fit may fail it here`);
         assert.ok(renders.length >= 1, 'the fit failed the book without rendering it');
-        const lastPages = renders[renders.length - 1].pages;
+        const lastPages = fits[fits.length - 1].pages;
         assert.ok(lastPages < low || lastPages > high, `the attempt failed on the page fit with its last render at ${lastPages} pages, inside ${low} to ${high}`);
       } else {
         const made = result!;
@@ -150,7 +154,13 @@ for (const bias of [0.75, -0.29]) {
         assert.equal(made.rendered.pages, renders[renders.length - 1].pages, 'the book answered is the last render');
         assert.deepEqual(validate(made.content, made.createdAt), { valid: true });
       }
-      assert.ok(renders.length <= 6, `${renders.length} renders: at most 6 fit renders`);
+      assert.ok(fits.length <= 6, `${fits.length} fit renders (pages ${renders.map((r) => r.pages).join(', ')}): at most 6`);
+      // A first render outside N to N+2 is fitted (round 1, High 1): rendered again after chapters are regenerated, not failed at once
+      // nor rendered again unchanged
+      if (renders[0].pages < low || renders[0].pages > high) {
+        assert.ok(fits.length >= 2, `the first render had ${renders[0].pages} pages and the attempt ${outcome} after ${fits.length} fit render: a book outside ${low} to ${high} is fitted and rendered again (f03-10 AC2's loop)`);
+        assert.ok(regenerations > 0, `the first render had ${renders[0].pages} pages and no chapter was regenerated in ${fits.length} fit renders: each fit change regenerates chapters with their word targets`);
+      }
       assert.ok(asked.length > 0 && asked.every((a) => a.ref.kind === 'howto-chapter'), 'every chapter is written as a how-to chapter');
     });
   }

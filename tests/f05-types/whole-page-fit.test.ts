@@ -168,15 +168,20 @@ for (const [book, pages] of [
 ] as [Book, number][]) {
   test(`09 AC3: a ${book.kind === 'case' ? 'case' : 'picture'} book still outside N to N+2 after its fit renders (every render ${pages} pages, N = ${book.pages}) fails the attempt on the page fit, with no picture made, and never reaches the save`, async () => {
     const w = await world(book, { pagesOf: () => pages });
+    // The queue's handler runs attempt 1 with its checks and the save. What the job does next (ended, or attempt 2 enqueued) is the
+    // caller's policy (p6-f03-12), so only attempt 1 is read: run again, a failed attempt answers the failure it recorded (round 1, Medium 2)
     const crash = await w.handle();
     assert.equal(crash, undefined, `the queue's handler threw: ${crash instanceof Error ? crash.message : String(crash)}`);
-    const status = (await w.gen.status(w.jobId)) as Json;
-    assert.equal(status.state, 'ended', 'the job ended: its one attempt failed');
+    const rendered = w.of('render').length;
+    const attempt1 = await w.attempt();
+    const failure = attempt1.failure;
+    assert.ok(!attempt1.made, 'attempt 1 answered a book outside N to N+2');
     assert.equal(
-      status.failure?.kind,
+      failure?.kind,
       'page-fit',
-      `the attempt ended on "${status.failure?.kind}" at ${status.failure?.stage}: ${status.failure?.reason}; a book still outside N to N+2 after its fit renders must end it on the page fit (09 AC3)`,
+      `attempt 1 ended on "${failure?.kind}" at ${failure?.stage}: ${failure?.reason ?? (attempt1.thrown instanceof Error ? attempt1.thrown.message : String(attempt1.thrown))}; a book still outside N to N+2 after its fit renders must end it on the page fit (09 AC3)`,
     );
+    assert.equal(w.of('render').length, rendered, 'attempt 1, run again, rendered again instead of answering its failure');
     const renders = w.of('render');
     assert.ok(renders.length >= 2 && renders.length <= 6, `${renders.length} renders: the fit tries a change, and stops at 6`);
     assert.equal(w.of('image').length, 0, 'a picture was made: the attempt fails before any picture is made');

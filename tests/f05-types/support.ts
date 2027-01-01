@@ -90,7 +90,14 @@ export function outlineOf(book: Book): Json {
     };
   }
   if (book.kind === 'how-to') {
-    return { title: s.cover.title, chapters: book.plan.map((steps, c) => ({ title: `${hi ? 'अध्याय' : 'Chapter'} ${c + 1}: ${s.body.chapters[c % s.body.chapters.length].title}`, targetWords: 107 + 35 * steps })) };
+    const profile = profileFor(book);
+    return {
+      title: s.cover.title,
+      chapters: book.plan.map((steps, c) => {
+        const title = `${hi ? 'अध्याय' : 'Chapter'} ${c + 1}: ${s.body.chapters[c % s.body.chapters.length].title}`;
+        return { title, targetWords: wordsIn(howToOther(s.body.chapters[0], title, profile)) + STEP_WORDS * steps };
+      }),
+    };
   }
   return {
     title: s.cover.title,
@@ -99,6 +106,24 @@ export function outlineOf(book: Book): Json {
     letsTalkAndPlay: ordered(profileFor(book)).length > 0,
   };
 }
+
+/** The words of one step the fake writes when its words are asked (`Options.howToWords`): a title and its text. */
+export const STEP_WORDS = 35;
+
+/** A how-to chapter's parts but its steps, from the sample's first chapter: the four other parts and the extras ordered. */
+function howToOther(from: Json, title: string, profile: Json): Json {
+  return { title, achieve: from.achieve, needs: from.needs, mistakes: from.mistakes, check: from.check, extras: onlyOrdered(from.extras, profile) };
+}
+
+/**
+ * The words the fake render sets on a how-to page. A chapter starts a page and takes a page for each of these words or part of them, its
+ * step pictures' captions not counted: the model the fit's words move, as the how-to template's pages are moved by words.
+ */
+export const HOWTO_WORDS_PER_PAGE = 250;
+const howToPages = (chapter: Json): number => {
+  const text = { ...chapter, steps: (chapter.steps ?? []).map((st: Json) => ({ title: st.title, text: st.text })) };
+  return Math.max(1, Math.ceil(wordsIn(text) / HOWTO_WORDS_PER_PAGE));
+};
 
 /** The units a book's pages are counted in by the fake render: its cases, its story pages; 0 for a how-to or Course book. */
 export function unitsOf(kind: Kind, content: Json): number {
@@ -130,7 +155,10 @@ export type Options = {
   longPart?: { chapter: number; case: number };
   /** A story page (part, page, from 0) whose part's first write gives it 4 sentences. */
   fourSentences?: { part: number; page: number };
-  /** The how-to chapter's words at its write n (from 1), for the words asked; steps of 35 words fill it. */
+  /**
+   * The how-to chapter's words at its write n (from 1), for the words asked; steps of `STEP_WORDS` fill it. Given, the render's page model
+   * counts the how-to by its words (`HOWTO_WORDS_PER_PAGE`): a book whose every chapter holds its outline target's words has N+1+`delta`.
+   */
   howToWords?: (asked: number, n: number) => number;
   /** The parts written and pictures made at once (`GenerationDeps.concurrency`); the module's default when absent. */
   concurrency?: number;
@@ -196,6 +224,7 @@ export async function world(book: Book, o: Options = {}) {
   const caseExtras = book.kind === 'case' ? onlyOrdered(sample.body.chapters[0].extras, profile) : {};
   const howTo = book.kind === 'how-to' ? sample.body.chapters[0] : null;
   const howToSteps: Json[] = book.kind === 'how-to' ? sample.body.chapters.flatMap((c: Json) => c.steps) : [];
+  const stepPool: string[] = howToSteps.flatMap((st) => st.text.join(' ').split(/\s+/));
   const storyTexts: string[] = book.kind === 'picture' ? sample.body.parts.flatMap((p: Json) => p.pages.map((g: Json) => g.text)) : [];
   /** Each story part's page texts at each of its writes, in order. */
   const storyWrites = new Map<number, string[][]>();
@@ -207,7 +236,8 @@ export async function world(book: Book, o: Options = {}) {
     },
     async writePart(spec: Json, ref: Json, feedback?: Json) {
       const n = nth(`part:${JSON.stringify(ref.kind === 'story-part' ? { kind: ref.kind, part: ref.part } : ref)}`);
-      calls.push({ step: 'part', inTx: inTx(), ref: structuredClone(ref), feedback: structuredClone(feedback), outline: structuredClone(spec?.outline), costRef: spec?.costRef, n });
+      const call: Call = { step: 'part', inTx: inTx(), ref: structuredClone(ref), feedback: structuredClone(feedback), outline: structuredClone(spec?.outline), costRef: spec?.costRef, n };
+      calls.push(call);
       if (ref.kind === 'back-cover') return { part: structuredClone(sample.backCover), words: wordsIn(sample.backCover) };
       if (book.kind === 'course') {
         if (ref.kind !== 'chapter') unsupported(ref);
@@ -228,18 +258,21 @@ export async function world(book: Book, o: Options = {}) {
       if (book.kind === 'how-to') {
         if (ref.kind !== 'howto-chapter') unsupported(ref);
         const asked = feedback?.targetWords ?? spec.outline.chapters[ref.chapter].targetWords;
-        const other = { title: spec.outline.chapters[ref.chapter].title, achieve: howTo!.achieve, needs: howTo!.needs, mistakes: howTo!.mistakes, check: howTo!.check, extras: onlyOrdered(howTo!.extras, profile) };
+        const other = howToOther(howTo!, spec.outline.chapters[ref.chapter].title, profile);
+        // Asked its words, the fake writes steps of exactly STEP_WORDS words (a sample step's title, then the steps' own words)
         const steps = o.howToWords
-          ? Math.max(1, Math.round((o.howToWords(asked, n) - wordsIn(other)) / 35))
-          : book.plan[ref.chapter];
-        const chapter = {
-          ...structuredClone(other),
-          steps: Array.from({ length: steps }, (_, s) => {
-            const from = howToSteps[(ref.chapter + s) % howToSteps.length];
-            return { title: from.title, text: structuredClone(from.text), figure: null };
-          }),
-        };
-        return { part: chapter, words: wordsIn(chapter), figureDescriptions: chapter.steps.map((_: Json, s: number) => `Hands doing step ${s + 1} of chapter ${ref.chapter + 1}.`) };
+          ? Array.from({ length: Math.max(1, Math.round((o.howToWords(asked, n) - wordsIn(other)) / STEP_WORDS)) }, (_, s) => {
+              const from = howToSteps[(ref.chapter + s) % howToSteps.length];
+              const words = Array.from({ length: STEP_WORDS - wordsIn(from.title) }, (_, k) => stepPool[(s * 7 + k) % stepPool.length]);
+              return { title: from.title, text: [words.join(' ')], figure: null };
+            })
+          : Array.from({ length: book.plan[ref.chapter] }, (_, s) => {
+              const from = howToSteps[(ref.chapter + s) % howToSteps.length];
+              return { title: from.title, text: structuredClone(from.text), figure: null };
+            });
+        const chapter = { ...structuredClone(other), steps };
+        call.words = wordsIn(chapter);
+        return { part: chapter, words: call.words, figureDescriptions: chapter.steps.map((_: Json, s: number) => `Hands doing step ${s + 1} of chapter ${ref.chapter + 1}.`) };
       }
       // A picture book
       if (ref.kind === 'lets-talk-and-play') {
@@ -282,7 +315,14 @@ export async function world(book: Book, o: Options = {}) {
     },
   };
   const units0 = plannedUnits(book);
-  const pageModel = (content: Json) => book.pages + 1 + (o.delta ?? 0) + (unitsOf(book.kind, content) - units0);
+  const outlined = outlineOf(book);
+  const pageModel = (content: Json) => {
+    const base = book.pages + 1 + (o.delta ?? 0);
+    if (book.kind !== 'how-to' || !o.howToWords) return base + (unitsOf(book.kind, content) - units0);
+    // A how-to counted by its words: each chapter's pages against those of its outline target's words
+    const planned = (c: number) => Math.max(1, Math.ceil(outlined.chapters[c].targetWords / HOWTO_WORDS_PER_PAGE));
+    return base + content.body.chapters.reduce((n: number, chapter: Json, c: number) => n + howToPages(chapter) - planned(c), 0);
+  };
   let renders = 0;
   const render = async (content: Json, format: string, request: Json) => {
     const n = ++renders;
@@ -405,6 +445,16 @@ export function madeOf(result: { made?: generation.Made; failure?: Json; thrown?
   const what = `generation did not make the ${book.lang === 'hi' ? 'Hindi' : 'English'} ${NAME[book.kind]} of ${book.pages} pages (p6-f05-09)`;
   if (result.failure) assert.fail(`${what}: the attempt failed at ${result.failure.stage} (${result.failure.kind}): ${result.failure.reason}`);
   assert.fail(`${what}: the attempt threw, a crash and not a book: ${result.thrown instanceof Error ? result.thrown.message : String(result.thrown)}`);
+}
+
+/**
+ * The renders of the fit: up to and with the first in N to N+2, or all of them when none is. A render after that one (the book with its
+ * pictures, when the pictures come after the fit) is not a fit render (round 1, Low 4).
+ */
+export function fitRendersOf<R extends Json>(renders: readonly R[], pages: number): R[] {
+  const [low, high] = range(pages);
+  const landed = renders.findIndex((r) => r.pages >= low && r.pages <= high);
+  return landed < 0 ? [...renders] : renders.slice(0, landed + 1);
 }
 
 export const decoded = (bytes: Uint8Array | undefined): string => new TextDecoder().decode(bytes ?? new Uint8Array());

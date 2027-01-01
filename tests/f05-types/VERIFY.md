@@ -19,7 +19,9 @@ interface is plan `feature-05-book-types.md` §Type interface and plan `feature-
 - **Fakes** (`support.ts` `world`): the writer, the pictures, the render and the judge. The writer answers each type's outline and parts
   in the writer's shapes, copied from the schema's samples (`test/helpers/*-book.ts`), and refuses, with a `WriterError` naming the parts
   the type has, any part the type does not have (as `writer` does). The render counts pages by a model: N+1+`delta`, one page more or
-  less for each case or story page added or removed (a fixed box: words move no page); or any count a test gives. Each picture made and
+  less for each case or story page added or removed (a fixed box: words move no page); for a how-to whose words a test sets
+  (`howToWords`), N+1+`delta` and each chapter's pages against its outline target's, a chapter starting a page and taking one for every
+  250 words (`HOWTO_WORDS_PER_PAGE`); or any count a test gives. Each picture made and
   each render after the first picture log `generation.status`.
 - **Books:** a Basic how-to (T 5, K 7) of 3 chapters of 3 steps at N = 24 with every extra; a 30-case Basic case book (5 chapters of 6)
   at N = 44; a Premium picture book (T 10, K 45) of 19 story pages (parts of 5, 5, 5, 4) at N = 30; a 7-chapter Basic Course at N = 50
@@ -29,8 +31,10 @@ interface is plan `feature-05-book-types.md` §Type interface and plan `feature-
 - **Ugly inputs:** a first render N−3, N−2, N+3, N+5 and N+6; a render stuck outside N to N+2 (N+5, N−3) whatever the fit does; a case
   part far longer than its box (`LONG_PART`, the render lists it in `overflows` as `{kind: 'case', chapter, case}`); a story page of 4
   sentences (`FOUR_SENTENCES`, listed as `body.parts[p].pages[q]`, render's string).
-- **Biased writer (AC3):** every chapter written at its target × 1.75 or × 0.71 (p4-08's +75% and −29%), at N = 24 (every extra),
-  50 (every extra) and 300 (Premium, none).
+- **Biased writer (AC3):** on real Typst, every chapter written at its target × 1.75 or × 0.71 (p4-08's +75% and −29%), at N = 24
+  (every extra), 50 (every extra) and 300 (Premium, none). On the fakes (`how-to-fit.test.ts`, round 1 High 1), a 50-page Basic how-to of
+  5 chapters, English and Hindi: 75% over at each chapter's first write and then what it is asked (first render over N+2), and 29%
+  short on every write with two pages of front matter more than planned (first render under N).
 
 ## Invariants
 
@@ -44,8 +48,13 @@ interface is plan `feature-05-book-types.md` §Type interface and plan `feature-
    page is written after the first picture.
 6. **Never outside:** a book answered is in N to N+2; one still outside after its fit renders fails the attempt on `page-fit`, with no
    picture made, no check run and no version saved.
-7. **A fixed box's overflow is no page:** the fit neither adds nor removes for it, and the overflow reaches the book answered.
-8. Every book answered is valid against `book-model.validate` at its `createdAt`.
+7. **A how-to is fitted by words** (f03-10 AC2's loop, 09 AC4): a first render outside N to N+2 is followed by at least one more fit
+   render; before each, named chapters are regenerated, each with a word target of its own, new, fewer than the words it last wrote
+   when the book was over N+2 and more when under N; at most 2 regenerations a chapter; a page-fit failure on real Typst shows 2 fit
+   renders or more and a regeneration. The fit renders are those up to the first in N to N+2 (`fitRendersOf`): a render with the
+   pictures after the fit is not one of the 6 (round 1, Low 4).
+8. **A fixed box's overflow is no page:** the fit neither adds nor removes for it, and the overflow reaches the book answered.
+9. Every book answered is valid against `book-model.validate` at its `createdAt`.
 
 ## Output contract
 
@@ -55,7 +64,9 @@ interface is plan `feature-05-book-types.md` §Type interface and plan `feature-
   chapter's case count is one more), `{kind: 'extras', chapter}`, `{kind: 'howto-chapter', chapter}`, `{kind: 'story-part', part, pages}`,
   `{kind: 'lets-talk-and-play'}`, `{kind: 'back-cover'}`; Course `{kind: 'chapter', chapter}`.
 - `render(content, 'screen', {costRef, pictures})`: a fit render's `pictures` hold none of the content's assets.
-- `generation.status(jobId).images.total` and `.stage`; the queue's handler ends the job with `failure.kind` `page-fit`.
+- `generation.status(jobId).images.total` and `.stage`. A book that never fits is read on attempt 1 only: run again, a failed attempt
+  answers the failure it recorded (`index.ts` `attempt`), `kind: 'page-fit'`; whether the job then ends or starts attempt 2 is the
+  caller's policy (`p6-f03-12`), which the suite does not read (round 1, Medium 2).
 - Not fixed here, for `p6-f05-09` to choose: the placeRef strings, how many units one fit change moves, which chapter or part gains or
   loses them (only the last cases of a chapter, or the last pages of a part's last write, may go), the titles of new cases.
 
@@ -65,7 +76,7 @@ interface is plan `feature-05-book-types.md` §Type interface and plan `feature-
 |---|---|---|
 | AC1 | `pictures.test.ts`: "09 AC2: m = max(T, R) pictures …" (English, Hindi) | AC2 |
 | AC2 | `whole-page-fit.test.ts`: "09 AC3: a case book short of N …", "… over N+2 …", "a picture book short of N …", "… over N+2 …", "… still outside N to N+2 …" | AC3 |
-| AC3 | `how-to-bias.test.ts`: "09 AC4: a how-to of N = 24 / 50 / 300 …, its writer +75% / −29% …" (renders in the report) | AC4 |
+| AC3 | `how-to-bias.test.ts`: "09 AC4: a how-to of N = 24 / 50 / 300 …, its writer +75% / −29% …" (renders in the report); `how-to-fit.test.ts`: "09 AC4: a how-to over N+2 / under N at its first render … is fitted by words …" (English, Hindi) | AC4 |
 | AC4 | the fixtures above; "09 AC3: a case part longer than its box …", "… a picture-book page of 4 sentences …" | AC3 |
 | AC5 | every test fails today: §Run | AC1 |
 
@@ -75,6 +86,6 @@ interface is plan `feature-05-book-types.md` §Type interface and plan `feature-
 node --import ./test/helpers/tsx-register.ts --test --test-concurrency=1 'tests/f05-types/**/*.test.ts'
 ```
 
-With `RENDER_TYPST_PATH` and `RENDER_FONT_DIR` set (Typst 0.15.1; a folder with Avenir Next, Charter, Devanagari Sangam MN and
+The `tests/PENDING` header's command sets the two variables (round 1, Medium 3). With `RENDER_TYPST_PATH` and `RENDER_FONT_DIR` set (Typst 0.15.1; a folder with Avenir Next, Charter, Devanagari Sangam MN and
 Kohinoor), the 6 tests of `how-to-bias.test.ts` run; without them they are skipped, as `test/generation.test.ts`'s real engine tests are.
 `npm test` skips the directory while `tests/PENDING` lists it.
