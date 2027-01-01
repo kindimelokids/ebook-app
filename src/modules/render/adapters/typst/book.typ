@@ -1182,7 +1182,6 @@
 // content page whatever its text.
 #let picture-story(theme, part) = picture-page(theme, part, {
   for (k, pg) in part.pages.enumerate() {
-    if k > 0 { pagebreak(weak: true) }
     block(width: 100%, height: 100%, spacing: 0pt, breakable: false, context {
       v(step(theme, 1))
       story-frame(theme, pg.picture, if k == 0 { most => part-tab(theme, part, most) }, outer-right(theme, here().page()))
