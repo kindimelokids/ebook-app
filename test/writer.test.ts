@@ -1456,3 +1456,46 @@ test('AC3 (m2) (f): a one-letter capital is a letter of English, counted: "A Gui
   assert.ok(devaShare('A Guide to एक्सेल सीखना') < 0.5 && devaShare('Guide to एक्सेल सीखना') === 0.5);
   await refusedTitle('A Guide to एक्सेल सीखना');
 });
+
+// ---- round 1 of p6-f03-01-write-course-book.m2-gathered: set-apart English where teaching goes stays masked (f12 AC22a); several quotes in one text
+
+/** How many calls a Hindi chapter changed by `change` takes to be written. */
+const callsFor = async (change: (chapter: Record<string, any>) => void): Promise<number> => {
+  const chapter = chapterAnswer('hi', 0);
+  change(chapter);
+  return (await chapterCalls(chapter)).length;
+};
+
+const dialogues = [
+  'दुकान पर बातचीत: “Excuse me, how much is this shirt?” “It is five hundred rupees.” “Can you give me a small discount?”',
+  'स्टेशन पर: “Which platform does the Delhi train leave from?” “Platform number three.” “Thank you so much.”',
+  'दफ़्तर में: “Good morning, I have a meeting with Mr Sharma.” “Please take a seat, he will be here soon.”',
+  'फ़ोन पर: “Hello, may I speak to Priya?” “She is not at home right now.” “I will call again later.”',
+];
+
+test('AC1 (m2 round 1 Critical 1): set-apart English after a short Hindi lead-in is masked where teaching goes: a spoken-English qna, tips and dialogue are accepted in 1 call', async () => {
+  const qna = [
+    { question: 'किसी से मदद माँगनी हो तो हम क्या कहेंगे?', modelAnswer: 'हम कहेंगे: “Could you please help me with this?”' },
+    { question: 'किसी का हालचाल कैसे पूछें?', modelAnswer: 'हम कहेंगे: “How have you been these days?”' },
+    { question: 'दुकान पर दाम कैसे पूछें?', modelAnswer: 'हम कहेंगे: “Excuse me, how much does this cost?”' },
+  ];
+  assert.equal(await callsFor((chapter) => void (chapter.extras.qna = qna)), 1, 'qna');
+  assert.equal(await callsFor((chapter) => void (chapter.extras.tips = Array(3).fill({ text: 'कहिए: “How are you?”' }))), 1, 'tips');
+  const dialogue = (chapter: Record<string, any>) => {
+    for (const [i, section] of chapter.sections.entries()) section.paragraphs = section.paragraphs.map((_: string, j: number) => dialogues[(2 * i + j) % dialogues.length]);
+  };
+  assert.equal(await callsFor(dialogue), 1, 'dialogue running text');
+  // f12 AC22a: a quoted English paragraph in running text is set apart and passes; as a title or on the back cover it is refused (above)
+  assert.equal(await callsFor((chapter) => void (chapter.sections[0].paragraphs = [aboutExcel, aboutExcel])), 1, 'quoted paragraph in running text');
+});
+
+test('AC1 (m2 round 1 High 2): every quote of a text is added up: two English quotes beside one Hindi word are refused as a title and as a back cover', async () => {
+  await refusedTitle('“Excel Made Easy” “for Beginners” गाइड');
+  await refusedChapterTitle('“Excel Made Easy” “for Beginners” गाइड');
+  await refusedBackCover(Array(3).fill('“Clear, simple and practical.” “The best guide for any beginner who fears formulas.” — राम'));
+});
+
+test('AC1 (m2 round 1 Medium 3): a quote\'s Hindi words are no quoted English: “Excel Formulas और Functions” गाइड (3 of 5) is accepted', async () => {
+  await acceptedTitle('“Excel Formulas और Functions” गाइड');
+  await acceptedChapterTitle('“Excel Formulas और Functions” गाइड');
+});
