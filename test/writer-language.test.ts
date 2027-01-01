@@ -289,3 +289,108 @@ for (const lang of ['en', 'hi'] as const) {
     assert.doesNotMatch(JSON.stringify({ ...book.content, profile: null }), OTHER_DIGIT);
   });
 }
+
+// ---- p6-f12-03-writer-keeps-the-book-language.m1-digits-as-subject: digits shown as the subject, inside “ ” or ⟦ ⟧, stay as written
+// (known-issues-f12 §p6-f12-03 round 1, finding 1; owner-delegated 2027-01-02). Every other digit still becomes 0-9, as AC3 above.
+
+/** A Hindi chapter answered with `change` applied, written through the writer in one call; the part it returns. */
+const hindiChapterOf = async (change: (chapter: Json) => void): Promise<Json> => {
+  const answer = structuredClone(ASCII);
+  change(answer);
+  const t = setup(() => answer);
+  const { part } = await t.writer.writePart(hindiSpec({ title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
+  assert.equal(t.calls.length, 1, 'accepted in one call');
+  return part as Json;
+};
+
+const COUNTING = 'हिंदी अंक “१” को एक और “२” को दो पढ़ते हैं।';
+
+test('m1 AC1: a Hindi counting paragraph `हिंदी अंक “१” को एक और “२” को दो पढ़ते हैं।` comes back byte for byte', async () => {
+  const part = await hindiChapterOf((chapter) => {
+    chapter.sections[0].paragraphs[0] = COUNTING;
+  });
+  assert.equal(part.sections[0].paragraphs[0], COUNTING);
+});
+
+test('m1 AC1: in the same Text, a digit outside the “ ” (`अध्याय ३`, between two quoted digits) still becomes 3', async () => {
+  const part = await hindiChapterOf((chapter) => {
+    chapter.sections[0].paragraphs[0] = 'अंक “१” अध्याय ३ में है और “२” अध्याय ४ में, जैसा हिंदी अंक “१” को एक पढ़ते हैं।';
+  });
+  assert.equal(part.sections[0].paragraphs[0], 'अंक “१” अध्याय 3 में है और “२” अध्याय 4 में, जैसा हिंदी अंक “१” को एक पढ़ते हैं।');
+});
+
+test('m1 AC2: MCQ options written inside “ ” (“१”, “२”, “३”, “४”) come back as written, and the answer still names “२”', async () => {
+  const mcq = { question: 'दो का हिंदी अंक कौन-सा है?', options: ['“१”', '“२”', '“३”', '“४”'], answer: 1 };
+  const part = await hindiChapterOf((chapter) => {
+    chapter.extras.mcqs[0] = mcq;
+  });
+  assert.deepEqual(part.extras.mcqs[0], mcq);
+  assert.equal(part.extras.mcqs[0].options[part.extras.mcqs[0].answer], '“२”');
+});
+
+test('m1 AC2: marked code ⟦int("४२")⟧ keeps its digits: once the marks are off it reads int("४२"), and the Text\'s other digit becomes 0-9', async () => {
+  const part = await hindiChapterOf((chapter) => {
+    chapter.sections[0].paragraphs[0] = 'पायथन में ⟦int("४२")⟧ लिखने पर पाठ से संख्या बनती है, यह अध्याय ५ में है।';
+    chapter.extras.mcqs[0] = { question: 'इनमें से कौन-सा कोड संख्या बनाता है?', options: ['⟦int("४२")⟧', '⟦str(४२)⟧', '⟦print()⟧', '⟦len("")⟧'], answer: 0 };
+  });
+  assert.equal(part.sections[0].paragraphs[0], 'पायथन में int("४२") लिखने पर पाठ से संख्या बनती है, यह अध्याय 5 में है।');
+  assert.deepEqual(part.extras.mcqs[0].options, ['int("४२")', 'str(४२)', 'print()', 'len("")']);
+  assert.doesNotMatch(JSON.stringify(part), /[⟦⟧]/u);
+});
+
+test('m1 AC2: in a Latin-script book, where nothing is marked, digits inside “ ” stay too; the others become 0-9', async () => {
+  const answer = chapterAnswer('en', 0);
+  answer.sections[0].paragraphs[0] = 'The Hindi numeral “४” is read as four, and chapter ४ shows how “४२” is written, in ३ short steps.';
+  const t = setup(() => answer);
+  const { part } = await t.writer.writePart({ profile: profileOf('en') as Profile, chapterCap: 7, costRef, outline: { title: 'x', chapters: [{ title: 'y' }] } }, { kind: 'chapter', chapter: 0 });
+  assert.equal(t.calls.length, 1);
+  assert.equal((part.sections as Json[])[0].paragraphs[0], 'The Hindi numeral “४” is read as four, and chapter 4 shows how “४२” is written, in 3 short steps.');
+});
+
+test('m1 AC3: a “ with no closing ” in its Text keeps nothing: its digits become 0-9 as before', async () => {
+  const part = await hindiChapterOf((chapter) => {
+    chapter.sections[0].paragraphs[0] = 'हिंदी अंक “१ को एक और २ को दो पढ़ते हैं।';
+  });
+  assert.equal(part.sections[0].paragraphs[0], 'हिंदी अंक “1 को एक और 2 को दो पढ़ते हैं।');
+});
+
+test('m1 AC3: a ⟦ with no closing ⟧ in its Text keeps nothing either: its digits become 0-9, and the writer takes the ⟦ off', async () => {
+  const part = await hindiChapterOf((chapter) => {
+    chapter.sections[0].paragraphs[0] = 'पायथन में ⟦int("४२") लिखने पर संख्या बनती है।';
+  });
+  assert.equal(part.sections[0].paragraphs[0], 'पायथन में int("42") लिखने पर संख्या बनती है।');
+});
+
+test('m1 AC3: the pairing is one Text\'s own: a “ in one paragraph and a ” in the next keep nothing, and a ” before any “ opens nothing', async () => {
+  const part = await hindiChapterOf((chapter) => {
+    chapter.sections[0].paragraphs[0] = 'पहला अंक “१ इस अनुच्छेद में है।';
+    chapter.sections[0].paragraphs[1] = 'दूसरा अंक २” अगले अनुच्छेद में है, ”३“ भी।';
+  });
+  assert.equal(part.sections[0].paragraphs[0], 'पहला अंक “1 इस अनुच्छेद में है।');
+  assert.equal(part.sections[0].paragraphs[1], 'दूसरा अंक 2” अगले अनुच्छेद में है, ”3“ भी।');
+});
+
+test('m1 AC3: a “ is paired with the nearest ” after it: in `“१ “२” ३ ”` the first “ closes at the first ”, so ३ becomes 3', async () => {
+  const part = await hindiChapterOf((chapter) => {
+    chapter.sections[0].paragraphs[0] = 'अंक “१ “२” ३ ” इस क्रम में लिखे गए हैं।';
+  });
+  assert.equal(part.sections[0].paragraphs[0], 'अंक “१ “२” 3 ” इस क्रम में लिखे गए हैं।');
+});
+
+test('m1 round 1 M1: a ⟦ closes at the nearest ⟧ after it: between two marked spans, `अध्याय ३` still becomes 3', async () => {
+  const part = await hindiChapterOf((chapter) => {
+    chapter.sections[0].paragraphs[0] = '⟦x = ५⟧ लिखें, फिर अध्याय ३ में ⟦print(x)⟧ देखें।';
+  });
+  assert.equal(part.sections[0].paragraphs[0], 'x = ५ लिखें, फिर अध्याय 3 में print(x) देखें।');
+});
+
+test('m1 round 1 M2: of the quote marks only “ ” keep digits: inside single curly quotes ‘ ’, inside straight " quotes and between a " and a curly mark they become 0-9', async () => {
+  const part = await hindiChapterOf((chapter) => {
+    chapter.sections[0].paragraphs[0] = 'माँ ने कहा ‘२ रोटी लो’ और वह मान गया।';
+    chapter.sections[0].paragraphs[1] = 'उसने लिखा "३ केले" और फिर "४" भी लिखा।';
+    chapter.summary[0] = 'मिले-जुले चिह्न: "५ आम” और “६ आम" दोनों में अंक बदलते हैं।';
+  });
+  assert.equal(part.sections[0].paragraphs[0], 'माँ ने कहा ‘2 रोटी लो’ और वह मान गया।');
+  assert.equal(part.sections[0].paragraphs[1], 'उसने लिखा "3 केले" और फिर "4" भी लिखा।');
+  assert.equal(part.summary[0], 'मिले-जुले चिह्न: "5 आम” और “6 आम" दोनों में अंक बदलते हैं।', 'a straight " neither opens nor closes a kept span');
+});
