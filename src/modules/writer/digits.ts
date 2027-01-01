@@ -6,9 +6,15 @@
  * Unicode encodes each set of decimal digits as ten code points in a row, 0 to 9 (its stability policy for Numeric_Type=Decimal), and
  * sets that touch (the mathematical digits) each start on a 0. So a digit's value is its distance from the first code point of its run
  * of digits, modulo 10, for every set, including those `languages.digitsToAscii` does not list (Gujarati, Gurmukhi, Odia, full-width).
+ *
+ * Digits shown as the subject stay as written (known-issues-f12 §p6-f12-03 round 1, finding 1; owner-delegated 2027-01-02): those
+ * inside “ ” (U+201C, U+201D) and those inside ⟦ ⟧ marked code (`marked-code.ts`), so a counting book's “१”, an MCQ option “२” and
+ * `⟦int("४२")⟧` keep their digits. The pairing, per Text alone: a “ closes at the nearest ” after it, and a ⟦ at the nearest ⟧ after
+ * it, whichever opens first; a “ or ⟦ with no closer after it in its Text keeps nothing, and a ” or ⟧ before any opener opens nothing.
  */
 
-const OTHER_DIGIT = /(?![0-9])\p{Nd}/gu;
+/** A span kept as written (the pairing above), else one digit outside 0-9. */
+const KEPT_OR_DIGIT = /(“[^”]*”|⟦[^⟧]*⟧)|(?![0-9])\p{Nd}/gu;
 const DIGIT = /^\p{Nd}$/u;
 
 /** The value, 0 to 9, of a decimal digit's code point. */
@@ -18,9 +24,10 @@ const valueOf = (code: number): number => {
   return (code - first) % 10;
 };
 
-const asciiText = (text: string): string => text.replace(OTHER_DIGIT, (digit) => String(valueOf(digit.codePointAt(0) as number)));
+const asciiText = (text: string): string =>
+  text.replace(KEPT_OR_DIGIT, (found, kept?: string) => kept ?? String(valueOf(found.codePointAt(0) as number)));
 
-/** An answer with every Text's digits as 0-9; the keys, numbers and every other character stay as they are. */
+/** An answer with every Text's digits outside “ ” and ⟦ ⟧ as 0-9; the keys, numbers and every other character stay as they are. */
 export const asciiDigits = (value: unknown): unknown => {
   if (typeof value === 'string') return asciiText(value);
   if (Array.isArray(value)) return value.map(asciiDigits);
