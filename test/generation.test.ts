@@ -1572,23 +1572,34 @@ const GRID = [26, 30, 34, 38, 42, 46, 52, 58].flatMap((pages) =>
 // The course theme's pages for a chapter of `words`, as m2 measured them above (4 up to 640 words, 5 from 650 to 1,150), and for 6 to 10
 // pages in books of n chapters all of the same length (m8.m1, 2027-01-01, the same render, the pages between one chapter's start and the
 // next in the PDF's outline): 6 up to 1,650, 7 from 1,700 to 2,150, 8 from 2,200 to 2,650, 9 from 2,700 to 3,150, 10 from 3,200 to
-// 3,700 and 11 at 3,925, in books of 4, 6, 7 and 13 chapters. m2's 7 pages at 1,600 and 8 from 1,700 were one page over: its book of
-// 490-word chapters and one long one counted the contents' extra page as the long chapter's. Its front and back matter, measured on
-// 2026-12-31 (m8) in books of n chapters of 880 words: 7 pages for 4 to 6 chapters, 8 for 7 to 9 and 9 for 10 to 12
-const THEME_CHAPTER: readonly (readonly [number, number])[] = [[640, 4], [1150, 5], [1650, 6], [2150, 7], [2650, 8], [3150, 9], [3650, 10]];
+// 3,750 and 11 from 3,800, in books of 4, 6, 7 and 13 chapters. m2's 7 pages at 1,600 and 8 from 1,700 were one page over: its book of
+// 490-word chapters and one long one counted the contents' extra page as the long chapter's. The front and back matter is the fit's
+// count (`fixedPages`), which m8.m1 AC3 below holds to the theme's measures
+const THEME_CHAPTER: readonly (readonly [number, number])[] = [[640, 4], [1150, 5], [1650, 6], [2150, 7], [2650, 8], [3150, 9], [3750, 10]];
 const themeChapterPages = (words: number) => THEME_CHAPTER.find(([most]) => words <= most)![1];
-const THEME_FIXED: Readonly<Record<number, number>> = { 4: 7, 5: 7, 6: 7, 7: 8, 8: 8, 9: 8, 10: 9, 11: 9, 12: 9 };
+
+/**
+ * The pages of a book planned as `planned` by the fit's own count: its chapters on the theme's pages and the front and back matter they
+ * make. It is N+1, or N where one more chapter page would make the front and back matter a page longer and the book N+2.
+ */
+function plannedAt(pages: number, chapters: number, planned: readonly number[]) {
+  const body = planned.reduce((n, words) => n + themeChapterPages(words), 0);
+  const at = fit.fixedPages(chapters, body) + body;
+  const label = `N = ${pages} in ${chapters}: ${planned.join(', ')} words, ${at} pages`;
+  if (at === pages) assert.ok(body + 1 + fit.fixedPages(chapters, body + 1) > pages + 1, `${label}: N, though a page more fits N+1`);
+  else assert.equal(at, pages + 1, label);
+}
+const cannotHold = (pages: number, chapters: number) => fit.fixedPages(chapters, 4 * chapters) + 4 * chapters > pages + 1;
 
 test('m8 AC1: the first plan sets the chapters on whole pages of the course theme, so each book of the grid that n chapters can hold is planned at N+1', () => {
   for (const { pages, chapters } of GRID.filter((b) => b.writer === 'exact')) {
     const planned = fit.firstPlan(pages, chapters);
     assert.equal(planned.length, chapters);
-    if (THEME_FIXED[chapters] + 4 * chapters > pages + 1) {
+    if (cannotHold(pages, chapters)) {
       assert.deepEqual(new Set(planned), new Set([490]), `N = ${pages} in ${chapters}: every chapter asked for the least words`);
       continue;
     }
-    const at = THEME_FIXED[chapters] + planned.reduce((n, words) => n + themeChapterPages(words), 0);
-    assert.equal(at, pages + 1, `N = ${pages} in ${chapters}: ${planned.join(', ')} words, ${at} pages`);
+    plannedAt(pages, chapters, planned);
   }
 });
 
@@ -1603,20 +1614,18 @@ test('m8 AC1: the real fit matrix\'s books of 4 chapters or more, at fewer chapt
   // the m1 matrix above: N = 24 to 60, the suggested chapter count and one fewer. A chapter of 7 pages is asked for 1,925 words and
   // one of 8 for 2,425, the middles of the words that set a chapter on them in books of chapters all of the same length (m8.m1)
   for (const pages of [24, 28, 33, 34, 36, 40, 44, 48, 50, 60]) {
-    for (const chapters of [Math.round(pages / 7), Math.round(pages / 7) - 1].filter((n) => n >= 4 && THEME_FIXED[n] + 4 * n <= pages + 1)) {
-      const planned = fit.firstPlan(pages, chapters);
-      const at = THEME_FIXED[chapters] + planned.reduce((n, words) => n + themeChapterPages(words), 0);
-      assert.equal(at, pages + 1, `N = ${pages} in ${chapters}: ${planned.join(', ')} words, ${at} pages`);
+    for (const chapters of [Math.round(pages / 7), Math.round(pages / 7) - 1].filter((n) => n >= 4 && !cannotHold(pages, n))) {
+      plannedAt(pages, chapters, fit.firstPlan(pages, chapters));
     }
   }
   assert.deepEqual(fit.firstPlan(36, 4), [1925, 1925, 2425, 2425], '37 - 7 = 30 = 4 x 7 + 2');
 });
 
 test('m8.m1 AC1: a chapter of 7 to 10 pages is asked for the middle of the words the course theme sets on that many pages, then 500 a page', () => {
-  // 7 pages: 1,700 to 2,150 words; 8: 2,200 to 2,650; 9: 2,700 to 3,150; 10: 3,200 to 3,700; 11 at 3,925 (m8.m1, equal chapters)
-  assert.deepEqual(fit.firstPlan(44, 4), [2925, 2925, 3425, 3425], '45 - 7 = 38 = 4 x 9 + 2');
-  assert.deepEqual(fit.firstPlan(48, 4), [3425, 3425, 3925, 3925], '49 - 7 = 42 = 4 x 10 + 2: 11 pages, 500 words a page past 10');
-  for (const [pages, words] of [[7, 1925], [8, 2425], [9, 2925], [10, 3425]] as const) {
+  // 7 pages: 1,700 to 2,150 words; 8: 2,200 to 2,650; 9: 2,700 to 3,150; 10: 3,200 to 3,750 (m8.m1, equal chapters)
+  assert.deepEqual(fit.firstPlan(44, 4), [2925, 2925, 3475, 3475], '45 - 7 = 38 = 4 x 9 + 2');
+  assert.deepEqual(fit.firstPlan(48, 4), [3475, 3475, 3975, 3975], '49 - 7 = 42 = 4 x 10 + 2: 11 pages, 500 words a page past 10');
+  for (const [pages, words] of [[7, 1925], [8, 2425], [9, 2925], [10, 3475]] as const) {
     assert.equal(themeChapterPages(words), pages, `${words} words on ${pages} pages`);
     const [[under], [top]] = [THEME_CHAPTER[pages - 5], THEME_CHAPTER[pages - 4]];
     assert.equal(words, (under + 50 + top) / 2, `${words} words: the middle of ${under + 50} and ${top}, measured by 50 words`);
@@ -1682,10 +1691,11 @@ test('real engine, m8 AC1: on the 48-book grid, more first renders land in N to 
 // ---- p6-f03-10-attempt-makes-book.m8-first-plan-pages.m1-long-chapter-words -----------------------------------------------------
 
 test('real engine, m8.m1 AC1: books of 6 chapters planned at 7, 8, 9 and 10 pages a chapter first render in N to N+2', { skip: absent }, async () => {
-  // N + 1 = 7 pages of front and back matter + 6 chapters of p pages: each chapter is asked for the same words, the middle of p's
-  for (const pages of [48, 54, 60, 66]) {
+  // N + 1 = the front and back matter + 6 chapters of p pages, so each chapter is asked for the same words, the middle of p's
+  for (const chapterPages of [7, 8, 9, 10]) {
+    const pages = fit.fixedPages(6, 6 * chapterPages) + 6 * chapterPages - 1;
     const planned = fit.firstPlan(pages, 6);
-    assert.equal(new Set(planned).size, 1, `N = ${pages} in 6: ${planned.join(', ')} words, all the same`);
+    assert.deepEqual(planned.map(themeChapterPages), Array(6).fill(chapterPages), `N = ${pages} in 6: ${planned.join(', ')} words`);
     const got = await realPages(planned);
     assert.ok(got >= pages && got <= pages + 2, `N = ${pages} in 6, ${planned[0]} words a chapter: ${got} pages`);
   }
@@ -1698,3 +1708,40 @@ for (const [pages, chapters] of [[36, 4], [58, 8]] as const) {
     assert.ok(renders[0] >= pages && renders[0] <= pages + 2, `the first render: ${renders.join(', ')} pages`);
   });
 }
+
+// The course theme's front and back matter, measured on its renders (m8.m1, 2027-01-01, Typst 0.15.1 and the theme's fonts): the pages of
+// a book of n chapters all written with the same words, less n times the pages its chapters take (the pages between one chapter's start
+// and the next in the PDF's outline, the most common count), for n from 1. It holds the cover, title, copyright and contents pages, the
+// answer key, and the page a chapter's pictures add in a book of fewer than 6 chapters (m = max(7, 1 + n) pictures: the chapters' first
+// sections get those past one a chapter). [chapter pages, words a chapter, the front and back matter for n = 1, 2, ...]
+const FIXED_MEASURED: readonly (readonly [number, number, readonly number[]])[] = [
+  [4, 490, [6, 6, 6, 6, 6, 6, 8, 8, 8, 8, 8, 8, 9, 9, 10, 10, 10, 10, 11, 11, 11, 11, 12, 12, 13, 13, 13, 13, 13, 13, 15, 15, 15, 15, 15, 15, 16, 16, 17, 17, 17, 17, 18, 18, 18]],
+  [5, 880, [7, 7, 7, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12, 13, 13, 13, 13, 14, 15, 15, 15, 15, 15, 17, 17, 17, 17, 17, 18, 19, 19, 19, 19, 19, 20, 21, 21, 21]],
+  [6, 1335, [7, 7, 7, 7, 7, 7, 8, 8, 9, 9, 9, 9, 11, 11, 11, 11, 11, 12, 13, 13, 13, 14, 14, 14, 15, 15, 16, 16, 16, 16, 18, 18, 18, 18, 18, 19, 20, 20, 20, 21, 21, 21, 22, 22, 23]],
+  [7, 1925, [7, 7, 8, 7, 7, 7, 9, 9, 9, 10, 10, 10, 11]],
+  [8, 2425, [7, 7, 8, 7, 7, 8, 9, 9, 10, 10, 10, 11, 12]],
+  [9, 2925, [7, 7, 8, 7, 7, 8, 9, 10, 10, 10, 11, 11, 12]],
+  [10, 3425, [7, 7, 8, 7, 7, 8, 9, 10, 10, 10, 11, 11, 12]],
+];
+
+test('m8.m1 AC3: the fit counts the front and back matter within a page of the theme\'s, for 1 to 45 chapters of 4 to 6 pages and 1 to 13 of 7 to 10', () => {
+  const off: string[] = [];
+  for (const [chapterPages, words, measured] of FIXED_MEASURED) {
+    measured.forEach((theme, i) => {
+      const chapters = i + 1;
+      const counted = fit.fixedPages(chapters, chapters * chapterPages);
+      assert.ok(Math.abs(counted - theme) <= 1, `${chapters} chapters of ${words} words (${chapterPages} pages): counted ${counted}, the theme's ${theme}`);
+      if (counted !== theme) off.push(`${chapters} x ${chapterPages}: ${counted - theme > 0 ? '+' : ''}${counted - theme}`);
+    });
+  }
+  // a page off moves the first render from N+1 to N or N+2, still in N to N+2; the count is as often over as under
+  const over = off.filter((o) => o.includes('+')).length;
+  assert.ok(Math.abs(over - (off.length - over)) <= off.length / 4, `${over} over, ${off.length - over} under: ${off.join(', ')}`);
+});
+
+test('m8.m1 AC3: the front and back matter the fit counts grows with the chapters and with their pages, 7 pages at the least', () => {
+  assert.equal(fit.fixedPages(1, 4), 7);
+  assert.equal(fit.fixedPages(6, 30), 7, '6 chapters of 5 pages');
+  assert.equal(fit.fixedPages(45, 45 * 5), 21, '45 chapters of 5 pages, the premium cap');
+  assert.ok(fit.fixedPages(45, 45 * 6) > fit.fixedPages(45, 45 * 4), 'longer chapters: more contents rows');
+});
