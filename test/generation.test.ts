@@ -1569,10 +1569,13 @@ const GRID = [26, 30, 34, 38, 42, 46, 52, 58].flatMap((pages) =>
   [1, 2].flatMap((more) => Object.keys(GRID_WRITERS).map((writer) => ({ pages, chapters: Math.round(pages / 7) + more, writer: writer as keyof typeof GRID_WRITERS }))),
 );
 
-// The course theme's pages for a chapter of `words`, as m2 measured them above (4 up to 640 words, 5 from 650 to 1,150, ...), and its
-// front and back matter, measured on 2026-12-31 (m8, the same render) in books of n chapters of 880 words: 7 pages for 4 to 6
-// chapters, 8 for 7 to 9 and 9 for 10 to 12
-const THEME_CHAPTER: readonly (readonly [number, number])[] = [[640, 4], [1150, 5], [1550, 6], [1650, 7], [2100, 8], [2600, 9], [3100, 10]];
+// The course theme's pages for a chapter of `words`, as m2 measured them above (4 up to 640 words, 5 from 650 to 1,150), and for 6 to 10
+// pages in books of n chapters all of the same length (m8.m1, 2027-01-01, the same render, the pages between one chapter's start and the
+// next in the PDF's outline): 6 up to 1,650, 7 from 1,700 to 2,150, 8 from 2,200 to 2,650, 9 from 2,700 to 3,150, 10 from 3,200 to
+// 3,700 and 11 at 3,925, in books of 4, 6, 7 and 13 chapters. m2's 7 pages at 1,600 and 8 from 1,700 were one page over: its book of
+// 490-word chapters and one long one counted the contents' extra page as the long chapter's. Its front and back matter, measured on
+// 2026-12-31 (m8) in books of n chapters of 880 words: 7 pages for 4 to 6 chapters, 8 for 7 to 9 and 9 for 10 to 12
+const THEME_CHAPTER: readonly (readonly [number, number])[] = [[640, 4], [1150, 5], [1650, 6], [2150, 7], [2650, 8], [3150, 9], [3650, 10]];
 const themeChapterPages = (words: number) => THEME_CHAPTER.find(([most]) => words <= most)![1];
 const THEME_FIXED: Readonly<Record<number, number>> = { 4: 7, 5: 7, 6: 7, 7: 8, 8: 8, 9: 8, 10: 9, 11: 9, 12: 9 };
 
@@ -1597,8 +1600,8 @@ test('m8 AC1: N = 34 in 6 chapters is planned as 2 chapters of 4 pages and 4 of 
 });
 
 test('m8 AC1: the real fit matrix\'s books of 4 chapters or more, at fewer chapters than the grid\'s, are planned at N+1 too: 7 and 8 pages a chapter', () => {
-  // the m1 matrix above: N = 24 to 60, the suggested chapter count and one fewer. A chapter of 7 pages is asked for 1,625 words (m2
-  // measured 7 pages at 1,600 and 8 at 1,700; a probe of 2026-12-31 gave 7 at 1,625 and 8 at 1,705)
+  // the m1 matrix above: N = 24 to 60, the suggested chapter count and one fewer. A chapter of 7 pages is asked for 1,925 words and
+  // one of 8 for 2,425, the middles of the words that set a chapter on them in books of chapters all of the same length (m8.m1)
   for (const pages of [24, 28, 33, 34, 36, 40, 44, 48, 50, 60]) {
     for (const chapters of [Math.round(pages / 7), Math.round(pages / 7) - 1].filter((n) => n >= 4 && THEME_FIXED[n] + 4 * n <= pages + 1)) {
       const planned = fit.firstPlan(pages, chapters);
@@ -1606,7 +1609,18 @@ test('m8 AC1: the real fit matrix\'s books of 4 chapters or more, at fewer chapt
       assert.equal(at, pages + 1, `N = ${pages} in ${chapters}: ${planned.join(', ')} words, ${at} pages`);
     }
   }
-  assert.deepEqual(fit.firstPlan(36, 4), [1625, 1625, 1900, 1900], '37 - 7 = 30 = 4 x 7 + 2');
+  assert.deepEqual(fit.firstPlan(36, 4), [1925, 1925, 2425, 2425], '37 - 7 = 30 = 4 x 7 + 2');
+});
+
+test('m8.m1 AC1: a chapter of 7 to 10 pages is asked for the middle of the words the course theme sets on that many pages, then 500 a page', () => {
+  // 7 pages: 1,700 to 2,150 words; 8: 2,200 to 2,650; 9: 2,700 to 3,150; 10: 3,200 to 3,700; 11 at 3,925 (m8.m1, equal chapters)
+  assert.deepEqual(fit.firstPlan(44, 4), [2925, 2925, 3425, 3425], '45 - 7 = 38 = 4 x 9 + 2');
+  assert.deepEqual(fit.firstPlan(48, 4), [3425, 3425, 3925, 3925], '49 - 7 = 42 = 4 x 10 + 2: 11 pages, 500 words a page past 10');
+  for (const [pages, words] of [[7, 1925], [8, 2425], [9, 2925], [10, 3425]] as const) {
+    assert.equal(themeChapterPages(words), pages, `${words} words on ${pages} pages`);
+    const [[under], [top]] = [THEME_CHAPTER[pages - 5], THEME_CHAPTER[pages - 4]];
+    assert.equal(words, (under + 50 + top) / 2, `${words} words: the middle of ${under + 50} and ${top}, measured by 50 words`);
+  }
 });
 
 test('m8 round 1, Medium 2: a check\'s rewrite asks each chapter for its own first plan: N = 52 in 8, chapter 8 for 1,335 and chapter 1 for 895', async () => {
@@ -1664,3 +1678,23 @@ test('real engine, m8 AC1: on the 48-book grid, more first renders land in N to 
   assert.ok(sum(now, 5) <= sum(GRID_AT_M2, 5), `${sum(now, 5)} renders, ${sum(GRID_AT_M2, 5)} at m2's head`);
   assert.ok(sum(now, 6) <= sum(GRID_AT_M2, 6), `${sum(now, 6)} rewrites, ${sum(GRID_AT_M2, 6)} at m2's head`);
 });
+
+// ---- p6-f03-10-attempt-makes-book.m8-first-plan-pages.m1-long-chapter-words -----------------------------------------------------
+
+test('real engine, m8.m1 AC1: books of 6 chapters planned at 7, 8, 9 and 10 pages a chapter first render in N to N+2', { skip: absent }, async () => {
+  // N + 1 = 7 pages of front and back matter + 6 chapters of p pages: each chapter is asked for the same words, the middle of p's
+  for (const pages of [48, 54, 60, 66]) {
+    const planned = fit.firstPlan(pages, 6);
+    assert.equal(new Set(planned).size, 1, `N = ${pages} in 6: ${planned.join(', ')} words, all the same`);
+    const got = await realPages(planned);
+    assert.ok(got >= pages && got <= pages + 2, `N = ${pages} in 6, ${planned[0]} words a chapter: ${got} pages`);
+  }
+});
+
+for (const [pages, chapters] of [[36, 4], [58, 8]] as const) {
+  test(`real engine, m8.m1 AC2: N = ${pages} in ${chapters} chapters, the outline's suggested count, a writer that writes what it is asked, first renders in N to N+2`, { skip: absent }, async () => {
+    const { made, renders } = await realAttempt(pages, chapters, WRITERS['writes what it is asked']);
+    assert.equal(made.ok, true, made.ok ? '' : `${made.failure.reason} (renders ${renders.join(', ')})`);
+    assert.ok(renders[0] >= pages && renders[0] <= pages + 2, `the first render: ${renders.join(', ')} pages`);
+  });
+}
