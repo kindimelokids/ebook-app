@@ -41,6 +41,16 @@ const hi: Record<keyof typeof en, string> = {
   'book.extras.short.qna': 'प्रश्न',
   'book.extras.short.checklist': 'आत्म-जाँच',
   'book.list.and': '{first} और {last}',
+  // My Library (A11, p6-f03-15): a book being made links to its order's page; a made one is ready to download.
+  'library.title': 'मेरी लाइब्रेरी',
+  'library.making.cover': 'बन रही है',
+  'library.making.line': 'अभी बन रही है · अभी कोई फ़ाइल नहीं',
+  'library.making.watch': 'बनते हुए देखें',
+  'library.ready.cover': 'पुस्तक',
+  'library.ready.line': 'डाउनलोड के लिए तैयार',
+  'library.empty.title': 'स्वागत है! आपकी शेल्फ़ अभी ख़ाली है।',
+  'library.empty.body': 'अपनी पहली किताब बनाने के लिए तैयार हैं?',
+  'library.empty.start': 'किताब शुरू करें',
 };
 
 export default hi;

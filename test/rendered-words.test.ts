@@ -16,6 +16,7 @@ import {
   latinWords,
   noscriptText,
   routes,
+  seedLibrary,
   seedOrders,
   specialFiles,
   unknownAddresses,
@@ -33,6 +34,8 @@ before(async () => {
   app = await startApp();
   chrome = await launchChrome();
   const orders = await seedOrders(app.pgPort);
+  // p6-f03-15: My Library lists the books of those orders, one being made and one made.
+  await seedLibrary(app.pgPort, orders);
   samples = { '/orders/[orderId]': [orders.running, orders.ready, orders.failed, orders.failedCover, orders.others].map((id) => `/orders/${id}`) };
 }, { timeout: 180_000 });
 
