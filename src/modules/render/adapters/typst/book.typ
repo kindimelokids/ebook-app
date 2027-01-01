@@ -142,9 +142,33 @@
   place(left, dx: dx, block(width: mm(cols.sideMm), spacing: 0pt, body))
 }
 
+// A running head's run in at most `width`, on one line: the run as it is when it fits; else its first words, the most that fit
+// with an ellipsis after them, less a comma, colon or stop they end on; else, a first word too wide alone, its first letters, whole
+// grapheme clusters, so a Devanagari syllable is never split. Its words are given whole on the pages the head repeats them from
+// (the cover and title page, a chapter's bar and bands, the contents, the bookmarks), so a shortened head is no overflow: no part
+// the book model names can give a shorter title, and the fit step would rewrite a case for it to no end.
+#let one-line(theme, run, width) = {
+  let fits(words) = measure(txt(theme, retext(run, words))).width <= width
+  if fits(run.text) { return run }
+  let first(pieces, glue) = range(1, pieces.len()).rev().map(n => pieces.slice(0, n).join(glue).trim(regex("[\\s,;:.–—।-]+"), at: end) + "…").find(fits)
+  let words = first(run.text.split(" ").filter(w => w != ""), " ")
+  retext(run, if words != none { words } else { first(run.text.clusters(), "") })
+}
+
+// A running head of a `left` and a `right` run, on one line: a side no wider than half the line keeps its width and the other side
+// has the rest of it; two sides both wider each have half. A side wider than its share is shortened to it (`one-line`).
+#let head-pair(theme, head) = layout(size => {
+  let gap = step(theme, 2)
+  let room = size.width - gap
+  let (start-w, end-w) = (head.left, head.right).map(run => measure(txt(theme, run)).width)
+  let widths = if start-w <= room / 2 { (start-w, room - start-w) } else if end-w <= room / 2 { (room - end-w, end-w) } else { (room / 2, room / 2) }
+  grid(columns: widths, column-gutter: gap,
+    align(start, txt(theme, one-line(theme, head.left, widths.at(0)))), align(end, txt(theme, one-line(theme, head.right, widths.at(1)))))
+})
+
 // A part's pages. A part with a folio shows its running head, over a hairline, and the page number, both on the outer side; a
-// running head of a `left` and a `right` run shows them both on every page, at either end, and a page whose theme sets the folio
-// at the centre shows it centred, at its own distance from the foot when the theme gives one.
+// running head of a `left` and a `right` run shows them both on every page, at either end, on one line (`head-pair`), and a page
+// whose theme sets the folio at the centre shows it centred, at its own distance from the foot when the theme gives one.
 // `margin` replaces the page's margins (the covers are set on the theme's s7 all round). A part with `side` keeps the side
 // column on the outer side of each page, out of its text area: the text runs in the main column, on the inner side, on every
 // page it reaches, and the running head and folio reach over the side column.
@@ -170,9 +194,7 @@
         let odd = calc.odd(here().page())
         let head = part.runningHead
         wide(block(width: 100%, spacing: 0pt, inset: (bottom: step(theme, 0)), stroke: (bottom: ink-hair(theme)),
-          if "left" in head {
-            grid(columns: (1fr, 1fr), column-gutter: step(theme, 2), align(start, txt(theme, head.left)), align(end, txt(theme, head.right)))
-          } else { outer(odd, txt(theme, if odd { head.odd } else { head.even })) }))
+          if "left" in head { head-pair(theme, head) } else { outer(odd, txt(theme, if odd { head.odd } else { head.even })) }))
       }
     },
     footer: if part.folio {
