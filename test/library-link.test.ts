@@ -1,6 +1,6 @@
 // p6-f08-04, written first: what tests/f08-download (p6-f08-01) does not pin. The local signed address and its key setting (AC5), the
 // link's refusals and its access rules beyond the suite's (AC2-AC4), A13's words and its phone view (AC3, AC5), and the whole path in the
-// app as `npm run dev` runs it, where the routes are bundled apart (AC2, AC5).
+// app as `npm run dev` runs it (AC2, AC5).
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -134,8 +134,11 @@ test('AC5: readSigned serves the bytes for the address signed; a changed sig, ke
   for (const [what, prefix, k, proof] of refused) assert.deepEqual(await blobs.readSigned(prefix, k, proof), { refused: true }, what);
   const passed = String(Math.floor(Date.now() / 1000) - 1);
   assert.deepEqual(await blobs.readSigned('library', key, { exp: passed, sig: hmac(SIGNING_KEY, `library/${key}:${passed}`) }), { refused: true }, 'a passed exp, signed rightly');
-  const now = String(Math.floor(Date.now() / 1000));
-  assert.deepEqual(await blobs.readSigned('library', key, { exp: now, sig: hmac(SIGNING_KEY, `library/${key}:${now}`) }), { refused: true }, 'exp is the first second it no longer serves');
+  const at = 2_000_000_000;
+  const edge = { exp: String(at), sig: hmac(SIGNING_KEY, `library/${key}:${at}`) };
+  const clocked = (ms: number) => blobs.localFolder(dir, { signingKey: SIGNING_KEY, now: () => ms });
+  assert.ok('bytes' in (await clocked(at * 1000 - 1).readSigned!('library', key, edge)), '1 ms before exp it serves');
+  assert.deepEqual(await clocked(at * 1000).readSigned!('library', key, edge), { refused: true }, 'exp is the first instant it no longer serves');
   const gone = 'no-book/no-file.pdf';
   const far = String(Math.floor(Date.now() / 1000) + 60);
   assert.deepEqual(await blobs.readSigned('library', gone, { exp: far, sig: hmac(SIGNING_KEY, `library/${gone}:${far}`) }), { missing: true }, 'signed rightly, no file');
@@ -393,7 +396,7 @@ after(async () => {
   if (appBlobs) rmSync(appBlobs, { recursive: true, force: true });
 });
 
-test('AC2, AC5: in the app, the owner\'s link leads through /d to the stored bytes: the routes, bundled apart, share the per-process key', { timeout: 240_000 }, async () => {
+test('AC2, AC5: in the app as npm run dev runs it, with no key setting, the owner\'s link leads through /d to the stored bytes; a visitor is asked to sign in', { timeout: 240_000 }, async () => {
   const { app, seeded } = await theApp();
   const asks = await fetch(`${app.url}/api/library/download`, {
     method: 'POST',
