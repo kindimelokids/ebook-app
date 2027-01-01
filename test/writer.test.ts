@@ -4,7 +4,7 @@ import { createAiText, settingsFromEnv, fakeAdapter, type AdapterRequest, type U
 import { validate, bookSchema, type Profile } from '../src/modules/book-model/index.ts';
 import { createWriter, WriterError, type WriterSpec, type Outline } from '../src/modules/writer/index.ts';
 import { assemble, backCoverAnswer, chapterAnswer, CREATED_AT, outlineAnswer, profileOf } from './helpers/course-book.ts';
-import { caseGroups, caseOutlineGroups, chapterGroups, howToGroups, languageProblem, outlineGroups, pictureOutlineGroups } from '../src/modules/writer/checks.ts';
+import { caseGroups, caseOutlineGroups, chapterGroups, howToGroups, languageProblem, outlineGroups, pictureOutlineGroups, storyGroups } from '../src/modules/writer/checks.ts';
 
 const KEY = 'sk-test-secret-123456';
 const costRef = { bookId: 'b-1', jobId: 'j-1', attempt: 1 };
@@ -154,7 +154,7 @@ test('AC1: the Devanagari share counts letters only: a Hindi chapter with 45% De
   assert.deepEqual(part, chapterAnswer('hi', 0));
 });
 
-test('AC1: Hindi vowel signs are not letters: "Read the किताबें" (30% Devanagari letters) is refused as a book title', async () => {
+test('AC1: "Read the किताबें" is refused as a book title: 30% Devanagari letters, 46% with the vowel signs a title counts', async () => {
   assert.ok(devaShare('Read the किताबें') < 0.5);
   const t = setup((request, n) => (n === 0 ? hindiOutline({ title: 'Read the किताबें' }) : outlineAnswer('hi', 3)));
   await t.writer.outline(specOf('hi'));
@@ -1360,33 +1360,42 @@ const refusedBackCover = async (description: string[]) => {
 const aboutExcel =
   '“Excel is a spreadsheet program that lets you store, sort and calculate your data in rows and columns, and build charts from it with a few clicks.” यह किताब।';
 
-test('AC1 (m2): one Hindi word outside the quotes does not hide quoted English: the title, the quoted testimonials and the quoted paragraph are refused', async () => {
-  await refusedTitle('“Excel Made Easy for Beginners” गाइड');
-  await refusedChapterTitle('“Excel Made Easy for Beginners” गाइड');
+test('AC1 (m2, as f1 decides): a title or back cover of nothing but quoted English is refused, a byline after a dash included; a Hindi word outside the quotes keeps them set apart', async () => {
+  await refusedTitle('“Excel Made Easy for Beginners”');
+  await refusedChapterTitle('“Excel Made Easy for Beginners”');
   await refusedBackCover([
     '“This book changed the way I work with spreadsheets every single day at the office.” — राम',
     '“Clear, simple and practical: the best guide for any beginner who is afraid of formulas.” — राम',
     '“I finally understand lookups, pivot tables and charts after years of guessing.” — राम',
   ]);
-  await refusedBackCover([aboutExcel, aboutExcel, aboutExcel]);
-  await refusedTitle(aboutExcel);
+  // f12 AC15, AC22a: English beside a Hindi word may be the subject taught, in a title too (f1's decision, 2027-01-02)
+  await acceptedTitle('“Excel Made Easy for Beginners” गाइड');
+  await acceptedTitle(aboutExcel);
+  const cover = backCoverOf([aboutExcel, aboutExcel, aboutExcel]);
+  await cover.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'back-cover' });
+  assert.equal(cover.calls.length, 1, 'a quoted paragraph with Hindi after it, not after a dash');
+  const quotedByReader = backCoverOf(Array(3).fill('पाठक कहते हैं: “Clear, simple and practical.” — राम'));
+  await quotedByReader.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'back-cover' });
+  assert.equal(quotedByReader.calls.length, 1, 'only the byline after the dash is left out of the Hindi outside');
 });
 
-test('AC1 (m2): quoted English is left out while it is at most two thirds of its text\'s words; beyond that the text counts whole', async () => {
-  // 5 quoted English words of 8, 2 of 4, 2 of 3 (exactly two thirds), 5 of 10, and 2 of 5 (quoted Hindi is no quoted English): the
-  // quotes are left out and the Hindi outside judges the text
+test('AC1 (m2, as f1 decides): in a title, quoted English is left out while a Devanagari word stands outside the quotes; with none, the text counts whole', async () => {
+  // a Devanagari word outside the quotes, however few: the quotes are left out and the Hindi outside judges the text
   for (const title of [
     'मेनू में “Format Cells and Number Formatting” चुनें',
     '“Format Cells” विकल्प चुनें',
     '“Good morning” — सुप्रभात',
     '“I am going to school.” — मैं स्कूल जा रहा हूँ।',
     '“Conditional Formatting” यानी “सशर्त फ़ॉर्मेटिंग”',
+    '“Excel for Beginners” गाइड',
+    '“Excel for Beginners” — गाइड',
+    'मेनू में “Format Cells and Number Formatting Options Today” चुनें',
   ]) {
     await acceptedTitle(title);
     await acceptedChapterTitle(title);
   }
-  // 3 of 4, 3 of 4 again (a dash is no word) and 7 of 10: counted whole, quotes included, and so refused
-  for (const title of ['“Excel for Beginners” गाइड', '“Excel for Beginners” — गाइड', 'मेनू में “Format Cells and Number Formatting Options Today” चुनें']) {
+  // no Devanagari word outside the quotes: counted whole, quotes included, and so refused (English outside, or nothing at all)
+  for (const title of ['“Excel for Beginners” Guide', '“Excel” Made Easy', '“Getting Started” 2024']) {
     await refusedTitle(title);
     await refusedChapterTitle(title);
   }
@@ -1398,7 +1407,6 @@ test('AC1 (m2): a text counted whole still leaves its code out: a quoted formula
 
 /** The titles finding 5 lists, each with the same title as the Hindi prompt asks for it: every term in Devanagari, its English form after it in brackets. */
 const brandTitles: [string, string][] = [
-  ['Microsoft Excel की बुनियादी बातें', 'माइक्रोसॉफ्ट एक्सेल (Microsoft Excel) की बुनियादी बातें'],
   ['JavaScript की मूल बातें', 'जावास्क्रिप्ट (JavaScript) की मूल बातें'],
   ['Google Sheets और Excel में सूत्र', 'गूगल शीट्स (Google Sheets) और एक्सेल (Excel) में सूत्र'],
   ['Word, Excel और PowerPoint सीखें', 'वर्ड (Word), एक्सेल (Excel) और पावरपॉइंट (PowerPoint) सीखें'],
@@ -1428,6 +1436,8 @@ test('AC2 (m2): a Hindi title that keeps a Latin brand name costs one re-ask nam
   assert.match(c.calls[1].prompt, /the section headings is not in Hindi/);
   assert.deepEqual(part, withHeadings(tallyHeadingsAsAsked));
   await refusedTitle('Excel Made Easy for Beginners');
+  // f1: a title counts its vowel signs, so this one is half Devanagari (14 of 28) and accepted at once
+  await acceptedTitle('Microsoft Excel की बुनियादी बातें');
 });
 
 test('AC3 (m2) (a): a formula with no call is left out whole: "=Sheet2!B3*Rate" beside Hindi is not counted', async () => {
@@ -1453,9 +1463,9 @@ test('AC3 (m2) (e): only an error value is left out after #: an English hashtag 
   await refusedTitle('प्रश्नपत्र #ExcelForBeginners');
 });
 
-test('AC3 (m2) (f): a one-letter capital is a letter of English, counted: "A Guide to एक्सेल सीखना" is refused', async () => {
-  assert.ok(devaShare('A Guide to एक्सेल सीखना') < 0.5 && devaShare('Guide to एक्सेल सीखना') === 0.5);
-  await refusedTitle('A Guide to एक्सेल सीखना');
+test('AC3 (m2) (f): a one-letter capital is a letter of English, counted: "A Guide to प्रश्नपत्र" is refused', async () => {
+  assert.ok(devaShare('A Guide to प्रश्नपत्र') < 0.5 && devaShare('Guide to प्रश्नपत्र') === 0.5);
+  await refusedTitle('A Guide to प्रश्नपत्र');
 });
 
 // ---- round 1 of p6-f03-01-write-course-book.m2-gathered: set-apart English where teaching goes stays masked (f12 AC22a); several quotes in one text
@@ -1490,9 +1500,11 @@ test('AC1 (m2 round 1 Critical 1): set-apart English after a short Hindi lead-in
   assert.equal(await callsFor((chapter) => void (chapter.sections[0].paragraphs = [aboutExcel, aboutExcel])), 1, 'quoted paragraph in running text');
 });
 
-test('AC1 (m2 round 1 High 2): every quote of a text is added up: two English quotes beside one Hindi word are refused as a title and as a back cover', async () => {
-  await refusedTitle('“Excel Made Easy” “for Beginners” गाइड');
-  await refusedChapterTitle('“Excel Made Easy” “for Beginners” गाइड');
+test('AC1 (m2 round 1 High 2, as f1 decides): every quote of a text is left out or counted together: two English quotes with nothing Hindi outside are refused as a title and as a back cover; with a Hindi word between them, accepted', async () => {
+  await refusedTitle('“Excel Made Easy” “for Beginners”');
+  await refusedChapterTitle('“Excel Made Easy” “for Beginners”');
+  await acceptedTitle('“Excel Made Easy” “for Beginners” गाइड');
+  await acceptedChapterTitle('“Thank you” और “Welcome”');
   await refusedBackCover(Array(3).fill('“Clear, simple and practical.” “The best guide for any beginner who fears formulas.” — राम'));
 });
 
@@ -1501,12 +1513,12 @@ test('AC1 (m2 round 1 Medium 3): a quote\'s Hindi words are no quoted English: �
   await acceptedChapterTitle('“Excel Formulas और Functions” गाइड');
 });
 
-/** A quoted English title beside one Hindi word: counted whole, and so refused, wherever titles, headings and cover text are judged. */
-const QUOTED_TITLE = '“Excel Made Easy for Beginners” गाइड';
+/** Half Devanagari only with its vowel signs (14 of 28): accepted where a title is judged, refused where running text is. */
+const SIGNED_TITLE = 'Microsoft Excel की बुनियादी बातें';
 
-test('AC1 (m2 round 1 Critical 1): every title, heading and cover group of every book type counts a mostly quoted English text whole', () => {
+test('AC2 (f1): every title, heading and cover group of every book type is judged as titles: a title half Devanagari with its vowel signs is accepted there, and not in running text', () => {
   const hi = profileOf('hi') as Profile;
-  const t = QUOTED_TITLE;
+  const t = SIGNED_TITLE;
   const hindi = 'अपना सामान जुटाएँ';
   const howTo = { title: hindi, steps: [{ title: hindi, text: [hindi] }], needs: [hindi], achieve: [hindi], mistakes: [hindi], check: [hindi], extras: {} };
   const places: [string, Record<string, any>][] = [
@@ -1523,10 +1535,45 @@ test('AC1 (m2 round 1 Critical 1): every title, heading and cover group of every
     ['step titles', howToGroups({ ...howTo, steps: [{ title: t, text: [hindi] }] })],
     ['title', caseGroups({ title: t, parts: [hindi] }, ['history'])],
   ];
-  for (const [name, groups] of places) {
-    assert.equal(languageProblem(hi, groups), `the ${name} is not in Hindi: write all of it in the Devanagari script`, `${name}: ${JSON.stringify(groups[name])}`);
+  for (const [name, groups] of places) assert.equal(languageProblem(hi, groups), null, `${name}: ${JSON.stringify(groups[name])}`);
+  // where running text is judged, the vowel signs do not count: the same text is refused
+  assert.equal(languageProblem(hi, howToGroups({ ...howTo, needs: [t] })), 'the list of what you need is not in Hindi: write all of it in the Devanagari script');
+  assert.equal(languageProblem(hi, caseGroups({ title: hindi, parts: [t] }, ['history'])), 'the history part is not in Hindi: write all of it in the Devanagari script');
+});
+
+// ---- p6-f03-01-write-course-book.m2-gathered.f1-title-groups-keep-subject-english: subject English in titles (f12 AC15, AC22a)
+
+/** The round 2 reproduction: a Hindi spoken-English chapter whose headings or title name the English taught, in “ ”. */
+const spokenEnglish: [string, (chapter: Record<string, any>) => void][] = [
+  ['spoken-English headings', (chapter) => Object.assign(chapter, withHeadings(['“How are you?” का सही जवाब', '“Thank you” और “Welcome”', '“Excuse me” कब कहें']))],
+  ['grammar headings', (chapter) => Object.assign(chapter, withHeadings(['“I am” और “I was”', '“He is” और “He was”', 'अभ्यास']))],
+  ['chapter title', (chapter) => void (chapter.title = '“What is your name?” पूछना')],
+];
+
+test('AC1 (f1): headings and a chapter title that name the English taught, in “ ”, are accepted in 1 call', async () => {
+  for (const [what, change] of spokenEnglish) {
+    const chapter = chapterAnswer('hi', 0);
+    change(chapter);
+    const t = setup(() => chapter);
+    await t.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'chapter', chapter: 0 });
+    assert.equal(t.calls.length, 1, what);
   }
-  // where teaching goes, the same text is masked and judged by its Hindi word
-  assert.equal(languageProblem(hi, howToGroups({ ...howTo, needs: [t] })), null, 'list of what you need');
-  assert.equal(languageProblem(hi, caseGroups({ title: hindi, parts: [t] }, ['history'])), null, 'a case part');
+  await acceptedTitle('“What is your name?” पूछना');
+});
+
+test('AC2 (f1): titles are judged each on its own, and the group by how many pass: one English heading among Hindi ones is accepted, two of three are refused', () => {
+  const hi = profileOf('hi') as Profile;
+  const long = 'Working with large spreadsheets and many formulas';
+  assert.equal(languageProblem(hi, chapterGroups(withHeadings([long, 'सूत्र लिखना', 'चार्ट बनाना']))), null);
+  assert.equal(languageProblem(hi, chapterGroups(withHeadings([long, 'Charts and graphs', 'चार्ट बनाना']))), 'the section headings is not in Hindi: write all of it in the Devanagari script');
+  assert.equal(languageProblem(hi, chapterGroups(withHeadings([long, 'सूत्र', 'चार्ट बनाना', 'Charts']))), null, 'two of four pass: half');
+});
+
+test('AC4 (f1, round 2 Medium 2): how-to running text and a story page are not judged as titles: English around quoted Hindi speech is refused there', () => {
+  const hi = profileOf('hi') as Profile;
+  const hindi = 'अपना सामान जुटाएँ';
+  const english = '“नमस्ते, आप कैसे हैं? मैं ठीक हूँ, धन्यवाद।” said the shopkeeper with a smile';
+  const howTo = { title: hindi, steps: [{ title: hindi, text: [english] }], needs: [hindi], achieve: [english], mistakes: [english], check: [english], extras: {} };
+  assert.equal(languageProblem(hi, howToGroups(howTo)), 'the running text is not in Hindi: write all of it in the Devanagari script');
+  assert.equal(languageProblem(hi, storyGroups([{ text: english }])), 'the page 1 is not in Hindi: write all of it in the Devanagari script');
 });
