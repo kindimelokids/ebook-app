@@ -79,6 +79,8 @@ const KIND_STYLES: Partial<Record<Part['kind'], readonly StyleName[]>> = {
   'case-chapter': ['quizNumber', 'chapterTitleLong', 'bandTitleLong'],
   // A how-to chapter's tips and quiz questions carry their numbers in badges.
   'howto-chapter': ['tipNumber', 'quizNumber'],
+  // So do a picture book's tips and questions; the contents' number and page are read as the how-to's are.
+  'lets-talk-and-play': ['tipNumber', 'quizNumber'],
   'answer-key': ['answerKeyNumber'],
 };
 /** The colours of a type's own that `render` reads for a part: a case's complications rule and bullets. */

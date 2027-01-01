@@ -331,8 +331,8 @@ test('AC5: Hindi is set in the faces the Indian-language tokens name, before the
 
 test('compose still refuses a type it does not lay out yet, naming it', () => {
   const content = caseSample('en');
-  assert.throws(() => make({ ...content, profile: { ...content.profile, type: 'picture-book' } }), /picture-book/);
-  assert.throws(() => imagePlaces('picture-book' as never, 'screen'), /picture-book/);
+  assert.throws(() => make({ ...content, profile: { ...content.profile, type: 'atlas' } }), /atlas/);
+  assert.throws(() => imagePlaces('atlas' as never, 'screen'), /atlas/);
 });
 
 test('the case template is the shared front matter with the case body: a case-chapter part is drawn with every style render reads for it', () => {

@@ -51,11 +51,13 @@ export type StyleName =
    * A how-to's: a contents row's number and page, a chapter's five part headings (the sample's h2), a step's number in its badge and
    * its title (the h3), and the small capitals over each kind of answer in the answer key.
    */
-  | 'contentsNumber' | 'contentsPage' | 'partHeading' | 'stepNumber' | 'stepTitle' | 'answerKeyLabel';
+  | 'contentsNumber' | 'contentsPage' | 'partHeading' | 'stepNumber' | 'stepTitle' | 'answerKeyLabel'
+  /** A picture book's: a part's title on the tab over its first picture, and a story page's sentences. */
+  | 'partTab' | 'storyText';
 
 export type ColourName = 'ink' | 'paper' | 'accent' | 'accentTint' | 'key' | 'keyTint' | 'write' | 'rule';
-/** A colour only some types' themes carry: a case book's alert, the complications part's rule; a how-to cover's subtitle. */
-export type TypeColourName = 'alert' | 'coverSub';
+/** A colour only some types' themes carry: a case book's alert, the complications part's rule; a how-to cover's subtitle; a picture book's sky, its covers' ground. */
+export type TypeColourName = 'alert' | 'coverSub' | 'sky';
 /** A theme's colours: every type's, and those of its own type. */
 export type Colours = Record<ColourName, Colour> & Partial<Record<TypeColourName, Colour>>;
 
@@ -66,7 +68,14 @@ export type FontFile = { family: string; path: string };
 export type Run = { text: string; style: StyleName; lang: string; dir: 'ltr' | 'rtl' };
 
 /** A template's image place, as `imagePlaces` names it. */
-export type PlaceRef = 'cover' | 'chapter-opener' | 'section-figure' | 'case-photo' | 'step-figure';
+export type PlaceRef = 'cover' | 'chapter-opener' | 'section-figure' | 'case-photo' | 'step-figure' | 'story-picture';
+
+/**
+ * A place in a picture book's story that an overflow names, by its path in the content: a story page's text box, or a part's title on
+ * its tab (both counted from 0). A string, as `validator` names Let's talk and play, until `p6-f05-09` folds `StoryRef` into `PartRef`:
+ * an object would be read as a `PartRef` that `generation` sends to the writer.
+ */
+export type StoryPlace = `body.parts[${number}].pages[${number}]` | `body.parts[${number}].title`;
 
 /** A picture in its place. `bytes` is null for a picture not given yet: the place is drawn as an empty frame of its size. */
 export type ImageElement = {
@@ -125,7 +134,8 @@ export type DisclaimerWording = { kind: 'medical' | 'legal' | 'financial'; headi
  */
 export type ContentsEntry =
   | { level: 'chapter'; number: string; text: Run; target: string; extras: { text: Run; target: string } | null }
-  | { level: 'section' | 'answer-key'; number: string | null; text: Run; target: string };
+  /** `extras`: a picture book's "Let's talk and play", the one extras section it has. */
+  | { level: 'section' | 'answer-key' | 'extras'; number: string | null; text: Run; target: string };
 
 /**
  * Running heads: on odd pages and even pages, on the outer side (the course style-spec §Running heads); or the same on every page, one
@@ -164,6 +174,27 @@ export type HowToExtra = { id: string; note: Run | null } & ExtraBody;
 export type HowToFrame = {
   badgeMm: number; tickBoxMm: number; sketchMm: number; columnGapMm: number; numeralMm: number; contentsNumberMm: number;
   coverBandMm: number; coverSafeMm: number; calloutBarMm: number; radiusSmallMm: number;
+};
+
+/**
+ * A picture book's extra in "Let's talk and play": every type's extra, with the line the picture sample sets under its heading (the
+ * quiz's and the questions'), or none.
+ */
+export type PictureExtra = { id: string; lead: Run | null } & ExtraBody;
+
+/** A content page of a picture book (feature-05 AC15): one large picture and its sentences, which `ref` names for an overflow. */
+export type StoryPage = { picture: ImageElement; text: Run; ref: StoryPlace };
+
+/**
+ * The picture book's own lengths, beyond the page, spacing and frames every theme has (the picture tokens §Image frame, §Page, §Other
+ * tokens): the frame's border and corner, the tab's corner, the running head's and the folio's band, the covers' inset and the byline's
+ * place, the small corner, the worksheet's drawing box, the contents' number column, the leaders' dot, the barcode area kept clear on the
+ * back cover, and the story page's text box: the text block under the frame.
+ */
+export type PictureFrame = {
+  frameBorderMm: number; frameRadiusMm: number; tabRadiusMm: number; bandMm: number; coverInsetMm: number; bylineTopMm: number;
+  radiusSmallMm: number; sketchWidthMm: number; sketchHeightMm: number; contentsNumberMm: number; dotMm: number;
+  barcodeHeightMm: number; barcodeInsetMm: number; storyBoxMm: number;
 };
 
 /** What a chapter's band shows: its kicker, and its title in one line or, when one cannot hold it, in two. */
@@ -224,13 +255,23 @@ export type Part =
       achieve: { heading: Run; paragraphs: Run[] }; needs: { heading: Run; items: Run[] }; steps: { heading: Run; steps: HowToStep[] };
       mistakes: { heading: Run; items: Run[] }; check: { heading: Run; paragraphs: Run[] }; extras: HowToExtra[];
     }
+  /**
+   * A picture book's short titled part (feature-05 AC15): a page a picture and its sentences, its title on the tab over its first
+   * picture. `tabRef` names the tab for an overflow.
+   */
+  | { kind: 'story-part'; folio: true; id: string; number: number; tab: Run; tabRef: StoryPlace; runningHead: RunningHead; pages: StoryPage[] }
+  /** A picture book's extras, once, after its last part (feature-05 AC17): its heading, the line under it, the extras ordered. */
+  | { kind: 'lets-talk-and-play'; folio: true; id: string; title: Run; lead: Run; runningHead: RunningHead; extras: PictureExtra[] }
   | {
       kind: 'answer-key'; folio: true; id: string; title: Run; runningHead: RunningHead;
       /** The line under the title: one sentence for each kind of answer the key holds, quiz letters and model answers. */
       note: Run;
-      /** A how-to's: the headings over each chapter's quiz letters and its model answers, which its key sets instead of `note`. */
-      headings?: { mcqs: Run; qna: Run };
-      chapters: { title: Run; mcqs: { number: number; answer: Run | null; explanation: Run | null }[]; qna: { number: number; modelAnswer: Run }[] }[];
+      /**
+       * A how-to's and a picture book's: the headings over each chapter's quiz letters and its model answers, which its key sets instead
+       * of `note`; a picture book sets none over its model answers, each under its question (`question`).
+       */
+      headings?: { mcqs: Run; qna: Run | null };
+      chapters: { title: Run; mcqs: { number: number; answer: Run | null; explanation: Run | null }[]; qna: { number: number; modelAnswer: Run; question?: Run }[] }[];
     }
   | { kind: 'back-cover'; folio: false; title: Run; description: Run[]; author: Run };
 
@@ -247,6 +288,8 @@ export type Page = {
   folioAt?: 'centre';
   /** Set on a how-to's page only: its own lengths, and the sign that its pages are drawn in the how-to sample's arrangement. */
   howTo?: HowToFrame;
+  /** Set on a picture book's page only: its own lengths, and the sign that its pages are drawn in the picture sample's arrangement. */
+  picture?: PictureFrame;
   columns: { mainMm: number; sideMm: number; gapMm: number };
 };
 
