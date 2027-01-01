@@ -186,18 +186,70 @@ test('m1 AC1: a count too long for a number is kept as the digits entered, not a
   assert.equal((await rows()).find((r) => r.order_id === zero.orderId)?.form.pages, '0', 'a count of nothing');
 });
 
-test('m1 round 1 High: keeping a page count takes linear time on a long run of zeros, and reads as readPages does', () => {
-  for (const typed of ['0'.repeat(200_000) + 'x', '-' + '0'.repeat(200_000) + '5.', '0'.repeat(200_000) + '\u0967x']) {
-    const started = performance.now();
-    const kept = asKept(form({ pages: typed })).pages;
-    assert.ok(performance.now() - started < 100, `${typed.slice(0, 5)}...: took ${Math.round(performance.now() - started)} ms`);
-    assert.equal(readPages(typed), null);
-    assert.equal(kept, typed, 'what is not a whole number is kept as entered');
-  }
+/** Time of `reps` calls of `run`, in ms. */
+function timed(run: () => void, reps: number): number {
   const started = performance.now();
+  for (let i = 0; i < reps; i++) run();
+  return performance.now() - started;
+}
+
+/** Median of several samples. */
+function median(samples: number[]): number {
+  const sorted = [...samples].sort((x, y) => x - y);
+  return sorted[Math.floor(sorted.length / 2)];
+}
+
+/** How many times longer the big input took than the small one; a floor keeps a timer-sized small time from inflating it. */
+function growthOf(small: number, big: number): number {
+  return big / Math.max(small, 0.05);
+}
+
+const GROWTH_LIMIT = 20; // linear growth at 10x the input is about 10x; quadratic is about 100x
+
+/** Growth in time of `run(n)` from n to 10n, over the median of several runs. */
+function measuredGrowth(run: (n: number) => void, n: number): number {
+  const small: number[] = [];
+  const big: number[] = [];
+  run(n); // warm up
+  for (let i = 0; i < 7; i++) {
+    small.push(timed(() => run(n), 5));
+    big.push(timed(() => run(n * 10), 5));
+  }
+  return growthOf(median(small), median(big));
+}
+
+test('m1 round 1 High: the growth rule judges a linear check fine, a quadratic one not, and a slower machine the same', () => {
+  const linear = (n: number) => { let x = 0; for (let i = 0; i < n; i++) x += i; return x; };
+  const quadratic = (n: number) => { let x = 0; for (let i = 0; i < n; i++) for (let j = 0; j < n / 40; j++) x += j; return x; };
+  const lin = measuredGrowth((n) => void linear(n * 20), 2000);
+  const quad = measuredGrowth((n) => void quadratic(n), 2000);
+  assert.ok(lin <= GROWTH_LIMIT, `linear work grew ${lin.toFixed(1)}x`);
+  assert.ok(quad > GROWTH_LIMIT, `quadratic work grew only ${quad.toFixed(1)}x`);
+  const [small, big] = [1.2, 13];
+  assert.ok(growthOf(small, big) <= GROWTH_LIMIT);
+  assert.equal(growthOf(small * 3, big * 3), growthOf(small, big), 'a machine 3x slower scales both times alike');
+  assert.ok(growthOf(small * 3, big * 3) <= GROWTH_LIMIT, 'a machine 3x slower must not fail it');
+  assert.ok(growthOf(small, small * 100) > GROWTH_LIMIT, 'a quadratic check over 10x the input fails it');
+});
+
+test('m1 round 1 High: keeping a page count takes linear time on a long run of zeros, and reads as readPages does', () => {
+  const shapes: [string, (n: number) => string][] = [
+    ['zeros then x', (n) => '0'.repeat(n) + 'x'],
+    ['minus, zeros, 5 and a dot', (n) => '-' + '0'.repeat(n) + '5.'],
+    ['zeros then a script digit and x', (n) => '0'.repeat(n) + '\u0967x'],
+    ['zeros then 30', (n) => '0'.repeat(n) + '30'],
+    ['minus, zeros, then 30', (n) => '-' + '0'.repeat(n) + '30'],
+  ];
+  for (const [name, make] of shapes) {
+    const growth = measuredGrowth((n) => void asKept(form({ pages: make(n) })), 20_000);
+    assert.ok(growth <= GROWTH_LIMIT, `${name}: 10x the zeros took ${growth.toFixed(1)}x the time`);
+  }
+  for (const typed of ['0'.repeat(200_000) + 'x', '-' + '0'.repeat(200_000) + '5.', '0'.repeat(200_000) + '\u0967x']) {
+    assert.equal(readPages(typed), null);
+    assert.equal(asKept(form({ pages: typed })).pages, typed, 'what is not a whole number is kept as entered');
+  }
   assert.equal(asKept(form({ pages: '0'.repeat(200_000) + '30' })).pages, '30');
   assert.equal(asKept(form({ pages: '-' + '0'.repeat(200_000) + '30' })).pages, '-30');
-  assert.ok(performance.now() - started < 100, 'a long count of zeros then digits');
   for (const [typed, kept] of [['-0', '0'], ['-007', '-7'], ['000', '0'], ['0', '0'], ['\u0966\u0967\u0968', '12'], [' 30 ', '30'], ['30.5', '30.5'], ['', '']]) {
     assert.equal(asKept(form({ pages: typed })).pages, kept, JSON.stringify(typed));
     assert.ok(readPages(asKept(form({ pages: typed })).pages) === readPages(typed), `${JSON.stringify(typed)} reads differently once kept`);
