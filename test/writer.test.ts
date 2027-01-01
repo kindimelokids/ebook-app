@@ -1578,6 +1578,16 @@ test('AC2 (f1): a byline is what follows the last dash, a spaced hyphen too: tes
   assert.equal(t.calls.length, 1);
 });
 
+test('AC2 (f1 round 1 Medium 1): an en dash starts a byline too: testimonials signed "– राम" are refused as a back cover', async () => {
+  await refusedBackCover(Array(3).fill('“This book changed the way I work with spreadsheets every single day.” – राम'));
+});
+
+test('AC2 (f1 round 1 Low 2): a hyphen inside a word is no byline: a back cover "“Spoken English Made Easy” E-बुक" keeps its Hindi outside the quotes and is accepted', async () => {
+  const t = backCoverOf(Array(3).fill('“Spoken English Made Easy” E-बुक'));
+  await t.writer.writePart(specOf('hi', 7, { title: 'x', chapters: [{ title: 'y' }] }), { kind: 'back-cover' });
+  assert.equal(t.calls.length, 1);
+});
+
 test('AC4 (f1, round 2 Medium 2): how-to running text and a story page are not judged as titles: English around quoted Hindi speech is refused there', () => {
   const hi = profileOf('hi') as Profile;
   const hindi = 'अपना सामान जुटाएँ';
