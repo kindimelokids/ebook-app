@@ -691,9 +691,10 @@ test('real engine, m2 AC1: a 70-character book title beside a 104-character chap
   const all = heads(textRuns(result.bytes).runs, content, book70);
   const first = all.filter((h) => h.right.startsWith('Respiratory'));
   assert.ok(first.length >= content.body.chapters[0].cases.length + 1);
+  // The most words that fit half the line (235.6 pt at 8 pt): the next word, "primary" or "including", would not.
   for (const h of first) {
-    assert.ok(h.left.endsWith('…') && showable(book70).includes(h.left), `page ${h.page}: the book title shortened at a word: "${h.left}"`);
-    assert.ok(h.right.endsWith('…') && showable(chapter104).includes(h.right), `page ${h.page}: the chapter title shortened at a word: "${h.right}"`);
+    assert.equal(h.left, squeeze('Everyday Medicine: a case book of the usual conditions of…'), `page ${h.page}: the book title shortened at a word`);
+    assert.equal(h.right, squeeze('Respiratory infections and chronic lung conditions in adults…'), `page ${h.page}: the chapter title shortened at a word, its comma dropped`);
   }
   for (const h of all.filter((x) => !x.right.startsWith('Respiratory'))) assert.ok(showable(book70).includes(h.left), `page ${h.page}: "${h.left}"`);
 });
@@ -730,7 +731,7 @@ test('real engine, m2 AC1: Hindi: an 83-character chapter title is drawn whole o
   const first = heads2.filter((h) => h.right.startsWith(squeeze('साँस की')));
   assert.ok(first.length >= content.body.chapters[0].cases.length + 1);
   for (const h of first) {
-    assert.ok(h.left.endsWith('…') && showable(long).includes(h.left), `page ${h.page}: "${h.left}"`);
-    assert.ok(h.right.endsWith('…') && showable(title).includes(h.right), `page ${h.page}: "${h.right}"`);
+    assert.equal(h.left, squeeze('रोज़ की चिकित्सा: प्राथमिक देखभाल की आम बीमारियों और उनके इलाज की…'), `page ${h.page}: the book title shortened at a word`);
+    assert.equal(h.right, squeeze('साँस की पुरानी बीमारियाँ और वयस्कों में फेफड़ों के संक्रमण, दमा और उसकी…'), `page ${h.page}: the chapter title shortened at a word`);
   }
 });
