@@ -1372,13 +1372,20 @@ test('AC1 (m2): one Hindi word outside the quotes does not hide quoted English: 
 });
 
 test('AC1 (m2): quoted English is left out while it is at most two thirds of its text\'s words; beyond that the text counts whole', async () => {
-  // 5 quoted English words of 8, 2 of 4, 2 of 3 (exactly two thirds), 5 of 10: the quote is left out and the Hindi judges the text
-  for (const title of ['मेनू में “Format Cells and Number Formatting” चुनें', '“Format Cells” विकल्प चुनें', '“Good morning” — सुप्रभात', '“I am going to school.” — मैं स्कूल जा रहा हूँ।']) {
+  // 5 quoted English words of 8, 2 of 4, 2 of 3 (exactly two thirds), 5 of 10, and 2 of 5 (quoted Hindi is no quoted English): the
+  // quotes are left out and the Hindi outside judges the text
+  for (const title of [
+    'मेनू में “Format Cells and Number Formatting” चुनें',
+    '“Format Cells” विकल्प चुनें',
+    '“Good morning” — सुप्रभात',
+    '“I am going to school.” — मैं स्कूल जा रहा हूँ।',
+    '“Conditional Formatting” यानी “सशर्त फ़ॉर्मेटिंग”',
+  ]) {
     await acceptedTitle(title);
     await acceptedChapterTitle(title);
   }
-  // 3 of 4 and 7 of 10: counted whole, quotes included, and so refused
-  for (const title of ['“Excel for Beginners” गाइड', 'मेनू में “Format Cells and Number Formatting Options Today” चुनें']) {
+  // 3 of 4, 3 of 4 again (a dash is no word) and 7 of 10: counted whole, quotes included, and so refused
+  for (const title of ['“Excel for Beginners” गाइड', '“Excel for Beginners” — गाइड', 'मेनू में “Format Cells and Number Formatting Options Today” चुनें']) {
     await refusedTitle(title);
     await refusedChapterTitle(title);
   }
