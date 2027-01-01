@@ -66,8 +66,8 @@ beforeEach(async () => {
 let n = 0;
 /** A version of a new book of `userId`, kept as generation keeps one, with `pdf` as its screen file. */
 async function keep(userId: string, pdf = `%PDF-1.7 f08-04 ${++n}`): Promise<{ versionId: string; bookId: string; pdf: string }> {
-  const bookId = await tx(() => library.createBook(userId, profileOf('en')));
-  const answer = await library.addVersion(bookId, sampleContent('en'), { screenPdf: new TextEncoder().encode(pdf) }, 'order', null, 0, {
+  const bookId = await tx(() => library.createBook(userId, profileOf('en') as never));
+  const answer = await library.addVersion(bookId, sampleContent('en') as never, { screenPdf: new TextEncoder().encode(pdf) }, 'order', null, 0, {
     originRef: { jobId: `job-f08-04-${n}`, attempt: 1 },
     createdAt: CREATED_AT,
     checkRecord: { passed: true },
