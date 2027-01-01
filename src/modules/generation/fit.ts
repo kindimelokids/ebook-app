@@ -95,11 +95,13 @@ export function wordsPerPage(renders: readonly Measure[]): number {
 
 /**
  * A chapter's pages as a cut sees them on the approved course theme: 4 up to `fourPages` words, 5 up to `fivePages`, then a page more for
- * every `wordsPerPage`. The theme's renders since p6-f03-05b.m1, measured on 2026-12-31 (m2): a chapter is 4 pages up to 640 words, 5
- * from 650 to 1,150, 6 to 1,550, 7 at 1,600, 8 from 1,700 to 2,100, 9 to 2,600 and 10 to 3,100. Of 24 chapters of 900 to 3,200 words,
- * each cut to half its words, these figures count the pages 21 lose and one fewer for 3 (m2 AC1). The book's words a page, from its
- * renders, count instead when they are fewer: the start's 580 counted a long chapter's cut short (m1 round 1, finding 1), and a book
- * that shows fewer words a page loses more pages a cut.
+ * every `wordsPerPage`. The theme's renders since p6-f03-05b.m1, measured on 2026-12-31 (m2) in a book of 490-word chapters and one
+ * long one, whose contents page moved with the long chapter's sections and was counted as its page: 4 up to 640 words, 5 from 650 to
+ * 1,150, 6 to 1,550, 7 at 1,600, 8 from 1,700 to 2,100, 9 to 2,600 and 10 to 3,100. In books of chapters all of the same length each
+ * is a page fewer from 1,600 words (m8.m1: 7 from 1,700, `MIDDLE_WORDS`). A cut is of one chapter in a mixed book, so its contents page
+ * may move too: of 24 chapters of 900 to 3,200 words, each cut to half its words, m2's figures count the pages 21 lose and one fewer for
+ * 3 (m2 AC1). The book's words a page, from its renders, count instead when they are fewer: the start's 580 counted a long chapter's
+ * cut short (m1 round 1, finding 1), and a book that shows fewer words a page loses more pages a cut.
  */
 const CHAPTER = { fourPages: 640, fivePages: 1150, wordsPerPage: 370 };
 /** A chapter of this many words or fewer is cut for pages only when the longer chapters cannot lose them (m1 AC6, m2 AC1). */

@@ -1716,7 +1716,8 @@ for (const [pages, chapters] of [[36, 4], [58, 8]] as const) {
 // a book of n chapters all written with the same words, less n times the pages its chapters take (the pages between one chapter's start
 // and the next in the PDF's outline, the most common count), for n from 1. It holds the cover, title, copyright and contents pages, the
 // answer key, and the page a chapter's pictures add in a book of fewer than 6 chapters (m = max(7, 1 + n) pictures: the chapters' first
-// sections get those past one a chapter). [chapter pages, words a chapter, the front and back matter for n = 1, 2, ...]
+// sections get those past one a chapter). [chapter pages, words a chapter, the front and back matter for n = 1, 2, ...]. The 10-page row
+// was measured at 3,425 words, before the 10-page range's top (3,750) was known and its middle set at 3,475: both are 10 pages
 const FIXED_MEASURED: readonly (readonly [number, number, readonly number[]])[] = [
   [4, 490, [6, 6, 6, 6, 6, 6, 8, 8, 8, 8, 8, 8, 9, 9, 10, 10, 10, 10, 11, 11, 11, 11, 12, 12, 13, 13, 13, 13, 13, 13, 15, 15, 15, 15, 15, 15, 16, 16, 17, 17, 17, 17, 18, 18, 18]],
   [5, 880, [7, 7, 7, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12, 13, 13, 13, 13, 14, 15, 15, 15, 15, 15, 17, 17, 17, 17, 17, 18, 19, 19, 19, 19, 19, 20, 21, 21, 21]],
