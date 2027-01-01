@@ -61,7 +61,7 @@ const wordsOn = (pages: number): number =>
  */
 export function firstPlan(pagesOrdered: number, chapters: number): number[] {
   let body = pagesOrdered + 1 - fixedPages(chapters, 0);
-  while (body > 0 && body + fixedPages(chapters, body) > pagesOrdered + 1) body--;
+  while (body + fixedPages(chapters, body) > pagesOrdered + 1) body--;
   const each = Math.floor(body / chapters);
   const over = body - each * chapters;
   return Array.from({ length: chapters }, (_, chapter) => wordsOn(each + (chapter >= chapters - over ? 1 : 0)));
