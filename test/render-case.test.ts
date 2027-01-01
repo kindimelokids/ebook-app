@@ -591,3 +591,141 @@ test('real engine, f1.f1 AC1: read in order, each row of the reviewer\'s three t
     });
   }
 });
+
+// ---- p6-f05-04-lay-out-case-book.m2-running-head-width (round 2 finding 2): each side of the running head has a width, and a head
+// too long for its side is shortened, on its one line at the head line. A side narrower than half the line keeps its width and the
+// other side takes the rest; two sides both wider than half each take half. A head wider than its side shows its first words, as
+// many as fit, with an ellipsis; a first word too wide alone shows its first letters. A shortened head is not an overflow: the
+// chapter title is drawn whole on the chapter's bar and bands, the contents and the bookmarks, the book title on the cover and the
+// title page.
+
+/** The book with the title `title`: the cover's, so the running head's left side. */
+function withBookTitle(content: Json, title: string): Json {
+  const book = structuredClone(content);
+  book.cover.title = title;
+  return book;
+}
+const squeeze = (text: string) => text.replace(/\s/g, '');
+/** What a head may show of `title`, white space dropped: the title, or its first words, less a comma or stop they end on, and "…". */
+const showable = (title: string) => {
+  const words = title.split(' ');
+  return [squeeze(title), ...words.slice(1).map((_, n) => `${squeeze(words.slice(0, n + 1).join(' ').replace(/[\s,;:.\-–—।]+$/u, ''))}…`)];
+};
+/**
+ * Every page's running head: its runs, one line, at the head line (the line box's top at the theme's distance from the top edge and a
+ * hairline's width below it, the rule's own width; the baseline 0.8 em and half the leading below that), read left to right
+ * and split at the first ellipsis or, when the left side is whole, after the left side's text.
+ */
+function heads(runs: TextRun[], content: Json, left: string) {
+  const input = compose(book(content), 'screen');
+  const s = input.styles.runningHead;
+  const baseline = input.page.headFromEdgeMm + input.spacingMm.ruleHair + ((0.8 + (s.lineHeight - 1) / 2) * s.sizePt) / PT;
+  const top = (r: TextRun) => 297 - r.y;
+  const inHead = runs.filter((r) => r.size === s.sizePt && top(r) < input.page.margins.topMm && r.text !== '');
+  const pages = [...new Set(inHead.map((r) => r.page))];
+  return pages.map((page) => {
+    const own = inHead.filter((r) => r.page === page).sort((a, b) => a.x - b.x);
+    for (const r of own) assert.ok(Math.abs(top(r) - baseline) < 0.05, `page ${page}: "${r.text}" is on the head line, ${top(r).toFixed(2)} mm from the top edge, not ${baseline.toFixed(2)}`);
+    const line = squeeze(own.map((r) => r.text).join(''));
+    const cut = line.startsWith(squeeze(left)) ? squeeze(left).length : line.indexOf('…') + 1;
+    assert.ok(cut > 0, `page ${page}: the left side is "${left}" or shortened: "${line}"`);
+    return { page, left: line.slice(0, cut), right: line.slice(cut), x: own[0].x };
+  });
+}
+
+test('real engine, m2 AC1: a 62-character English chapter title is drawn whole on one line at the head line on every page of its chapter, the book title beside it; no overflow', onEnglish, async () => {
+  const render = await realRender();
+  // 62 characters, 243.7 pt at 8 pt: wider than half the head line (235.6 pt), as the reviewer's were.
+  const title = 'COPD, asthma and pneumonia: chronic lung conditions in old men';
+  assert.equal(title.length, 62);
+  const content = withChapterTitle(caseSample('en'), title);
+  const result = await render(book(content), 'screen', { costRef });
+  assert.deepEqual(result.overflows, []);
+  const all = heads(textRuns(result.bytes).runs, content, content.cover.title);
+  assert.equal(all.length, result.pages - 6, 'a head on every page but the five front pages and the back cover');
+  for (const h of all) assert.equal(h.left, squeeze(content.cover.title), `page ${h.page}: the book title, whole`);
+  const chapter = all.filter((h) => h.right === squeeze(title));
+  assert.ok(chapter.length >= content.body.chapters[0].cases.length + 1, `the whole title on each case and extras page of chapter 1: ${chapter.length} pages`);
+});
+
+test('real engine, m2 AC1: a 104-character English chapter title is drawn on one line at the head line, whole or as its first words and an ellipsis; no mark for the head', onEnglish, async () => {
+  const render = await realRender();
+  const title = 'Respiratory infections and chronic lung conditions in adults, including asthma, bronchitis and pneumonia';
+  assert.equal(title.length, 104);
+  const content = withChapterTitle(caseSample('en'), title);
+  const bandPt = (compose(book(content), 'screen').parts.find((p) => p.kind === 'case-chapter') as Json).frame.bandMm * PT;
+  const result = await render(book(content), 'screen', { costRef });
+  for (const o of result.overflows) assert.ok(Math.abs(o.boxPt - bandPt) < 0.01, `only the band may report the title: ${JSON.stringify(o)}`);
+  const all = heads(textRuns(result.bytes).runs, content, content.cover.title);
+  const chapter = all.filter((h) => !content.body.chapters.slice(1).some((c: Json) => h.right === squeeze(c.title)) && h.right !== squeeze(t('book.answerKey', 'en')));
+  assert.ok(chapter.length >= content.body.chapters[0].cases.length + 1, `chapter 1's pages: ${chapter.length}`);
+  for (const h of chapter) assert.ok(showable(title).includes(h.right), `page ${h.page}: "${h.right}" is the title or its first words and an ellipsis`);
+});
+
+test('real engine, m2 AC1: a 70-character English book title is drawn whole on one line at the left of every head, beside the chapter titles', onEnglish, async () => {
+  const render = await realRender();
+  const title = 'Everyday Medicine: a case book of the usual conditions of primary care';
+  assert.equal(title.length, 70);
+  const content = withBookTitle(caseSample('en'), title);
+  const result = await render(book(content), 'screen', { costRef });
+  assert.deepEqual(result.overflows, []);
+  const all = heads(textRuns(result.bytes).runs, content, title);
+  assert.equal(all.length, result.pages - 6);
+  for (const h of all) {
+    assert.equal(h.left, squeeze(title), `page ${h.page}: the book title, whole`);
+    assert.ok(content.body.chapters.some((c: Json) => h.right === squeeze(c.title)) || h.right === squeeze(t('book.answerKey', 'en')), `page ${h.page}: "${h.right}" whole`);
+  }
+});
+
+test('real engine, m2 AC1: a 70-character book title beside a 104-character chapter title: each side takes half the line and shows its first words and an ellipsis, on one line', onEnglish, async () => {
+  const render = await realRender();
+  const book70 = 'Everyday Medicine: a case book of the usual conditions of primary care';
+  const chapter104 = 'Respiratory infections and chronic lung conditions in adults, including asthma, bronchitis and pneumonia';
+  const content = withChapterTitle(withBookTitle(caseSample('en'), book70), chapter104);
+  const result = await render(book(content), 'screen', { costRef });
+  const all = heads(textRuns(result.bytes).runs, content, book70);
+  const first = all.filter((h) => h.right.startsWith('Respiratory'));
+  assert.ok(first.length >= content.body.chapters[0].cases.length + 1);
+  for (const h of first) {
+    assert.ok(h.left.endsWith('…') && showable(book70).includes(h.left), `page ${h.page}: the book title shortened at a word: "${h.left}"`);
+    assert.ok(h.right.endsWith('…') && showable(chapter104).includes(h.right), `page ${h.page}: the chapter title shortened at a word: "${h.right}"`);
+  }
+  for (const h of all.filter((x) => !x.right.startsWith('Respiratory'))) assert.ok(showable(book70).includes(h.left), `page ${h.page}: "${h.left}"`);
+});
+
+test('real engine, m2 AC1: a chapter title of one word too wide for its side shows its first letters and an ellipsis, on one line', onEnglish, async () => {
+  const render = await realRender();
+  const title = 'Pneumonoultramicroscopicsilicovolcanoconiosis'.repeat(3);
+  const content = withChapterTitle(caseSample('en'), title);
+  const result = await render(book(content), 'screen', { costRef });
+  const all = heads(textRuns(result.bytes).runs, content, content.cover.title);
+  const chapter = all.filter((h) => h.right.startsWith('Pneumono'));
+  assert.ok(chapter.length >= content.body.chapters[0].cases.length + 1);
+  for (const h of chapter) assert.ok(h.right.endsWith('…') && title.startsWith(h.right.slice(0, -1)) && h.right.length > 60, `page ${h.page}: "${h.right}"`);
+});
+
+test('real engine, m2 AC1: Hindi: an 83-character chapter title is drawn whole on one line; with a 73-character book title each side is shortened at a word, on one line', onHindi, async () => {
+  const render = await realRender();
+  const title = 'साँस की पुरानी बीमारियाँ और वयस्कों में फेफड़ों के संक्रमण, दमा और उसकी देखभाल सहित';
+  const long = 'रोज़ की चिकित्सा: प्राथमिक देखभाल की आम बीमारियों और उनके इलाज की केस बुक';
+  assert.equal(title.length, 83);
+  const content = withChapterTitle(caseSample('hi'), title);
+  const whole = await render(book(content), 'screen', { costRef });
+  assert.deepEqual(whole.overflows, []);
+  const all = heads(textRuns(whole.bytes).runs, content, content.cover.title);
+  assert.equal(all.length, whole.pages - 6);
+  const chapter = all.filter((h) => h.right === squeeze(title));
+  assert.ok(chapter.length >= content.body.chapters[0].cases.length + 1, `the whole title on chapter 1's pages: ${chapter.length}`);
+  for (const h of all) assert.equal(h.left, squeeze(content.cover.title));
+
+  const both = withBookTitle(content, long);
+  const shortened = await render(book(both), 'screen', { costRef });
+  assert.deepEqual(shortened.overflows, []);
+  const heads2 = heads(textRuns(shortened.bytes).runs, both, long);
+  const first = heads2.filter((h) => h.right.startsWith(squeeze('साँस की')));
+  assert.ok(first.length >= content.body.chapters[0].cases.length + 1);
+  for (const h of first) {
+    assert.ok(h.left.endsWith('…') && showable(long).includes(h.left), `page ${h.page}: "${h.left}"`);
+    assert.ok(h.right.endsWith('…') && showable(title).includes(h.right), `page ${h.page}: "${h.right}"`);
+  }
+});
