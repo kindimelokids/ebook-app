@@ -629,9 +629,14 @@ function heads(runs: TextRun[], content: Json, left: string) {
     const line = squeeze(own.map((r) => r.text).join(''));
     const cut = line.startsWith(squeeze(left)) ? squeeze(left).length : line.indexOf('…') + 1;
     assert.ok(cut > 0, `page ${page}: the left side is "${left}" or shortened: "${line}"`);
-    return { page, left: line.slice(0, cut), right: line.slice(cut), x: own[0].x };
+    return { page, left: line.slice(0, cut), right: line.slice(cut) };
   });
 }
+/** The pages the heads are on: every page from the first one with a head, after the front pages, to the page before the back cover. */
+const everyPageFrom = (all: { page: number }[], pages: number) => {
+  assert.ok(all.length > 0 && all[0].page > 5, `the first head is after the front pages: ${all[0]?.page}`);
+  return Array.from({ length: pages - all[0].page }, (_, i) => all[0].page + i);
+};
 
 test('real engine, m2 AC1: a 62-character English chapter title is drawn whole on one line at the head line on every page of its chapter, the book title beside it; no overflow', onEnglish, async () => {
   const render = await realRender();
@@ -642,7 +647,7 @@ test('real engine, m2 AC1: a 62-character English chapter title is drawn whole o
   const result = await render(book(content), 'screen', { costRef });
   assert.deepEqual(result.overflows, []);
   const all = heads(textRuns(result.bytes).runs, content, content.cover.title);
-  assert.equal(all.length, result.pages - 6, 'a head on every page but the five front pages and the back cover');
+  assert.deepEqual(all.map((h) => h.page), everyPageFrom(all, result.pages), 'a head on every page from the first case to the back cover');
   for (const h of all) assert.equal(h.left, squeeze(content.cover.title), `page ${h.page}: the book title, whole`);
   const chapter = all.filter((h) => h.right === squeeze(title));
   assert.ok(chapter.length >= content.body.chapters[0].cases.length + 1, `the whole title on each case and extras page of chapter 1: ${chapter.length} pages`);
@@ -670,7 +675,7 @@ test('real engine, m2 AC1: a 70-character English book title is drawn whole on o
   const result = await render(book(content), 'screen', { costRef });
   assert.deepEqual(result.overflows, []);
   const all = heads(textRuns(result.bytes).runs, content, title);
-  assert.equal(all.length, result.pages - 6);
+  assert.deepEqual(all.map((h) => h.page), everyPageFrom(all, result.pages));
   for (const h of all) {
     assert.equal(h.left, squeeze(title), `page ${h.page}: the book title, whole`);
     assert.ok(content.body.chapters.some((c: Json) => h.right === squeeze(c.title)) || h.right === squeeze(t('book.answerKey', 'en')), `page ${h.page}: "${h.right}" whole`);
@@ -713,7 +718,7 @@ test('real engine, m2 AC1: Hindi: an 83-character chapter title is drawn whole o
   const whole = await render(book(content), 'screen', { costRef });
   assert.deepEqual(whole.overflows, []);
   const all = heads(textRuns(whole.bytes).runs, content, content.cover.title);
-  assert.equal(all.length, whole.pages - 6);
+  assert.deepEqual(all.map((h) => h.page), everyPageFrom(all, whole.pages));
   const chapter = all.filter((h) => h.right === squeeze(title));
   assert.ok(chapter.length >= content.body.chapters[0].cases.length + 1, `the whole title on chapter 1's pages: ${chapter.length}`);
   for (const h of all) assert.equal(h.left, squeeze(content.cover.title));
