@@ -1045,14 +1045,14 @@ test('AC7: a one-chapter book of N = 50 with a writer 30% over runs out of chang
   // and the book has 2 regenerations; the fit is for the outlines the writer is asked for (N = 40 in 1 chapter fits, below).
   const model = (content: Json) => 6 + content.body.chapters.reduce((n: number, c: Json) => n + 4 + Math.max(0, Math.ceil((wordsOf(c) - 800) / 550)), 0);
   const asks: number[] = [];
-  // m8: the first plan now asks 19,900 words (50 + 1 - 7 pages: 2,900 for 10 and 500 a page past them), so the first write is the
-  // finding's: 30% over the 24,070 words the first plan asked before
+  // m8: the first plan now asks 20,475 words (m8.m1: 50 + 1 - 7 pages, 3,475 for 10 and 500 a page past them; m8 asked 19,900 on
+  // 2,900 for 10), so the first write is the finding's: 30% over the 24,070 words the first plan asked before
   const w = await world({ chapters: 1, pages: 50, words: (_c, f, n) => (asks.push(f!.targetWords), Math.round((n === 1 ? 24070 : f!.targetWords) * 1.3)), pagesOf: model });
   const made = await w.gen.attempt(w.job());
   assert.equal(made.ok, false);
   if (made.ok) return;
   assert.deepEqual(w.of('render').map((c) => model(c.content)), [66, 62, 53]);
-  assert.deepEqual(asks, [19900, 22591, 18464]);
+  assert.deepEqual(asks, [20475, 22591, 18464]);
   assert.match(made.failure.reason, /53 pages after 3 renders.*no chapter has a regeneration left/);
   for (const bias of [1.3, 1, 0.7]) {
     const again = await world({ chapters: 1, pages: 40, words: (_c, f) => Math.round(f!.targetWords * bias), pagesOf: model });

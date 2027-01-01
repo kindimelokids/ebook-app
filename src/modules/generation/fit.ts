@@ -24,20 +24,24 @@ const START_WEIGHT_PAGES = 1;
 const MOST_PAGES = 3;
 
 /**
- * The course theme's front and back matter in a book of `chapters` chapters, which its contents make longer: measured on its renders on
- * 2026-12-31 (m8), in books of 4 to 12 chapters of 880 words, 7 pages up to 6 chapters, 8 for 7 to 9 and 9 for 10 to 12. Chapters of
- * 490 words, whose contents rows are fewer, give one page less up to 6 chapters and past 9.
+ * The course theme's front and back matter in a book of `chapters` chapters that take `chapterPages` pages in all: the cover, title,
+ * copyright and contents pages and the answer key, which grow with the chapters and their sections, and the page the pictures past one a
+ * chapter add to a book of few chapters. 4.6 pages and a page more for every 23 of 3 a chapter and 1 a chapter page, 7 at the least:
+ * measured on its renders (m8.m1, 2027-01-01) in books of 1 to 45 chapters of 4 to 6 pages and 1 to 13 of 7 to 10, all of the same
+ * length, it is within a page of each, as often over as under (the pages a chapter adds grow with its length: 45 chapters of 4 pages
+ * have 18, of 6 pages 23).
  */
-const fixedPages = (chapters: number): number => 7 + Math.max(0, Math.ceil((chapters - 6) / 3));
+export const fixedPages = (chapters: number, chapterPages: number): number => Math.max(7, Math.ceil(4.6 + (3 * chapters + chapterPages) / 23));
 
 /**
  * The words the course theme sets on a chapter of 5 to 10 pages, the middle of each page count's words: for 5 and 6 pages, `CHAPTER`'s
- * (640 to 1,150 words, 1,150 to 1,520); for 7 to 10, m2's measures on the theme's renders (2026-12-31), where `CHAPTER`'s 370 words a
- * page set 1,705 words on 8 pages: 7 pages at 1,600 (a probe set 1,625 on 7, 1,705 on 8), 8 from 1,700 to 2,100, 9 from 2,200 to 2,600
- * and 10 from 2,700 to 3,100.
+ * (640 to 1,150 words, 1,150 to 1,520); for 7 to 10, measured on the theme's renders in books of 4, 6, 7 and 13 chapters all of the
+ * same length (m8.m1, 2027-01-01): 7 pages from 1,700 to 2,150 words, 8 from 2,200 to 2,650, 9 from 2,700 to 3,150 and 10 from 3,200
+ * to 3,750. m2's 7 pages at 1,600 and 8 from 1,700 were a page over: its one long chapter among short ones was credited with the page
+ * its headings added to the contents.
  */
-const MIDDLE_WORDS = [895, 1335, 1625, 1900, 2400, 2900];
-/** Past 10 pages, unmeasured: a page more for each of these words, as from 8 to 10. */
+const MIDDLE_WORDS = [895, 1335, 1925, 2425, 2925, 3475];
+/** Past 10 pages, a page more for each of these words, as from 7 to 10 (11 pages from 3,800, m8.m1). */
 const LONG_WORDS_PER_PAGE = 500;
 
 /**
@@ -50,12 +54,14 @@ const wordsOn = (pages: number): number =>
     : MIDDLE_WORDS[MIDDLE_WORDS.length - 1] + (pages - 4 - MIDDLE_WORDS.length) * LONG_WORDS_PER_PAGE;
 
 /**
- * Each chapter's words at its first write, so the first render lands at N+1 pages: the pages left by the front and back matter go to
- * the chapters as whole pages of the course theme, as evenly as they divide, the pages over to the last chapters. A book its chapters
- * cannot hold at 4 pages each asks every chapter for the least words.
+ * Each chapter's words at its first write, so the first render lands at N+1 pages: the most chapter pages that N+1 holds with the front
+ * and back matter they make (N where one page more would make that matter a page longer) go to the chapters as whole pages of the
+ * course theme, as evenly as they divide, the pages over to the last chapters. A book its chapters cannot hold at 4 pages each asks
+ * every chapter for the least words.
  */
 export function firstPlan(pagesOrdered: number, chapters: number): number[] {
-  const body = pagesOrdered + 1 - fixedPages(chapters);
+  let body = pagesOrdered + 1 - fixedPages(chapters, 0);
+  while (body > 0 && body + fixedPages(chapters, body) > pagesOrdered + 1) body--;
   const each = Math.floor(body / chapters);
   const over = body - each * chapters;
   return Array.from({ length: chapters }, (_, chapter) => wordsOn(each + (chapter >= chapters - over ? 1 : 0)));
