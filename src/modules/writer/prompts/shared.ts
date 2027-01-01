@@ -15,10 +15,24 @@ const ESCAPED = new RegExp(`[${MARKERS}${SEPARATORS}]`, 'g');
 /** Text as one JSON string, markers and line separators written as \u escapes: the topic and the titles are data, never instructions. */
 export const asData = (text: string): string => JSON.stringify(text).replace(ESCAPED, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
+/** The book's language, by its code and English name, as the one to write in: the topic's language is never asked for (f12 AC13). */
 export const languageLine = (profile: Profile): string => {
   const { code, script } = profile.language;
   const name = languageName(profile);
-  return `Write every word of the book in ${name} (language code ${code}), in the ${SCRIPTS[script] ?? script} script.`;
+  return `Write all the book's text in ${name} (language code ${code}), in the ${SCRIPTS[script] ?? script} script, whatever language or script the topic is written in.`;
+};
+
+/**
+ * What a book in an Indian language adds (f12 AC15, AC22a; plan §Languages interface, row "writer rules" (b), Risk 2): each technical
+ * term in the book's script with its English form after it, and English shown as subject matter set apart, inside “ ” (curly marks:
+ * code holds straight ones) or in a table, as `validator`'s `language` check reads set apart. An English book adds neither line; the
+ * other Indian languages add theirs with their launch.
+ */
+const SET_APART_LINES: Record<string, string[]> = {
+  hi: [
+    'Write each technical term in Devanagari, with its English form after it in brackets, in English letters, as in चर (variable) or फ़ंक्शन (function).',
+    'Put code, commands, formulas, titles of books, songs or programs, and English shown as the subject (an English sentence quoted or taught) inside “ and ” (U+201C, U+201D), never inside straight quotes " or \', or put them in a table. Leave the chapter, section and part titles you write unquoted.',
+  ],
 };
 
 /** What the book is, as the facts every prompt carries name it. */
@@ -36,6 +50,7 @@ export const bookFacts = (profile: Profile): string[] => [
   '</topic>',
   `It is ${KINDS[profile.type] ?? profile.type}, about ${profile.pagesOrdered} pages long, for ${profile.readerLevel} readers.`,
   languageLine(profile),
+  ...(SET_APART_LINES[profile.language.code] ?? []),
   'Use plain text only: no markdown, no markup, and no line break inside any text. Each paragraph is its own item in its list.',
 ];
 
