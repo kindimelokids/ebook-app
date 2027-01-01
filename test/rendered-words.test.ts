@@ -35,8 +35,12 @@ before(async () => {
   chrome = await launchChrome();
   const orders = await seedOrders(app.pgPort);
   // p6-f03-15: My Library lists the books of those orders, one being made and one made.
-  await seedLibrary(app.pgPort, orders);
-  samples = { '/orders/[orderId]': [orders.running, orders.ready, orders.failed, orders.failedCover, orders.others].map((id) => `/orders/${id}`) };
+  const books = await seedLibrary(app.pgPort, orders);
+  samples = {
+    '/orders/[orderId]': [orders.running, orders.ready, orders.failed, orders.failedCover, orders.others].map((id) => `/orders/${id}`),
+    // p6-f08-05: a book's page, made (its version, with no file kept here, so its download fails), being made, and another user's (not found).
+    '/library/books/[bookId]': [books.ready, books.running, books.others].map((id) => `/library/books/${id}`),
+  };
 }, { timeout: 180_000 });
 
 /** Every page's address: a route as it is, or a dynamic one at each of its sample addresses. */
