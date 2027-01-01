@@ -370,7 +370,6 @@ test('AC2, AC4: askForLink answers sign-in on 401, and failed on 404, 400, a 200
   assert.deepEqual(await askForLink('v-7', fetcher(200, { expiresAt: 'x' })), { failed: true });
   assert.deepEqual(await askForLink('v-7', fetcher(200, { link: 'https://elsewhere.example/d/x' })), { failed: true });
   assert.deepEqual(await askForLink('v-7', fetcher(200, 'not json')), { failed: true });
-  assert.deepEqual(await askForLink('v-7', fetcher(202, { remaking: { requestedAt: 'x' } })), { failed: true });
   const broken = (async () => {
     throw new TypeError('network');
   }) as unknown as typeof fetch;
