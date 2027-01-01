@@ -121,7 +121,7 @@ export function createAttempt({ now, writer, images, layout, render, concurrency
     };
     const planned = firstPlan(spec.profile.pagesOrdered, n);
     /** Each chapter's word target at its last write, before the writer's bias is allowed for. */
-    const aims: number[] = Array.from({ length: n }, () => planned);
+    const aims: number[] = [...planned];
     const backCoverRef: PartRef = { kind: 'back-cover' };
     let backLeft = REGENERATIONS;
     const writeBackCover = async (rewrites: number): Promise<Part> => {
@@ -132,7 +132,7 @@ export function createAttempt({ now, writer, images, layout, render, concurrency
     let chaptersDone = 0;
     const firsts = await atMost(k, [...aims.keys(), null], async (chapter) => {
       if (chapter === null) return writeBackCover(0);
-      const first = await write(chapter, 0, { targetWords: planned });
+      const first = await write(chapter, 0, { targetWords: planned[chapter] });
       await moveTo('chapters', { chaptersDone: ++chaptersDone });
       return first;
     });
