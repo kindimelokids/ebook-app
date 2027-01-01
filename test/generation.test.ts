@@ -1625,10 +1625,11 @@ test('m8.m1 AC1: a chapter of 7 to 10 pages is asked for the middle of the words
   // 7 pages: 1,700 to 2,150 words; 8: 2,200 to 2,650; 9: 2,700 to 3,150; 10: 3,200 to 3,750 (m8.m1, equal chapters)
   assert.deepEqual(fit.firstPlan(44, 4), [2925, 2925, 3475, 3475], '45 - 7 = 38 = 4 x 9 + 2');
   assert.deepEqual(fit.firstPlan(48, 4), [3475, 3475, 3975, 3975], '49 - 7 = 42 = 4 x 10 + 2: 11 pages, 500 words a page past 10');
-  for (const [pages, words] of [[7, 1925], [8, 2425], [9, 2925], [10, 3475]] as const) {
-    assert.equal(themeChapterPages(words), pages, `${words} words on ${pages} pages`);
-    const [[under], [top]] = [THEME_CHAPTER[pages - 5], THEME_CHAPTER[pages - 4]];
-    assert.equal(words, (under + 50 + top) / 2, `${words} words: the middle of ${under + 50} and ${top}, measured by 50 words`);
+  // a book of 6 chapters of p pages, p = 7 to 10: each chapter asked for the middle of the words measured on p pages, by 50 words
+  for (const chapterPages of [7, 8, 9, 10]) {
+    const pages = fit.fixedPages(6, 6 * chapterPages) + 6 * chapterPages - 1;
+    const [[under], [top]] = [THEME_CHAPTER[chapterPages - 5], THEME_CHAPTER[chapterPages - 4]];
+    assert.deepEqual(fit.firstPlan(pages, 6), Array(6).fill((under + 50 + top) / 2), `N = ${pages} in 6: ${under + 50} to ${top} words`);
   }
 });
 
