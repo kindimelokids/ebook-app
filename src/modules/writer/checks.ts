@@ -34,8 +34,9 @@ const withoutQuotes = (text: string): string => text.replace(QUOTE, ' ');
 const wordsOf = (text: string): string[] => text.split(/\s+/u).filter(hasLetter);
 
 /**
- * Whether a text is mostly quoted English: its words with a Latin letter inside “ ” are more than two thirds of all its words. Such a
- * text counts whole, quotes included, so one Hindi word beside a quoted English title or paragraph does not hide it. The measure is
+ * Whether a text is mostly quoted English: its words with a Latin letter inside “ ”, in all its quotes, are more than two thirds of all
+ * its words. In a title (`Titles`) such a text counts whole, quotes included, so one Hindi word beside a quoted English title does not
+ * hide it; where teaching goes it does not apply (`counted`). The measure is
  * words, not letters: by letters `मेनू में “Format Cells and Number Formatting” चुनें` (a Hindi sentence naming a menu, 5 quoted words
  * of 8) and `“Excel Made Easy for Beginners” गाइड` (an English title, 5 of 6) are both near 90% quoted, because a Devanagari word
  * has few letters once its vowel signs are left out; by words they stand at 62% and 83%. So a quoted name in a Hindi sentence, and a
@@ -91,18 +92,21 @@ const withoutCodeShapes = (text: string): string => withoutAllCaps(text, () => f
 const hasLetter = (text: string): boolean => LETTER.test(text);
 
 /**
- * The text of one text that counts. Two rules leave words out, and neither may leave English uncounted:
- * - Quotes are left out, but only from written text around them: when nothing but code is left outside the quotes, or the text is
- *   mostly quoted English (`mostlyQuotedEnglish`), the whole text counts, quotes included. So `“GETTING STARTED”` and
- *   `“Excel Made Easy for Beginners” गाइड` are counted as English, and `VLOOKUP: “खोजो और लाओ”` is judged by its Hindi.
+ * The text of one text that counts; `title` says it is a title, a heading or cover text (`Titles`). Two rules leave words out, and
+ * neither may leave English uncounted:
+ * - Quotes are left out, but only from written text around them: when nothing but code is left outside the quotes, the whole text
+ *   counts, quotes included, and so does a title that is mostly quoted English (`mostlyQuotedEnglish`). So `“GETTING STARTED”`, and
+ *   as a title `“Excel Made Easy for Beginners” गाइड`, are counted as English, and `VLOOKUP: “खोजो और लाओ”` is judged by its Hindi.
+ *   Elsewhere (running text, tips, Q&A, a case part, a story page) English set apart in “ ” after a short Hindi lead-in is what the
+ *   Hindi prompt asks for and f12 AC22a lets pass: `कहिए: “How are you?”`, a dialogue, a quoted English paragraph are masked.
  * - ALL-CAPS words are left out only when they are code (`withoutCodeWords`); ALL-CAPS English is never left out.
  * The two cannot be told apart by shape (`IF AND OR फ़ंक्शन` is code, `एक्सेल MADE EASY` is English, both one Hindi word and short
  * capitals), so the line is drawn by name. A text of nothing but code (a formula alone, `VLOOKUP` alone) counts for nothing here;
  * `languageProblem` counts function names and keys again when a whole group has nothing else (`namesCounted`).
  */
-const counted = (text: string): string => {
+const counted = (text: string, title: boolean): string => {
   const unquoted = withoutQuotes(text);
-  for (const basis of unquoted === text || mostlyQuotedEnglish(text) ? [text] : [unquoted, text]) {
+  for (const basis of unquoted === text || (title && mostlyQuotedEnglish(text)) ? [text] : [unquoted, text]) {
     const written = withoutCodeWords(withoutCode(basis));
     if (hasLetter(written)) return written;
   }
@@ -123,12 +127,18 @@ const lettersOf = (texts: string[], count: (text: string) => string): string[] =
 /** A text of a worksheet or MCQs, and whether it stands where a whole line of code may go: a worksheet item or an MCQ option. */
 export type Placed = { text: string; codeGoes: boolean };
 
-/** A group's texts: as written, or, in a worksheet and MCQs, each with its place (`chapterGroups`). */
-export type Group = string[] | { placed: Placed[] };
+/**
+ * Titles, headings and cover texts: the book, chapter, section, step, case and part titles, and the back cover. No English is taught
+ * there, so a text of them that is mostly quoted English counts whole (`counted`).
+ */
+export type Titles = { titles: string[] };
+
+/** A group's texts: as written, titles (`Titles`), or, in a worksheet and MCQs, each with its place (`chapterGroups`). */
+export type Group = string[] | Titles | { placed: Placed[] };
 
 /** The letters of texts as the rules above count them; a group with none is counted again with its function names and keys. */
-const writtenLetters = (written: string[]): string[] => {
-  const found = lettersOf(written, counted);
+const writtenLetters = (written: string[], title: boolean): string[] => {
+  const found = lettersOf(written, (text) => counted(text, title));
   return found.length > 0 ? found : lettersOf(written, namesCounted);
 };
 
@@ -151,8 +161,8 @@ const placedLetters = (placed: Placed[]): string[] => {
  * A Devanagari book must be written in Devanagari: each group of texts (`groups` name them: "title", "extras.mcqs", ...)
  * is at least half Devanagari letters, out of all its letters. Only letters count: vowel signs, virama, anusvara and digits do not,
  * on either side. Left out of the count, per text: “quoted” text (curly quotes only, each text alone, so an opener with no closer masks
- * nothing; a text with nothing but code outside its quotes, or more than two thirds quoted English by words, counts whole), short Latin
- * text in brackets after Devanagari, and code-like tokens (`=VLOOKUP(...)`, `#N/A`, a function name or key such as `IFERROR` or `CTRL`; ALL-CAPS English is counted). A group with no counted letters at all is counted again
+ * nothing; a text with nothing but code outside its quotes, or a title, heading or cover text (`Titles`) more than two thirds quoted English
+ * by words, counts whole), short Latin text in brackets after Devanagari, and code-like tokens (`=VLOOKUP(...)`, `#N/A`, a function name or key such as `IFERROR` or `CTRL`; ALL-CAPS English is counted). A group with no counted letters at all is counted again
  * with its function names and keys (`namesCounted`), so a title of only such names is judged as English. A group written in English is not allowed. Each group is judged alone, so English extras are not hidden by a Hindi body.
  * A Latin name kept bare in a Hindi title or heading (`Microsoft Excel की बुनियादी बातें`, `Ledger और Group`) is counted and can refuse
  * it: the prompt asks for each term in Devanagari with its English form in brackets (`माइक्रोसॉफ्ट एक्सेल (Microsoft Excel) की ...`), which
@@ -165,8 +175,8 @@ export function languageProblem(profile: Profile, groups: Record<string, Group>)
   const pattern = SCRIPT_PATTERNS[profile.language.script];
   if (!pattern) return null;
   for (const [name, group] of Object.entries(groups)) {
-    const marked = !Array.isArray(group);
-    const letters = marked ? placedLetters(group.placed) : writtenLetters(group);
+    const marked = 'placed' in group;
+    const letters = marked ? placedLetters(group.placed) : 'titles' in group ? writtenLetters(group.titles, true) : writtenLetters(group, false);
     const inScript = letters.filter((c) => pattern.test(c)).length;
     if (letters.length > 0 && inScript / letters.length < 0.5) {
       const language = languageName(profile);
@@ -194,8 +204,8 @@ export const extrasGroups = (extras: Json): Record<string, Group> =>
 
 /** A chapter's texts in the groups `languageProblem` judges: its title, its section headings, its running text and each extra on its own. */
 export const chapterGroups = (chapter: Json): Record<string, Group> => ({
-  title: [chapter.title],
-  'section headings': chapter.sections.map((s: Json) => s.heading),
+  title: { titles: [chapter.title] },
+  'section headings': { titles: chapter.sections.map((s: Json) => s.heading) },
   'running text': [chapter.intro, ...chapter.sections.flatMap((s: Json) => [...s.paragraphs, ...s.callouts.map((c: Json) => c.text)]), ...chapter.summary],
   ...extrasGroups(chapter.extras),
 });
@@ -206,8 +216,8 @@ export const chapterGroups = (chapter: Json): Record<string, Group> => ({
  * extra on its own. The figure descriptions are not book text and are not judged.
  */
 export const howToGroups = (chapter: Json): Record<string, Group> => ({
-  title: [chapter.title],
-  'step titles': chapter.steps.map((s: Json) => s.title),
+  title: { titles: [chapter.title] },
+  'step titles': { titles: chapter.steps.map((s: Json) => s.title) },
   'list of what you need': chapter.needs,
   'running text': [...chapter.achieve, ...chapter.steps.flatMap((s: Json) => s.text), ...chapter.mistakes, ...chapter.check],
   ...extrasGroups(chapter.extras),
@@ -226,8 +236,8 @@ export const numberedStep = (title: string): boolean =>
  * A case's texts: its title, and each of its seven parts on its own as `<slot> part` (a table's cells and a list's lines included), so
  * one part in English is not outweighed by the Hindi of the other six. `slots` names the parts in `parts`' order (`casePartsOf(set)`).
  */
-export const caseGroups = (written: { title: string; parts: unknown[] }, slots: readonly string[]): Record<string, string[]> => ({
-  title: [written.title],
+export const caseGroups = (written: { title: string; parts: unknown[] }, slots: readonly string[]): Record<string, Group> => ({
+  title: { titles: [written.title] },
   ...Object.fromEntries(slots.map((slot, i) => [`${slot} part`, prose(written.parts[i])])),
 });
 
@@ -264,19 +274,19 @@ export function caseTableProblem(written: { title: string; parts: unknown[] }, s
 }
 
 /** A case book's outline: its title, its chapter titles and its case titles. */
-export const caseOutlineGroups = (outline: { title: string; chapters: { title: string; cases: { title: string }[] }[] }): Record<string, string[]> => ({
-  title: [outline.title],
-  'chapter titles': outline.chapters.map((c) => c.title),
-  'case titles': outline.chapters.flatMap((c) => c.cases.map((x) => x.title)),
+export const caseOutlineGroups = (outline: { title: string; chapters: { title: string; cases: { title: string }[] }[] }): Record<string, Titles> => ({
+  title: { titles: [outline.title] },
+  'chapter titles': { titles: outline.chapters.map((c) => c.title) },
+  'case titles': { titles: outline.chapters.flatMap((c) => c.cases.map((x) => x.title)) },
 });
 
 /** A title as two titles are compared: case, outer white space and runs of white space do not make a title new. */
 export const titleKey = (title: string): string => title.normalize('NFC').trim().replace(/\s+/gu, ' ').toLowerCase();
 
 /** The outline's book title and its chapter titles. */
-export const outlineGroups = (outline: { title: string; chapters: { title: string }[] }): Record<string, string[]> => ({
-  title: [outline.title],
-  'chapter titles': outline.chapters.map((c) => c.title),
+export const outlineGroups = (outline: { title: string; chapters: { title: string }[] }): Record<string, Titles> => ({
+  title: { titles: [outline.title] },
+  'chapter titles': { titles: outline.chapters.map((c) => c.title) },
 });
 
 /**
@@ -335,9 +345,9 @@ export const sentencesIn = (text: string, script: string): number => {
 };
 
 /** A picture book's outline: its title and its part titles. */
-export const pictureOutlineGroups = (outline: { title: string; parts: { title: string }[] }): Record<string, string[]> => ({
-  title: [outline.title],
-  'part titles': outline.parts.map((p) => p.title),
+export const pictureOutlineGroups = (outline: { title: string; parts: { title: string }[] }): Record<string, Titles> => ({
+  title: { titles: [outline.title] },
+  'part titles': { titles: outline.parts.map((p) => p.title) },
 });
 
 /** A story part's texts, each page on its own ("page 1", ...): a page in another language is not hidden by the pages around it. */
