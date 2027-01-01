@@ -163,7 +163,7 @@ test('AC3: bookOf reads each version\'s record: passed, and a disclaimer page wi
   assert.equal(by[v4].disclaimer, null);
 });
 
-test('AC3: a version with no record, or a record that did not pass, is not shown as passed; a disclaimer of another shape is not shown', async () => {
+test('AC3: a version with no record, or a record that did not pass, is not shown as passed; a disclaimer page the record names is told, one of another shape is not', async () => {
   const bookId = await newBook(USER);
   const v1 = await keep(bookId, 1, 'order', null, record(null), CREATED_AT);
   await query(`update library_versions set check_record = null where version_id = $1`, [v1]);
@@ -172,6 +172,9 @@ test('AC3: a version with no record, or a record that did not pass, is not shown
   await query(`update library_versions set check_record = '{"passed": false, "disclaimer": {"addedBecause": "nobody", "kinds": ["medical"]}}'::jsonb where version_id = $1`, [v1]);
   book = (await bookOf(USER, bookId, readsOf())) as BookView;
   assert.deepEqual(book.versions.map((v) => [v.passed, v.disclaimer]), [[false, null]]);
+  await query(`update library_versions set check_record = '{"passed": false, "disclaimer": {"addedBecause": "ai-judge", "kinds": ["legal"]}}'::jsonb where version_id = $1`, [v1]);
+  book = (await bookOf(USER, bookId, readsOf())) as BookView;
+  assert.deepEqual(book.versions.map((v) => [v.passed, v.disclaimer]), [[false, { addedBecause: 'ai-judge', kinds: ['legal'] }]], 'a disclaimer page the record names is told, passed or not');
   await query(`update library_versions set check_record = '{"passed": true, "disclaimer": {"addedBecause": "tick", "kinds": ["medical", "gossip"]}}'::jsonb where version_id = $1`, [v1]);
   book = (await bookOf(USER, bookId, readsOf())) as BookView;
   assert.deepEqual(book.versions.map((v) => [v.passed, v.disclaimer]), [[true, { addedBecause: 'tick', kinds: ['medical'] }]]);
