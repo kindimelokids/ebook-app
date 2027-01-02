@@ -1084,3 +1084,16 @@ test('m3 AC1: every chapter title is judged, not only the first; an outline whos
   await assert.rejects(never.writer.outline(specOf(profile)), (e: WriterError) => e instanceof WriterError && e.kind === 'invalid-answer' && e.message.includes(`has ${TITLE_MAX + 1} characters`));
   assert.equal(never.calls.length, 3, 'the writer gives up after its tries');
 });
+
+test('m3 round 1 L1: a chapter title is counted in code points: 59 letters and an emoji outside the BMP (60 code points, 61 UTF-16 units) are kept in one call', async () => {
+  const title = `${EN_60.slice(0, -1)}\u{1FAC1}`;
+  assert.deepEqual([[...title].length, title.length], [TITLE_MAX, TITLE_MAX + 1]);
+  const t = setup((request) => titledOutline('en', request, 0, title));
+  const outline = await t.writer.outline(specOf(caseProfile('en', 'medical')));
+  assert.equal(t.calls.length, 1, 'no re-ask: 60 code points are within the limit');
+  assert.equal(outline.chapters[0].title, title);
+  const over = setup((request, n) => titledOutline('en', request, 0, n === 0 ? `${EN_60}\u{1FAC1}` : EN_60));
+  await over.writer.outline(specOf(caseProfile('en', 'medical')));
+  assert.equal(over.calls.length, 2, '61 code points are refused');
+  assert.ok(over.calls[1].prompt.includes(`has ${TITLE_MAX + 1} characters`), over.calls[1].prompt);
+});
