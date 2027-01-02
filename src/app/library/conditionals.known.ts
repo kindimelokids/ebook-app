@@ -14,10 +14,11 @@ export const KNOWN: { file: string; condition: string; reaches: string[]; unreac
   },
   {
     file: 'library-screen.tsx',
-    condition: 'entries.length === 0',
+    // p6-f08-06: the shelf is empty only with no book and no failed order, refunded.
+    condition: 'entries.length === 0 && refunded.length === 0',
     reaches: ['library.empty.title', 'library.empty.body', 'library.empty.start'],
     unreached:
-      'the drive reads My Library as the local user, who has the books seedLibrary makes, and a visitor is sent to sign in, so no read meets an empty shelf; test/library-being-made.test.ts reads its words, in English and in Hindi',
+      'the drive reads My Library as the local user, who has the books seedLibrary makes, and a visitor is sent to sign in, so no read meets an empty shelf; test/library-being-made.test.ts and test/library-list.test.ts read its words, in English and in Hindi',
   },
   // p6-f08-05: a book's page (A12 `#s-success`): its versions, the newest marked, each one's check and any disclaimer page, its download.
   { file: 'book-screen.tsx', condition: 'latest', reaches: ['library.book.latest'] },
