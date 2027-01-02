@@ -4,6 +4,7 @@
 // from an outline that holds the other's title; a story page the checks fail is its part written again, not a final failure.
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { partName } from '../src/modules/generation/failed.ts';
 import { resetAll, startAll, stopAll, unitsOf, versionsOf, world, type Book, type Json } from '../tests/f05-types/support.ts';
 
 before(startAll);
@@ -80,4 +81,17 @@ test('handoff log (p6-f05-07 round 1, Medium 3): a story page the free checks fa
   assert.deepEqual(writes.map((c) => c.ref.pages), [5, 5], 'part 1 is written again with its 5 pages');
   assert.equal(w.of('free-checks').length, 2, 'the book is checked again after the part is written again');
   assert.equal((await versionsOf(w.bookId)).length, 1, 'the book is saved');
+});
+
+test('handoff log (p6-f05-01 round 1, Low 5): a failure names each part the writer is asked for, counting from 1, never a case as "the back cover"', () => {
+  const named = [
+    partName({ kind: 'chapter', chapter: 1 }),
+    partName({ kind: 'case', chapter: 1, case: 2 }),
+    partName({ kind: 'extras', chapter: 0 }),
+    partName({ kind: 'howto-chapter', chapter: 3 }),
+    partName({ kind: 'story-part', part: 0, pages: 4 }),
+    partName({ kind: 'lets-talk-and-play' }),
+    partName({ kind: 'back-cover' }),
+  ];
+  assert.deepEqual(named, ['chapter 2', 'case 3 of chapter 2', 'the extras of chapter 1', 'chapter 4', 'story part 1', "Let's talk and play", 'the back cover']);
 });
