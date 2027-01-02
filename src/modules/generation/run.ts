@@ -45,7 +45,7 @@ const sameParts = (a: Ref, b: Ref): boolean => JSON.stringify(a) === JSON.string
  * The free checks' failure, named by `first` (the report's first failure, or the first on one part), with all the report's failures.
  * A report whose every failure is on a part the writer makes asks for each such part to be written again; any other report is final.
  */
-function freeVerdict(free: FreeChecksReport, content: BookContent): Verdict {
+export function freeVerdict(free: FreeChecksReport, content: BookContent): Verdict {
   const nameOf = (ref: FailurePart): string => {
     const part = partOf(ref, content);
     return part ? partName(part) : String(ref);

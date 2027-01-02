@@ -4,8 +4,14 @@
 // from an outline that holds the other's title; a story page the checks fail is its part written again, not a final failure.
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { imagePlaces } from '../src/modules/layout/index.ts';
+import { WriterError } from '../src/modules/writer/index.ts';
+import { createAttempt } from '../src/modules/generation/attempt.ts';
 import { partName } from '../src/modules/generation/failed.ts';
-import { resetAll, startAll, stopAll, unitsOf, versionsOf, world, type Book, type Json } from '../tests/f05-types/support.ts';
+import { freeVerdict } from '../src/modules/generation/run.ts';
+import type { AttemptFailure, GenerationDeps, JobSpec } from '../src/modules/generation/index.ts';
+import { AUTHOR, NOW, outlineOf, profileFor, resetAll, startAll, stopAll, TIERS, unitsOf, versionsOf, world, type Book, type Json } from '../tests/f05-types/support.ts';
 
 before(startAll);
 after(stopAll);
@@ -94,4 +100,129 @@ test('handoff log (p6-f05-01 round 1, Low 5): a failure names each part the writ
     partName({ kind: 'back-cover' }),
   ];
   assert.deepEqual(named, ['chapter 2', 'case 3 of chapter 2', 'the extras of chapter 1', 'chapter 4', 'story part 1', "Let's talk and play", 'the back cover']);
+});
+
+// ---- The checks' rewrites (round 1, High 1 and 2; Medium 4): `createAttempt` with a `verify` the test answers ----------------------
+
+const BLOCK = [{ kind: 'paragraph', text: 'A short text.' }];
+
+/** An attempt of `book` on small fakes, checked by `verdicts` (called with the round; an answer past `most` calls throws). */
+function checked(book: Book, verdicts: (round: number) => Json, most = 10) {
+  const writes: Json[] = [];
+  const pictures: Json[] = [];
+  let renders = 0;
+  let checks = 0;
+  const writer = {
+    outline: async () => outlineOf(book),
+    async writePart(spec: Json, ref: Json) {
+      writes.push(ref);
+      const n = writes.filter((r) => JSON.stringify(r) === JSON.stringify(ref)).length;
+      if (ref.kind === 'back-cover') return { part: { description: ['A back cover.'] }, words: 3 };
+      if (book.kind === 'case' && ref.kind === 'case') {
+        const title = spec.outline.chapters[ref.chapter].cases[ref.case]?.title ?? `New ${ref.chapter}.${ref.case}`;
+        return { part: { title, parts: Array.from({ length: 7 }, () => BLOCK) }, words: 21, photoDescription: `Photo ${n}.` };
+      }
+      if (book.kind === 'case' && ref.kind === 'extras') return { part: {}, words: 0 };
+      if (book.kind === 'picture' && ref.kind === 'story-part') {
+        return { part: { title: spec.outline.parts[ref.part].title, pages: Array.from({ length: ref.pages }, (_, q) => ({ text: `Page ${q + 1}, write ${n}.` })) }, words: 4 * ref.pages, pictureDescriptions: Array.from({ length: ref.pages }, () => `Picture ${n}.`) };
+      }
+      if (book.kind === 'picture' && ref.kind === 'lets-talk-and-play') return { part: { tips: ['A tip.'] }, words: 2 };
+      if (book.kind === 'how-to' && ref.kind === 'howto-chapter') {
+        const steps = Array.from({ length: 3 }, (_, s) => ({ title: `Step ${s + 1}, write ${n}`, text: ['Do it.'], figure: null }));
+        const part = { title: spec.outline.chapters[ref.chapter].title, achieve: ['A goal.'], needs: ['A tool.'], steps, mistakes: ['A slip.'], check: ['It works.'], extras: {} };
+        return { part, words: 30, figureDescriptions: steps.map((st) => `A figure of ${st.title}.`) };
+      }
+      throw new WriterError('unsupported', `a ${book.kind} book has no part ${JSON.stringify(ref)}`);
+    },
+  };
+  const images = {
+    styleGuide: async (bookId: string) => ({ guideId: 'g', bookId, presetId: 'default', model: 'placeholder-1' }),
+    async make(_guide: Json, request: Json) {
+      pictures.push(request);
+      return { ok: true, assetId: `asset-${pictures.length}`, bytes: new Uint8Array([1]), standIn: true };
+    },
+  };
+  const render = async () => {
+    renders++;
+    return { bytes: new TextEncoder().encode('%PDF'), pages: book.pages + 1, overflows: [] };
+  };
+  const attempt = createAttempt({ now: () => NOW, writer, images, layout: { imagePlaces }, render } as unknown as GenerationDeps);
+  const profile = profileFor(book);
+  const tier = TIERS[book.tier];
+  const spec = { owner: 'orders', ownerRef: 'o', userId: 'u', bookId: randomUUID(), profile, imageCount: tier.imageCount, chapterCap: tier.chapterCap, presetId: null, author: AUTHOR } as unknown as JobSpec;
+  const run = () =>
+    attempt({ jobId: randomUUID(), attempt: 1, spec }, async (made, round) => {
+      checks++;
+      if (checks > most) throw new Error(`the checks ran ${checks} times: the rewrites are not bounded`);
+      return verdicts(round) as never;
+    });
+  return { run, writes, pictures, renders: () => renders, checks: () => checks };
+}
+
+const failing = (partRef: Json): Json => {
+  const failure: AttemptFailure = { stage: 'checking', kind: 'check', check: 'overflow', partRef: partRef as never, reason: 'the overflow check failed' };
+  return { failure, rewrite: [{ partRef, failure }] };
+};
+
+for (const [book, partRef] of [
+  [CASE_BOOK, { kind: 'case', chapter: 1, case: 2 }],
+  [{ kind: 'picture', lang: 'en', pages: 30, tier: 'premium', extras: 'all', plan: [5, 5, 5, 4] }, { kind: 'story-part', part: 2, pages: 5 }],
+] as [Book, Json][]) {
+  test(`round 1 High 1: a ${book.kind === 'case' ? 'case' : 'story part'} the checks fail every time is written again twice, then the attempt fails: bounded writes, checks and renders`, async () => {
+    const h = checked(book, () => failing(partRef));
+    const result = await h.run();
+    assert.equal(result.ok, false, 'the attempt answered a book its checks failed');
+    const failure = (result as { failure: AttemptFailure }).failure;
+    assert.equal(failure.kind, 'check');
+    assert.match(failure.reason, /no regeneration left/);
+    const same = (r: Json) => r.kind === partRef.kind && r.chapter === partRef.chapter && r.case === partRef.case && r.part === partRef.part;
+    assert.equal(h.writes.filter(same).length, 3, 'the part is written once, then again at each of its 2 regenerations');
+    assert.equal(h.checks(), 3, 'the book is checked 3 times: as first made and after each rewrite');
+    const fitRenders = 1;
+    assert.equal(h.renders(), fitRenders + 3, 'one fit render, then one render a check');
+  });
+}
+
+test('round 1 High 2: the free checks\' failures name the part written again: a story page or title in part 3 is part 3; Let\'s talk and play is that section', () => {
+  const content = { body: { parts: [{ pages: [1, 2, 3, 4, 5] }, { pages: [1, 2, 3, 4, 5] }, { pages: [1, 2, 3, 4] }], letsTalkAndPlay: {} } } as never;
+  const rewriteOf = (partRef: string, check: 'overflow' | 'counts' = 'overflow') => {
+    const verdict = freeVerdict({ passed: false, failures: [{ partRef, check, detail: {} }] }, content) as { rewrite: { partRef: Json }[] };
+    return verdict.rewrite.map((r) => r.partRef);
+  };
+  assert.deepEqual(rewriteOf('body.parts[2].pages[1]'), [{ kind: 'story-part', part: 2, pages: 4 }], 'a page of part 3');
+  assert.deepEqual(rewriteOf('body.parts[2].title'), [{ kind: 'story-part', part: 2, pages: 4 }], "part 3's title on its tab or running head");
+  assert.deepEqual(rewriteOf('lets-talk-and-play', 'counts'), [{ kind: 'lets-talk-and-play' }], "Let's talk and play");
+  assert.deepEqual(rewriteOf('cover'), [], 'a part no writer call makes is final');
+});
+
+test('round 1 High 2: a story page of 4 sentences in part 3 has part 3 written again, not part 1, and the book saved', async () => {
+  const book: Book = { kind: 'picture', lang: 'en', pages: 30, tier: 'premium', extras: 'all', plan: [5, 5, 5, 4] };
+  const w = await world(book, { fourSentences: { part: 2, page: 1 } });
+  const crash = await w.handle();
+  assert.equal(crash, undefined, `the queue's handler threw: ${crash instanceof Error ? crash.message : String(crash)}`);
+  const again = w.of('part').filter((c) => c.ref.kind === 'story-part' && c.n > 1).map((c) => c.ref);
+  assert.deepEqual(again, [{ kind: 'story-part', part: 2, pages: 5 }]);
+  assert.equal((await versionsOf(w.bookId)).length, 1, 'the book is saved');
+});
+
+test('round 1 Medium 4 (M6): a how-to chapter the checks write again gets new step figures, drawn from its new steps', async () => {
+  const book: Book = { kind: 'how-to', lang: 'en', pages: 24, tier: 'basic', extras: 'all', plan: [3, 3, 3] };
+  const h = checked(book, (round) => (round === 0 ? failing({ kind: 'howto-chapter', chapter: 0 }) : { checkRecord: { passed: true } }));
+  const result = await h.run();
+  assert.ok(result.ok, JSON.stringify(result));
+  const figure = h.pictures.filter((p) => p.placeRef === 'step-figure:1.1');
+  assert.equal(figure.length, 2, 'step 1.1 is drawn again for the chapter written again');
+  assert.match(figure[1].description, /write 2/, 'from the new step');
+  const steps = (result.content.body as Json).chapters[0].steps;
+  assert.equal(steps[0].figure.image.asset, `asset-${h.pictures.indexOf(figure[1]) + 1}`, 'the book shows the new figure');
+});
+
+test('round 1 Medium 4 (M8): a check naming a part the book does not have ends the attempt on that failure, writing nothing again', async () => {
+  const h = checked(CASE_BOOK, () => failing({ kind: 'chapter', chapter: 0 }));
+  const written = () => h.writes.length;
+  const result = await h.run();
+  assert.equal(result.ok, false);
+  const failure = (result as { failure: AttemptFailure }).failure;
+  assert.equal(failure.kind, 'check', `the check's failure, not ${failure.kind}: ${failure.reason}`);
+  assert.equal(written(), 30 + 5 + 1, 'only the first writes: 30 cases, 5 extras, the back cover');
 });
