@@ -1,6 +1,7 @@
 # Test-first suites whose implementer cards are still open. `npm test` skips every *.test.ts under a listed directory;
-# run one by hand with ADR 0010's command, <dir> exactly as written on its line:
-#   node --import ./test/helpers/tsx-register.ts --test --test-concurrency=1 '<dir>/**/*.test.ts'
+# run one by hand with ADR 0010's command, <dir> exactly as written on its line, and the real render's two variables:
+#   RENDER_TYPST_PATH=<Typst 0.15.1> RENDER_FONT_DIR=<the themes' fonts> node --import ./test/helpers/tsx-register.ts --test --test-concurrency=1 '<dir>/**/*.test.ts'
+# Without those two a suite's real-Typst tests are skipped, not run: tests/f05-types/how-to-bias.test.ts (p6-f05-08 AC3) among them.
 # The run must report tests > 0; Node exits 0 on zero tests.
 # One line per suite:  <dir>  <implementer card> [<implementer card>...]
 # The last implementer card to make the suite pass removes its line. A line that names a directory that does not
@@ -11,3 +12,4 @@ tests/f02-quote  p6-f02-09-price-shown-and-held
 tests/f02-pay  p6-f02-11-pay-accepts-order
 tests/f03-generation  p6-f03-11-save-only-a-passing-book p6-f03-12-attempts-to-the-callers-policy
 tests/f09-refund  p6-f09-03-refund-decided-and-issued p6-f09-04-refund-sweep-and-stop p6-f09-05-owner-resolves-refund
+tests/f05-types  p6-f05-09-attempt-makes-every-type
