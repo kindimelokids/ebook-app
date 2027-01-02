@@ -1029,3 +1029,58 @@ test('f1 AC4: the reproduction reaches layout with its dose columns named on the
   const usual = await writeOneCase(caseProfile('en', 'medical'), 'en', [withPart('en', 'treatment', [DRUG_DOSE_NOTE])]);
   assert.deepEqual(laidOutTreatment(usual.part), DRUG_DOSE_NOTE.rows.map((row: string[], n: number) => [`${n + 1}.`, null, row[0], null, row[1], null, row[2]]));
 });
+
+// ---- p6-f05-04-lay-out-case-book.m3-chapter-title-overflow-target: a chapter title the band holds, asked for and judged where the
+// outline is written (route (a)). The limit, 60 characters, is measured under real Typst in test/render-case.test.ts (m3 AC1).
+
+const TITLE_MAX = 60;
+const EN_60 = 'Infections and long-term conditions of the chest and airways';
+const EN_61 = `${EN_60}.`;
+const HI_60 = 'वयस्कों में श्वसन संक्रमण और फेफड़ों की पुरानी बीमारियाँ: हल';
+const HI_61 = 'वयस्कों में श्वसन संक्रमण और फेफड़ों की पुरानी बीमारियाँ: दवा';
+
+/** The obedient outline with chapter `at`'s title replaced. */
+const titledOutline = (lang: Lang, request: AdapterRequest, at: number, title: string): Json => {
+  const answer = outlineAnswerFor(lang, plannedCounts(request.prompt));
+  answer.chapters[at].title = title;
+  return answer;
+};
+
+test('m3 AC1: the case outline prompt limits each chapter title to 60 characters, spaces included, in English and Hindi', async () => {
+  for (const lang of ['en', 'hi'] as const) {
+    const t = setup(obedient(lang));
+    await t.writer.outline(specOf(caseProfile(lang, 'medical')));
+    assert.equal(t.calls.length, 1);
+    assert.match(t.calls[0].prompt, new RegExp(`Each chapter's title is at most ${TITLE_MAX} characters, spaces included`), lang);
+  }
+});
+
+test('m3 AC1: a chapter title of 60 characters is kept in one call; one of 61 is refused naming it and its length, and the outline asked again', async () => {
+  for (const [lang, fits, over] of [['en', EN_60, EN_61], ['hi', HI_60, HI_61]] as const) {
+    assert.deepEqual([[...fits].length, [...over].length], [TITLE_MAX, TITLE_MAX + 1], lang);
+    const kept = setup((request) => titledOutline(lang, request, 1, fits));
+    const outline = await kept.writer.outline(specOf(caseProfile(lang, 'medical')));
+    assert.equal(kept.calls.length, 1, `${lang}: ${TITLE_MAX} characters pass`);
+    assert.equal(outline.chapters[1].title, fits);
+    const t = setup((request, n) => (n === 0 ? titledOutline(lang, request, 1, over) : titledOutline(lang, request, 1, fits)));
+    const again = await t.writer.outline(specOf(caseProfile(lang, 'medical')));
+    assert.equal(t.calls.length, 2, `${lang}: ${TITLE_MAX + 1} characters are refused once`);
+    assert.ok(t.calls[1].prompt.includes(`the chapter title ${JSON.stringify(over)} has ${TITLE_MAX + 1} characters`), t.calls[1].prompt);
+    assert.match(t.calls[1].prompt, new RegExp(`a chapter title has at most ${TITLE_MAX} characters, spaces included: shorten it`));
+    assert.equal(again.chapters[1].title, fits, 'the outline kept is the second answer');
+  }
+});
+
+test('m3 AC1: every chapter title is judged, not only the first; an outline whose title is never shortened is not kept', async () => {
+  const profile = caseProfile('en', 'medical');
+  const last = setup((request, n) => {
+    const answer = outlineAnswerFor('en', plannedCounts(request.prompt));
+    if (n === 0) answer.chapters.at(-1).title = EN_61;
+    return answer;
+  });
+  await last.writer.outline(specOf(profile));
+  assert.equal(last.calls.length, 2, 'the last chapter\'s title is judged too');
+  const never = setup((request) => titledOutline('en', request, 0, EN_61));
+  await assert.rejects(never.writer.outline(specOf(profile)), (e: WriterError) => e instanceof WriterError && e.kind === 'invalid-answer' && e.message.includes(`has ${TITLE_MAX + 1} characters`));
+  assert.equal(never.calls.length, 3, 'the writer gives up after its tries');
+});
