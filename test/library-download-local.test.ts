@@ -230,11 +230,13 @@ const serve = (address: string) => {
 };
 
 test('p6-f08-04.m1 AC3: a file of another prefix keeps its key\'s name; library.downloadName answers null for a key it does not hold', async () => {
-  await saveVersion(OWNER, 'Cafe Bees', '%PDF cafe');
-  await blobs.put('images', 'x/picture.pdf', new TextEncoder().encode('%PDF other prefix'));
-  const res = await serve(await blobs.signedUrl('images', 'x/picture.pdf', 60));
+  const versionId = await saveVersion(OWNER, 'Cafe Bees', '%PDF cafe');
+  // The same key as the book's file, under another prefix: named by its key, not by the book's title.
+  const key = String((await query('select blob_key from library_files where version_id = $1', [versionId]))[0].blob_key);
+  await blobs.put('images', key, new TextEncoder().encode('%PDF other prefix'));
+  const res = await serve(await blobs.signedUrl('images', key, 60));
   assert.equal(res.status, 200);
-  assert.equal(res.headers.get('content-disposition'), 'attachment; filename="picture.pdf"');
+  assert.equal(res.headers.get('content-disposition'), `attachment; filename="${key.split('/').pop()}"`);
   assert.equal(await library.downloadName('x/picture.pdf'), null);
 });
 
