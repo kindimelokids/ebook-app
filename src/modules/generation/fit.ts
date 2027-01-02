@@ -79,11 +79,11 @@ const MOST_CHANGE = 3;
  * can move a page or none; the changes together, not the last one alone, say how many words make a page. One render that moved no page,
  * or moved the wrong way, moves the figure at most `MOST_CHANGE` times.
  */
-export function wordsPerPage(renders: readonly Measure[]): number {
-  const start = START_WEIGHT_PAGES * START.wordsPerPage;
+export function wordsPerPage(renders: readonly Measure[], from: number = START.wordsPerPage): number {
+  const start = START_WEIGHT_PAGES * from;
   let words2 = start * start;
   let wordsPages = start * START_WEIGHT_PAGES;
-  let perPage = START.wordsPerPage;
+  let perPage = from;
   for (let i = 1; i < renders.length; i++) {
     const words = renders[i].words - renders[i - 1].words;
     words2 += words * words;
@@ -122,17 +122,52 @@ export function canLose(words: number, bookPerPage: number = CHAPTER.wordsPerPag
 }
 
 /**
+ * What a fit by words knows of a theme: where its words a page start, the least words a chapter is asked for, the pages a chapter of
+ * `words` can lose in one change at `perPage` words a page, and the words at or under which a chapter is cut only when the longer ones
+ * cannot lose the pages. The course theme's is `COURSE_FIT`; a how-to's is `howToFit`'s.
+ */
+export type FitTheme = { startWordsPerPage: number; leastWords: number; canLose: (words: number, perPage: number) => number; shortWords: number };
+
+export const COURSE_FIT: FitTheme = { startWordsPerPage: START.wordsPerPage, leastWords: LEAST_CHAPTER_WORDS, canLose, shortWords: SHORT_CHAPTER_WORDS };
+
+/**
+ * The how-to theme's words a page of steps, page-fit's how-to count (`prototypes/page-fit/README.md` §AC1, the 6×9 theme; the writer's
+ * `howToPlan` plans by the same figure): a fit change moves only a chapter's steps, so a page more or less is this many words of them.
+ */
+const HOWTO_STEP_WORDS_PER_PAGE = 126;
+/** The words of one how-to step as the theme lays it out (the writer's `STEP_WORDS`): a chapter is asked for one step at the least. */
+const HOWTO_STEP_WORDS = 35;
+
+/**
+ * A how-to's fit theme, from its chapters as written: `otherWords` is the most words any chapter holds besides its steps (its four other
+ * parts and its extras, which a change of words does not move), so the least a chapter is asked for is those and one step. A chapter
+ * loses a page for each `perPage` words cut, down to the least words and never below half of its own.
+ */
+export function howToFit(otherWords: number): FitTheme {
+  const leastWords = otherWords + HOWTO_STEP_WORDS;
+  const lose = (words: number, perPage: number): number => Math.max(0, Math.floor((words - Math.max(leastWords, words / 2)) / perPage));
+  return { startWordsPerPage: HOWTO_STEP_WORDS_PER_PAGE, leastWords, canLose: lose, shortWords: leastWords };
+}
+
+/**
  * The word targets of one fit change, aimed at N+1 pages. Each chapter starts a page, so a chapter moved by whole pages of words moves
  * by those pages, wherever its last page ends. The pages missing or extra go to as few chapters as can take them, at most `MOST_PAGES`
  * each: the chapters with the most regenerations left first, then the shortest (or, to lose pages, the longest), then the last. To lose
  * pages, the chapters over `SHORT_CHAPTER_WORDS` come before all the others. A writer that writes long or short is then known from few
  * chapters, before most of their regenerations are spent. Empty: no chapter can change.
  */
-export function wordTargets(pages: number, [lowest]: readonly [number, number], perPage: number, words: readonly number[], left: readonly number[]): { chapter: number; targetWords: number }[] {
+export function wordTargets(
+  pages: number,
+  [lowest]: readonly [number, number],
+  perPage: number,
+  words: readonly number[],
+  left: readonly number[],
+  theme: FitTheme = COURSE_FIT,
+): { chapter: number; targetWords: number }[] {
   const missing = lowest + 1 - pages;
   const grow = missing > 0;
-  const most = (chapter: number) => (grow ? Infinity : canLose(words[chapter], perPage));
-  const short = (chapter: number) => (!grow && words[chapter] <= SHORT_CHAPTER_WORDS ? 1 : 0);
+  const most = (chapter: number) => (grow ? Infinity : theme.canLose(words[chapter], perPage));
+  const short = (chapter: number) => (!grow && words[chapter] <= theme.shortWords ? 1 : 0);
   const order = words
     .map((_, chapter) => chapter)
     .filter((chapter) => left[chapter] > 0 && most(chapter) > 0)
@@ -158,7 +193,7 @@ export function wordTargets(pages: number, [lowest]: readonly [number, number], 
   }
   return chosen.map((chapter, i) => {
     const target = words[chapter] + Math.sign(missing) * moved[i] * perPage;
-    return { chapter, targetWords: Math.round(Math.max(LEAST_CHAPTER_WORDS, words[chapter] / 2, target)) };
+    return { chapter, targetWords: Math.round(Math.max(theme.leastWords, words[chapter] / 2, target)) };
   });
 }
 
@@ -166,8 +201,8 @@ export function wordTargets(pages: number, [lowest]: readonly [number, number], 
  * Whether a chapter is as short as the fit can make it: it was last asked for the least words, and wrote about them or was asked for them
  * again already.
  */
-export const shortest = (target: number, words: number, rewritten: boolean): boolean =>
-  target <= LEAST_CHAPTER_WORDS && (rewritten || words <= LEAST_CHAPTER_WORDS * (1 + TOLERANCE));
+export const shortest = (target: number, words: number, rewritten: boolean, least: number = LEAST_CHAPTER_WORDS): boolean =>
+  target <= least && (rewritten || words <= least * (1 + TOLERANCE));
 
 /** A word target the writer was given, and the words it wrote. */
 export type Asked = { words: number; got: number };
