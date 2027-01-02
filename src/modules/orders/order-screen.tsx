@@ -8,15 +8,16 @@ const RAIL_AT = { running: 3, succeeded: 4, ended: 3 } as const;
 
 /**
  * An accepted order's page, in the language the page is shown in: its topic, then while the book is made each stage marked done, in
- * progress or to come with the chapter and picture counts; once made, that the book is ready, with the link to its version's PDF (the
- * local download); once ended, that it could not be made, with the failure in plain words. It offers no control: an accepted order is not
- * cancelled, paused, changed or tried again (feature-03 AC4; milestone A has no retry). The page around it refreshes it while it runs.
+ * progress or to come with the chapter and picture counts; once made, that the book is ready, with the link to its book's page, whose
+ * button gets the PDF's 15-minute link (p6-f08-04.m1); once ended, that it could not be made, with the failure in plain words. It offers
+ * no control: an accepted order is not cancelled, paused, changed or tried again (feature-03 AC4; milestone A has no retry). The page
+ * around it refreshes it while it runs.
  */
 export function OrderScreen({ lang, view }: { lang: Lang; view: OrderView }) {
   const progress = view.progress ?? { state: 'running' as const, stage: 'contents' as const, chapters: { done: 0, total: 0 }, images: { done: 0, total: 0 } };
   const state = progress.state;
   const steps = [t('rail.idea', lang), t('rail.price', lang), t('rail.making', lang), t('rail.ready', lang)];
-  const pdf = view.progress?.versionId ? `/library/versions/${encodeURIComponent(view.progress.versionId)}/screen.pdf` : undefined;
+  const bookPage = `/library/books/${encodeURIComponent(view.bookId)}`;
   return (
     <div dir={dir(lang)}>
       <AppShell
@@ -44,7 +45,7 @@ export function OrderScreen({ lang, view }: { lang: Lang; view: OrderView }) {
           {state === 'succeeded' && (
             <Notice marker="book-ready" title={t('order.ready.title', lang)}>
               {t('order.ready.body', lang)}{' '}
-              <a className="btn" href={pdf} data-download="">
+              <a className="btn" href={bookPage} data-download="">
                 {t('order.ready.download', lang)}
               </a>
             </Notice>

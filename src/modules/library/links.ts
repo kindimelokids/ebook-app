@@ -93,3 +93,31 @@ export async function open(token: string): Promise<OpenAnswer> {
   return { url: await signedUrl(PREFIX, String(row.blob_key), ADDRESS_SECONDS, { fresh: true }) };
 }
 
+
+/** A book's title in ASCII for a file name: accents dropped, any other run of characters one hyphen, cut at 80; else `book`. */
+function fileName(title: string): string {
+  const ascii = title
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80)
+    .replace(/-+$/, '');
+  return `${ascii || 'book'}.pdf`;
+}
+
+/**
+ * The name a stored file of `library/` downloads under: its version's cover title in ASCII (`fileName`, the rule milestone A's route
+ * had), so only `[A-Za-z0-9-]` before `.pdf` and no header can be built from it; `null` for a key no version's file has. The app's
+ * blob route asks it only after an address's signature holds (p6-f08-04.m1 AC3).
+ */
+export async function downloadName(key: string): Promise<string | null> {
+  const [row] = await query(
+    `select v.content -> 'cover' ->> 'title' as title
+       from library_files f
+       join library_versions v on v.version_id = f.version_id
+      where f.blob_key = $1`,
+    [key],
+  );
+  return row ? fileName(String(row.title ?? '')) : null;
+}

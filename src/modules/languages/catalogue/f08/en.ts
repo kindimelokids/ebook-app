@@ -1,5 +1,6 @@
 const en = {
-  // A13, the page a download link that cannot open leads to (p6-f08-04): an expired link (`#s-recov`), any other (`#s-fatal`).
+  // A13, the page a download link that cannot open leads to (p6-f08-04): an expired link (`#s-recov`), any other (`#s-fatal`): one
+  // never given, or one whose book, version or file was removed (p6-f08-04.m1).
   'meta.linkRefused': 'Download link',
   'library.link.expired.title': 'This download link has run out',
   'library.link.expired.lead': 'Links last 15 minutes.',
@@ -7,8 +8,8 @@ const en = {
   'library.link.expired.body': 'Open My Library and ask for the file again.',
   'library.link.expired.action': 'Go to My Library',
   'library.link.invalid.title': 'We cannot open that',
-  'library.link.invalid.notice': 'This is not a download link we gave',
-  'library.link.invalid.body': 'Check that you copied all of it, or ask for the file again in My Library.',
+  'library.link.invalid.notice': 'This link does not lead to a file',
+  'library.link.invalid.body': 'The link may not have been copied in full, or the book or version it was for may have been removed. Ask for the file again in My Library.',
   'library.link.invalid.action': 'Back to My Library',
   // A12, a book's page (p6-f08-05): its versions, what made each, its check and its screen PDF.
   'library.book.meta': 'Your book',
