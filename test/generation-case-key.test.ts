@@ -12,6 +12,10 @@
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { inTx } from '../src/modules/db/index.ts';
+import * as metering from '../src/modules/metering/index.ts';
+import { checkEngine, createRender, settingsFromEnv as renderSettings } from '../src/modules/render/index.ts';
 import { imagePlaces } from '../src/modules/layout/index.ts';
 import { casePlan } from '../src/modules/writer/case-plan.ts';
 import { createAttempt } from '../src/modules/generation/attempt.ts';
@@ -94,8 +98,11 @@ type CaseBook = {
 
 const MCQS_ONLY = { tips: false, worksheet: false, mcqs: true, qna: false, checklist: false };
 
-/** An attempt of a case book, MCQs only, on the premium tier (K 45), with no checks; every render's content and pages, in order. */
-async function attemptOf(book: CaseBook) {
+/**
+ * An attempt of a case book, MCQs only, on the premium tier (K 45), with no checks; every render's content and pages, in order. Given
+ * `real`, the fit renders are the real render's, and the attempt is stopped at its first render with pictures (the fakes' are no images).
+ */
+async function attemptOf(book: CaseBook, real?: GenerationDeps['render']) {
   const profile = { ...profileFor({ kind: 'case', lang: 'en', pages: book.pages, tier: 'premium', extras: 'none', plan: [] }), extrasOrdered: MCQS_ONLY };
   const tier = TIERS.premium;
   const plan = book.plan ?? casePlan(profile as never, tier.chapterCap);
@@ -108,7 +115,7 @@ async function attemptOf(book: CaseBook) {
   const writer = {
     outline: async () => outline,
     async writePart(spec: Json, ref: Json) {
-      if (ref.kind === 'back-cover') return { part: { description: ['A back cover.'] }, words: 3 };
+      if (ref.kind === 'back-cover') return { part: structuredClone(SAMPLE.backCover), words: 50 };
       if (ref.kind === 'case') {
         const title = spec.outline.chapters[ref.chapter].cases[ref.case]?.title ?? `New case ${ref.chapter + 1}.${ref.case + 1}`;
         return { part: { title, parts: SAMPLE.body.chapters[0].cases[0].parts }, words: 120, photoDescription: `A photo of ${title}.` };
@@ -126,14 +133,18 @@ async function attemptOf(book: CaseBook) {
     styleGuide: async (bookId: string) => ({ guideId: 'g', bookId, presetId: 'default', model: 'placeholder-1' }),
     make: async () => ({ ok: true, assetId: `asset-${++made}`, bytes: new Uint8Array([1]), standIn: true }),
   };
-  const render = async (content: Json) => {
-    const pages = pagesOf(content);
+  const render = async (content: Json, format: never, request: Json) => {
+    if (real && request.pictures?.size) throw new Error('stopped at the pictures stage');
+    const pages = real ? (await real(content as never, format, request as never)).pages : pagesOf(content);
     renders.push({ content: structuredClone(content), pages, pictures: made });
     return { bytes: new TextEncoder().encode('%PDF'), pages, overflows: [] };
   };
   const attempt = createAttempt({ now: () => NOW, writer, images, layout: { imagePlaces }, render } as unknown as GenerationDeps);
   const spec = { owner: 'orders', ownerRef: 'o', userId: 'u', bookId: randomUUID(), profile, imageCount: tier.imageCount, chapterCap: tier.chapterCap, presetId: null, author: AUTHOR } as unknown as JobSpec;
-  const result = await attempt({ jobId: randomUUID(), attempt: 1, spec }, undefined);
+  const result = await attempt({ jobId: randomUUID(), attempt: 1, spec }, undefined).catch((e: Error) => {
+    if (real && e.message === 'stopped at the pictures stage') return null;
+    throw e;
+  });
   const fits = renders.filter((r) => r.pictures === 0);
   return { plan, result, renders, fits };
 }
@@ -142,8 +153,8 @@ async function attemptOf(book: CaseBook) {
 const plannedKey = (chapters: number) => Math.ceil((20 * chapters) / 100);
 const casesIn = (content: Json) => content.body.chapters.reduce((n: number, c: Json) => n + c.cases.length, 0);
 
-function madeOf(result: Made | { ok: false; failure: AttemptFailure }): Made {
-  assert.ok(result.ok, `the attempt failed: ${JSON.stringify((result as { failure: AttemptFailure }).failure)}`);
+function madeOf(result: Made | { ok: false; failure: AttemptFailure } | null): Made {
+  assert.ok(result?.ok, `the attempt failed: ${JSON.stringify((result as { failure: AttemptFailure }).failure)}`);
   return result;
 }
 
@@ -250,3 +261,23 @@ test('AC2: the page left for the judge\'s disclaimer page is the case fit\'s alo
   assert.ok(result.made, `the attempt made the book: ${JSON.stringify(result.failure ?? String(result.thrown))}`);
   assert.deepEqual(w.fitRenders().map((r) => r.pages), [book.pages + 2], 'one fit render, at N+2');
 });
+
+// ---- On the real Typst render ------------------------------------------------------------------------------------------------------
+
+const typst = renderSettings(process.env);
+const absent = typst.binaryPath && typst.fontDir && existsSync(typst.binaryPath) ? false : "needs the real Typst 0.15.1 and the case theme's fonts: set RENDER_TYPST_PATH and RENDER_FONT_DIR";
+
+for (const [name, book] of [
+  ['N=300, 38 chapters, long explanations, headings that wrap', { pages: 300, explain: () => LONG, wraps: () => true }],
+  ['N=240, 30 chapters, long explanations, headings that wrap', { pages: 240, explain: () => LONG, wraps: () => true }],
+  ['N=200, 25 chapters, half the explanations long, headings of one line', { pages: 200, explain: (c: number) => (c < 13 ? LONG : SHORT), wraps: () => false }],
+  ['N=300, 38 chapters, the sample\'s own explanations', { pages: 300, explain: () => SHORT, wraps: () => false }],
+] as [string, CaseBook][]) {
+  test(`AC1, AC3 on real Typst: ${name}: the fit renders the real two-column key and stops in N to N+1`, { skip: absent }, async () => {
+    await metering.setup();
+    const real = createRender({ engine: await checkEngine(typst), inTx });
+    const { fits } = await attemptOf(book, real);
+    const last = fits[fits.length - 1].pages;
+    assert.ok(fits.length <= 6 && last >= book.pages && last <= book.pages + 1, `fit renders ${fits.map((f) => f.pages).join(', ')}: the last must be in ${book.pages} to ${book.pages + 1}`);
+  });
+}
