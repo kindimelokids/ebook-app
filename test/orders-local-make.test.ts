@@ -707,7 +707,9 @@ test('AC3: the order\'s page shows the stage and counts while it runs, and the c
 test('AC3: a ready order\'s page links to its PDF; a failed one names the stage, the check and the part, with no retry', { timeout: 120_000 }, async () => {
   await theApp();
   const ready = await open(`/orders/${seeded.ready}`);
-  assert.equal(await ready.eval<string>(`document.querySelector('[data-notice=book-ready] a').getAttribute('href')`), `/library/versions/${seeded.readyVersion}/screen.pdf`);
+  // p6-f08-04.m1: the ready order's link goes to its book's page, whose button gets the 15-minute link; milestone A's local route is gone.
+  const [{ book_id: readyBook }] = await rowsIn((await theApp()).app.pgPort, 'select book_id from orders_orders where order_id = $1', [seeded.ready]);
+  assert.equal(await ready.eval<string>(`document.querySelector('[data-notice=book-ready] a').getAttribute('href')`), `/library/books/${readyBook}`);
   const failed = await open(`/orders/${seeded.failed}`);
   const text = await textIn(failed, '[data-notice=book-failed]');
   assert.ok(text.includes(t('order.failed.title', 'en')), text);

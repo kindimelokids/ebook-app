@@ -285,8 +285,9 @@ for (const lang of ['en', 'hi'] as const) {
     assert.ok(textOf(second).includes('टमाटर उगाना'), second);
     assert.ok(textOf(second).includes(t('library.ready.line', lang)), second);
     assert.ok(textOf(second).includes(t('library.ready.cover', lang)), second);
-    // The local download route (milestone A); `p6-f08-04`'s 15-minute link replaces it, and that card (or `p6-f08-06`) updates this.
-    assert.match(second, /href="\/library\/versions\/v-ready\/screen\.pdf"/);
+    // p6-f08-04.m1: the Download control asks for the 15-minute link of the newest version; milestone A's local route is gone.
+    assert.match(second, /<button[^>]*data-download="v-ready"[^>]*>/);
+    assert.doesNotMatch(second, /screen\.pdf/, 'a made book links to the retired local route');
     assert.ok(textOf(second).includes(t('order.ready.download', lang)));
     assert.doesNotMatch(second, /\/orders\//, 'a made book links to its order rather than its file');
     assert.ok(html.indexOf('data-book="b-making"') < html.indexOf('data-book="b-made"'), 'the shelf keeps the order it is given');
@@ -385,11 +386,19 @@ test('AC1: signed in, My Library shows the book being made with a link to its or
   assert.equal(await linkOf(page, books.running), `/orders/${seeded.running}`);
   const readyText = await entryText(page, books.ready);
   assert.ok(readyText.includes('टमाटर उगाना') && readyText.includes(t('library.ready.line', 'en')), readyText);
-  // The local download route (milestone A), opened here: `p6-f08-04`'s 15-minute link replaces it, and that card (or `p6-f08-06`) updates this.
-  const download = (await linkOf(page, books.ready)) as string;
-  assert.equal(download, `/library/versions/${seeded.readyVersion}/screen.pdf`);
+  // p6-f08-04.m1: the Download control names the newest version, whose 15-minute link (`POST /api/library/download`) is opened here.
+  const download = await page.eval<string | null>(`document.querySelector('[data-book="${books.ready}"] button[data-download]')?.getAttribute('data-download') ?? null`);
+  assert.equal(download, seeded.readyVersion);
   const { app } = await theApp();
-  const file = await fetch(`${app.url}${download}`, { headers: { cookie: 'local_visitor=0' } });
+  const asked = await fetch(`${app.url}/api/library/download`, {
+    method: 'POST',
+    headers: { cookie: 'local_visitor=0', 'content-type': 'application/json' },
+    body: JSON.stringify({ versionId: download, format: 'screen' }),
+  });
+  assert.equal(asked.status, 200);
+  const { link } = (await asked.json()) as { link: string };
+  assert.match(link, /^\/d\/[A-Za-z0-9_-]{43}$/);
+  const file = await fetch(`${app.url}${link}`, { headers: { cookie: 'local_visitor=0' } });
   assert.equal(file.status, 200);
   assert.equal(file.headers.get('content-type'), 'application/pdf');
   assert.equal(new TextDecoder().decode(await file.arrayBuffer()), books.readyPdf);
