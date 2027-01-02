@@ -224,6 +224,13 @@ test('p6-f08-04.m1 AC3: the file name is cut at 80 characters, and a hyphen the 
   assert.equal(hyphen.headers.get('content-disposition'), `attachment; filename="${'a'.repeat(79)}.pdf"`);
 });
 
+test('p6-f08-04.m1 round 1 L1: a title that starts with punctuation or an emoji gives a name with no leading hyphen', async () => {
+  for (const [title, name] of [['\u201CBees\u201D', 'Bees.pdf'], ['\u{1F41D} bees', 'bees.pdf']]) {
+    const res = await download(await saveVersion(OWNER, title, '%PDF lead'));
+    assert.equal(res.headers.get('content-disposition'), `attachment; filename="${name}"`, JSON.stringify(title));
+  }
+});
+
 /** Serves a signed address of `prefix`/`key` through the blob route, as the browser would after `/d`. */
 const serve = (address: string) => {
   const url = new URL(address, 'http://localhost');
