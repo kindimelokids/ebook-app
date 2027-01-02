@@ -776,7 +776,7 @@ const WIDEST = {
 };
 
 for (const lang of ['en', 'hi'] as const) {
-  test(`real engine, m3 AC1: a ${lang} chapter title at the writer's limit (${CASE_CHAPTER_TITLE_MAX} characters) in its widest forms fits the band: no overflow, the same pages`, lang === 'en' ? onEnglish : onHindi, async () => {
+  test(`real engine, m3 AC1: ${lang === 'en' ? 'an English' : 'a Hindi'} chapter title at the writer's limit (${CASE_CHAPTER_TITLE_MAX} characters) in its widest forms fits the band: no overflow, the same pages`, lang === 'en' ? onEnglish : onHindi, async () => {
     const render = await realRender();
     const plain = await render(book(caseSample(lang)), 'screen', { costRef });
     for (const title of WIDEST[lang].map(atLimit)) {

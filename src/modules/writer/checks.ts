@@ -293,6 +293,26 @@ export const caseOutlineGroups = (outline: { title: string; chapters: { title: s
   'case titles': { titles: outline.chapters.flatMap((c) => c.cases.map((x) => x.title)) },
 });
 
+/**
+ * A case book chapter title's most characters, spaces included (Unicode code points, as written). The title is set in its chapter's
+ * band at the top of every case page, in one line or in the long style's two; the band's box holds no third, and its overflow mark
+ * names case 1 of the chapter, since `PartRef` has no chapter title (render's `band`). So the outline prompt asks for a title within
+ * this and `caseChapterTitleProblem` refuses a longer one, where the title is written. Measured under real Typst 0.15.1
+ * (test/render-case.test.ts, m3 AC1): English first overflows at 72 characters in capitals, 90 in long words; Hindi fits at 107 and more.
+ */
+export const CASE_CHAPTER_TITLE_MAX = 60;
+
+/** The first chapter title over `CASE_CHAPTER_TITLE_MAX`, named with its length for the writer to ask again with; null when none is. */
+export function caseChapterTitleProblem(outline: { chapters: { title: string }[] }): string | null {
+  for (const { title } of outline.chapters) {
+    const length = [...title].length;
+    if (length > CASE_CHAPTER_TITLE_MAX) {
+      return `the chapter title ${JSON.stringify(title)} has ${length} characters: a chapter title has at most ${CASE_CHAPTER_TITLE_MAX} characters, spaces included: shorten it`;
+    }
+  }
+  return null;
+}
+
 /** A title as two titles are compared: case, outer white space and runs of white space do not make a title new. */
 export const titleKey = (title: string): string => title.normalize('NFC').trim().replace(/\s+/gu, ' ').toLowerCase();
 

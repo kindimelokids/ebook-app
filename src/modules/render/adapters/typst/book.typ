@@ -573,7 +573,9 @@
 // same box on the tint ground. The box is the same height on every page, so nothing below it moves. The title takes one line in
 // its style; one that needs more is set in its long style, which holds two lines (round 1, High 2). A text the box still cannot
 // hold is clipped to it and, on the bar (`ref` given), marked as an overflow of the page the bar is on (ADR 0003 Decision 5); the
-// later bands set the same words in the same width, so the bar's mark stands for them.
+// later bands set the same words in the same width, so the bar's mark stands for them. The mark names the chapter's first case,
+// since a `PartRef` names no chapter title: the writer keeps a title within the two lines (`CASE_CHAPTER_TITLE_MAX`, writer's checks),
+// so a title it kept never reaches the mark.
 #let band(theme, frame, words, ground, id: none, ref: none) = block(
   width: 100%,
   height: mm(frame.bandMm),

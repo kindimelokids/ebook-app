@@ -3,7 +3,7 @@ import type { CostRef } from '../metering/index.ts';
 import { casePartsOf, type CaseHeadingSet, type Part, type PartRef, type Profile, type StoryRef } from '../book-model/index.ts';
 import { casePlan } from './case-plan.ts';
 import { asciiDigits } from './digits.ts';
-import { caseGroups, caseOutlineGroups, caseTableProblem, chapterGroups, countWords, extrasGroups, howToGroups, languageProblem, LENGTH_TOLERANCE, numberedStep, outlineGroups, pictureOutlineGroups, sentencesIn, storyGroups, titleKey } from './checks.ts';
+import { caseChapterTitleProblem, caseGroups, caseOutlineGroups, caseTableProblem, chapterGroups, countWords, extrasGroups, howToGroups, languageProblem, LENGTH_TOLERANCE, numberedStep, outlineGroups, pictureOutlineGroups, sentencesIn, storyGroups, titleKey } from './checks.ts';
 import { howToPlan } from './howto-plan.ts';
 import { marksCode, unmarked } from './marked-code.ts';
 import { backCoverPrompt } from './prompts/back-cover.ts';
@@ -154,6 +154,8 @@ export function createWriter({ ai }: { ai: AiText }): Writer {
       const n = json.chapters.length;
       if (n > spec.chapterCap) return { problem: `the outline had ${n} chapters but at most ${spec.chapterCap} are allowed`, kind: 'too-many-chapters' };
       if (n !== counts.length) return { problem: `the outline had ${n} chapters but exactly ${counts.length} are planned` };
+      const long = caseChapterTitleProblem(json);
+      if (long) return { problem: long };
       const written = json.chapters.reduce((sum, c) => sum + c.cases.length, 0);
       if (written !== cases) return { problem: `the outline had ${written} cases but exactly ${cases} are planned, ${counts.join(', ')} by chapter` };
       const seen = new Set<string>();
