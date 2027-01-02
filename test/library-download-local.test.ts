@@ -178,7 +178,7 @@ test('m1 AC3: the download is never cached: private, no-store', async () => {
 // file was removed; its words fit both, and no longer say the link was not ours or blame the copying alone.
 const FATAL = ['library.link.invalid.notice', 'library.link.invalid.body'] as const;
 const WORDS_FOR = {
-  en: { notOurs: /not a download link we gave/i, incomplete: /\b(complete|all of it)\b/i, removed: /\bremoved\b/i },
+  en: { notOurs: /not a download link we gave/i, incomplete: /\b(in full|complete|all of it)\b/i, removed: /\bremoved\b/i },
   hi: { notOurs: /हमारा दिया हुआ डाउनलोड लिंक नहीं/, incomplete: /अधूरा|पूरा/, removed: /हटा/ },
 };
 for (const lang of ['en', 'hi'] as const) {

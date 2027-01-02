@@ -3,6 +3,7 @@ import type { Stage } from '../../modules/generation/index.ts';
 import { dir, LANGS, t, type Lang } from '../../modules/languages/index.ts';
 import { AppShell, Icon } from '../../modules/ui-kit/index.ts';
 import { ORIGIN } from './book-screen.tsx';
+import { DownloadButton } from './download-button.tsx';
 import type { RefundedOrder, ShelfEntry } from './shelf.ts';
 import { VersionTime } from './version-time.tsx';
 
@@ -81,7 +82,7 @@ function makingCard(lang: Lang, entry: Extract<ShelfEntry, { made: false }>) {
 }
 
 /**
- * A made book: its title, ready, its newest version's file (the local download, as the order's page offers it), then every version,
+ * A made book: its title, ready, its newest version's file (a 15-minute link, as the book's page gets it: p6-f08-04.m1), then every version,
  * newest first, with its number, what made it and when, each a link to the book's page (A11 `#s-success`; feature-08 AC1).
  */
 function readyCard(lang: Lang, entry: Extract<ShelfEntry, { made: true }>) {
@@ -93,10 +94,7 @@ function readyCard(lang: Lang, entry: Extract<ShelfEntry, { made: true }>) {
         <div className="grow stack-s">
           <h3>{entry.title}</h3>
           <span className="small soft">{t('library.ready.line', lang)}</span>
-          <a className="btn soft sm" href={`/library/versions/${encodeURIComponent(entry.versionId)}/screen.pdf`} data-download="">
-            <Icon name="download" />
-            {t('order.ready.download', lang)}
-          </a>
+          <DownloadButton versionId={entry.versionId} label={t('order.ready.download', lang)} failedText={t('library.book.downloadFailed', lang)} />
           <div>
             {(entry.versions ?? []).map((version) => (
               <a key={version.versionId} className="vrow" href={bookPage} data-listed-version={version.versionId}>
