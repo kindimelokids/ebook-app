@@ -183,6 +183,8 @@ test('p6-f08-04.m1 AC3: the link\'s file is named from the title in ASCII', asyn
   const res = await download(await saveVersion(OWNER, 'Café Bees & Hives: Year 1', '%PDF cafe'));
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('content-disposition'), 'attachment; filename="Cafe-Bees-Hives-Year-1.pdf"');
+  const inWord = await download(await saveVersion(OWNER, 'Résumé', '%PDF resume'));
+  assert.equal(inWord.headers.get('content-disposition'), 'attachment; filename="Resume.pdf"', 'an accent inside a word is dropped, not made a hyphen');
 });
 
 test('p6-f08-04.m1 AC3: a Hindi title, with no ASCII letter or digit, is named book.pdf', async () => {
