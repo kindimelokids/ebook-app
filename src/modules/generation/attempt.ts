@@ -2,33 +2,27 @@ import { inTx } from '../db/index.ts';
 import { pageRange, versionTime, type BookContent, type BookType, type Part, type PartRef, type ProfileType } from '../book-model/index.ts';
 import type { StyleGuide } from '../images/index.ts';
 import type { Overflow } from '../render/index.ts';
+import { partName } from './failed.ts';
 import { WriterError, type Feedback, type Outline, type Written } from '../writer/index.ts';
 import { askFor, firstPlan, LEAST_CHAPTER_WORDS, MAX_RENDERS, REGENERATIONS, shortest, wordsPerPage, wordTargets, type Asked, type Measure } from './fit.ts';
 import { atMost, runsOf } from './parallel.ts';
 import { pictureCount, placesOf, type Place } from './places.ts';
 import { concurrencyOf } from './settings.ts';
 import { advance, begin, fail, step, type Progress } from './store.ts';
-import type { AttemptFailure, AttemptJob, AttemptResult, GenerationDeps, Made, Stage, Verdict, Verify } from './types.ts';
+import { AttemptFailed, type Ref } from './failed.ts';
+import { runTyped, type Picture, type TypedKind } from './typed.ts';
+import type { AttemptJob, AttemptResult, GenerationDeps, Made, Stage, Verdict, Verify } from './types.ts';
+import type { ImagePlace } from '../layout/index.ts';
+
+export { partName } from './failed.ts';
 
 /** A picture place that fails is made again this many times before the attempt fails (SPEC F6 failure modes). */
 const REMAKES = 2;
 const FORMAT = 'screen';
-const TYPES: Partial<Record<ProfileType, BookType>> = { 'course-workbook': 'course' };
+const TYPES: Record<ProfileType, BookType | TypedKind> = { 'course-workbook': 'course', 'reference-case-book': 'case', 'how-to-guide': 'how-to', 'picture-book': 'picture' };
 
-/** A typed failure of a step: it ends the attempt, unlike any other error, which is a crash the queue runs again. */
-class AttemptFailed extends Error {
-  readonly failure: AttemptFailure;
-  constructor(failure: AttemptFailure) {
-    super(failure.reason);
-    this.failure = failure;
-  }
-}
-
-/** A part as a failure reason names it: "chapter 2", "the back cover". */
-export const partName = (ref: PartRef): string => (ref.kind === 'chapter' ? `chapter ${ref.chapter + 1}` : 'the back cover');
 
 type Chapter = Part & { title: string; sections: (Record<string, unknown> & { heading: string })[] };
-type Picture = { assetId: string; standIn: boolean; bytes: Uint8Array };
 
 const image = (picture: Picture) => ({ asset: picture.assetId, source: 'generated' as const });
 
@@ -62,7 +56,8 @@ function assemble(job: AttemptJob, createdAt: string, outline: Outline, chapters
 }
 
 /**
- * One attempt of an order job: writes the outline and every chapter, makes the book's m pictures in its one style guide, and renders the
+ * One attempt of an order job. A case, how-to or picture book's, after its outline, is `runTyped`'s (`typed.ts`). A Course book's
+ * writes the outline and every chapter, makes the book's m pictures in its one style guide, and renders the
  * screen PDF, fitted to N to N+2 pages. Given `verify`, it checks each book that fits: a part the checks fail is written again (the
  * writer's feedback its last word target), and the book fitted and checked again, while the part has a regeneration left, fit changes
  * among them (feature-04 AC18, AC19); a failure with no part to write again, or on a part with none left, ends the attempt. Each call to
@@ -71,7 +66,8 @@ function assemble(job: AttemptJob, createdAt: string, outline: Outline, chapters
  * rewrites written, `concurrency` at a time; each is kept in its place whatever order they finish in. A part that fails fails only
  * itself: the others under way finish and are kept, none begins after it, and its failure (the first in book order) is the attempt's.
  */
-export function createAttempt({ now, writer, images, layout, render, concurrency }: GenerationDeps) {
+export function createAttempt(deps: GenerationDeps) {
+  const { now, writer, images, layout, render, concurrency } = deps;
   const k = concurrencyOf(concurrency);
   return async function attempt(job: AttemptJob, verify?: Verify): Promise<AttemptResult> {
     if (inTx()) throw new Error('An attempt runs outside any db.tx (module map rule 9): call it from the queue, never inside a transaction.');
@@ -95,7 +91,7 @@ export function createAttempt({ now, writer, images, layout, render, concurrency
       stage = next;
       await advance(key, { stage, ...counts });
     };
-    const asWriter = async <T>(partRef: PartRef | undefined, call: () => Promise<T>): Promise<T> => {
+    const asWriter = async <T>(partRef: Ref | undefined, call: () => Promise<T>): Promise<T> => {
       try {
         return await call();
       } catch (e) {
@@ -111,6 +107,32 @@ export function createAttempt({ now, writer, images, layout, render, concurrency
     if (n > spec.chapterCap) {
       throw new AttemptFailed({ stage, kind: 'writer', reason: `the outline has ${n} chapters but at most ${spec.chapterCap} are allowed` });
     }
+    // Asked once, by the first picture made, and shared by the pictures under way beside it
+    let guide: Promise<StyleGuide> | undefined;
+    /** The picture of `place` at its frame's size, made again up to `REMAKES` times, as the step `picture:<name>`. */
+    const draw = async (frames: ReadonlyMap<string, ImagePlace>, name: string, place: Place): Promise<Picture> => {
+      const made = await step<{ assetId: string; standIn: boolean }>(key, `picture:${name}`, async () => {
+        const style = await (guide ??= images.styleGuide(spec.bookId, spec.presetId));
+        const frame = frames.get(place.kind);
+        if (!frame) throw new Error(`layout gives no frame for the place ${place.kind}`);
+        let reason = '';
+        for (let tries = 1; tries <= 1 + REMAKES; tries++) {
+          const request = { placeRef: place.placeRef, widthPx: frame.widthPx, heightPx: frame.heightPx, description: place.description, attempt: tries, references: [] };
+          const answer = await images.make(style, request, costRef);
+          if (answer.ok) return { value: { assetId: answer.assetId, standIn: answer.standIn }, bytes: answer.bytes };
+          reason = answer.failure.reason;
+        }
+        throw new AttemptFailed({ stage, kind: 'picture', placeRef: place.placeRef, reason: `the picture of ${place.placeRef} could not be made in ${1 + REMAKES} tries: ${reason}` });
+      });
+      return { ...made.value, bytes: made.bytes! };
+    };
+
+    const type = TYPES[spec.profile.type];
+    if (!type) throw new Error(`generation makes no ${spec.profile.type} book`);
+    if (type !== 'course') {
+      return runTyped({ kind: type, job, key, costRef, k, createdAt, outline, deps, stage: () => stage, moveTo, asWriter, draw }, verify);
+    }
+
     const m = pictureCount(spec.imageCount, n);
     await moveTo('chapters', { chaptersTotal: n, imagesTotal: m });
 
@@ -142,30 +164,13 @@ export function createAttempt({ now, writer, images, layout, render, concurrency
     /** A chapter's revision: 0 as first written, then one more at each regeneration. */
     const revision = (chapter: number) => REGENERATIONS - left[chapter];
 
-    const type = TYPES[spec.profile.type];
-    if (!type) throw new Error(`generation makes no ${spec.profile.type} book yet`);
     const frames = new Map(layout.imagePlaces(type, FORMAT).map((frame) => [frame.placeRef as string, frame]));
     // A section's picture belongs to the chapter's revision it was drawn for: a rewritten chapter's sections get pictures of their own
     const pictures = new Map<string, Picture>();
     const pictureKey = (place: Place) => (place.kind === 'section-figure' ? `${place.placeRef}@${revision(place.chapter! - 1)}` : place.placeRef);
     const pictureOf = (place: Place) => pictures.get(pictureKey(place))!;
-    // Asked once, by the first picture made, and shared by the pictures under way beside it
-    let guide: Promise<StyleGuide> | undefined;
     const makePicture = async (place: Place): Promise<void> => {
-      const made = await step<{ assetId: string; standIn: boolean }>(key, `picture:${pictureKey(place)}`, async () => {
-        const style = await (guide ??= images.styleGuide(spec.bookId, spec.presetId));
-        const frame = frames.get(place.kind);
-        if (!frame) throw new Error(`layout gives no frame for the place ${place.kind}`);
-        let reason = '';
-        for (let tries = 1; tries <= 1 + REMAKES; tries++) {
-          const request = { placeRef: place.placeRef, widthPx: frame.widthPx, heightPx: frame.heightPx, description: place.description, attempt: tries, references: [] };
-          const answer = await images.make(style, request, costRef);
-          if (answer.ok) return { value: { assetId: answer.assetId, standIn: answer.standIn }, bytes: answer.bytes };
-          reason = answer.failure.reason;
-        }
-        throw new AttemptFailed({ stage, kind: 'picture', placeRef: place.placeRef, reason: `the picture of ${place.placeRef} could not be made in ${1 + REMAKES} tries: ${reason}` });
-      });
-      pictures.set(pictureKey(place), { ...made.value, bytes: made.bytes! });
+      pictures.set(pictureKey(place), await draw(frames, pictureKey(place), place));
     };
     const chapters = () => written.map((w) => w.part as Chapter);
     let placed = placesOf({ title: outline.title, chapters: chapters() }, m);
@@ -185,7 +190,7 @@ export function createAttempt({ now, writer, images, layout, render, concurrency
     const measures: Measure[] = [];
     // Each fit change's word target and the words written for it, so a writer that writes long or short every time is asked accordingly
     const asked: Asked[] = [];
-    const leftOf = (ref: PartRef): number => (ref.kind === 'back-cover' ? backLeft : (left[ref.chapter] ?? 0));
+    const leftOf = (ref: Ref): number => (ref.kind === 'back-cover' ? backLeft : ref.kind === 'chapter' ? (left[ref.chapter] ?? 0) : 0);
     /**
      * Writes `parts` again, each spending a regeneration, `k` at a time: each run of `k` is asked its words (from `targetOf`, corrected
      * by `askFor`) from what the runs before it wrote, and kept in the order given, so no word target hangs on which call finishes first.
@@ -221,7 +226,7 @@ export function createAttempt({ now, writer, images, layout, render, concurrency
       if (!verdict.rewrite.length) throw new AttemptFailed(verdict.failure);
       const spent = verdict.rewrite.find(({ partRef }) => leftOf(partRef) <= 0);
       if (spent) throw new AttemptFailed({ ...spent.failure, reason: `${spent.failure.reason}; ${partName(spent.partRef)} has no regeneration left` });
-      await writeAgain(verdict.rewrite.map(({ partRef }) => partRef), (chapter) => aims[chapter]);
+      await writeAgain(verdict.rewrite.map(({ partRef }) => partRef as PartRef), (chapter) => aims[chapter]);
       await placeNew();
     };
     // `fitting` counts the renders since a part was last written again for a check: a rewritten book gets the fit's renders afresh

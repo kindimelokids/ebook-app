@@ -1,11 +1,12 @@
-import type { BookContent, BookType, PartRef, Profile } from '../book-model/index.ts';
+import type { BookContent, PartRef, Profile } from '../book-model/index.ts';
 import type { MakeAnswer, MakeRequest, StyleGuide } from '../images/index.ts';
 import type { CheckRecord } from '../library/index.ts';
-import type { Format, ImagePlace } from '../layout/index.ts';
+import type { Format, ImagePlace, LaidOutType } from '../layout/index.ts';
 import type { CostRef } from '../metering/index.ts';
 import type { Rendered, RenderRequest } from '../render/index.ts';
 import type { FreeChecksContext, FreeChecksReport, JudgeReport, Marks, Overflow as CheckedOverflow, PageCounts } from '../validator/index.ts';
 import type { Writer } from '../writer/index.ts';
+import type { Ref } from './failed.ts';
 
 /**
  * An order job's spec (plan §Generation interface): `imageCount` is the tier's T and `chapterCap` its K, both admin-set catalog data;
@@ -40,7 +41,7 @@ export type AttemptFailure = {
   stage: Stage;
   kind: 'writer' | 'picture' | 'page-fit' | 'check' | 'crash' | 'save';
   reason: string;
-  partRef?: PartRef | string;
+  partRef?: Ref | string;
   placeRef?: string;
   check?: string;
   failures?: FreeChecksReport['failures'];
@@ -63,7 +64,7 @@ export type Made = {
 };
 
 /** A part a check failed that writing it again may fix, and the failure the attempt ends with when it has no regeneration left. */
-export type Rewrite = { partRef: PartRef; failure: AttemptFailure };
+export type Rewrite = { partRef: Ref; failure: AttemptFailure };
 
 /**
  * What the checks answer for a made book: the check record it is kept with, or the failure and the parts to write again. With no part
@@ -123,6 +124,6 @@ export type GenerationDeps = {
     styleGuide: (bookId: string, presetId?: string | null) => Promise<StyleGuide>;
     make: (guide: StyleGuide, request: MakeRequest, costRef: CostRef) => Promise<MakeAnswer>;
   };
-  layout: { imagePlaces: (type: BookType, format: Format) => ImagePlace[] };
+  layout: { imagePlaces: (type: LaidOutType, format: Format) => ImagePlace[] };
   render: (content: BookContent, format: Format, request: RenderRequest) => Promise<Rendered>;
 };
