@@ -56,7 +56,8 @@ function assemble(job: AttemptJob, createdAt: string, outline: Outline, chapters
 }
 
 /**
- * One attempt of an order job: writes the outline and every chapter, makes the book's m pictures in its one style guide, and renders the
+ * One attempt of an order job. A case, how-to or picture book's, after its outline, is `runTyped`'s (`typed.ts`). A Course book's
+ * writes the outline and every chapter, makes the book's m pictures in its one style guide, and renders the
  * screen PDF, fitted to N to N+2 pages. Given `verify`, it checks each book that fits: a part the checks fail is written again (the
  * writer's feedback its last word target), and the book fitted and checked again, while the part has a regeneration left, fit changes
  * among them (feature-04 AC18, AC19); a failure with no part to write again, or on a part with none left, ends the attempt. Each call to

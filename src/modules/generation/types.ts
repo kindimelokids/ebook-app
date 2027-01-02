@@ -1,4 +1,4 @@
-import type { BookContent, BookType, PartRef, Profile } from '../book-model/index.ts';
+import type { BookContent, PartRef, Profile } from '../book-model/index.ts';
 import type { MakeAnswer, MakeRequest, StyleGuide } from '../images/index.ts';
 import type { CheckRecord } from '../library/index.ts';
 import type { Format, ImagePlace, LaidOutType } from '../layout/index.ts';
