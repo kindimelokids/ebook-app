@@ -291,10 +291,20 @@ export async function runTyped(c: TypedContext, verify: Verify | undefined): Pro
       return { value: { pages, overflows }, ...(fits(pages) ? { bytes } : {}) };
     });
 
+  /**
+   * A case book's fit leaves a page for the disclaimer page the AI judge may add after it (`p6-f04-05`; `writer`'s `casePlan` plans N+1
+   * for the same reason): a fit render at N+2 is one page over while a chapter has a case to spare, and kept on the last fit render. A
+   * how-to or picture book has no case, so none to spare: kept at N+2. The render measures the whole book, the answer key as the app sets
+   * it (two columns, each chapter whole) among it, so a key that steps up to 2 pages from the plan's is met by whole cases: removed at N+3
+   * and N+4, added at N-1 and N-2.
+   */
+  const settled = (pages: number, fitting: number) =>
+    fits(pages) && (pages < range[1] || fitting === MAX_RENDERS || cases.every((list) => list.length <= 1));
+
   for (let fitting = 1; ; fitting++) {
     renders++;
     const { pages } = (await renderStep(`fit-render:${fitting}`, content(emptyFrame), new Map())).value;
-    if (fits(pages)) break;
+    if (settled(pages, fitting)) break;
     const outside = `the book has ${pages} pages after ${fitting} fit renders, and must have ${range[0]} to ${range[1]}`;
     if (fitting === MAX_RENDERS) pageFit(outside);
     await change(pages, outside);
