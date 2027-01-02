@@ -7,7 +7,7 @@ import { joinWords } from './time.ts';
 import { VersionTime } from './version-time.tsx';
 
 /** What made a version, in words (feature 08 D5): the order, an edit, a rewrite with AI or a fix. */
-const ORIGIN: Record<Origin, Key> = {
+export const ORIGIN: Record<Origin, Key> = {
   order: 'library.book.origin.order',
   edit: 'library.book.origin.edit',
   rewrite: 'library.book.origin.rewrite',

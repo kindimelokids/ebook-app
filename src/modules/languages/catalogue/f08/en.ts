@@ -28,6 +28,18 @@ const en = {
   'library.book.kind.financial': 'financial',
   'library.book.download': 'Download screen PDF',
   'library.book.downloadFailed': 'We could not get the file. Please try again.',
+  // A11, My Library (p6-f08-06): a failed order, refunded (feature-08 AC4, A7), and the way to the terms.
+  'library.refunded.cover': 'Order',
+  'library.refunded.line': 'Order ended, no book was made · no file',
+  'library.refunded.mark': 'Refunded',
+  'library.refunded.nothing': 'Nothing to download.',
+  'library.refunded.see': 'See what happened',
+  'library.terms.link': 'Terms: the book is yours',
+  // The terms (p6-f08-06): the ownership words of R21 only (f08 plan Risk 9; the full terms are the owner's and a lawyer's).
+  'terms.meta': 'Terms',
+  'terms.title': 'Your books are yours',
+  'terms.own': 'Every book you make here is yours. You may sell it, print it and publish it anywhere.',
+  'terms.back': 'Back to My Library',
 } as const;
 
 export default en;

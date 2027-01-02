@@ -28,6 +28,16 @@ const hi: Record<keyof typeof en, string> = {
   'library.book.kind.financial': 'वित्तीय',
   'library.book.download': 'स्क्रीन पीडीएफ़ डाउनलोड करें',
   'library.book.downloadFailed': 'फ़ाइल नहीं मिल सकी। कृपया फिर से कोशिश करें।',
+  'library.refunded.cover': 'ऑर्डर',
+  'library.refunded.line': 'ऑर्डर ख़त्म हुआ, कोई किताब नहीं बनी · कोई फ़ाइल नहीं',
+  'library.refunded.mark': 'पैसे लौटा दिए गए',
+  'library.refunded.nothing': 'डाउनलोड के लिए कुछ नहीं है।',
+  'library.refunded.see': 'देखें क्या हुआ',
+  'library.terms.link': 'शर्तें: किताब आपकी है',
+  'terms.meta': 'शर्तें',
+  'terms.title': 'आपकी किताबें आपकी हैं',
+  'terms.own': 'यहाँ बनाई गई हर किताब आपकी है। आप उसे कहीं भी बेच, छाप और प्रकाशित कर सकते हैं।',
+  'terms.back': 'मेरी लाइब्रेरी पर लौटें',
 };
 
 export default hi;

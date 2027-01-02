@@ -5,7 +5,7 @@ import { list } from '../../modules/library/index.ts';
 import { composition } from '../composition.ts';
 import { pageContext } from '../page-context.ts';
 import { LibraryPageView, LibraryShelf } from './library-screen.tsx';
-import { shelfOf } from './shelf.ts';
+import { libraryOf } from './shelf.ts';
 
 export async function generateMetadata() {
   const { lang } = await pageContext();
@@ -13,8 +13,9 @@ export async function generateMetadata() {
 }
 
 /**
- * The signed-in user's books (`library.list`), each being made linked to its order (`orders.listFor`) with the stage that order's job is
- * at (`orders.order`). Every read is the database's: leaving, or signing out and in again, changes nothing (feature-03 AC3).
+ * The signed-in user's books (`library.list`), each made one with every version, each being made linked to its order (`orders.listFor`)
+ * with the stage that order's job is at (`orders.order`), and the user's failed orders, refunded. Every read is the database's: leaving,
+ * or signing out and in again, changes nothing (feature-03 AC3).
  */
 async function Shelf({ userId, lang }: { userId: string; lang: Lang }) {
   const { orders } = await composition();
@@ -25,7 +26,8 @@ async function Shelf({ userId, lang }: { userId: string; lang: Lang }) {
     const stage = (await orders.order(o.orderId, { userId }))?.progress?.stage;
     if (stage) stages[o.orderId] = stage;
   }
-  return <LibraryShelf lang={lang} entries={shelfOf(books, placed, stages)} />;
+  const { entries, refunded } = libraryOf(books, placed, stages);
+  return <LibraryShelf lang={lang} entries={entries} refunded={refunded} />;
 }
 
 /**
