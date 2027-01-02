@@ -368,8 +368,8 @@ test('AC4: a visitor opening /library or /terms is sent to sign in, returning th
   const { app } = await theApp();
   for (const path of ['/library', '/terms']) {
     const out = await fetch(`${app.url}${path}`, { headers: { cookie: 'local_visitor=1' }, redirect: 'manual' });
-    // Next's `redirect()` answers 307, the same temporary redirect the surface map writes as 302 (as `p6-f03-15`'s and `p6-f08-05`'s tests read it).
-    assert.ok([302, 303, 307, 308].includes(out.status), `${path}: a visitor got ${out.status}`);
+    // Next's `redirect()` answers 307, the same temporary redirect the surface map writes as 302; a permanent one (301, 308) fails (round 1 L1).
+    assert.ok([302, 303, 307].includes(out.status), `${path}: a visitor got ${out.status}`);
     assert.deepEqual(signInFor(out.headers.get('location') ?? ''), { path: '/sign-in', returnTo: path });
     const body = await out.text();
     assert.doesNotMatch(body, /टमाटर उगाना|शतरंज/);
