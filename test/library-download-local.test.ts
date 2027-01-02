@@ -174,6 +174,83 @@ test('m1 AC3: the download is never cached: private, no-store', async () => {
   assert.equal(res.headers.get('cache-control'), 'private, no-store');
 });
 
+// p6-f08-04.m1 AC3 (owner-delegated 2027-01-02, option (a)): the file a link serves is named after the book's title in ASCII, by the
+// retired route's rule (accents dropped, other runs one hyphen, cut at 80, else book.pdf): `library.downloadName(key)`, which the blob
+// route asks for the `library` prefix only, after the signature check. The retired route's name tests, re-pointed at the link.
+const SAFE_DISPOSITION = /^attachment; filename="[A-Za-z0-9-]+\.pdf"$/;
+
+test('p6-f08-04.m1 AC3: the link\'s file is named from the title in ASCII', async () => {
+  const res = await download(await saveVersion(OWNER, 'Café Bees & Hives: Year 1', '%PDF cafe'));
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-disposition'), 'attachment; filename="Cafe-Bees-Hives-Year-1.pdf"');
+});
+
+test('p6-f08-04.m1 AC3: a Hindi title, with no ASCII letter or digit, is named book.pdf', async () => {
+  const res = await download(await saveVersion(OWNER, 'मधुमक्खी पालन', '%PDF hindi'));
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-disposition'), 'attachment; filename="book.pdf"');
+});
+
+test('p6-f08-04.m1 AC3: no title makes a file name outside [A-Za-z0-9-] before ".pdf", so none injects a header or a parameter', async () => {
+  const titles = [
+    'a"b',
+    'x\r\nSet-Cookie: y=1',
+    "a;filename*=UTF-8''evil.exe",
+    'a\nb',
+    '\u{FB01}ne',
+    '\uFF26\uFF55\uFF4C\uFF4C',
+    'Stra\u00DFe',
+    '\u0130stanbul',
+    '\u{1F41D} bees',
+    '-',
+    'x'.repeat(200),
+  ];
+  for (const title of titles) {
+    const res = await download(await saveVersion(OWNER, title, '%PDF safe'));
+    assert.equal(res.status, 200, JSON.stringify(title));
+    assert.match(res.headers.get('content-disposition') ?? '', SAFE_DISPOSITION, JSON.stringify(title));
+    assert.equal([...res.headers.keys()].filter((name) => name === 'set-cookie').length, 0, JSON.stringify(title));
+  }
+  const quotes = await download(await saveVersion(OWNER, '"\r\n"', '%PDF quotes'));
+  assert.equal(quotes.headers.get('content-disposition'), 'attachment; filename="book.pdf"');
+});
+
+test('p6-f08-04.m1 AC3: the file name is cut at 80 characters, and a hyphen the cut leaves at the end is dropped', async () => {
+  const long = await download(await saveVersion(OWNER, 'a'.repeat(200), '%PDF long'));
+  assert.equal(long.headers.get('content-disposition'), `attachment; filename="${'a'.repeat(80)}.pdf"`);
+  const hyphen = await download(await saveVersion(OWNER, `${'a'.repeat(79)} bee`, '%PDF cut'));
+  assert.equal(hyphen.headers.get('content-disposition'), `attachment; filename="${'a'.repeat(79)}.pdf"`);
+});
+
+/** Serves a signed address of `prefix`/`key` through the blob route, as the browser would after `/d`. */
+const serve = (address: string) => {
+  const url = new URL(address, 'http://localhost');
+  const path = url.pathname.slice('/blob/'.length).split('/').map(decodeURIComponent);
+  return serveAddress(new Request(url), { params: Promise.resolve({ path }) });
+};
+
+test('p6-f08-04.m1 AC3: a file of another prefix keeps its key\'s name; library.downloadName answers null for a key it does not hold', async () => {
+  await saveVersion(OWNER, 'Cafe Bees', '%PDF cafe');
+  await blobs.put('images', 'x/picture.pdf', new TextEncoder().encode('%PDF other prefix'));
+  const res = await serve(await blobs.signedUrl('images', 'x/picture.pdf', 60));
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-disposition'), 'attachment; filename="picture.pdf"');
+  assert.equal(await library.downloadName('x/picture.pdf'), null);
+});
+
+test('p6-f08-04.m1 AC3: an address with a bad signature is refused before library is read', async () => {
+  const versionId = await saveVersion(OWNER, 'Cafe Bees', '%PDF cafe');
+  const [row] = await query('select blob_key from library_files where version_id = $1', [versionId]);
+  const good = new URL(await blobs.signedUrl('library', String(row.blob_key), 60), 'http://localhost');
+  const sig = good.searchParams.get('sig') ?? '';
+  good.searchParams.set('sig', sig.slice(0, -1) + (sig.endsWith('0') ? '1' : '0'));
+  // A query of library's tables would now fail and answer 500: a 403 shows none was made.
+  await query('alter table library_files rename to library_files_hidden');
+  const res = await serve(good.pathname + good.search);
+  assert.equal(res.status, 403);
+  assert.equal(res.headers.get('content-disposition'), null);
+});
+
 // p6-f08-04.m1 AC4 (round 1 Low 7 of p6-f08-04): A13's #s-fatal is shown for a token never given and for a link whose book, version or
 // file was removed; its words fit both, and no longer say the link was not ours or blame the copying alone.
 const FATAL = ['library.link.invalid.notice', 'library.link.invalid.body'] as const;
