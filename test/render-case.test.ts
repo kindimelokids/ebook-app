@@ -16,6 +16,7 @@ import { compose } from '../src/modules/layout/index.ts';
 import { validate, type BookContent } from '../src/modules/book-model/index.ts';
 import { t, type Key, type Lang } from '../src/modules/languages/index.ts';
 import type { CostRef } from '../src/modules/metering/index.ts';
+import { CASE_CHAPTER_TITLE_MAX } from '../src/modules/writer/checks.ts';
 import { asGeneral, caseSample, CASE_CREATED_AT, TWO_DOSE_TABLES, withChapterTitle, withTreatment, withTreatmentTable } from './helpers/case-book.ts';
 
 type Json = Record<string, any>;
@@ -755,3 +756,33 @@ test('real engine, m2 AC1: Hindi: an 83-character chapter title is drawn whole o
     assert.equal(h.right, squeeze('साँस की पुरानी बीमारियाँ और वयस्कों में फेफड़ों के संक्रमण, दमा और उसकी…'), `page ${h.page}: the chapter title shortened at a word`);
   }
 });
+
+// ---- p6-f05-04-lay-out-case-book.m3-chapter-title-overflow-target: the writer's chapter title limit, measured in the band ----
+
+// The writer refuses a case book chapter title over CASE_CHAPTER_TITLE_MAX characters (writer/checks.ts), so the band's mark, which
+// names case 1 of the chapter, is never reached by a title the writer kept. The limit is held here to the band in its widest forms.
+// Measured 2027-01-02, Typst 0.15.1, a title cut at each length (kicker and three lines need 70.55 pt against the band's 51.84):
+// English of long words ("Musculoskeletal, gastroenterological, ...") first overflows at 90 characters, all capitals ("WOMEN'S
+// MENTAL HEALTH, ...") at 72, sentence case (the reviewer's) at 108; Hindi ("वयस्कों में श्वसन ...", "मस्कुलोस्केलेटल, ...",
+// "महिलाओं का ...") fits at 123, 117 and 107 characters, the longest tried. Only a title of runs of "W" overflows under 60 (at 48).
+const atLimit = (base: string) => {
+  const cut = [...base].slice(0, CASE_CHAPTER_TITLE_MAX).join('');
+  assert.equal([...cut].length, CASE_CHAPTER_TITLE_MAX, base);
+  return cut;
+};
+const WIDEST = {
+  en: ['Musculoskeletal, gastroenterological, otorhinolaryngological and electroencephalographic findings', "WOMEN'S MENTAL HEALTH, MIGRAINE, MENOPAUSE AND MATERNAL WELLBEING MATTERS"],
+  hi: ['मस्कुलोस्केलेटल, गैस्ट्रोएंटेरोलॉजिकल, ओटोराइनोलैरिंगोलॉजिकल और इलेक्ट्रोएन्सेफ़ेलोग्राफ़िक जाँचें', 'वयस्कों में श्वसन संक्रमण और फेफड़ों की पुरानी बीमारियाँ, और बच्चों तथा बुज़ुर्गों में उनके बाद की स्थितियाँ'],
+};
+
+for (const lang of ['en', 'hi'] as const) {
+  test(`real engine, m3 AC1: ${lang === 'en' ? 'an English' : 'a Hindi'} chapter title at the writer's limit (${CASE_CHAPTER_TITLE_MAX} characters) in its widest forms fits the band: no overflow, the same pages`, lang === 'en' ? onEnglish : onHindi, async () => {
+    const render = await realRender();
+    const plain = await render(book(caseSample(lang)), 'screen', { costRef });
+    for (const title of WIDEST[lang].map(atLimit)) {
+      const result = await render(book(withChapterTitle(caseSample(lang), title)), 'screen', { costRef });
+      assert.deepEqual(result.overflows, [], `"${title}" fits the band`);
+      assert.equal(result.pages, plain.pages, `"${title}" moves no page`);
+    }
+  });
+}

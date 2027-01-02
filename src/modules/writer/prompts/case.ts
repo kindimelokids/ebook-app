@@ -1,5 +1,5 @@
 import { casePartsOf, type CaseHeadingSet, type Profile } from '../../book-model/index.ts';
-import { CASE_TABLE_PART, CASE_TABLE_SHAPE } from '../checks.ts';
+import { CASE_CHAPTER_TITLE_MAX, CASE_TABLE_PART, CASE_TABLE_SHAPE } from '../checks.ts';
 import { marksCode } from '../marked-code.ts';
 import { extrasOrdered } from '../schemas.ts';
 import { asData, bookFacts, EXTRA_WORDS, markingLine } from './shared.ts';
@@ -51,6 +51,7 @@ export const caseOutlinePrompt = (profile: Profile, counts: number[]): string =>
     ...bookFacts(profile),
     `Plan exactly ${counts.length} chapters, each a category a reader would look a case up by, and ${counts.reduce((a, b) => a + b, 0)} cases in all, one case to a page. Give the chapters these numbers of cases, in order: ${counts.join(', ')}.`,
     'Each case is one condition, problem or situation within the topic. No two cases in the book have the same title.',
+    `Each chapter's title is at most ${CASE_CHAPTER_TITLE_MAX} characters, spaces included: it is printed in a band at the top of each of its case pages.`,
     'Answer as json: {"title": <the book\'s title>, "chapters": [{"title": <the category\'s title>, "cases": [{"title": <the case\'s title>}, ...]}, ...]}.',
   ].join('\n');
 
