@@ -477,10 +477,13 @@ test('AC3: a count is shown once its total is known: before the outline the stag
 
 test('AC3: a succeeded order says the book is ready and links to its version\'s PDF', () => {
   for (const lang of ['en', 'hi'] as const) {
-    const html = screen(viewOf(status({ state: 'succeeded', stage: 'ready', versionId: 'v-42' })), lang);
+    const view = viewOf(status({ state: 'succeeded', stage: 'ready', versionId: 'v-42' }));
+    const html = screen(view, lang);
     assert.match(html, /data-notice="book-ready"/);
     assert.ok(textOf(html).includes(t('order.ready.title', lang)));
-    assert.match(html, /<a[^>]*href="\/library\/versions\/v-42\/screen\.pdf"/);
+    // p6-f08-04.m1: the link goes to the book's page, whose button gets the PDF's 15-minute link; milestone A's local route is gone.
+    assert.match(html, new RegExp(`<a[^>]*href="/library/books/${view.bookId}"`));
+    assert.doesNotMatch(html, /screen\.pdf/);
     assert.doesNotMatch(html, /data-stages/);
   }
 });
@@ -572,7 +575,8 @@ test('AC1, AC5: the web\'s composition with AI_LIVE=on takes the order to a kept
     assert.equal(kept?.bookId, view.bookId);
     assert.equal(kept?.content.cover.author, 'Maya Rao');
     assert.equal(kept?.content.profile.topic, 'Beekeeping for beginners');
-    assert.match(screen(view), /href="\/library\/versions\/[^"]+\/screen\.pdf"/);
+    // p6-f08-04.m1: the ready order links to its book's page, whose button gets the PDF's 15-minute link.
+    assert.match(screen(view), new RegExp(`href="/library/books/${view.bookId}"`));
   } finally {
     await web?.stop();
     await worker.stop();
@@ -707,7 +711,9 @@ test('AC3: the order\'s page shows the stage and counts while it runs, and the c
 test('AC3: a ready order\'s page links to its PDF; a failed one names the stage, the check and the part, with no retry', { timeout: 120_000 }, async () => {
   await theApp();
   const ready = await open(`/orders/${seeded.ready}`);
-  assert.equal(await ready.eval<string>(`document.querySelector('[data-notice=book-ready] a').getAttribute('href')`), `/library/versions/${seeded.readyVersion}/screen.pdf`);
+  // p6-f08-04.m1: the ready order's link goes to its book's page, whose button gets the 15-minute link; milestone A's local route is gone.
+  const [{ book_id: readyBook }] = await rowsIn((await theApp()).app.pgPort, 'select book_id from orders_orders where order_id = $1', [seeded.ready]);
+  assert.equal(await ready.eval<string>(`document.querySelector('[data-notice=book-ready] a').getAttribute('href')`), `/library/books/${readyBook}`);
   const failed = await open(`/orders/${seeded.failed}`);
   const text = await textIn(failed, '[data-notice=book-failed]');
   assert.ok(text.includes(t('order.failed.title', 'en')), text);
