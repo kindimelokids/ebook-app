@@ -1,7 +1,7 @@
-import type { PartRef } from '../book-model/index.ts';
+import type { BookContent } from '../book-model/index.ts';
 import { addVersion } from '../library/index.ts';
 import type { FreeChecksReport, JudgeReport } from '../validator/index.ts';
-import { partName } from './attempt.ts';
+import { partName, type Ref } from './failed.ts';
 import { end, jobOf, succeed } from './job.ts';
 import { advance, fail, latest, step } from './store.ts';
 import type { AttemptFailure, AttemptJob, AttemptResult, GenerationDeps, JobSpec, Made, Rewrite, Verdict, Verify } from './types.ts';
@@ -21,17 +21,35 @@ export type Entry = { jobId: string; attempt: number };
 /** Books on these topics need a disclaimer page, which milestone A does not make (`p6-f04-05` replaces this refusal). */
 const NOT_OFFERED = 'books on medical, legal or financial topics are not offered yet';
 
-/** A failure's part as `validator` names it: a chapter or the back cover, else a top-level part or `book`, which no writer call makes. */
+/**
+ * A failure's part as `validator` names it: a part as `book-model` names it; a picture book's story page's text box or part's title as
+ * `render` names it (`body.parts[p].pages[q]`, `body.parts[p].title`, indexes from 0), or its Let's talk and play
+ * (`lets-talk-and-play`); else a top-level part or `book`, which no writer call makes.
+ */
 type FailurePart = FreeChecksReport['failures'][number]['partRef'];
-const isPart = (ref: FailurePart): ref is PartRef => typeof ref === 'object' && ref !== null;
-const nameOf = (ref: FailurePart): string => (isPart(ref) ? partName(ref) : ref);
-const sameParts = (a: PartRef, b: PartRef): boolean => JSON.stringify(a) === JSON.stringify(b);
+const STORY_PLACE = /^body\.parts\[(\d+)\]\.(?:pages\[\d+\]|title)$/;
+
+/** The part the writer writes again for a failure, or `null` for one it makes no part of: a story place is its whole story part. */
+function partOf(ref: FailurePart, content: BookContent): Ref | null {
+  if (typeof ref === 'object' && ref !== null) return ref;
+  if (ref === 'lets-talk-and-play') return { kind: 'lets-talk-and-play' };
+  const story = STORY_PLACE.exec(ref);
+  if (!story) return null;
+  const part = Number(story[1]);
+  const pages = (content.body as { parts?: { pages: unknown[] }[] }).parts?.[part]?.pages.length ?? 0;
+  return { kind: 'story-part', part, pages };
+}
+const sameParts = (a: Ref, b: Ref): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 /**
  * The free checks' failure, named by `first` (the report's first failure, or the first on one part), with all the report's failures.
  * A report whose every failure is on a part the writer makes asks for each such part to be written again; any other report is final.
  */
-function freeVerdict(free: FreeChecksReport): Verdict {
+function freeVerdict(free: FreeChecksReport, content: BookContent): Verdict {
+  const nameOf = (ref: FailurePart): string => {
+    const part = partOf(ref, content);
+    return part ? partName(part) : String(ref);
+  };
   const failureOf = (first: FreeChecksReport['failures'][number] | undefined): AttemptFailure => ({
     stage: 'checking',
     kind: 'check',
@@ -42,11 +60,11 @@ function freeVerdict(free: FreeChecksReport): Verdict {
       ? `the ${first.check} check failed on ${nameOf(first.partRef)}${free.failures.length > 1 ? `, with ${free.failures.length - 1} more` : ''}`
       : 'a free check failed',
   });
-  const final = free.failures.find((f) => !isPart(f.partRef));
+  const final = free.failures.find((f) => !partOf(f.partRef, content));
   if (final || !free.failures.length) return { failure: failureOf(final ?? free.failures[0]), rewrite: [] };
   const rewrite: Rewrite[] = [];
   for (const f of free.failures) {
-    const partRef = f.partRef as PartRef;
+    const partRef = partOf(f.partRef, content)!;
     if (!rewrite.some((r) => sameParts(r.partRef, partRef))) rewrite.push({ partRef, failure: failureOf(f) });
   }
   return { failure: rewrite[0].failure, rewrite };
@@ -82,7 +100,7 @@ export function createRun({ now, validator, freeChecks }: GenerationDeps, attemp
     const costRef = { bookId: spec.bookId, jobId: key.jobId, attempt: key.attempt };
     const checks = async () => ({ value: await freeChecks(made.content, { screen: made.rendered.pages }, made.rendered.overflows, { costRef, createdAt: made.createdAt }) });
     const free = (await step<FreeChecksReport>(key, named('free-checks'), checks)).value;
-    if (!free.passed) return freeVerdict(free);
+    if (!free.passed) return freeVerdict(free, made.content);
 
     const judged = async () => ({ value: await validator.judge(made.content, undefined, costRef, made.marks) });
     const report = (await step<JudgeReport>(key, named('judge'), judged)).value;
