@@ -17,7 +17,7 @@ import { casePlan } from '../src/modules/writer/case-plan.ts';
 import { createAttempt } from '../src/modules/generation/attempt.ts';
 import type { AttemptFailure, GenerationDeps, JobSpec, Made } from '../src/modules/generation/index.ts';
 import { caseSample, asGeneral } from './helpers/case-book.ts';
-import { AUTHOR, NOW, profileFor, resetAll, startAll, stopAll, TIERS, type Json } from '../tests/f05-types/support.ts';
+import { AUTHOR, NOW, profileFor, resetAll, startAll, stopAll, TIERS, unitsOf, world, type Book, type Json } from '../tests/f05-types/support.ts';
 
 before(startAll);
 after(stopAll);
@@ -230,4 +230,23 @@ test('AC2: a book at N+2 with no chapter that can spare a case is kept at N+2, n
   assert.equal(fits[0].pages, N + 2, 'the fake book is N+2');
   assert.equal(fits.length, 1, 'no case can go, so the first render is kept');
   assert.equal(madeOf(result).rendered.pages, N + 2);
+});
+
+test('AC2: a case book still at N+2 on its last fit render is kept there, not failed on the page fit', async () => {
+  // The f05 types suite's case book (30 cases, 5 chapters, N = 44): 5 fit renders at N+5, each followed by 4 cases removed, then N+2
+  const book: Book = { kind: 'case', lang: 'en', pages: 44, tier: 'basic', extras: 'all', plan: [6, 6, 6, 6, 6] };
+  const w = await world(book, { pagesOf: (_content, n) => (n < 6 ? book.pages + 5 : book.pages + 2) });
+  const result = await w.attempt();
+  assert.ok(result.made, `the attempt made the book: ${JSON.stringify(result.failure ?? String(result.thrown))}`);
+  assert.equal(w.fitRenders().length, 6, 'six fit renders');
+  assert.equal(result.made.rendered.pages, book.pages + 2);
+  assert.equal(unitsOf('case', result.made.content), 30 - 5 * 4, 'a case remains to spare, and the sixth render is kept all the same');
+});
+
+test('AC2: the page left for the judge\'s disclaimer page is the case fit\'s alone: a picture book\'s first render at N+2 is kept', async () => {
+  const book: Book = { kind: 'picture', lang: 'en', pages: 30, tier: 'premium', extras: 'all', plan: [5, 5, 5, 4] };
+  const w = await world(book, { delta: 1 });
+  const result = await w.attempt();
+  assert.ok(result.made, `the attempt made the book: ${JSON.stringify(result.failure ?? String(result.thrown))}`);
+  assert.deepEqual(w.fitRenders().map((r) => r.pages), [book.pages + 2], 'one fit render, at N+2');
 });
